@@ -12,6 +12,10 @@ it does not imply a production or live-trading approval. All other work is
 intentionally shown as incomplete until its end-to-end acceptance evidence
 exists.
 
+## Cloud-first recovery priority (2026-12-03)
+
+Use the [cloud recovery baseline](CLOUD_RECOVERY_2026_12.md) for the next sequence: inventory, verified independent restore, bounded cloud parity, then the authenticated research slice. Historical benchmark and admission records below retain their original scope.
+
 ## Authorized Research Factory performance priority (2026-10-24)
 
 The owner's Phase 1 Performance Foundation supersedes additional narrow

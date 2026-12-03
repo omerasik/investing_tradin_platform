@@ -1,0 +1,31 @@
+# Cloud recovery baseline, 2026-12-03
+
+## Position and evidence
+
+GitHub main and merged PR 297 resolve to 14d62c46a10822f618186f822deca1f85d2d59c3. Exact-merge Verify 41032044009 and CodeQL 41032044012 succeeded. The remote currently lists 201 branches. Open dependency PRs include Next 301 and setup-uv 303; review their advisories and compatibility individually. A successful scheduled scan alone cannot close those reviews.
+
+The October current-phase pointer describes the last Research Factory benchmark. PRs 293–297 continued on Lite image qualification and private recovery. The last delivery separates export, restore and smoke admission. None certifies a recovered private database. The source machine is inaccessible and private acceptance currently requires an admitted Windows host. Do not remove that guard to make a Linux result pass.
+
+The modular Python API and Next dashboard share PostgreSQL authorities via Alembic. DuckDB/Arrow/Parquet serve analytics; Decimal remains the financial reference. The cloud fixture reached schema 20261020_0067. The earlier cloud build, browser auth lifecycle and 41 Python tests passed. This audit rechecked API readiness (local research, live disabled), and ran the recovery suite (11 passed, one conditional integration skipped). The active PG16 container lists only postgres and trade_platform outside templates. Empty discovery is a working UI state. It supplies no investment evidence.
+
+## What survives
+
+| Asset | Evidence and recovery boundary |
+|---|---|
+| Source, schema, strategies, test seeds, runbooks | Accessible from main. Synthetic studies can be regenerated in an isolated fixture. |
+| CI results | GitHub retains run metadata and artifacts named for dependencies, containers and test shards. No releases or research backup named in the artifact inventory. A config digest or scan report cannot restore a runtime image. |
+| Windows research DB, Lite subsets and private results | No corresponding research DB in this cloud container. Original dump, data plane, receipts and private operator config remain unverified. Missing access does not prove deletion. |
+| OCI capture | Runbook records A1, a dedicated 100 GB volume and historical BTC/ETH/SOL partitions. Historical backup units were installed disabled. Current VM, volume, bucket contents and replay receipts require authorized tenancy visibility. No mounted capture root observed here. |
+| Public archives | Re-fetch only after verifying instrument, interval, redistribution/retention terms and budget. Compare hashes against retained manifests. Changed archives and missing first-party arrival times cannot reconstruct original knowledge-time evidence. |
+
+## Operating plan and acceptance gates
+
+1. **Inventory first.** Run scripts/cloud_recovery_inventory.py against a narrowly scoped, already authorized local backup directory on each reachable host. It lists paths/sizes only. Keep the report private. Obtain read-only OCI inventory, backup timestamps, byte counts and receipts before selecting any private transfer. Accept a source as recoverable only after independent restore, canonical reconciliation and replay.
+2. **Disposable cloud workstation.** Use Codex for builds, synthetic PG16, browser tests and bounded development. Retain the single-user FastAPI/Next architecture. Keep reusable scripts in environment settings. Confirm restore in a fresh task before treating the environment snapshot as repeatable. Keep production credentials and private datasets out of the snapshot.
+3. **Persistent infrastructure.** Reuse the existing OCI host only after verifying tenancy ownership, current meter, capacity, backup policy and isolation from other workloads. Runbook budget assumes 200 GB combined boot/block and 10 GB Standard object storage; confirm current entitlements. Idle reclamation is a continuity risk. Test independent recovery before writer cutover. If capacity is unavailable, keep historical replay on demand and defer continuous capture. Sleeping free hosts and expiring CI artifacts cannot guarantee uninterrupted acquisition or durable evidence.
+4. **CI budget.** Use local-to-cloud checks first. Private GitHub runner minutes, storage and spending caps are account-specific. Billing API returned 403. Require confirmed remaining included minutes and a hard zero-spend limit before triggering metered CI. Avoid new hosted databases until restore, disk and egress limits fit measured needs.
+5. **Research.** Repository acceptance recorded 684 distinct admissible configurations from 804 enumerated across three families, three deterministic repeats and 12 standalone comparators. Median 19.93 seconds on the recorded Windows host. First reproduce representative parity in bounded cloud fixtures. Preserve rejected ordinals, trial denominator, event/knowledge/decision clocks, embargo and unopened holdout. Before scaling, measure memory, storage, CPU and wall time; require exact representative parity and explicit fees, slippage and survivorship assumptions. Promotion, prop drawdown rules and multi-asset paper validation require independent evidence.
+6. **Single-user product slice.** After a verified private restore or explicitly labeled regenerated archive, show one provenance-linked chart, study, costs and validation state in the authenticated terminal. Test empty, stale and authorized populated states. Extend by instrument and strategy only after this path works.
+7. **Libraries.** Keep existing DuckDB, Arrow and lightweight-charts for the first slice. The pinned upstream catalog, license matrix, static manifests, security findings and benchmark results are the review baseline. Qlib merits offline comparison for research workflow; Lean/Nautilus merit isolated fill-model comparison only after data parity. VectorBT and Backtesting.py have existing license objections. Before adoption refresh maintenance and advisories at a pinned revision, inspect tests/docs/license and transitive SBOM, demonstrate measurable advantage on identical inputs, and retain a rollback path. No second trade ledger or metric authority.
+
+Current evidence establishes neither persistent production operation nor net profitability. Paid infrastructure, private transfers, DB recovery into operational targets and financial execution require separate owner decisions.
