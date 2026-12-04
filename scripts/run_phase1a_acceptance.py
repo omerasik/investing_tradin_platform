@@ -147,9 +147,9 @@ def check_database_reader(dsn: str) -> None:
             raise RuntimeError("Fixture reader has write privileges")
 
 
-def run(temp: Path, container: str) -> dict:
-    started = time.monotonic()
-    admin, owner, reader, operator, view, session = (secrets.token_hex(24) for _ in range(6))
+def start_disposable_database(container: str) -> tuple[str, str, dict[str, str]]:
+    """Create the isolated acceptance cluster used by both replay checks."""
+    admin, owner, reader = (secrets.token_hex(24) for _ in range(3))
     subprocess.run([
         "docker", "run", "--pull", "never", "--rm", "-d", "--name", container,
         "--memory", "256m", "--memory-swap", "256m", "--cpus", "0.5",
@@ -166,26 +166,31 @@ def run(temp: Path, container: str) -> dict:
     reader_dsn = f"postgresql://{READER}:{reader}@{address}/{DB}"
     env = {
         key: value for key, value in os.environ.items()
-        if not key.startswith(("PG", "POSTGRES_", "TRADE_PLATFORM_", "LITE_", "PHASE1A_"))
+        if not key.startswith(("PG", "POSTGRES_", "TRADE_PLATFORM_", "LITE_", "PHASE1A_", "PHASE1B_"))
         and key != "DATABASE_URL"
     }
-    env.update(POSTGRES_DSN=owner_dsn, PHASE1A_DSN=owner_dsn,
-               OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
+    env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
                NUMEXPR_NUM_THREADS="1", ARROW_NUM_THREADS="1")
-    configure_database(f"postgresql://postgres:{admin}@{address}/{DB}", owner, reader, env)
+    configure_database(f"postgresql://postgres:{admin}@{address}/{DB}", owner, reader,
+                       dict(env, POSTGRES_DSN=owner_dsn))
     check_database_reader(reader_dsn)
+    return owner_dsn, reader_dsn, env
+
+
+def run(temp: Path, container: str) -> dict:
+    started = time.monotonic()
+    owner_dsn, reader_dsn, env = start_disposable_database(container)
+    operator, view, session = (secrets.token_hex(24) for _ in range(3))
     receipt = temp / "receipt.json"
     root = temp / "synthetic"
     api_port, web_port = port(), port()
     api_url, web_url = (f"http://127.0.0.1:{value}" for value in (api_port, web_port))
     api_env = dict(env, PHASE1A_DSN=reader_dsn, PHASE1A_ROOT=str(root),
                    TRADE_PLATFORM_OPERATOR_TOKEN=operator)
-    api_env.pop("POSTGRES_DSN")
     dashboard_config = temp / "dashboard.json"
     dashboard_config.write_text(json.dumps({"api_base_url": api_url, "dashboard_origin": web_url}))
     dashboard_env = dict(
-        {key: value for key, value in env.items()
-         if key not in {"POSTGRES_DSN", "PHASE1A_DSN"}},
+        env,
         TRADE_PLATFORM_LITE="1", TRADE_PLATFORM_PHASE1A_SYNTHETIC="1",
         TRADE_PLATFORM_DASHBOARD_CONFIG_PATH=str(dashboard_config),
         TRADE_PLATFORM_API_BASE_URL=api_url, TRADE_PLATFORM_DASHBOARD_ORIGIN=web_url,
@@ -193,7 +198,8 @@ def run(temp: Path, container: str) -> dict:
         TRADE_PLATFORM_SESSION_SECRET=session, NEXT_TELEMETRY_DISABLED="1",
         PHASE1A_RECEIPT=str(receipt), DASHBOARD_URL=web_url,
     )
-    first = seed(root, env, receipt)
+    seed_env = dict(env, PHASE1A_DSN=owner_dsn)
+    first = seed(root, seed_env, receipt)
     browser_runs = []
     for _ in range(2):
         api = [sys.executable, "-m", "uvicorn", "scripts.phase1a_fixture:create_api",
@@ -207,7 +213,7 @@ def run(temp: Path, container: str) -> dict:
             result = subprocess.check_output(["node", "scripts/smoke-phase1a.mjs"], cwd=WEB,
                                              env=dashboard_env, timeout=90, text=True)
             browser_runs.append(json.loads(result))
-    replay = seed(root, env, receipt)
+    replay = seed(root, seed_env, receipt)
     if first["identity"] != replay["identity"] or replay["worker"]["claimed"] != 0:
         raise RuntimeError("Replay changed canonical identities/results or reclaimed a completed trial")
     with psycopg.connect(owner_dsn, hostaddr="127.0.0.1") as conn:

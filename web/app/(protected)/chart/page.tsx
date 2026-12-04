@@ -17,7 +17,7 @@ import { ProvenancePanel } from "../../components/provenance-panel";
 import { MarketChart, type MarketChartPoint } from "../../components/market-chart";
 import { decimalText } from "../../lib/decimal-text";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
-import { isSyntheticTerminalFixture } from "../../dashboard-config";
+import { isPhase1BArchiveReplay, isSyntheticTerminalFixture } from "../../dashboard-config";
 import { researchChart, researchChartHref, strategyLabHref, terminalContext, terminalQuery } from "../terminal/compare-section";
 import { terminalSymbol } from "../terminal/symbol-navigation";
 
@@ -61,6 +61,7 @@ export default async function ChartPage({
 }) {
   const params = await searchParams;
   const synthetic = isSyntheticTerminalFixture();
+  const replay = isPhase1BArchiveReplay();
   const ctx = await getWorkspaceContext();
   const catalogResult = await getChartSeriesCatalog(ctx);
   const catalog = catalogResult.state === "AVAILABLE" ? catalogResult.value.items : [];
@@ -182,7 +183,9 @@ export default async function ChartPage({
               : "No bar is available for this series."}
           </p>
         )}
-        {selected && <p>{CEILING_MEANING[selected.tier_ceiling] ?? "Unrecognised ceiling: treat as no timing authority."}</p>}
+        {selected && <p>{replay && selected.window && selected.tier_ceiling === "NO_TIMING_AUTHORITY"
+          ? "Publication lag is unknown. These event-time bars cannot establish when a decision could have used the data."
+          : CEILING_MEANING[selected.tier_ceiling] ?? "Unrecognised ceiling: treat as no timing authority."}</p>}
         {selected && (
           <ul className="context-links" aria-label="Related research">
             <li>Data: <strong data-frame-source={selected.frame_kind}>{frameSource(selected, synthetic)}</strong></li>
@@ -191,7 +194,7 @@ export default async function ChartPage({
                 <Link href={strategyLabHref(selection.paperStudy, selection.paperTrial, selection)}>
                   Strategy Lab studies on {selected.instrument}
                 </Link>{" "}
-                (search-tier, gross)
+                {replay ? "(scoring unavailable)" : "(search-tier, gross)"}
               </li>
             ) : (
               <li className="chart-option-unavailable">Strategy Lab studies: only T2 research windows are searched</li>

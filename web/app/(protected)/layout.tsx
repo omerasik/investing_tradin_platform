@@ -1,5 +1,5 @@
 import { AppShell } from "../components/app-shell";
-import { isSyntheticTerminalFixture, loadDashboardConfig } from "../dashboard-config";
+import { isPhase1BArchiveReplay, isSyntheticTerminalFixture, loadDashboardConfig } from "../dashboard-config";
 
 export default function ProtectedLayout({
   children,
@@ -8,7 +8,13 @@ export default function ProtectedLayout({
 }) {
   const config = loadDashboardConfig();
   return <AppShell environment={config.environment}>
-    {isSyntheticTerminalFixture() ? (
+    {isPhase1BArchiveReplay() ? (
+      <aside className="panel margin-bottom-24" role="status" aria-label="Archive replay limits">
+        <strong>{isSyntheticTerminalFixture() ? "SYNTHETIC PROBE" : "PUBLIC TRADE ARCHIVE"} · BTCUSDT · READ ONLY</strong>
+        <p>One UTC day of event-time bars. Publication lag is unknown. Strategy scoring, verified trading costs and net profitability are unavailable.</p>
+        <p>Holdout access, paper execution, brokers and live trading are disabled.</p>
+      </aside>
+    ) : isSyntheticTerminalFixture() ? (
       <aside className="panel margin-bottom-24" role="status" aria-label="Synthetic research terminal limits">
         <strong>SYNTHETIC DATA · RESEARCH FIXTURE · READ ONLY</strong>
         <p>Generated BTCUSDT bars and stored gross results demonstrate the research workflow. Trading costs and net profitability are unavailable. Holdout access, paper execution, brokers and live trading are disabled.</p>

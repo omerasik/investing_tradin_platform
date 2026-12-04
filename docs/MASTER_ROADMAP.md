@@ -58,6 +58,24 @@ owner gate. A failed gate returns the phase to diagnosis or deferral.
 | 3B. Paper and forward observation (after 3A and separate admission) | Shadow an approved strategy and policy prospectively. Reconcile simulated fills, cash, position and P&L with independent ledger checks. Exercise stale inputs, idempotency, operator stop, fault recovery and drawdown. Compare prospective costs, returns and coverage to thresholds defined before observation. Pause on material breaches. | 8–15 days plus the approved observation window |
 | 4. Controlled execution assessment (after independently successful paper evidence) | Separate human decision and implementation scope. Require documented reconciliation, limits, monitoring, rollback and kill switch under failure with independent review. This plan carries no execution authority. Live and broker execution remain disabled. | Estimate after broker, constraints and authorization are known |
 
+**Phase 1A status:** Cloud acceptance passed on `21d44a5` (two authenticated
+browser passes around a service restart and unchanged canonical study/trial
+results on replay). Integration is pending. The published branch sequence is
+recovery and roadmap `8d0a9c9`, then Phase 1A `21d44a5`. Standard hosted compute
+is free on this public repository. Existing Verify uploads artifacts, uses
+caches and pulls Docker Hub images, and account-level metered usage was not
+readable. The required frontend audit also currently fails on high and
+critical `cross-spawn` advisories at locked `7.0.6`. Resolve in a focused
+dependency change with no check exemptions, and verify exact-head CI and
+normal protected merge eligibility after billing admission.
+
+**Phase 1B status:** Predeclared BTCUSDT Bybit archive date is 2026-08-01 UTC.
+Metadata access was verified. Real acquisition remains blocked pending
+applicable archive-specific permission for download, private cloud retention,
+derivation and authenticated personal chart display. The offline replay and
+browser probes are preparation, with synthetic origin only, and provide no
+market data or Phase 2A acceptance. See the [Phase 1B runbook](DEPLOYMENT_RUNBOOK.md#phase-1b-single-day-replay).
+
 Map these phases onto the existing data and research contracts: R2/R3 for
 provenance and capture, R4/R5 for Strategy Lab and its reader, R6 for validation,
 R7 for the PIT publication spine, R8 for opportunity review, R9 for sizing/risk

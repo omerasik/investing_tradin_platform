@@ -129,7 +129,13 @@ export function resolveDashboardOperatorToken(config: DashboardConfig): string |
   catch { return undefined; }
 }
 
-/** Display provenance for the isolated Phase 1A Lite fixture. This grants no authority. */
+/** Phase 1B replay display. The API separately enforces read-only access. */
+export function isPhase1BArchiveReplay(): boolean {
+  return env.TRADE_PLATFORM_LITE === "1" && env.TRADE_PLATFORM_PHASE1B_REPLAY === "1";
+}
+
+/** Display provenance for isolated development datasets. This grants no authority. */
 export function isSyntheticTerminalFixture(): boolean {
-  return env.TRADE_PLATFORM_LITE === "1" && env.TRADE_PLATFORM_PHASE1A_SYNTHETIC === "1";
+  return env.TRADE_PLATFORM_LITE === "1" && (env.TRADE_PLATFORM_PHASE1A_SYNTHETIC === "1"
+    || (isPhase1BArchiveReplay() && env.TRADE_PLATFORM_PHASE1B_SYNTHETIC === "1"));
 }
