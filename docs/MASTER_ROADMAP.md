@@ -61,20 +61,48 @@ owner gate. A failed gate returns the phase to diagnosis or deferral.
 **Phase 1A status:** Cloud acceptance passed on `21d44a5` (two authenticated
 browser passes around a service restart and unchanged canonical study/trial
 results on replay). Integration is pending. The published branch sequence is
-recovery and roadmap `8d0a9c9`, then Phase 1A `21d44a5`. Standard hosted compute
-is free on this public repository. Existing Verify uploads artifacts, uses
-caches and pulls Docker Hub images, and account-level metered usage was not
-readable. The required frontend audit also currently fails on high and
-critical `cross-spawn` advisories at locked `7.0.6`. Resolve in a focused
-dependency change with no check exemptions, and verify exact-head CI and
-normal protected merge eligibility after billing admission.
+recovery and roadmap `8d0a9c9`, then Phase 1A `21d44a5`.
 
-**Phase 1B status:** Predeclared BTCUSDT Bybit archive date is 2026-08-01 UTC.
-Metadata access was verified. Real acquisition remains blocked pending
-applicable archive-specific permission for download, private cloud retention,
-derivation and authenticated personal chart display. The offline replay and
-browser probes are preparation, with synthetic origin only, and provide no
-market data or Phase 2A acceptance. See the [Phase 1B runbook](DEPLOYMENT_RUNBOOK.md#phase-1b-single-day-replay).
+**Security and integration, 2026-12-04:** Focused main-based patch `d2ff8b3`
+pins the ESLint `cross-spawn` dependency to 7.1.0, resolving CVE-2026-137198
+and CVE-2026-137199. The frozen install and lint pass. Separate stacked patch
+`64454d6` applies the exact Dependabot #301 dependency changes to Next.js
+16.4.6. Frozen install, required high-severity audit, production-only audit,
+dashboard build and Chromium authentication pass. The production audit
+reports zero findings. Two moderate `minimatch` findings remain in the
+development graph. Existing audit policy was retained without new exemptions.
+
+Open the cross-spawn PR first when account billing and owner review are
+admitted, then integrate the Next.js patch once (either the equivalent #301
+after bringing it up to date or the prepared branch). Recheck effective heads
+and protected merge eligibility. After each merge, retain exact-main Verify
+and CodeQL evidence. Then integrate recovery/roadmap, Phase 1A and Phase 1B
+preparation in order. Public standard runner compute is free. Verify uploads
+artifacts, uses cache and pulls from Docker Hub. Current repository cache
+usage is zero, but billing details for Actions/Packages and external account
+terms are not readable. The owner must confirm zero incremental exposure
+before PR-triggered workflows. No PR or CI was started for these patches.
+The existing #301 Verify run failed, including the static and Docker jobs.
+The current full Ruff command on unmodified main independently reports
+SIM102 at `strategy_promotion.py:203` (Ruff 0.17.6). Review a separate
+behavior-preserving cleanup under the existing protected-source rules.
+Check Docker Hub secret availability for the chosen PR author and event;
+the failed job step alone does not establish a credential or billing cause.
+
+**Phase 1B status:** On `0837e09`, the bounded synthetic replay reproduces
+canonical chart/window hashes and passes authenticated browser acceptance.
+The predeclared date and instrument remain 2026-08-01 UTC, Bybit linear
+perpetual BTCUSDT. The direct exchange archive was reachable by metadata
+only; applicable acquisition and derivation rights still lack an affirmative
+grant. The selected alternative for owner admission is the Tardis first-day
+sample of the same exchange, instrument and day. Official terms cover free
+sample retention, derived data, single-user research and conditional private
+cloud use. This is a new historical source under repository policy.
+Admission remains blocked until the owner accepts the applicable terms for
+Belgium/EEA, confirms any upstream and confidential cloud processing
+conditions, and explicitly authorizes this exact zero-cost, one-day source.
+There was no market-file download. The chart remains synthetic-only, and
+Phase 2A entry evidence is pending. See the [Phase 1B runbook](DEPLOYMENT_RUNBOOK.md#phase-1b-single-day-replay).
 
 Map these phases onto the existing data and research contracts: R2/R3 for
 provenance and capture, R4/R5 for Strategy Lab and its reader, R6 for validation,

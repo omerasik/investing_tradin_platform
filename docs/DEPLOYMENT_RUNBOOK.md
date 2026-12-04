@@ -54,8 +54,49 @@ Other sources were considered. Binance publishes daily files but no explicit
 dataset license was established. Kraken's official packages are full or
 quarterly and do not fit the single-day byte budget. Coin Metrics offers
 CC BY-NC 4.0 datasets, but those daily datasets do not provide the required
-venue-level BTCUSDT executions compatible with this contract. Do not silently
-substitute provider, product, or date.
+venue-level BTCUSDT executions compatible with this contract. The official
+[Coinbase market-data terms](https://www.coinbase.com/legal/market_data)
+allow narrow personal/research access subject to display and manipulation
+restrictions, and a Coinbase product is not this underlying venue contract.
+[Deribit](https://docs.deribit.com/) offers a time-filtered public trades API,
+but its instrument and exchange would change and this check did not establish
+a comparable private retention and display grant. Do not silently substitute
+provider, product, or date.
+
+### Zero-cost alternative selected for admission
+
+Tardis.dev documents keyless access to the first UTC day of each month.
+The official [exchange metadata](https://api.tardis.dev/v1/exchanges/bybit)
+lists Bybit Derivatives `BTCUSDT` as a perpetual instrument with trades.
+The candidate keeps the original instrument, venue and date, but changes the
+delivery source to a vendor recording. The API documents 404 for HEAD and
+an MD5 response header for downloads. File size and byte availability remain
+unproven; there has been no market-data GET. If approved, use bounded
+streaming, verify the publisher digest and record an independent SHA-256.
+
+The [Tardis data licence](https://docs.tardis.dev/legal/terms-of-service.md)
+expressly applies to free samples. Permitted Use includes internal and
+personal research. Clauses 9.1–9.2 allow download, storage, derivation and
+viewing by the customer, with no external charting or sharing. Clause 9.4
+provides continued/perpetual use subject to the agreement and upstream
+restrictions. Clause 9.6 permits confidential cloud processing on behalf of
+the customer. These are dataset terms, independent of any client software
+license. No Belgium-specific exclusion was found in the cited license.
+Applicability and any upstream restrictions still need to be confirmed for
+the owner and this dataset. Keep bytes and artifacts out of public GitHub
+and shared services. [Dataset documentation](https://docs.tardis.dev/downloadable-csv-files/api.md)
+
+The earlier Tardis source contract (Phase 3D.9S.2B) authorizes schema
+semantics only and expressly excludes historical acquisition. Owner
+admission must accept the terms and name the exact Tardis sample, scope,
+and confidential cloud use under CONTRIBUTING.md. Do not activate a
+subscription or supply credentials. Retain the original direct-archive
+preselection, and give any admitted Tardis input a different provider and
+dataset identity. Keep exchange event and vendor recorder timestamps
+separate. Neither establishes historical CSV publication timing. Use the
+existing Decimal aggregation, storage and chart layers after source-specific
+field/ordering and duplicate validation. Do not relabel the vendor CSV as
+the Bybit archive or enable research scoring.
 
 The offline input contract uses the original archive and canonical acquisition
 manifest. Public mode currently fails closed even when given a reference.
