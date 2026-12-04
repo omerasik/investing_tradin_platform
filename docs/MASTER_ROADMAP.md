@@ -111,6 +111,27 @@ conditions, and explicitly authorizes this exact zero-cost, one-day source.
 There was no market-file download. The chart remains synthetic-only, and
 Phase 2A entry evidence is pending. See the [Phase 1B runbook](DEPLOYMENT_RUNBOOK.md#phase-1b-single-day-replay).
 
+**Phase 1B admission update, 2026-12-04:** The owner explicitly accepted the
+Tardis terms for the selected 2026-08-01 Bybit BTCUSDT perpetual trades sample
+for personal research and processing in a suitable confidential cloud
+environment (conversation confirmation). Provider metadata lists this symbol
+and data type. The CSV's exchange event and vendor arrival timestamps have
+distinct meanings, and daily files are partitioned by vendor arrival time.
+One file cannot establish full exchange-day coverage or publication timing.
+
+No real sample has been acquired. The actual workspace plan and its
+confidentiality/secondary-use terms, applicable upstream rights, and OCI
+access remain unverified. A separate Tardis CSV adapter and source identity
+are required; the Bybit public-archive replay remains probe-only. Admission
+must preserve both clocks, enforce byte, row, memory and elapsed-time limits,
+and verify publisher digest and independent content hashes. Keep licensed data
+out of public artifacts, caches and logs. Until these gates pass, do not claim
+real-data acceptance, scoring readiness or Phase 2A entry.
+
+The owner has not confirmed Actions/Packages or Docker Hub zero-cost
+availability. No PR or CI was started. Owner review of protected promotion
+logic and current protected-branch requirements remain outstanding.
+
 Map these phases onto the existing data and research contracts: R2/R3 for
 provenance and capture, R4/R5 for Strategy Lab and its reader, R6 for validation,
 R7 for the PIT publication spine, R8 for opportunity review, R9 for sizing/risk
