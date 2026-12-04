@@ -128,3 +128,8 @@ export function resolveDashboardOperatorToken(config: DashboardConfig): string |
   try { return config.operatorTokenFile ? readFileSync(config.operatorTokenFile, "utf8").trim() || undefined : undefined; }
   catch { return undefined; }
 }
+
+/** Display provenance for the isolated Phase 1A Lite fixture. This grants no authority. */
+export function isSyntheticTerminalFixture(): boolean {
+  return env.TRADE_PLATFORM_LITE === "1" && env.TRADE_PLATFORM_PHASE1A_SYNTHETIC === "1";
+}

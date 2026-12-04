@@ -17,6 +17,7 @@ import { ProvenancePanel } from "../../components/provenance-panel";
 import { MarketChart, type MarketChartPoint } from "../../components/market-chart";
 import { decimalText } from "../../lib/decimal-text";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
+import { isSyntheticTerminalFixture } from "../../dashboard-config";
 import { researchChart, researchChartHref, strategyLabHref, terminalContext, terminalQuery } from "../terminal/compare-section";
 import { terminalSymbol } from "../terminal/symbol-navigation";
 
@@ -35,7 +36,8 @@ const FRAME_SOURCE: Record<string, string> = {
   T4_OHLCV_1M: "FORWARD CAPTURE · T4 first-party recorder (recorded, not streamed)",
 };
 
-function frameSource(item: ChartSeriesRef): string {
+function frameSource(item: ChartSeriesRef, synthetic: boolean): string {
+  if (synthetic) return "SYNTHETIC · generated research fixture";
   const source = FRAME_SOURCE[item.frame_kind] ?? "UNRECOGNISED frame kind";
   return item.window ? `${source} (catalogued research window)` : source;
 }
@@ -58,6 +60,7 @@ export default async function ChartPage({
   searchParams?: Promise<{ series?: string; symbol?: string; instrument?: string; tf?: string; end?: string; terminal_context?: string }>;
 }) {
   const params = await searchParams;
+  const synthetic = isSyntheticTerminalFixture();
   const ctx = await getWorkspaceContext();
   const catalogResult = await getChartSeriesCatalog(ctx);
   const catalog = catalogResult.state === "AVAILABLE" ? catalogResult.value.items : [];
@@ -114,7 +117,8 @@ export default async function ChartPage({
     <div className="workspace-container">
       <WorkspaceToolbar
         title="Market Chart"
-        subtitle="Historical research bars from one exact catalogued frame, with the claim those bars can support. Never live prices."
+        subtitle={synthetic ? "Generated research bars from one exact catalogued fixture. No market prices."
+          : "Historical research bars from one exact catalogued frame, with the claim those bars can support. Never live prices."}
         status={selected ? "AVAILABLE" : catalogResult.state === "AVAILABLE" ? "UNAVAILABLE" : catalogResult.state}
         statusLabel={selected ? `CLAIM CEILING: ${selected.tier_ceiling}` : undefined}
         asOf={ctx.evidenceTime}
@@ -172,7 +176,7 @@ export default async function ChartPage({
 
         {selected && (
           <p className="chart-historical-notice" role="note">
-            <strong>HISTORICAL RESEARCH BARS: NOT LIVE PRICES.</strong>{" "}
+            <strong>{synthetic ? "SYNTHETIC RESEARCH BARS" : "HISTORICAL RESEARCH BARS: NOT LIVE PRICES."}</strong>{" "}
             {lastBar.at
               ? <>Last bar {lastBar.verb} <time dateTime={lastBar.at}>{utc(lastBar.at)}</time>, {ageText(lastBar.at, ctx.evidenceTime)} before this page was rendered. The chart never updates on its own.</>
               : "No bar is available for this series."}
@@ -181,7 +185,7 @@ export default async function ChartPage({
         {selected && <p>{CEILING_MEANING[selected.tier_ceiling] ?? "Unrecognised ceiling: treat as no timing authority."}</p>}
         {selected && (
           <ul className="context-links" aria-label="Related research">
-            <li>Data: <strong data-frame-source={selected.frame_kind}>{frameSource(selected)}</strong></li>
+            <li>Data: <strong data-frame-source={selected.frame_kind}>{frameSource(selected, synthetic)}</strong></li>
             {selected.window && selected.instrument ? (
               <li>
                 <Link href={strategyLabHref(selection.paperStudy, selection.paperTrial, selection)}>
@@ -221,7 +225,7 @@ export default async function ChartPage({
             <MarketChart
               points={points}
               stepSeconds={timeframe ? STEP_SECONDS[timeframe] : null}
-              title={`${instrument} ${timeframe ?? "bucketed"} candlestick chart, ${selected.label}, ${points.length} candles, times in UTC`}
+              title={`${instrument} ${timeframe ?? "bucketed"} candlestick chart, ${synthetic ? "synthetic fixture" : selected.label}, ${points.length} candles, times in UTC`}
             />
             {candles && (
               <nav aria-label="Chart history" className="chart-paging">
@@ -297,7 +301,7 @@ export default async function ChartPage({
 
         {selected && (
           <ProvenancePanel
-            source={selected.window
+            source={synthetic ? "instrument_chart_v1: generated synthetic fixture" : selected.window
               ? `instrument_chart_v1: T2 research window ${selected.window.first_utc_day}..${selected.window.last_utc_day} (Bybit public trade archive, ${selected.window.files} daily files)`
               : `instrument_chart_v1: ${selected.frame_kind} frame`}
             recordId={selected.dataset_version_id}
@@ -331,7 +335,8 @@ export default async function ChartPage({
                   href={chartHref(item.manifest_hash)}
                   aria-current={item.manifest_hash === selected?.manifest_hash ? "page" : undefined}
                 >
-                  {item.label} &middot; {frameSource(item)} &middot; <code>CLAIM CEILING: {item.tier_ceiling}</code>
+                  {synthetic && item.window ? `${item.instrument} ${item.window.first_utc_day}..${item.window.last_utc_day} (1m bars)` : item.label}
+                  {" "}&middot; {frameSource(item, synthetic)} &middot; <code>CLAIM CEILING: {item.tier_ceiling}</code>
                 </Link>
               </li>
             ))}

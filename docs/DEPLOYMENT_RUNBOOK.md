@@ -1,5 +1,35 @@
 # Deployment Runbook
 
+## Phase 1A synthetic browser acceptance
+
+Run this development check on Codex Cloud (Linux) with the repository's Python
+development/analytics dependencies, frozen web dependencies, Docker's local
+`postgres:16-alpine` image and Chromium installed. Use the existing environment
+setup for dependency installation. From the repository root:
+
+```sh
+(cd web && NEXT_TELEMETRY_DISABLED=1 pnpm exec next build)
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium \
+  .venv/bin/python -m scripts.run_phase1a_acceptance
+```
+
+Omit `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if Playwright's own Chromium is installed.
+The runner creates a new container, roles, test credentials, working directory
+and loopback service endpoints. It never uses an existing database or historical
+archive. The production dashboard build is started against an isolated synthetic
+API in Lite read-only mode. The browser checks the authenticated terminal,
+chart and persisted Strategy Lab results twice around a service restart. Then
+the seeder repeats the same study to prove canonical identity and result parity.
+SQL privilege tests run independently of the reader's read-only session default.
+
+The JSON output is an acceptance receipt with dataset/study/manifest identities,
+trial outcomes, resource measurements and replay results. Redirect stdout to
+retain it locally. Services, fixture files and the disposable database are
+cleaned up after the run. The single seed process is capped at 120 seconds
+and checked against a 1 GiB RSS ceiling. This check covers the synthetic
+engineering path only. Keep the fixture out of historical and deployment
+evidence. The test does not qualify a production image.
+
 ## Research Terminal Lite
 
 ### Hosted readiness after the three-study phase (P0.4D.1)

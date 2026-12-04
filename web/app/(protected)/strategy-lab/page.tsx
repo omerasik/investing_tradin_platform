@@ -30,6 +30,7 @@ import { KeyValueGrid } from "../../components/key-value-grid";
 import { Pagination } from "../../components/pagination";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
+import { isSyntheticTerminalFixture } from "../../dashboard-config";
 import { candidateHref, researchChart, researchChartHref, terminalContext, terminalQuery, type CompareSelection } from "../terminal/compare-section";
 import { terminalSymbol } from "../terminal/symbol-navigation";
 
@@ -157,6 +158,7 @@ function href(params: Params, overrides: Partial<Params>): string {
  * anything else is named as not charted rather than pointed at a different series.
  */
 function StudyDataLinks({ datasets, charts, selection }: { datasets: StrategyLabDatasetRef[]; charts: ChartSeriesRef[] | undefined; selection: CompareSelection }) {
+  const barLabel = isSyntheticTerminalFixture() ? "Synthetic bars" : "Historical bars";
   const windows = datasets.filter((ref) => ref.resolution === "RESEARCH_WINDOW_CATALOGUE");
   return (
     <ul className="context-links" aria-label="Study data on the Market Chart">
@@ -167,7 +169,7 @@ function StudyDataLinks({ datasets, charts, selection }: { datasets: StrategyLab
         return (
           <li key={`${ref.dataset_version_id}:${ref.content_hash}`}>
             {series
-              ? <><Link href={researchChartHref(series, selection)}>Historical bars for {name} on the Market Chart</Link> (not live prices)</>
+              ? <><Link href={researchChartHref(series, selection)}>{barLabel} for {name} on the Market Chart</Link> (not live prices)</>
               : <span className="chart-option-unavailable">{name}: not charted ({chart.reason})</span>}
           </li>
         );
@@ -499,6 +501,7 @@ async function TrialDetailPanel({ studyId, trialId, ctx, params }: {
 }
 
 export default async function StrategyLabExplorerPage({ searchParams }: { searchParams?: Promise<RawParams> }) {
+  const synthetic = isSyntheticTerminalFixture();
   const raw = (await searchParams) ?? {};
   const context = terminalContext(raw.terminal_context);
   const family = pick(raw.family, FAMILY);
@@ -664,7 +667,7 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
               </p>
               {process.env.TRADE_PLATFORM_LITE === "1" ? (
                 <p className="empty-notice" role="note" aria-label="Lite research limitations">
-                  Development-only research on a short historical sample
+                  {synthetic ? "Development-only research on generated synthetic bars" : "Development-only research on a short historical sample"}
                   {summary.datasets.filter((ref) => ref.resolution === "RESEARCH_WINDOW_CATALOGUE").map((ref) => (
                     <span key={ref.dataset_version_id}>: {ref.symbol}, {ref.first_utc_day}..{ref.last_utc_day}
                       {ref.first_utc_day && ref.last_utc_day
@@ -698,7 +701,7 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
                 <FrozenCandidates detail={detail} params={params} />
               </section>
               <ProvenancePanel
-                source={`strategy_lab_read_model_v1: study ${summary.study_id}`}
+                source={`strategy_lab_read_model_v1: ${synthetic ? "synthetic fixture " : ""}study ${summary.study_id}`}
                 recordId={summary.study_id}
                 version={String(detail.strategy.execution_convention ?? "strategy-lab-study-v1")}
                 datasetVersion={summary.datasets.map((ref) => `${ref.role} ${ref.dataset_version_id} (${ref.evidence_tier})`).join("; ") || undefined}
