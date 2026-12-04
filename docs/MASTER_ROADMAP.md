@@ -89,6 +89,13 @@ behavior-preserving cleanup under the existing protected-source rules.
 Check Docker Hub secret availability for the chosen PR author and event;
 the failed job step alone does not establish a credential or billing cause.
 
+**Ruff repair, 2026-12-04:** Main-based branch
+`codex/ruff-sim102`, commit `7ad048f11e220d3f5354c6f09dedf7bebc54f0ee`,
+combines an equivalent nested promotion-evidence condition. Full repository
+Ruff and four targeted promotion tests passed. This changes a financial
+promotion file and remains subject to protected-scope exact-head owner
+authorization and required CI before merge. No checks have been bypassed.
+
 **Phase 1B status:** On `0837e09`, the bounded synthetic replay reproduces
 canonical chart/window hashes and passes authenticated browser acceptance.
 The predeclared date and instrument remain 2026-08-01 UTC, Bybit linear
