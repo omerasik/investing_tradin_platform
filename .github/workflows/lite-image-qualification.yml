@@ -42,7 +42,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install code-only fixture and migration dependencies
-        run: python -m pip install -e '.[dev,analytics]'
+        run: python -m pip install --require-hashes --requirement requirements-ci.txt
+      - run: python -m pip install --no-deps -e .
       - name: Authenticate image pulls (never used as build arguments)
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

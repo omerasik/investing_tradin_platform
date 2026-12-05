@@ -200,9 +200,10 @@ def evaluate_promotion_package(*, run_card: StrategyRunCard, package_id: UUID,
                 reasons.append("stress_evidence_weak")
         elif evidence_name == "parameter_stability" and artifact.get("narrow_performance_spike"):
             reasons.append("parameter_stability_narrow_peak")
-        elif evidence_name == "multiple_testing":
-            if not artifact.get("untouched_holdout_passed") or not bool(artifact.get("passed")):
-                reasons.append("multiple_testing_not_passed")
+        elif evidence_name == "multiple_testing" and (
+            not artifact.get("untouched_holdout_passed") or not bool(artifact.get("passed"))
+        ):
+            reasons.append("multiple_testing_not_passed")
     # Preserve independent/OOS checks already established in the prior gate.
     if not cross_engine_report.reconciled: reasons.append("cross_engine_reconciliation_failed")
     if not Decimal("0") <= probabilistic_sharpe <= Decimal("1"):
