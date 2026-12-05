@@ -54,9 +54,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: requirements-ci.txt
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev,analytics]"
+      - run: python -m pip install --require-hashes --requirement requirements-ci.txt
+      - run: python -m pip install --no-deps -e .
       - run: alembic upgrade head
       - name: Run the ${{ matrix.shard }} shard of the unittest suite
         run: python scripts/ci_test_shard.py run --shard ${{ matrix.shard }} --report test-shard-report/${{ matrix.shard }}.json
@@ -238,9 +239,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: requirements-ci.txt
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev,analytics]"
+      - run: python -m pip install --require-hashes --requirement requirements-ci.txt
+      - run: python -m pip install --no-deps -e .
       - run: python -m compileall -q src tests migrations scripts
       - run: ruff check src tests migrations scripts
       - name: Complete-package mypy regression ratchet

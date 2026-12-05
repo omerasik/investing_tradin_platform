@@ -19,12 +19,25 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # base image ships deb12u3. Same exact-pin rule.
 # OpenSSL (CVE-2026-84782) is fixed in 3.0.22-1~deb12u2 on
 # bookworm-security. Pin both the shared library and CLI to that security build.
+# CI recovery (2026-12): the base still ships apt 2.6.1 (CVE-2026-109518, fixed in
+# 2.6.2), linux-pam 1.5.2-6+deb12u2 (CVE-2025-6020, fixed in deb12u3), libzstd1
+# 1.5.4+dfsg2-5 (CVE-2026-124851, fixed in deb12u1) and zlib1g 1:1.2.13.dfsg-1
+# (CVE-2026-85091, fixed in deb12u1). Same exact-pin rule; the build fails closed
+# if a pinned security build is withdrawn, and the scan threshold is unchanged.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         libpcre2-8-0=10.42-1+deb12u2 \
         perl-base=5.36.0-7+deb12u4 \
         libssl3=3.0.22-1~deb12u2 \
         openssl=3.0.22-1~deb12u2 \
+        apt=2.6.2 \
+        libapt-pkg6.0=2.6.2 \
+        libpam0g=1.5.2-6+deb12u3 \
+        libpam-modules=1.5.2-6+deb12u3 \
+        libpam-modules-bin=1.5.2-6+deb12u3 \
+        libpam-runtime=1.5.2-6+deb12u3 \
+        libzstd1=1.5.4+dfsg2-5+deb12u1 \
+        zlib1g=1:1.2.13.dfsg-1+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10001 tradeplatform \
