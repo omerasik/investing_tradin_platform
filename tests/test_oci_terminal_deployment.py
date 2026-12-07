@@ -7,6 +7,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 import yaml
 
@@ -41,6 +42,15 @@ class OciTerminalComposeTest(unittest.TestCase):
                 self.assertTrue(str(port).startswith("127.0.0.1:"), (name, port))
         self.assertNotIn("ports", self.services["postgres"])
 
+    def test_dashboard_shares_api_netns_with_single_loopback_origin(self) -> None:
+        dash = self.services["dashboard"]
+        self.assertEqual("service:api", dash["network_mode"])
+        self.assertNotIn("ports", dash)
+        self.assertNotIn("networks", dash)
+        api_ports = [str(p) for p in self.services["api"]["ports"]]
+        self.assertIn("127.0.0.1:3000:3000", api_ports)
+        self.assertIn("127.0.0.1:8000:8000", api_ports)
+
     def test_resource_caps_present_and_well_under_host(self) -> None:
         total = 0
         for name, service in self.services.items():
@@ -70,6 +80,39 @@ class OciTerminalComposeTest(unittest.TestCase):
 
     def test_no_live_trading_or_broker_wiring(self) -> None:
         self.assertNotRegex(self.text, r"(?i)live_trading|broker|bybit")
+
+
+def _validate_url(raw: str) -> bool:
+    """Mirror of web/app/dashboard-config.ts validateUrl: https, or http only for localhost/127.0.0.1."""
+    parsed = urlparse(raw)
+    if parsed.scheme == "https":
+        return bool(parsed.hostname)
+    return parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
+
+
+class OciTerminalReadmeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.text = (BUNDLE / "README.txt").read_text(encoding="utf-8")
+
+    def test_no_second_api_serve_origin(self) -> None:
+        self.assertNotIn("8443", self.text)
+        self.assertIn("tailscale serve --bg --https=443 http://127.0.0.1:3000", self.text)
+
+    def test_dashboard_env_url_passes_validate_rule(self) -> None:
+        match = re.search(r"TRADE_PLATFORM_API_BASE_URL=(\S+)", self.text)
+        self.assertIsNotNone(match)
+        self.assertEqual("http://127.0.0.1:8000", match.group(1))
+        self.assertTrue(_validate_url(match.group(1)))
+
+    def test_validate_rule_mirror(self) -> None:
+        self.assertTrue(_validate_url("https://x.ts.net"))
+        self.assertTrue(_validate_url("http://localhost:8000"))
+        self.assertFalse(_validate_url("http://api:8000"))
+        self.assertFalse(_validate_url("http://10.0.0.1:8000"))
+
+    def test_postgres_digest_step_and_unverified_notes(self) -> None:
+        self.assertIn("docker buildx imagetools inspect postgres:16-alpine", self.text)
+        self.assertRegex(self.text, r"node:22-alpine and postgres:16-alpine arm64: UNVERIFIED")
 
 
 class OciTerminalPreflightTest(unittest.TestCase):
