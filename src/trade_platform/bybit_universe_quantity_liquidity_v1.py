@@ -97,7 +97,8 @@ def quantity_semantics_identity_sha256_v1(
 
 
 def _identity(entry: UniverseQuantityLiquidityEntryV1) -> str:
-    assert entry.quantity_semantics is not None and entry.liquidity_contract is not None
+    if entry.quantity_semantics is None or entry.liquidity_contract is None:
+        raise QuantityLiquidityContractError(REASON_UNRESOLVED, entry.instrument_id)
     payload = {
         "instrument_id": entry.instrument_id,
         "quantity_semantics_sha256": quantity_semantics_identity_sha256_v1(
@@ -149,7 +150,8 @@ def resolve_quantity_liquidity_contract_v1(
         raise QuantityLiquidityContractError(REASON_SNAPSHOT_MISMATCH, symbol)
     if not entry.resolved:
         raise QuantityLiquidityContractError(REASON_UNRESOLVED, symbol)
-    assert entry.quantity_semantics is not None and entry.liquidity_contract is not None
+    if entry.quantity_semantics is None or entry.liquidity_contract is None:
+        raise QuantityLiquidityContractError(REASON_UNRESOLVED, symbol)
     return QuantityLiquidityContractV1(
         symbol=symbol,
         instrument_id=entry.instrument_id,
