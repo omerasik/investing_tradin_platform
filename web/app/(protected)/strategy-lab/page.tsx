@@ -8,6 +8,7 @@ import {
   getStrategyLabStudy,
   getStrategyLabTrial,
   getStrategyLabTrials,
+  authorityUrl,
   getWorkspaceContext,
   stateText,
   utc,
@@ -20,9 +21,11 @@ import {
   type StrategyLabTrial,
   type StrategyLabTrialQuery,
 } from "../../lib/data-access";
-import type { EvidenceResult as Evidence } from "../../operator-contracts";
+import { readEvidence, type EvidenceResult as Evidence } from "../../operator-contracts";
 import { BreakEvenView, EvidenceLine, HeatmapView } from "./visual-analytics";
 import { crossViewMismatch, evidenceMismatch, type StudyOnScreen } from "./evidence-consistency";
+import { StrategyRobustnessPanel } from "../../components/strategy-robustness-panel";
+import { robustnessMarkersIntact, robustnessPath, type StrategyLabParameterRobustness } from "../../lib/strategy-lab-robustness";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { QualityStateBadge } from "../../components/quality-state-badge";
 import { DataTable } from "../../components/data-table";
@@ -30,6 +33,7 @@ import { KeyValueGrid } from "../../components/key-value-grid";
 import { Pagination } from "../../components/pagination";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
+import { isSyntheticTerminalFixture } from "../../dashboard-config";
 import { candidateHref, researchChart, researchChartHref, terminalContext, terminalQuery, type CompareSelection } from "../terminal/compare-section";
 import { terminalSymbol } from "../terminal/symbol-navigation";
 
@@ -157,6 +161,7 @@ function href(params: Params, overrides: Partial<Params>): string {
  * anything else is named as not charted rather than pointed at a different series.
  */
 function StudyDataLinks({ datasets, charts, selection }: { datasets: StrategyLabDatasetRef[]; charts: ChartSeriesRef[] | undefined; selection: CompareSelection }) {
+  const barLabel = isSyntheticTerminalFixture() ? "Synthetic bars" : "Historical bars";
   const windows = datasets.filter((ref) => ref.resolution === "RESEARCH_WINDOW_CATALOGUE");
   return (
     <ul className="context-links" aria-label="Study data on the Market Chart">
@@ -167,7 +172,7 @@ function StudyDataLinks({ datasets, charts, selection }: { datasets: StrategyLab
         return (
           <li key={`${ref.dataset_version_id}:${ref.content_hash}`}>
             {series
-              ? <><Link href={researchChartHref(series, selection)}>Historical bars for {name} on the Market Chart</Link> (not live prices)</>
+              ? <><Link href={researchChartHref(series, selection)}>{barLabel} for {name} on the Market Chart</Link> (not live prices)</>
               : <span className="chart-option-unavailable">{name}: not charted ({chart.reason})</span>}
           </li>
         );
@@ -499,6 +504,7 @@ async function TrialDetailPanel({ studyId, trialId, ctx, params }: {
 }
 
 export default async function StrategyLabExplorerPage({ searchParams }: { searchParams?: Promise<RawParams> }) {
+  const synthetic = isSyntheticTerminalFixture();
   const raw = (await searchParams) ?? {};
   const context = terminalContext(raw.terminal_context);
   const family = pick(raw.family, FAMILY);
@@ -536,15 +542,20 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
 
   // The heatmap is read only once all three choices are made; fixed values are the server's to check.
   const wantsHeatmap = Boolean(studyId && heatX && heatY && heatMetric);
-  const [detailResult, trialsResult, heatmapResult, breakEvenResult, chartsResult] = studyId
+  // Parameter stability needs only a stored metric (shared with the heatmap selection); never defaulted.
+  const [detailResult, trialsResult, heatmapResult, breakEvenResult, chartsResult, robustnessResult] = studyId
     ? await Promise.all([
       getStrategyLabStudy(ctx, studyId), getStrategyLabTrials(ctx, studyId, query),
       wantsHeatmap ? getStrategyLabHeatmap(ctx, studyId, { x: heatX, y: heatY, metric: heatMetric, fixed: heatFixed }) : Promise.resolve(undefined),
       getStrategyLabBreakEvenDistribution(ctx, studyId),
       // Navigation only: lets the study link to its exact research window on the Market Chart.
       getChartSeriesCatalog(ctx),
+      heatMetric
+        ? readEvidence<StrategyLabParameterRobustness>(
+          authorityUrl(ctx.origin, robustnessPath(studyId, heatMetric)), ctx.protectedApi, "Parameter stability is unavailable.")
+        : Promise.resolve(undefined),
     ])
-    : [undefined, undefined, undefined, undefined, undefined];
+    : [undefined, undefined, undefined, undefined, undefined, undefined];
   const detail = detailResult?.state === "AVAILABLE" ? detailResult.value : undefined;
   const charts = chartsResult?.state === "AVAILABLE" ? chartsResult.value.items : undefined;
   const trials = trialsResult?.state === "AVAILABLE" ? trialsResult.value : undefined;
@@ -664,7 +675,7 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
               </p>
               {process.env.TRADE_PLATFORM_LITE === "1" ? (
                 <p className="empty-notice" role="note" aria-label="Lite research limitations">
-                  Development-only research on a short historical sample
+                  {synthetic ? "Development-only research on generated synthetic bars" : "Development-only research on a short historical sample"}
                   {summary.datasets.filter((ref) => ref.resolution === "RESEARCH_WINDOW_CATALOGUE").map((ref) => (
                     <span key={ref.dataset_version_id}>: {ref.symbol}, {ref.first_utc_day}..{ref.last_utc_day}
                       {ref.first_utc_day && ref.last_utc_day
@@ -698,7 +709,7 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
                 <FrozenCandidates detail={detail} params={params} />
               </section>
               <ProvenancePanel
-                source={`strategy_lab_read_model_v1: study ${summary.study_id}`}
+                source={`strategy_lab_read_model_v1: ${synthetic ? "synthetic fixture " : ""}study ${summary.study_id}`}
                 recordId={summary.study_id}
                 version={String(detail.strategy.execution_convention ?? "strategy-lab-study-v1")}
                 datasetVersion={summary.datasets.map((ref) => `${ref.role} ${ref.dataset_version_id} (${ref.evidence_tier})`).join("; ") || undefined}
@@ -722,6 +733,37 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
         <HeatmapPanel detail={detail} study={studyOnScreen} metricKeys={metricKeys} params={params} fixed={heatFixed}
           result={heatmapResult} crossMismatch={analyticsMismatch} />
       ) : null}
+
+      {studyId ? (() => {
+        const view = robustnessResult?.state === "AVAILABLE" ? robustnessResult.value : undefined;
+        const mismatch = view ? evidenceMismatch(view.evidence, studyOnScreen) : null;
+        const unavailableText = !heatMetric
+          ? "No stored metric selected: choose one to read parameter stability. Nothing is defaulted."
+          : !robustnessResult ? "UNAVAILABLE"
+            : !view ? stateText(robustnessResult)
+              : mismatch ? `EVIDENCE MISMATCH: ${mismatch}; parameter stability is not shown.`
+                : !robustnessMarkersIntact(view) ? "UNAVAILABLE: the response lacks the gross / no-verdict / holdout-not-read markers; not shown."
+                  : null;
+        return (
+          <StrategyRobustnessPanel metricLabel={heatMetric ? metricLabel(heatMetric) : null} view={view} unavailableText={unavailableText}>
+            <form method="GET" action="/strategy-lab#robustness" className="filter-bar" aria-label="Parameter stability metric">
+              <Carry params={params} keys={["study", "family", "instrument", "study_offset", "sort", "dir", "outcome", "frozen", "offset", "limit", "hx", "hy", "hf"]} />
+              <div className="filter-groups">
+              <div className="filter-item">
+                <label htmlFor="robustness-metric" className="filter-label">Stored metric</label>
+                <select id="robustness-metric" name="hm" defaultValue={params.hm ?? ""} className="filter-select">
+                  <option value="">Select a metric</option>
+                  {metricKeys.map((key) => <option key={key} value={key}>{metricLabel(key)}</option>)}
+                </select>
+              </div>
+              </div>
+              <div className="filter-actions">
+              <button type="submit" className="filter-apply-btn">Show parameter stability</button>
+              </div>
+            </form>
+          </StrategyRobustnessPanel>
+        );
+      })() : null}
 
       {studyId ? (
         <BreakEvenPanel study={studyOnScreen} result={breakEvenResult} crossMismatch={analyticsMismatch} />

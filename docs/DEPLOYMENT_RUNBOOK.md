@@ -1,5 +1,157 @@
 # Deployment Runbook
 
+## Phase 1A synthetic browser acceptance
+
+Run this development check on Codex Cloud (Linux) with the repository's Python
+development/analytics dependencies, frozen web dependencies, Docker's local
+`postgres:16-alpine` image and Chromium installed. Use the existing environment
+setup for dependency installation. From the repository root:
+
+```sh
+(cd web && NEXT_TELEMETRY_DISABLED=1 pnpm exec next build)
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium \
+  .venv/bin/python -m scripts.run_phase1a_acceptance
+```
+
+Omit `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if Playwright's own Chromium is installed.
+The runner creates a new container, roles, test credentials, working directory
+and loopback service endpoints. It never uses an existing database or historical
+archive. The production dashboard build is started against an isolated synthetic
+API in Lite read-only mode. The browser checks the authenticated terminal,
+chart and persisted Strategy Lab results twice around a service restart. Then
+the seeder repeats the same study to prove canonical identity and result parity.
+SQL privilege tests run independently of the reader's read-only session default.
+
+The JSON output is an acceptance receipt with dataset/study/manifest identities,
+trial outcomes, resource measurements and replay results. Redirect stdout to
+retain it locally. Services, fixture files and the disposable database are
+cleaned up after the run. The single seed process is capped at 120 seconds
+and checked against a 1 GiB RSS ceiling. This check covers the synthetic
+engineering path only. Keep the fixture out of historical and deployment
+evidence. The test does not qualify a production image.
+
+## Phase 1B single-day replay
+
+Status on 2026-12-04: **blocked for real data acquisition**. The predeclared
+source is Bybit linear perpetual BTCUSDT for **2026-08-01 UTC**, before the
+untouched holdout. The exact [archive URL](https://public.bybit.com/trading/BTCUSDT/BTCUSDT2026-08-01.csv.gz)
+responded HTTP 200 to HEAD, with 18,398,916 compressed bytes, Last-Modified
+2026-08-02 01:09:10 UTC and ETag `"3f78fb0f7cc9902007d701cbf6c6d2c9-3"`.
+Only headers were obtained. The ETag is opaque. Last-Modified is HTTP
+metadata. Neither establishes content integrity or historical publication time.
+
+The [Bybit terms PDF](https://www.bybit.com/common-static/compliance/legal/BYBIT/50238b348662616a6b9c36dc408b0298.pdf)
+linked from the official legal catalog includes restrictions on download and
+retrieval in §6.3(k) and on reproductions and derivatives in §§40.1 and 40.4(a)
+in the version applicable on the check date. The applicability to this archive
+and the account's jurisdiction and any overriding archive grant are unresolved.
+Obtain official, applicable permission covering acquisition, private cloud
+retention of originals, bar derivation and authenticated personal display.
+Retain the clause or provider reference with the source admission. Public
+visibility and technical access alone do not authorize any of these uses.
+
+Other sources were considered. Binance publishes daily files but no explicit
+dataset license was established. Kraken's official packages are full or
+quarterly and do not fit the single-day byte budget. Coin Metrics offers
+CC BY-NC 4.0 datasets, but those daily datasets do not provide the required
+venue-level BTCUSDT executions compatible with this contract. The official
+[Coinbase market-data terms](https://www.coinbase.com/legal/market_data)
+allow narrow personal/research access subject to display and manipulation
+restrictions, and a Coinbase product is not this underlying venue contract.
+[Deribit](https://docs.deribit.com/) offers a time-filtered public trades API,
+but its instrument and exchange would change and this check did not establish
+a comparable private retention and display grant. Do not silently substitute
+provider, product, or date.
+
+### Zero-cost alternative selected for admission
+
+Tardis.dev documents keyless access to the first UTC day of each month.
+The official [exchange metadata](https://api.tardis.dev/v1/exchanges/bybit)
+lists Bybit Derivatives `BTCUSDT` as a perpetual instrument with trades.
+The candidate keeps the original instrument, venue and date, but changes the
+delivery source to a vendor recording. The API documents 404 for HEAD and
+an MD5 response header for downloads. File size and byte availability remain
+unproven; there has been no market-data GET. If approved, use bounded
+streaming, verify the publisher digest and record an independent SHA-256.
+
+The [Tardis data licence](https://docs.tardis.dev/legal/terms-of-service.md)
+expressly applies to free samples. Permitted Use includes internal and
+personal research. Clauses 9.1–9.2 allow download, storage, derivation and
+viewing by the customer, with no external charting or sharing. Clause 9.4
+provides continued/perpetual use subject to the agreement and upstream
+restrictions. Clause 9.6 permits confidential cloud processing on behalf of
+the customer. These are dataset terms, independent of any client software
+license. No Belgium-specific exclusion was found in the cited license.
+Applicability and any upstream restrictions still need to be confirmed for
+the owner and this dataset. Keep bytes and artifacts out of public GitHub
+and shared services. [Dataset documentation](https://docs.tardis.dev/downloadable-csv-files/api.md)
+
+The earlier Tardis source contract (Phase 3D.9S.2B) authorizes schema
+semantics only and expressly excludes historical acquisition. Owner
+admission must accept the terms and name the exact Tardis sample, scope,
+and confidential cloud use under CONTRIBUTING.md. Do not activate a
+subscription or supply credentials. Retain the original direct-archive
+preselection, and give any admitted Tardis input a different provider and
+dataset identity. Keep exchange event and vendor recorder timestamps
+separate. Neither establishes historical CSV publication timing. Use the
+existing Decimal aggregation, storage and chart layers after source-specific
+field/ordering and duplicate validation. Do not relabel the vendor CSV as
+the Bybit archive or enable research scoring.
+
+The offline input contract uses the original archive and canonical acquisition
+manifest. Public mode currently fails closed even when given a reference.
+When rights are established, qualify acquisition and the admitted real
+archive separately before enabling public mode. The synthetic probe verifies
+compressed and decompressed SHA-256, preserves source metadata and reports
+coverage. It uses the canonical strict parser, Decimal bars and immutable
+research window. From the repository root, reproduce it with the Phase 1A
+toolchain and a current dashboard build:
+
+```sh
+probe=$(mktemp -d)
+.venv/bin/python - "$probe" <<'PYTHON'
+import json
+import subprocess
+import sys
+from pathlib import Path
+from tests.test_phase1b_replay import write_probe_input
+
+root = Path(sys.argv[1])
+raw, manifest = write_probe_input(root)
+receipts = []
+for name in ("first", "repeat"):
+    result = subprocess.check_output(
+        [sys.executable, "-m", "scripts.phase1b_replay", "--mode", "probe",
+         "--archive", str(raw), "--source-manifest", str(manifest),
+         "--output", str(root / name)],
+        text=True, timeout=120,
+    )
+    receipts.append(json.loads(result))
+keys = ("dataset_id", "dataset_content_hash", "chart_manifest_hash",
+        "bar_logical_content_hash", "coverage", "source")
+assert all(receipts[0][key] == receipts[1][key] for key in keys)
+PYTHON
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium \
+  .venv/bin/python -m scripts.run_phase1b_acceptance "$probe/first"
+```
+
+The Codex probe retained 1,440 complete minutes from 2,880 generated trades in
+both runs. The first run used about 0.73 seconds and 98 MiB peak RSS. The browser
+accepted 24 hourly candles. These resource measurements apply to the generated
+probe. The compressed input (128 MiB), expansion (1 GiB), and trade-row
+(750,000) limits are conservative admission bounds and do not qualify the
+publisher's file or establish its peak memory. A real archive that exceeds a
+bound must be refused pending separate evidence and review.
+
+As in Phase 1A, use a checkout without dashboard dotenv files. The browser
+acceptance reads the conformed series in both direct API and authenticated UI
+paths and verifies no chart fallback, study results, command submission or
+live execution. The source event clock and unknown publication lag remain
+separate. No decision-time, scoring or net return authority is added. Do not
+put archive bytes, private permissions or credentials in Git, CI artifacts or
+the dashboard. Use an admitted local input and resource budget before starting
+any real replay.
+
 ## Research Terminal Lite
 
 ### Hosted readiness after the three-study phase (P0.4D.1)

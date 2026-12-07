@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { getWorkspaceContext, getRiskDecisions, stateText, utc } from "../../lib/data-access";
+import { getWorkspaceContext, getRiskDecisions, getSreEvidence, stateText, utc } from "../../lib/data-access";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { FilterBar } from "../../components/filter-bar";
 import { DataTable } from "../../components/data-table";
 import { Pagination } from "../../components/pagination";
 import { StatusBadge } from "../../components/status-badge";
 import { KeyValueGrid } from "../../components/key-value-grid";
+import { PaperRiskStrip } from "../../components/paper-risk-strip";
 import { ProvenancePanel } from "../../components/provenance-panel";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,8 @@ export default async function RiskPage({
   const limit = Number(resolvedParams?.limit ?? 20) || 20;
 
   const ctx = await getWorkspaceContext();
+  const sreResult = await getSreEvidence(ctx);
+  const sre = sreResult.state === "AVAILABLE" ? sreResult.value : undefined;
   const riskResult = await getRiskDecisions(ctx, {
     approved: approvedFilter === "true" ? true : approvedFilter === "false" ? false : undefined,
     has_reservation: hasReservationFilter === "true" ? true : hasReservationFilter === "false" ? false : undefined,
@@ -66,6 +69,8 @@ export default async function RiskPage({
         status={riskResult.state}
         asOf={ctx.evidenceTime}
       />
+
+      <PaperRiskStrip killSwitchState={sre?.kill_switch_state} riskStatus={sre?.risk_status} />
 
       <section aria-label="Risk Summary" className="panel">
         <h2>Risk Summary (current page)</h2>
