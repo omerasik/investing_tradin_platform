@@ -98,7 +98,7 @@ class StrategyLabParameterRobustnessTests(unittest.TestCase):
         self.assertEqual(view.reasons, ["TRIAL_PARAMETERS_OUTSIDE_RECORDED_SPACE"])
         view, _ = self._read([self._row("0", "1", "p", "1e101")])
         self.assertEqual(view.state, "UNAVAILABLE")
-        self.assertTrue(view.reasons[0].startswith("EVALUATOR_REFUSED:"))
+        self.assertEqual(view.reasons, ["EVALUATOR_REFUSED"])
 
     def test_view_cannot_claim_net_or_verdict(self) -> None:
         view, _ = self._read([self._row("0", "1", "p", "1")])

@@ -1292,8 +1292,9 @@ def read_strategy_lab_parameter_robustness_v1(cursor: _Cursor, study_id: UUID, *
                            excluded_trial_count=excluded)
     try:
         result = parameter_robustness_v1(space=space, metric_name=metric, metrics_by_space_index=recorded)
-    except ParameterRobustnessErrorV1 as error:
-        return unavailable(f"EVALUATOR_REFUSED:{error}", planned_point_count=space.cardinality,
+    except ParameterRobustnessErrorV1:
+        # Fixed reason code only: exception text is never copied into the response.
+        return unavailable("EVALUATOR_REFUSED", planned_point_count=space.cardinality,
                            excluded_trial_count=excluded)
     return StrategyLabParameterRobustnessView(
         state="AVAILABLE", evidence=evidence, metric=metric, reasons=[], assessed_axes=result.assessed_axes,
