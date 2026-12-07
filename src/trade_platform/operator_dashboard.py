@@ -25,6 +25,7 @@ from .instrument_chart_v1 import (
     find_chart_series_v1,
     list_chart_series_v1,
 )
+from .opportunity_review_v1 import OpportunityReviewPage, read_opportunity_review_v1
 from .persistence import PostgresDatabase
 from .real_market_data_provenance_v1 import (
     STATUS_SYNTHETIC as PROVENANCE_STATUS_SYNTHETIC,
@@ -1385,6 +1386,10 @@ class PostgresOperatorDashboardQueries:
             except StrategyLabObjectNotFound as error:
                 raise DashboardObjectNotFound(str(error)) from error
         return self._read(operation)
+
+    def opportunity_review(self, *, limit: int = 50) -> OpportunityReviewPage:
+        """Bounded read-only review queue: identity, provenance and missing evidence; no rank, score or size."""
+        return self._read(lambda cursor: read_opportunity_review_v1(cursor, limit=limit))
 
     def terminal_overview(self) -> TerminalOverview:
         """UI-2 command center: counts, cycle, owner gates and the authority legend."""
