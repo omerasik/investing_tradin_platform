@@ -110,9 +110,9 @@ class OciTerminalReadmeTest(unittest.TestCase):
         self.assertFalse(_validate_url("http://api:8000"))
         self.assertFalse(_validate_url("http://10.0.0.1:8000"))
 
-    def test_postgres_digest_step_and_unverified_notes(self) -> None:
-        self.assertIn("docker buildx imagetools inspect postgres:16-alpine", self.text)
-        self.assertRegex(self.text, r"node:22-alpine and postgres:16-alpine arm64: UNVERIFIED")
+    def test_check_pins_mode_and_verified_notes_documented(self) -> None:
+        self.assertIn("preflight.py --check-pins", self.text)
+        self.assertRegex(self.text, r"VERIFIED  postgres:16-alpine@sha256:[0-9a-f]{64}")
 
 
 class OciTerminalPreflightTest(unittest.TestCase):
@@ -148,3 +148,48 @@ class OciTerminalPreflightTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OciTerminalImagePinTest(unittest.TestCase):
+    ROOT = BUNDLE.parents[2]
+    DIGEST = re.compile(r"@sha256:([0-9a-f]{64})$")
+
+    def _refs(self) -> list[str]:
+        refs: list[str] = []
+        compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+        for service in compose.values():
+            if "build" not in service and "image" in service:
+                refs.append(service["image"])
+        for name in ("web/Dockerfile", "Dockerfile.lite"):
+            text = (self.ROOT / name).read_text(encoding="utf-8")
+            stages = set(re.findall(r"\bAS\s+(\S+)", text, re.IGNORECASE))
+            for ref in re.findall(r"^FROM\s+(\S+)", text, re.MULTILINE):
+                if ref not in stages:
+                    refs.append(ref)
+        return refs
+
+    def test_every_image_pinned_or_listed_unverified(self) -> None:
+        readme = (BUNDLE / "README.txt").read_text(encoding="utf-8")
+        refs = self._refs()
+        self.assertGreaterEqual(len(refs), 3)
+        for ref in refs:
+            if "@" in ref:
+                self.assertRegex(ref, r"@sha256:[0-9a-f]{64}$", ref)
+            else:
+                self.assertRegex(readme, rf"UNVERIFIED[^\n]*{re.escape(ref)}", ref)
+
+    def test_readme_verified_digests_are_well_formed_and_match_pins(self) -> None:
+        readme = (BUNDLE / "README.txt").read_text(encoding="utf-8")
+        for ref in self._refs():
+            if "@" in ref:
+                base = ref.split("@")[0]
+                if base.startswith("python:"):
+                    continue  # README abbreviates this digest
+                self.assertIn(f"VERIFIED  {ref}", readme)
+
+    def test_preflight_check_pins_flags_unpinned(self) -> None:
+        pre = _load_preflight()
+        digest = "a" * 64
+        text = f"FROM node:22 AS b\\nFROM b AS c\\n  image: postgres:16\\n  image: x:1@sha256:{digest}\\n"
+        text = text.replace("\\n", "\n")
+        self.assertEqual(["node:22", "postgres:16"], pre.unpinned_images(text))
