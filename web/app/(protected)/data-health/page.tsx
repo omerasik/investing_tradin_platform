@@ -15,6 +15,7 @@ import { FilterBar } from "../../components/filter-bar";
 import { DataTable } from "../../components/data-table";
 import { Pagination } from "../../components/pagination";
 import { KeyValueGrid } from "../../components/key-value-grid";
+import { ResearchStatusBadge } from "../../components/research-status-badge";
 import { ProvenancePanel } from "../../components/provenance-panel";
 
 export const dynamic = "force-dynamic";
@@ -183,6 +184,7 @@ export default async function DataHealthPage({
                   <th scope="col">Blocking?</th>
                   <th scope="col">Policy Version</th>
                   <th scope="col">Findings Count</th>
+                  <th scope="col">Evidence Class</th>
                 </tr>
               </thead>
               <tbody>
@@ -223,6 +225,9 @@ export default async function DataHealthPage({
                     </td>
                     <td className="tabular-num">
                       <strong>{assessment.findings.length}</strong> findings
+                    </td>
+                    <td title={assessment.provenance_reasons.join(", ")}>
+                      <ResearchStatusBadge classification={assessment.evidence_classification} syntheticFlag={assessment.synthetic_demo} />
                     </td>
                   </tr>
                 ))}

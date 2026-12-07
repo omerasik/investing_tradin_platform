@@ -213,7 +213,7 @@ export default async function MarketsPage({
                       <QualityStateBadge status={dataset.status} />
                     </td>
                     <td title={dataset.provenance_reasons.join(", ")}>
-                      <ResearchStatusBadge classification={dataset.evidence_classification} />
+                      <ResearchStatusBadge classification={dataset.evidence_classification} syntheticFlag={dataset.synthetic_demo} />
                     </td>
                   </tr>
                 ))}

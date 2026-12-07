@@ -1,12 +1,12 @@
-export function ResearchStatusBadge({ classification }: { classification: string }) {
-  const upper = classification.toUpperCase();
-  let badgeClass = "badge badge-unavailable";
-  if (upper.includes("SYNTHETIC")) {
-    badgeClass = "badge badge-warning";
-  } else if (upper.includes("REAL_DATA")) {
-    badgeClass = "badge badge-available";
-  } else if (upper.includes("UNAVAILABLE")) {
-    badgeClass = "badge badge-unavailable";
-  }
-  return <span className={badgeClass}>{classification}</span>;
+import { EVIDENCE_CLASS_BADGE, EVIDENCE_CLASS_LABEL, evidenceClass } from "../lib/evidence-class";
+
+/** Plain-text class plus colour, so evidence class never depends on colour alone; the raw backend value stays visible. */
+export function ResearchStatusBadge({ classification, syntheticFlag }: { classification: string; syntheticFlag?: boolean }) {
+  const kind = evidenceClass(classification, syntheticFlag);
+  return (
+    <span className={EVIDENCE_CLASS_BADGE[kind]} data-evidence-class={kind}>
+      <strong>{EVIDENCE_CLASS_LABEL[kind]}</strong>
+      <small>{classification}</small>
+    </span>
+  );
 }
