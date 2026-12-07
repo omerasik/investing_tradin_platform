@@ -78,6 +78,7 @@ const queryTargets: Record<string, { allowed: string[]; required?: string[] }> =
   },
   "/operator-dashboard/sre-overview": { allowed: ["service_version_id"] },
   "/operator-dashboard/strategy-lab/studies": { allowed: ["limit", "offset", "strategy_family", "instrument"] },
+  "/operator-dashboard/opportunity-review": { allowed: ["limit"] },
   "/operator-dashboard/research-terminal/reruns": { allowed: ["limit"] },
   "/operator-dashboard/research-terminal/validation": { allowed: ["limit"] },
   "/operator-dashboard/research-terminal/walk-forward": { allowed: ["limit", "study_id"] },

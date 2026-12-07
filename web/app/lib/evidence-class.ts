@@ -32,3 +32,11 @@ export const EVIDENCE_CLASS_BADGE: Record<EvidenceClass, string> = {
   CONFLICT: "badge badge-danger",
   UNVERIFIED: "badge badge-unavailable",
 };
+
+/** One class for a set of records: a synthetic one always wins; a mixed or empty set is never "real". */
+export function combinedEvidenceClass(classifications: readonly string[]): EvidenceClass | null {
+  if (classifications.length === 0) return null;
+  const kinds = classifications.map((value) => evidenceClass(value));
+  if (kinds.includes("SYNTHETIC")) return "SYNTHETIC";
+  return kinds.every((kind) => kind === kinds[0]) ? kinds[0] : "UNVERIFIED";
+}
