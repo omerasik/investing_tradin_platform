@@ -21,20 +21,23 @@ from trade_platform.bybit_public_archive_v1 import (
 from trade_platform.research_data_plane_v1 import ResearchFrameStoreV1
 
 
-def write_probe_input(root: Path, text: str | None = None) -> tuple[Path, Path]:
+def write_probe_input(
+    root: Path, text: str | None = None, symbol: str = phase.SYMBOL,
+) -> tuple[Path, Path]:
     """Generate an in-memory archive fixture, never a publisher claim."""
     contract = bybit_public_trade_archive_contract_v1()
-    file_name = contract.file_name(phase.SYMBOL, phase.DAY)
+    file_name = contract.file_name(symbol, phase.DAY)
     raw = root / file_name
     source = root / "synthetic-probe-source.manifest.json"
-    clear = (text if text is not None else day_csv(phase.DAY, 37)).encode("utf-8")
+    body = text if text is not None else day_csv(phase.DAY, 37).replace(",BTCUSDT,", f",{symbol},")
+    clear = body.encode("utf-8")
     compressed = gzip.compress(clear, mtime=0)
     raw.write_bytes(compressed)
     manifest = ArchiveFileManifestV1(
         source_id=str(contract.source_id),
-        symbol=phase.SYMBOL,
+        symbol=symbol,
         utc_day=phase.DAY.isoformat(),
-        url=contract.url(phase.SYMBOL, phase.DAY),
+        url=contract.url(symbol, phase.DAY),
         file_name=file_name,
         bytes=len(compressed),
         sha256=hashlib.sha256(compressed).hexdigest(),
@@ -159,3 +162,41 @@ class Phase1BReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid_or_truncated_gzip"):
             phase.replay(raw, manifest, self.root / "refused", mode="probe")
         self.assertFalse((self.root / "refused").exists())
+
+    def test_eth_and_sol_probes_are_deterministic_and_distinct_per_symbol(self) -> None:
+        hashes = ("dataset_id", "dataset_content_hash", "chart_manifest_hash", "bar_logical_content_hash")
+        receipts: dict[str, dict[str, object]] = {}
+        for symbol in phase.ALLOWED_SYMBOLS:
+            root = self.root / symbol
+            root.mkdir()
+            raw, manifest = write_probe_input(root, symbol=symbol)
+            with patch("urllib.request.urlopen", side_effect=AssertionError("network is not permitted")):
+                first = phase.replay(raw, manifest, root / "first", mode="probe", symbol=symbol)
+                second = phase.replay(raw, manifest, root / "second", mode="probe", symbol=symbol)
+            self.assertEqual([first[key] for key in hashes], [second[key] for key in hashes])
+            self.assertEqual(first["symbol"], symbol)
+            self.assertEqual(first["source"]["symbol"], symbol)
+            self.assertEqual(first["coverage"]["bars"], 1440)
+            self.assertEqual(first["status"], "PROBE_ONLY")
+            receipts[symbol] = first
+        # Identical synthetic bars may share a logical hash; symbol-bound identities may not.
+        for key in hashes[:3]:
+            self.assertEqual(len({receipts[s][key] for s in phase.ALLOWED_SYMBOLS}), 3, key)
+
+    def test_symbol_mismatch_with_source_manifest_is_refused(self) -> None:
+        raw, manifest = write_probe_input(self.root, symbol="ETHUSDT")
+        for symbol in ("BTCUSDT", "SOLUSDT"):
+            with self.subTest(symbol=symbol), self.assertRaisesRegex(
+                ValueError, "source_manifest_not_predeclared_day"
+            ):
+                phase.replay(raw, manifest, self.root / "refused", mode="probe", symbol=symbol)
+            self.assertFalse((self.root / "refused").exists())
+
+    def test_unknown_symbol_is_refused_before_any_work(self) -> None:
+        raw, manifest = write_probe_input(self.root)
+        for symbol in ("XRPUSDT", "btcusdt", "", "BTCUSDT ", "../BTCUSDT"):
+            with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, "phase1b_symbol_not_allowed"):
+                phase.replay(raw, manifest, self.root / "refused", mode="probe", symbol=symbol)
+            self.assertFalse((self.root / "refused").exists())
+        with self.assertRaisesRegex(ValueError, "phase1b_symbol_not_allowed"):
+            phase.replay(raw, manifest, self.root / "refused", mode="public", symbol="XRPUSDT")

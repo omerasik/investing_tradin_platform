@@ -1,4 +1,4 @@
-"""Probe one predeclared BTCUSDT day using a local synthetic archive.
+"""Probe one predeclared day for an allow-listed symbol using a local synthetic archive.
 
 This offline probe preserves the archive contract and canonical identities.
 Public-source replay remains disabled until source rights are verified.
@@ -26,7 +26,8 @@ if TYPE_CHECKING:
     from trade_platform.research_data_plane_v1 import FrameManifestV1, ResearchFrameStoreV1
 
 
-SYMBOL = "BTCUSDT"
+SYMBOL = "BTCUSDT"  # default symbol
+ALLOWED_SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 DAY = date(2026, 8, 1)
 BAR_COUNT = 1440
 MAX_COMPRESSED_BYTES = 128 * (1 << 20)
@@ -39,6 +40,12 @@ MAX_OUTPUT_BYTES = MAX_COMPRESSED_BYTES + 16 * (1 << 20)
 CHUNK_BYTES = 1 << 20
 RECEIPT_NAME = "phase1b-replay.json"
 SCHEMA_VERSION = "phase1b-public-day-replay-v1"
+
+
+def _require_symbol(symbol: object) -> str:
+    if type(symbol) is not str or symbol not in ALLOWED_SYMBOLS:
+        raise ValueError("phase1b_symbol_not_allowed")
+    return symbol
 
 
 def _local_file(path: Path) -> None:
@@ -55,7 +62,7 @@ def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return value
 
 
-def _source_manifest(path: Path) -> ArchiveFileManifestV1:
+def _source_manifest(path: Path, symbol: str) -> ArchiveFileManifestV1:
     from trade_platform.bybit_public_archive_v1 import (
         ArchiveFileManifestV1,
         bybit_public_trade_archive_contract_v1,
@@ -73,10 +80,10 @@ def _source_manifest(path: Path) -> ArchiveFileManifestV1:
     contract = bybit_public_trade_archive_contract_v1()
     if (
         manifest.source_id != str(contract.source_id)
-        or manifest.symbol != SYMBOL
+        or manifest.symbol != symbol
         or manifest.utc_day != DAY.isoformat()
-        or manifest.file_name != contract.file_name(SYMBOL, DAY)
-        or manifest.url != contract.url(SYMBOL, DAY)
+        or manifest.file_name != contract.file_name(symbol, DAY)
+        or manifest.url != contract.url(symbol, DAY)
     ):
         raise ValueError("phase1b_source_manifest_not_predeclared_day")
     for value, maximum in (
@@ -179,7 +186,7 @@ def _coverage(store: ResearchFrameStoreV1, manifest: FrameManifestV1, expected_t
     return {"bars": len(seen), "expected_bars": BAR_COUNT, "missing_minutes": missing, "trades": trades}
 
 
-def _replay(archive: Path, manifest: ArchiveFileManifestV1, stage: Path) -> dict[str, Any]:
+def _replay(archive: Path, manifest: ArchiveFileManifestV1, stage: Path, symbol: str) -> dict[str, Any]:
     from trade_platform.bybit_public_archive_v1 import (
         ARCHIVE_BAR_SEMANTIC_VERSION_V1,
         ARCHIVE_NORMALIZATION_SEMANTIC_VERSION_V1,
@@ -196,7 +203,7 @@ def _replay(archive: Path, manifest: ArchiveFileManifestV1, stage: Path) -> dict
 
     source = bybit_public_trade_archive_contract_v1()
     archive_root = stage / "archive"
-    raw, _, manifest_path = _file_paths(archive_root, source, SYMBOL, DAY)
+    raw, _, manifest_path = _file_paths(archive_root, source, symbol, DAY)
     _copy_verified_input(archive, raw, manifest)
     trade_rows = _verify_expansion(raw, manifest)
     manifest_path.write_text(json.dumps(asdict(manifest), sort_keys=True), encoding="utf-8")
@@ -204,7 +211,7 @@ def _replay(archive: Path, manifest: ArchiveFileManifestV1, stage: Path) -> dict
     day = derive_archive_day_bars_v1(archive_root, manifest, store=store)
     coverage = _coverage(store, store.load_manifest(day.bar_frame_manifest_hash), trade_rows)
     dataset = build_research_bar_dataset_v1(
-        archive_root, SYMBOL, DAY, DAY, store=store, require_continuous=True,
+        archive_root, symbol, DAY, DAY, store=store, require_continuous=True,
     )
     verified = load_research_bar_dataset_v1(store, dataset.dataset_version_id)
     if dataset != verified:
@@ -214,7 +221,7 @@ def _replay(archive: Path, manifest: ArchiveFileManifestV1, stage: Path) -> dict
         "status": "PROBE_ONLY",
         "data_origin": "SYNTHETIC_PROBE",
         "evidence_tier": "SYNTHETIC",
-        "symbol": SYMBOL,
+        "symbol": symbol,
         "utc_day": DAY.isoformat(),
         "dataset_id": str(dataset.dataset_version_id),
         "dataset_content_hash": dataset.content_hash,
@@ -247,8 +254,10 @@ def _peak_rss_bytes() -> int | None:
 
 def replay(
     archive: Path, source_manifest: Path, output: Path, *, mode: str, authorization_reference: str | None = None,
+    symbol: str = SYMBOL,
 ) -> dict[str, Any]:
     """Publish a bounded sealed synthetic root from an offline probe receipt."""
+    _require_symbol(symbol)
     if mode not in {"probe", "public"}:
         raise ValueError("phase1b_invalid_replay_mode")
     if mode == "public":
@@ -258,14 +267,14 @@ def replay(
     if output.parent.resolve() != output.parent.absolute() or not output.parent.is_dir():
         raise ValueError("phase1b_requires_existing_unlinked_output_parent")
 
-    manifest = _source_manifest(source_manifest)
+    manifest = _source_manifest(source_manifest, symbol)
     start, cpu = time.perf_counter(), time.process_time()
     output.mkdir(mode=0o700, exist_ok=False)
     try:
         with tempfile.TemporaryDirectory(prefix=".phase1b-", dir=output.parent) as temp:
             stage = Path(temp) / "sealed"
             stage.mkdir(mode=0o700)
-            receipt = _replay(archive, manifest, stage)
+            receipt = _replay(archive, manifest, stage, symbol)
             storage = sum(path.stat().st_size for path in stage.rglob("*") if path.is_file())
             receipt["storage"]["artifact_bytes_before_receipt"] = storage
             receipt["measurements"] = {
@@ -291,6 +300,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mode", choices=("probe", "public"), required=True)
     parser.add_argument("--authorization-reference")
+    parser.add_argument("--symbol", default=SYMBOL)
     args = parser.parse_args()
     for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
         os.environ[variable] = "1"
@@ -300,7 +310,7 @@ def main() -> None:
     pa.set_io_thread_count(1)
     result = replay(
         args.archive, args.source_manifest, args.output, mode=args.mode,
-        authorization_reference=args.authorization_reference,
+        authorization_reference=args.authorization_reference, symbol=args.symbol,
     )
     print(json.dumps(result, sort_keys=True))
 
