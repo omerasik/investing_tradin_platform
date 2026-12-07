@@ -5,6 +5,7 @@ import {
   getChartCandles,
   getChartSeries,
   getChartSeriesCatalog,
+  getHistoricalDatasets,
   getWorkspaceContext,
   stateText,
   utc,
@@ -15,6 +16,9 @@ import { QualityStateBadge } from "../../components/quality-state-badge";
 import { KeyValueGrid } from "../../components/key-value-grid";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { MarketChart, type MarketChartPoint } from "../../components/market-chart";
+import { EVIDENCE_CLASS_BADGE, EVIDENCE_CLASS_LABEL, evidenceClass } from "../../lib/evidence-class";
+import { MarketOverview } from "../../components/market-overview";
+import { ageText, overviewRows } from "../../lib/terminal-overview";
 import { decimalText } from "../../lib/decimal-text";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
 import { isPhase1BArchiveReplay, isSyntheticTerminalFixture } from "../../dashboard-config";
@@ -47,13 +51,6 @@ const UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT"] as const;
 const STEP_SECONDS: Record<string, number> = { "1m": 60, "1h": 3_600, "4h": 14_400, "1d": 86_400 };
 const DEFAULT_TIMEFRAME = process.env.TRADE_PLATFORM_LITE === "1" ? "1h" : "1d";
 
-function ageText(from: string | null | undefined, to: string): string {
-  if (!from) return "UNAVAILABLE";
-  const hours = (Date.parse(to) - Date.parse(from)) / 3_600_000;
-  if (Number.isNaN(hours)) return "UNAVAILABLE";
-  return hours >= 48 ? `${Math.floor(hours / 24)} days` : `${Math.max(0, Math.floor(hours))} hours`;
-}
-
 export default async function ChartPage({
   searchParams,
 }: {
@@ -63,7 +60,10 @@ export default async function ChartPage({
   const synthetic = isSyntheticTerminalFixture();
   const replay = isPhase1BArchiveReplay();
   const ctx = await getWorkspaceContext();
-  const catalogResult = await getChartSeriesCatalog(ctx);
+  const [catalogResult, datasetsResult] = await Promise.all([
+    getChartSeriesCatalog(ctx),
+    getHistoricalDatasets(ctx, { limit: 200, offset: 0 }),
+  ]);
   const catalog = catalogResult.state === "AVAILABLE" ? catalogResult.value.items : [];
   const windows = catalog.filter((item) => item.window);
   const context = terminalContext(params?.terminal_context);
@@ -85,6 +85,10 @@ export default async function ChartPage({
     if (end) query.set("end", end);
     return `/chart?${query.toString()}`;
   }
+  const selectedDataset = selected && datasetsResult.state === "AVAILABLE"
+    ? datasetsResult.value.items.find((d) => d.dataset_version_id === selected.dataset_version_id) : undefined;
+  // Unmatched dataset -> unverified; the synthetic fixture flag always wins.
+  const selectedClass = evidenceClass(selectedDataset?.evidence_classification, synthetic || selectedDataset?.synthetic_demo === true);
   const timeframes = selected?.timeframes ?? [];
   const timeframe = timeframes.includes(params?.tf ?? "") ? params!.tf! : timeframes.includes(DEFAULT_TIMEFRAME) ? DEFAULT_TIMEFRAME : timeframes[0];
 
@@ -175,6 +179,13 @@ export default async function ChartPage({
           </nav>
         )}
 
+        {selected && (
+          <p role="note" aria-label="Dataset evidence class">
+            Evidence class: <span className={EVIDENCE_CLASS_BADGE[selectedClass]}>{EVIDENCE_CLASS_LABEL[selectedClass]}</span>
+            {selectedDataset ? null : " (no sealed dataset record matched this series)"}
+            {" "}&middot; Coverage limited to {selected.window ? `${selected.window.first_utc_day}..${selected.window.last_utc_day}` : "the catalogued frame"}; nothing outside it is shown.
+          </p>
+        )}
         {selected && (
           <p className="chart-historical-notice" role="note">
             <strong>{synthetic ? "SYNTHETIC RESEARCH BARS" : "HISTORICAL RESEARCH BARS: NOT LIVE PRICES."}</strong>{" "}
@@ -348,6 +359,9 @@ export default async function ChartPage({
           <p className="empty-notice">
             {catalogResult.state === "AVAILABLE" ? "No chartable bar frame is catalogued." : stateText(catalogResult)}
           </p>
+        )}
+        {catalog.length > 0 && (
+          <MarketOverview rows={overviewRows(catalog, datasetsResult.state === "AVAILABLE" ? datasetsResult.value.items : [], ctx.evidenceTime, synthetic)} />
         )}
       </article>
     </div>

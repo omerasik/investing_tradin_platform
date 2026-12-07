@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { getWorkspaceContext, getPortfolioConstructionRunDiscovery, getPortfolioConstructionRun, stateText, utc } from "../../lib/data-access";
+import { getWorkspaceContext, getPortfolioConstructionRunDiscovery, getPortfolioConstructionRun, getSreEvidence, stateText, utc } from "../../lib/data-access";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { FilterBar } from "../../components/filter-bar";
 import { DataTable } from "../../components/data-table";
 import { Pagination } from "../../components/pagination";
 import { StatusBadge } from "../../components/status-badge";
 import { KeyValueGrid } from "../../components/key-value-grid";
+import { PaperRiskStrip } from "../../components/paper-risk-strip";
 import { ProvenancePanel } from "../../components/provenance-panel";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,8 @@ export default async function PortfolioPage({
   const limit = Number(resolvedParams?.limit ?? 20) || 20;
 
   const ctx = await getWorkspaceContext();
+  const sreResult = await getSreEvidence(ctx);
+  const sre = sreResult.state === "AVAILABLE" ? sreResult.value : undefined;
   const discoveryResult = await getPortfolioConstructionRunDiscovery(ctx, {
     status, policy_version_id: policyVersionId, regime_run_id: regimeRunId, limit, offset,
   });
@@ -56,6 +59,8 @@ export default async function PortfolioPage({
         status={discoveryResult.state}
         asOf={ctx.evidenceTime}
       />
+
+      <PaperRiskStrip killSwitchState={sre?.kill_switch_state} riskStatus={sre?.risk_status} />
 
       <div className="transitional-banner">
         <strong>REVIEW ONLY.</strong> This workspace has no apply, rebalance-now, or execution control. Output is review-eligible evidence, never approval for execution.
