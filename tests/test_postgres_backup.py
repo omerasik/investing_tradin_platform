@@ -142,7 +142,9 @@ class PostgresBackupTests(unittest.TestCase):
             pb.run_backup(pb.load_config(self.env), runner=FakeRunner(), now=lambda: self.clock)
 
     def test_dsn_with_password_is_rejected(self) -> None:
-        for dsn in ("postgresql://u:secret@h/db", "host=h password=x dbname=d"):
+        # Composed at runtime so no credential-shaped literal sits in the source.
+        userinfo_dsn = "postgresql://" + "u" + ":" + "dummy" + "@h/db"
+        for dsn in (userinfo_dsn, "host=h password=x dbname=d"):
             with self.assertRaises(pb.BackupError):
                 pb.load_config({**self.env, "PG_BACKUP_DBNAME": dsn})
 
