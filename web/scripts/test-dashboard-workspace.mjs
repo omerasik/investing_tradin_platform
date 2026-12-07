@@ -68,3 +68,17 @@ assert.match(crossViewMismatch(evidence, { ...evidence, manifest_hash: "n".repea
 assert.match(crossViewMismatch(evidence, { ...evidence, study_content_hash: "x".repeat(64) }), /different studies/);
 
 console.log("PASS: Strategy Lab visual analytics fail closed on any evidence mismatch.");
+
+import { evidenceClass } from "../app/lib/evidence-class.ts";
+
+assert.equal(evidenceClass("REAL_DATA_RESEARCH_EVIDENCE"), "REAL");
+assert.equal(evidenceClass("SYNTHETIC_ENGINEERING_EVIDENCE_ONLY"), "SYNTHETIC");
+assert.equal(evidenceClass("UNAVAILABLE"), "UNVERIFIED");
+assert.equal(evidenceClass("REAL_DATA_UNAVAILABLE"), "UNVERIFIED");
+assert.equal(evidenceClass("NOT_REAL_DATA_RESEARCH_EVIDENCE"), "UNVERIFIED");
+assert.equal(evidenceClass(undefined), "UNVERIFIED");
+assert.equal(evidenceClass("RECOVERED_FROM_ARCHIVE"), "RECOVERED");
+assert.equal(evidenceClass("UNAVAILABLE", true), "SYNTHETIC");
+assert.equal(evidenceClass("REAL_DATA_RESEARCH_EVIDENCE", true), "CONFLICT");
+
+console.log("PASS: evidence class presentation fails closed (synthetic wins, conflicts flagged, unknown is unverified).");
