@@ -1220,8 +1220,11 @@ def _robustness_space(identity: dict[str, Any]) -> ParameterSpaceV1:
     for entry in raw:
         if not isinstance(entry, dict) or not isinstance(entry.get("values"), list):
             raise StrategyLabStudyError("parameter_domain_malformed")
+        raw_kind = entry.get("kind")
+        if not isinstance(raw_kind, str):
+            raise StrategyLabStudyError("parameter_kind_unknown")
         try:
-            kind = ParameterKindV1(entry.get("kind"))
+            kind = ParameterKindV1(raw_kind)
         except ValueError as error:
             raise StrategyLabStudyError("parameter_kind_unknown") from error
         domains.append(ParameterDomainV1(str(entry.get("name")), kind, tuple(entry["values"])))
