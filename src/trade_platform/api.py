@@ -88,6 +88,8 @@ from .operator_dashboard import (
 from .opportunity_review_v1 import OpportunityReviewPage
 from .paper_oms import PaperOmsError, SQLitePaperOms
 from .persistence import PersistenceTarget
+from .pit_evidence_coverage_v1 import FAMILIES_V1 as PIT_COVERAGE_FAMILIES
+from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage
 from .portfolio_risk import (
     PortfolioExposure,
     PortfolioRiskPolicy,
@@ -1430,6 +1432,16 @@ def build_app(
             raise HTTPException(status_code=404, detail="Audit event not found.")
         app.state.metrics.increment("audit.events.listed")
         return _audit_projection(event)
+
+    @app.get("/operator-dashboard/pit-evidence-coverage", response_model=PitEvidenceCoveragePage)
+    def dashboard_pit_evidence_coverage(
+        limit: int = Query(default=50, ge=1, le=100),
+        stale_after_hours: int | None = Query(default=None, ge=1, le=87600),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Bounded per-instrument evidence coverage; staleness is UNASSESSED unless the caller supplies a threshold."""
+        threshold = None if stale_after_hours is None else {f: timedelta(hours=stale_after_hours) for f in PIT_COVERAGE_FAMILIES}
+        return read_dashboard(lambda: queries.pit_evidence_coverage(limit=limit, stale_after=threshold))
 
     @app.get("/observability/metrics")
     def metrics_snapshot(_: None = Depends(protected_operator)) -> dict[str, int]:

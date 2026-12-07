@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from threading import RLock
 from typing import Any, Literal, Protocol
@@ -27,6 +27,7 @@ from .instrument_chart_v1 import (
 )
 from .opportunity_review_v1 import OpportunityReviewPage, read_opportunity_review_v1
 from .persistence import PostgresDatabase
+from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage, read_pit_evidence_coverage_v1
 from .real_market_data_provenance_v1 import (
     STATUS_SYNTHETIC as PROVENANCE_STATUS_SYNTHETIC,
 )
@@ -1497,6 +1498,12 @@ class PostgresOperatorDashboardQueries:
                     "ledger": ledger, "risk": risk}
 
         return self._read(read)
+
+    def pit_evidence_coverage(
+        self, *, limit: int = 50, stale_after: Mapping[str, timedelta] | None = None,
+    ) -> PitEvidenceCoveragePage:
+        """Bounded read-only per-instrument evidence coverage; no default staleness threshold."""
+        return self._read(lambda cursor: read_pit_evidence_coverage_v1(cursor, limit=limit, stale_after=stale_after))
 
     def terminal_commands(self, *, limit: int = 50) -> list[CommandView]:
         """Recent terminal commands with their latest outcome event."""
