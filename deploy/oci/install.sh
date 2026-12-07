@@ -52,7 +52,9 @@ chmod 0755 "$RELEASE_DIR/deploy/oci/trade-capture-health.sh" "$RELEASE_DIR/deplo
     "$RELEASE_DIR/deploy/oci/trade-capture-coverage.sh"
 # Owner-provided URL files, if present, stay readable only by root and the service group.
 for secret in /etc/trade-capture/backup-par-url /etc/trade-capture/alert-ping-url \
-              /etc/trade-capture/coverage-ping-url; do
+              /etc/trade-capture/coverage-ping-url \
+              /etc/trade-capture/pg-backup-par-url /etc/trade-capture/pg-backup.env \
+              /etc/trade-capture/pg-backup-recipients.txt; do
     [ ! -e "$secret" ] || { chown root:trade-capture "$secret"; chmod 0640 "$secret"; }
 done
 ln -sfn "$PYTHON" /opt/trade-capture/python.new
@@ -68,6 +70,7 @@ for unit in trade-capture-r0.service trade-capture-u2.service \
             trade-capture-health.service trade-capture-health.timer \
             trade-capture-backup.service trade-capture-backup.timer \
             trade-capture-coverage.service trade-capture-coverage.timer \
+            trade-capture-pg-backup.service trade-capture-pg-backup.timer \
             trade-capture-alert@.service; do
     install -m 0644 "$RELEASE_DIR/deploy/oci/systemd/$unit" "/etc/systemd/system/$unit"
 done
