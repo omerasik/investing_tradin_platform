@@ -85,6 +85,7 @@ from .operator_dashboard import (
     StrategyScorecardView,
     classify_research_evidence_from_markers,
 )
+from .opportunity_review_v1 import OpportunityReviewPage
 from .paper_oms import PaperOmsError, SQLitePaperOms
 from .persistence import PersistenceTarget
 from .portfolio_risk import (
@@ -651,6 +652,14 @@ def build_app(
     ) -> object:
         """Parameter-neighbourhood description of recorded gross results: no verdict, holdout not read."""
         return read_dashboard(lambda: queries.strategy_lab_parameter_robustness(study_id, metric=metric))
+
+    @app.get("/operator-dashboard/opportunity-review", response_model=OpportunityReviewPage)
+    def dashboard_opportunity_review(
+        limit: int = Query(default=50, ge=1, le=100),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Bounded review queue of missing evidence per instrument/candidate; no rank, score, size or side."""
+        return read_dashboard(lambda: queries.opportunity_review(limit=limit))
 
     @app.get("/operator-dashboard/research-terminal/overview", response_model=TerminalOverview)
     def dashboard_terminal_overview(
