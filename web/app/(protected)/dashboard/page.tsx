@@ -500,9 +500,9 @@ export default async function DashboardPage() {
             <dt>Current Strategy</dt>
             <dd>
               {strategyCard
-                ? `${strategyCard.family} / ${strategyCard.strategy_version} — ${EVIDENCE_CLASS_LABEL[evidenceClass(strategyCard.evidence_classification)]}`
+                ? `${strategyCard.family} / ${strategyCard.strategy_version} — ${strategyCard.evidence_classification} [${EVIDENCE_CLASS_LABEL[evidenceClass(strategyCard.evidence_classification)]}]`
                 : strategyRows.length
-                  ? `${strategyRows.length} discovered — ${strategyRows[0].family} (${EVIDENCE_CLASS_LABEL[evidenceClass(strategyRows[0].evidence_classification)]})`
+                  ? `${strategyRows.length} discovered — ${strategyRows[0].family} (${strategyRows[0].evidence_classification} [${EVIDENCE_CLASS_LABEL[evidenceClass(strategyRows[0].evidence_classification)]}])`
                   : stateText(strategies)}
             </dd>
           </dl>
