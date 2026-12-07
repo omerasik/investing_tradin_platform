@@ -46,8 +46,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # api owns the network namespace shared with dashboard (network_mode: service:api),
+    # so the dashboard port 3000 is published here. Both stay loopback-only.
     ports:
       - "127.0.0.1:8000:8000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - tt_research:/research:ro
     mem_limit: 1024m
@@ -78,8 +81,9 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:3000:3000"
+    # Shares the api network namespace: 127.0.0.1:8000 is the API, which satisfies the
+    # dashboard http-localhost rule. No ports/networks allowed here (published on api).
+    network_mode: "service:api"
     mem_limit: 768m
     memswap_limit: 768m
     cpus: 0.5
@@ -94,7 +98,6 @@ services:
       - /app/.next/cache:size=64m
     # The image defines its own HEALTHCHECK (GET /login on 127.0.0.1:3000).
     restart: unless-stopped
-    networks: [tt_internal]
 volumes:
   tt_pgdata:
   tt_research:
