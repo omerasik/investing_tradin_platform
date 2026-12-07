@@ -91,3 +91,31 @@ assert.equal(EVIDENCE_CLASS_LABEL[evidenceClass("SOMETHING_NEW")], "PROVENANCE U
 assert.equal(EVIDENCE_CLASS_LABEL[evidenceClass("REAL_DATA_RESEARCH_EVIDENCE", true)], "CONFLICT - TREAT AS UNVERIFIED");
 
 console.log("PASS: inline evidence-class labels fail closed.");
+
+import {
+  ROBUSTNESS_BANNER, robustnessCounts, robustnessMarkersIntact, robustnessPath, sameSignText, statText,
+} from "../app/lib/strategy-lab-robustness.ts";
+
+const robustPoint = (over) => ({
+  space_index: 0, parameters: { a: "1" }, metric: "0.100000000000000000", neighbour_count: 2, missing_neighbour_count: 0,
+  complete: true, same_sign_neighbour_count: 2, neighbour_min: "0.05", neighbour_median: "0.07", neighbour_max: "0.09",
+  worst_neighbour_minus_point: "-0.05", ...over,
+});
+const robustView = {
+  numeric_tier: "SEARCH_NON_AUTHORITATIVE", economics: "GROSS_NON_PROMOTABLE", verdict: "NONE_NO_THRESHOLD_APPROVED",
+  net_profitability: "UNAVAILABLE", holdout_data: "NOT_READ",
+};
+assert.deepEqual([...ROBUSTNESS_BANNER], ["GROSS", "NON-PROMOTABLE", "NO VERDICT", "HOLDOUT NOT READ"]);
+assert.equal(robustnessPath("s/1", "total return"), "/operator-dashboard/strategy-lab/studies/s%2F1/robustness?metric=total%20return");
+assert.equal(robustnessMarkersIntact(robustView), true);
+for (const key of Object.keys(robustView)) assert.equal(robustnessMarkersIntact({ ...robustView, [key]: "X" }), false, `${key} marker required`);
+assert.deepEqual(robustnessCounts([]), { points: 0, incomplete: 0, missingNeighbours: 0 });
+assert.deepEqual(
+  robustnessCounts([robustPoint({}), robustPoint({ complete: false, missing_neighbour_count: 2 }), robustPoint({ complete: false, missing_neighbour_count: 1 })]),
+  { points: 3, incomplete: 2, missingNeighbours: 3 },
+);
+assert.equal(statText(null), "UNAVAILABLE");
+assert.equal(statText("0.05"), "0.05", "stored text is shown verbatim");
+assert.equal(sameSignText(robustPoint({ same_sign_neighbour_count: 1 })), "1 of 2");
+
+console.log("PASS: Strategy Lab parameter stability keeps gross / no-verdict / holdout-not-read markers and never invents numbers.");

@@ -12,6 +12,265 @@ it does not imply a production or live-trading approval. All other work is
 intentionally shown as incomplete until its end-to-end acceptance evidence
 exists.
 
+## Consolidated delivery plan (2026-12-03)
+
+This section orders future delivery. The requirement IDs, evidence, evidence-tier
+contracts, R-series definitions and owner gates below retain their original
+meaning. This replaces the earlier delivery assumption that private historical
+recovery or the next performance campaign must precede terminal work. It does
+not authorize a new acquisition, a promotion, a holdout opening or execution.
+[Cloud recovery baseline](CLOUD_RECOVERY_2026_12.md) remains the evidence and
+operations reference, including its access and billing checks.
+
+### Starting position
+
+- **Verified for planning:** GitHub main is `14d62c4` (merged #297). The
+  recovery branch is `ff651d3`, with no PR or Actions run for that head.
+  The previous cloud pass reported 63 passing tests and two conditional skips,
+  including a disposable PG16 acceptance run. The 684-configuration benchmark
+  remains historical determinism evidence on its recorded Windows workload.
+- **Open gaps:** Authenticated fixtures and canonical study/storage contracts
+  exist. A browser proof that chart and persisted study resolve the same
+  classified dataset is missing. Available provider rights, input coverage,
+  decision-time clocks, verified execution costs, sustained capacity, and
+  restored private research are separate evidence gaps. Production readiness,
+  capacity and economic value have no current acceptance.
+- **Parallel recovery:** Keep the inventory and
+  [private admission procedure](LITE_HOSTED_READINESS.md). Require authorized
+  access, independent restore, canonical reconciliation and runtime proof.
+  Until an accessible source qualifies, develop with isolated synthetic inputs
+  and later newly acquired data with new identities.
+
+### Product sequence and acceptance
+
+Effort ranges are focused engineer-days, estimates for sequencing. They exclude
+external approvals, provider waits, observations in calendar time and CI delays.
+Advance on evidence, with an explicit scope and a request for any applicable
+owner gate. A failed gate returns the phase to diagnosis or deferral.
+
+| Phase and dependency | Slice and release criteria | Estimate |
+|---|---|---|
+| 1A. Synthetic chart-to-study (current next task) | One synthetic BTCUSDT window, one breakout study and one authenticated terminal journey. Prove matching dataset IDs, persisted result and manifest hashes, deterministic replay and no duplicate trials. Unknown dataset/cost states remain explicit. Reject unauthenticated reads and reader mutations. Record resource usage and limits. | 3–6 days |
+| 1B. Bounded public-data replay (after 1A and source access/rights) | One predeclared BTCUSDT development day in the documented pre-holdout development window via the existing archive pipeline. Retain the source manifest, bars, gaps, byte counts and seal. Reproduce hashes and show its evidence tier in the existing chart. Keep unknown publication lag unset and rely only on an already admitted decision-time policy for scoring. Otherwise the study stays blocked. This proves ingestion and display. | 3–7 days |
+| 2A. One credible research pipeline (after 1B and eligible coverage/cost inputs) | One preregistered, interpretable family and an independent baseline, first at a horizon with tractable cost and data requirements. Reconcile all trials, folds, costs and manifests. Establish a decision-time-safe Decimal reference, report net effect and uncertainty versus baseline, and keep in-sample rankings separate. Advance only if preregistered stability and materiality thresholds survive cost stress and separately authorized validation. | 8–15 days plus observation |
+| 2B. Review-only opportunities and broader intelligence (after 2A) | Watchlist and opportunity cards with as-of time, thesis, supporting data, cost/risk, invalidation, confidence and expiry. Start with daily swing/position workflows. Add one instrument class at a time. Equities/ETFs need PIT corporate actions, delistings, universe history and fundamental publications. Add vintage macro before sentiment. Verify timestamp replay, asset conventions and unavailable states with representative fixtures and real admissible data. | 5–10 days for first workflow; 5–12 per new provider/class |
+| 3A. Portfolio and constraints (after 2B and owner risk inputs) | Build suggestions over validated candidates, cash, currencies, exposure, liquidity, leverage and drawdown. Encode one prop firm rulebook separately with version, time zone, daily reset, equity basis, trailing drawdown and event restrictions. Test boundary examples including daylight-saving changes, gaps, funding, rejection and missing data. Intraday research waits for sufficient spread/book, latency and capacity evidence. | 10–20 days for a bounded first version |
+| 3B. Paper and forward observation (after 3A and separate admission) | Shadow an approved strategy and policy prospectively. Reconcile simulated fills, cash, position and P&L with independent ledger checks. Exercise stale inputs, idempotency, operator stop, fault recovery and drawdown. Compare prospective costs, returns and coverage to thresholds defined before observation. Pause on material breaches. | 8–15 days plus the approved observation window |
+| 4. Controlled execution assessment (after independently successful paper evidence) | Separate human decision and implementation scope. Require documented reconciliation, limits, monitoring, rollback and kill switch under failure with independent review. This plan carries no execution authority. Live and broker execution remain disabled. | Estimate after broker, constraints and authorization are known |
+
+**Phase 1A status:** Cloud acceptance passed on `21d44a5` (two authenticated
+browser passes around a service restart and unchanged canonical study/trial
+results on replay). Integration is pending. The published branch sequence is
+recovery and roadmap `8d0a9c9`, then Phase 1A `21d44a5`.
+
+**Security and integration, 2026-12-04:** Focused main-based patch `d2ff8b3`
+pins the ESLint `cross-spawn` dependency to 7.1.0, resolving CVE-2026-137198
+and CVE-2026-137199. The frozen install and lint pass. Separate stacked patch
+`64454d6` applies the exact Dependabot #301 dependency changes to Next.js
+16.4.6. Frozen install, required high-severity audit, production-only audit,
+dashboard build and Chromium authentication pass. The production audit
+reports zero findings. Two moderate `minimatch` findings remain in the
+development graph. Existing audit policy was retained without new exemptions.
+
+Open the cross-spawn PR first when account billing and owner review are
+admitted, then integrate the Next.js patch once (either the equivalent #301
+after bringing it up to date or the prepared branch). Recheck effective heads
+and protected merge eligibility. After each merge, retain exact-main Verify
+and CodeQL evidence. Then integrate recovery/roadmap, Phase 1A and Phase 1B
+preparation in order. Public standard runner compute is free. Verify uploads
+artifacts, uses cache and pulls from Docker Hub. Current repository cache
+usage is zero, but billing details for Actions/Packages and external account
+terms are not readable. The owner must confirm zero incremental exposure
+before PR-triggered workflows. No PR or CI was started for these patches.
+The existing #301 Verify run failed, including the static and Docker jobs.
+The current full Ruff command on unmodified main independently reports
+SIM102 at `strategy_promotion.py:203` (Ruff 0.17.6). Review a separate
+behavior-preserving cleanup under the existing protected-source rules.
+Check Docker Hub secret availability for the chosen PR author and event;
+the failed job step alone does not establish a credential or billing cause.
+
+**Ruff repair, 2026-12-04:** Main-based branch
+`codex/ruff-sim102`, commit `7ad048f11e220d3f5354c6f09dedf7bebc54f0ee`,
+combines an equivalent nested promotion-evidence condition. Full repository
+Ruff and four targeted promotion tests passed. This changes a financial
+promotion file and remains subject to protected-scope exact-head owner
+authorization and required CI before merge. No checks have been bypassed.
+
+**Phase 1B status:** On `0837e09`, the bounded synthetic replay reproduces
+canonical chart/window hashes and passes authenticated browser acceptance.
+The predeclared date and instrument remain 2026-08-01 UTC, Bybit linear
+perpetual BTCUSDT. The direct exchange archive was reachable by metadata
+only; applicable acquisition and derivation rights still lack an affirmative
+grant. The selected alternative for owner admission is the Tardis first-day
+sample of the same exchange, instrument and day. Official terms cover free
+sample retention, derived data, single-user research and conditional private
+cloud use. This is a new historical source under repository policy.
+Admission remains blocked until the owner accepts the applicable terms for
+Belgium/EEA, confirms any upstream and confidential cloud processing
+conditions, and explicitly authorizes this exact zero-cost, one-day source.
+There was no market-file download. The chart remains synthetic-only, and
+Phase 2A entry evidence is pending. See the [Phase 1B runbook](DEPLOYMENT_RUNBOOK.md#phase-1b-single-day-replay).
+
+**Phase 1B admission update, 2026-12-04:** The owner explicitly accepted the
+Tardis terms for the selected 2026-08-01 Bybit BTCUSDT perpetual trades sample
+for personal research and processing in a suitable confidential cloud
+environment (conversation confirmation). Provider metadata lists this symbol
+and data type. The CSV's exchange event and vendor arrival timestamps have
+distinct meanings, and daily files are partitioned by vendor arrival time.
+One file cannot establish full exchange-day coverage or publication timing.
+
+No real sample has been acquired. The actual workspace plan and its
+confidentiality/secondary-use terms, applicable upstream rights, and OCI
+access remain unverified. A separate Tardis CSV adapter and source identity
+are required; the Bybit public-archive replay remains probe-only. Admission
+must preserve both clocks, enforce byte, row, memory and elapsed-time limits,
+and verify publisher digest and independent content hashes. Keep licensed data
+out of public artifacts, caches and logs. Until these gates pass, do not claim
+real-data acceptance, scoring readiness or Phase 2A entry.
+
+The owner has not confirmed Actions/Packages or Docker Hub zero-cost
+availability. No PR or CI was started. Owner review of protected promotion
+logic and current protected-branch requirements remain outstanding.
+
+Map these phases onto the existing data and research contracts: R2/R3 for
+provenance and capture, R4/R5 for Strategy Lab and its reader, R6 for validation,
+R7 for the PIT publication spine, R8 for opportunity review, R9 for sizing/risk
+and R10 for paper. The R0/R1 continuity work and private recovery can proceed
+independently when authorized. Research Factory optimization returns to the
+critical path only when measured workloads miss a budget and a reference-parity
+benchmark identifies the bottleneck.
+
+Value comes from filtering ideas cheaply, rejecting fragile candidates sooner,
+and bringing a small set of inspectable opportunities to manual review.
+Technical, fundamental and macro inputs should explain different aspects of the
+same thesis rather than produce a universal rank without evidence. Add AI only
+after citations, freshness and contradiction handling can be tested. Keep it
+to sourced summaries and counterarguments. Numerical scores and trading or
+risk decisions remain with deterministic contracts and the operator.
+
+### Research protocol and financial evidence
+
+1. Register the hypothesis, horizon, universe, clock/economic assumptions,
+   baseline, parameter budget, selection rule and failure criteria before
+   evaluating. Keep the original denominator and ordinals, including invalid,
+   failed and skipped trials. Record data, strategy, configuration, seed and
+   code identities. Preserve untouched holdouts and the existing owner gates.
+2. Keep event, knowledge, and decision time distinct. Record publication and
+   revision times, exchange/calendar, symbol history, venue and quality gaps.
+   An archive's download time cannot establish earlier knowledge. For later
+   equities consider original SEC filings and amendments; for macro consider
+   real-time vintages such as ALFRED. These are candidates pending access,
+   terms, timing and coverage review.
+3. Fit on chronological folds and evaluate out of sample. Purge overlapping
+   labels and apply embargo where applicable. Log all comparisons and report
+   the actual multiple-testing procedure. Do not equate heuristic measures
+   with CSCV/PBO or deflated Sharpe. One separately approved holdout use and
+   prospective paper observation follow the frozen candidate.
+4. Evaluate net edge against a suitable simple baseline with fees, spread,
+   slippage, funding/borrow, latency, turnover and market impact where
+   applicable. Use the existing cost shocks and seeded uncertainty/stability
+   checks in [the research standard](QUANT_RESEARCH_STANDARD.md). Quantify
+   uncertainty, downside, capacity, and sensitivity to regimes/parameters.
+   Missing authority leaves net performance unavailable. Use Decimal for
+   canonical results and rerun any faster approximation against it.
+   An opportunity card is review material, not an order or a return promise.
+
+### Free-first architecture and admission
+
+Keep one modular application boundary: Next.js and lightweight-charts for the
+authenticated reader, FastAPI for access and commands, PostgreSQL 16 as the
+canonical study/portfolio store, immutable raw and Parquet objects plus
+DuckDB/Arrow for bounded analysis. Run the existing worker on demand with its
+own permissions; keep reader and worker credentials separate. Use one identity
+and manifest chain across chart, study and result.
+
+- **Codex Cloud** handles builds, disposable PG16 and tests. The local computer
+  is a client. Plan one sample worker, one numerical thread and bounded CPU,
+  RSS, bytes and wall time; retain only committed code and accepted evidence.
+- **GitHub Actions** remains the required verification lane. Public repo and
+  standard Ubuntu labels support free routine verification, but account usage
+  and any metered storage, runner or external service exposure still require
+  the owner check in the recovery baseline. Keep workflows, visibility and
+  required reviews intact. No CI was triggered for this plan.
+- **Existing OCI A1** is the conditional single-host option. Start capacity
+  planning at 2 OCPU and 6–8 GiB for the read stack plus one serial worker,
+  an estimate to test. Lite's proposed service limits total 2.75 GiB, before
+  OS, worker and any existing capture processes. Its measured bounded study
+  used about 128 MiB peak RSS in 26 seconds on its original host. Oracle's
+  published Always Free envelope is 1,500 A1 OCPU-hours, 9,000 GB-hours, 200 GB
+  combined boot/block, five volume backups and 10 GB Standard object storage.
+  The runbook records a historical 100 GB archive volume. Confirm actual tenancy entitlement, billing, other workloads
+  and idle reclamation before deployment. Load-sample normal use for seven
+  days and require at least 2 GiB available memory and 30-day disk runway. Budget raw data,
+  Parquet, database growth, build scratch and independent backup explicitly.
+- **Native ARM and durability gates:** Inspect pinned base manifests and
+  wheel/SWC availability for linux/arm64. The pinned Python and Node base
+  indexes include arm64 and amd64. Require native image builds and
+  smoke, migration and authenticated read checks, image/SBOM review and an
+  independent PG16 plus referenced-object restore. PostgreSQL and API remain
+  private. Use loopback HTTP or private HTTPS as required by the existing
+  Lite API URL contract and use an authenticated private connection. Keep an
+  independently verified private backup within quota and measure actual RPO
+  and restore time. Defer continuous capture when storage/headroom is lacking.
+- **Alternatives:** Free static hosting can serve documentation but cannot
+  carry this authenticated stateful stack. Free managed database/container
+  options add sleep, storage, egress and restore constraints; reevaluate only
+  if existing OCI cannot pass admission. No second VM, Kubernetes, managed
+  warehouse or paid market-data dependency is needed for Phase 1. Hosted
+  read access requires patching and requalifying the dashboard. Prior read-only
+  lockfile comparison found #301 removes seven Next.js findings; #250 did not
+  remove the audited findings. Treat the dev/lint dependency and runtime image
+  packaging separately. Account-specific alerts and current host state are
+  unverified. See [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+  and [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+
+### Open source and work allocation
+
+Reuse the existing chart, analytical formats and Decimal/canonical ledger.
+Use [pinned prior upstream assessments](upstream/ADOPTION_DECISIONS.md) as
+historical reference. LEAN is a candidate for corporate-action and event
+simulation comparisons; NautilusTrader for fill/book behavior; Qlib for
+research-workflow patterns. Keep them out of the first slice. Review a pinned
+version for recent release/support activity, license and data redistribution,
+dependency security/SBOM, documentation and ARM viability. Run an isolated
+identical-input parity and CPU/RSS/latency comparison with rollback and no
+second source of truth. Existing VectorBT and Backtesting.py licensing concerns
+and FinRL dependency/runtime findings make them lower-priority references.
+No new upstream adoption is justified for Phase 1.
+
+The lead owns scope, cross-component contracts and the final acceptance record.
+This planning pass used independent product/backend, quant/data, and infra/
+security reviews. For Phase 1, assign the fixture/ledger path to one implementer
+and browser integration to another once the fixture contract is fixed. Give a
+third reviewer parity, resource and negative-path checks on the final diff.
+Use separate file ownership, read-only review by default, and one integration
+branch. Share only synthetic IDs, API URLs and test evidence. Require every
+handoff to specify input identity, owner of writes, observed results and open
+gates. Owner decisions remain with the human.
+
+### Exact next task
+
+Create a single bounded synthetic browser acceptance slice for
+`/terminal`, `/chart` and `/strategy-lab`. Use the fixture in
+`tests/test_strategy_lab_e2e_fixture.py` and the evaluator, ledger and worker
+pattern in `tests/test_strategy_lab_evaluation_scope_v1_postgres.py`.
+Use a fresh disposable PG16 database and isolated state root. Seed two
+deterministic UTC days for one synthetic BTCUSDT instrument and one small,
+declared breakout parameter space. Preserve timing semantics in the fixture
+but label its origin as synthetic and keep it outside market and promotion
+authorities. Use the current route and context contracts. Prefer changes to
+the fixture/test harness over changes to application behavior.
+
+Use an authenticated headless browser to verify that chart bars and persisted
+study share the same dataset binding and display synthetic provenance. Repeat
+after restart and check canonical identities, hashes and row counts. Exercise
+unknown/stale selection, missing costs, unauthenticated access and reader
+mutation refusal. Record timings and memory for a single-thread worker and
+enforce the existing 120-second and 1-GiB reference ceilings or stricter
+limits where the selected runner requires them. Stop at this acceptance.
+Public data acquisition, persistent hosting, strategy campaigns and trading
+activation are subsequent decisions.
+
 ## Authorized Research Factory performance priority (2026-10-24)
 
 The owner's Phase 1 Performance Foundation supersedes additional narrow

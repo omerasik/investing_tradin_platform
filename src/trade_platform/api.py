@@ -139,6 +139,7 @@ from .signal_engine import DetailedSignalStatus
 from .strategy_lab_read_model_v1 import (
     StrategyLabBreakEvenDistributionView,
     StrategyLabHeatmapView,
+    StrategyLabParameterRobustnessView,
     StrategyLabStudyDetailView,
     StrategyLabStudyPage,
     StrategyLabTrialDetailView,
@@ -641,6 +642,16 @@ def build_app(
     ) -> object:
         """Stage B.1.2b: every evaluated trial's recorded break-even cost, counted by sign and bin (gross)."""
         return read_dashboard(lambda: queries.strategy_lab_break_even_distribution(study_id))
+
+    @app.get("/operator-dashboard/strategy-lab/studies/{study_id}/robustness",
+             response_model=StrategyLabParameterRobustnessView)
+    def dashboard_strategy_lab_robustness(
+        study_id: UUID,
+        metric: str | None = Query(default=None, min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]{0,63}$"),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Parameter-neighbourhood description of recorded gross results: no verdict, holdout not read."""
+        return read_dashboard(lambda: queries.strategy_lab_parameter_robustness(study_id, metric=metric))
 
     @app.get("/operator-dashboard/opportunity-review", response_model=OpportunityReviewPage)
     def dashboard_opportunity_review(

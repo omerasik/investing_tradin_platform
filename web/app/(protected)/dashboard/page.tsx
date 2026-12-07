@@ -1,6 +1,8 @@
 import Link from "next/link";
 import {
   getAllDashboardEvidence,
+  getChartSeriesCatalog,
+  getHistoricalDatasets,
   stateText,
   utc,
 } from "../../lib/data-access";
@@ -9,11 +11,24 @@ import { StatusBadge } from "../../components/status-badge";
 import { ResearchStatusBadge } from "../../components/research-status-badge";
 import { EVIDENCE_CLASS_LABEL, evidenceClass } from "../../lib/evidence-class";
 import { PageHeader } from "../../components/page-header";
+import { MarketOverview } from "../../components/market-overview";
+import { overviewRows } from "../../lib/terminal-overview";
+import { isSyntheticTerminalFixture } from "../../dashboard-config";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const data = await getAllDashboardEvidence();
+  const [overviewCatalog, overviewDatasets] = await Promise.all([
+    getChartSeriesCatalog(data.ctx),
+    getHistoricalDatasets(data.ctx, { limit: 200, offset: 0 }),
+  ]);
+  const overview = overviewRows(
+    overviewCatalog.state === "AVAILABLE" ? overviewCatalog.value.items : [],
+    overviewDatasets.state === "AVAILABLE" ? overviewDatasets.value.items : [],
+    data.ctx.evidenceTime,
+    isSyntheticTerminalFixture(),
+  );
   const {
     command,
     dataHealth,
@@ -147,6 +162,12 @@ export default async function DashboardPage() {
           <small>PostgreSQL, reconciliation, recovery, incidents and kill switches</small>
           <Link href="/operations">View SRE evidence &rarr;</Link>
         </article>
+      </section>
+
+      <section className="panel margin-bottom-24" aria-label="Market overview panel">
+        <h2><span>Market Overview</span></h2>
+        <p>Historical research datasets only: no live quotes and no invented prices. Evidence class comes from each sealed dataset; a dataset that cannot be matched stays unverified.</p>
+        <MarketOverview rows={overview} unavailableText={overviewCatalog.state === "AVAILABLE" ? undefined : stateText(overviewCatalog)} />
       </section>
 
       {/* Grid of Domain Workstations / Evidence Sections */}

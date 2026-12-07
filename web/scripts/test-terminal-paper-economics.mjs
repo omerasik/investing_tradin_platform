@@ -114,3 +114,30 @@ for (const file of ["paper-economics.ts", "compare-section.tsx", "page.tsx"]) {
 }
 
 console.log("terminal paper economics and risk: ok");
+
+// Market overview / local dataset list pure logic (web/app/lib/terminal-overview.ts).
+{
+  const overview = await import("../app/lib/terminal-overview.ts");
+  const { evidenceClass } = await import("../app/lib/evidence-class.ts");
+  const now = "2026-01-10T00:00:00Z";
+  assert.equal(overview.ageText(null, now), "UNAVAILABLE");
+  assert.equal(overview.ageText("2026-01-09T00:00:00Z", now), "24 hours");
+  assert.equal(overview.ageText("2026-01-05T00:00:00Z", now), "5 days");
+  assert.match(overview.ageText("2026-02-01T00:00:00Z", now), /^UNAVAILABLE/);
+  const series = (id, ds) => ({ manifest_hash: id, frame_kind: "T2_ARCHIVE_OHLCV_1M", label: id, dataset_version_id: ds,
+    instrument: "BTCUSDT", row_count: 1, tier_ceiling: "T1_RETROSPECTIVE", timeframes: ["1h"],
+    window: { first_utc_day: "2025-01-01", last_utc_day: "2025-01-02", last_bar_close_at: "2025-01-02T00:00:00Z" } });
+  const dataset = (ds, cls, synth) => ({ dataset_version_id: ds, evidence_classification: cls, synthetic_demo: synth });
+  const rows = overview.overviewRows([series("a", "d1"), series("b", "d2"), series("c", "none")],
+    [dataset("d1", "REAL_DATA_RESEARCH_EVIDENCE", false), dataset("d2", "REAL_DATA_RESEARCH_EVIDENCE", true)], now, false);
+  assert.equal(evidenceClass(rows[0].classification, rows[0].syntheticFlag), "REAL");
+  assert.equal(evidenceClass(rows[1].classification, rows[1].syntheticFlag), "CONFLICT");
+  assert.equal(evidenceClass(rows[2].classification, rows[2].syntheticFlag), "UNVERIFIED");
+  const fixture = overview.overviewRows([series("a", "d1")], [dataset("d1", "REAL_DATA_RESEARCH_EVIDENCE", false)], now, true);
+  assert.equal(evidenceClass(fixture[0].classification, fixture[0].syntheticFlag), "CONFLICT");
+  assert.deepEqual(overview.parseWatchlist("not json"), []);
+  assert.deepEqual(overview.parseWatchlist('["a","a","b c",5,"b"]'), ["a", "b"]);
+  assert.deepEqual(overview.toggleWatch(["a"], "b"), ["a", "b"]);
+  assert.deepEqual(overview.toggleWatch(["a", "b"], "a"), ["b"]);
+  console.log("terminal overview and local dataset list: ok");
+}

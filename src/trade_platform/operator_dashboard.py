@@ -65,12 +65,14 @@ from .strategy_lab_read_model_v1 import (
     StrategyLabBreakEvenDistributionView,
     StrategyLabHeatmapView,
     StrategyLabObjectNotFound,
+    StrategyLabParameterRobustnessView,
     StrategyLabStudyDetailView,
     StrategyLabStudyPage,
     StrategyLabTrialDetailView,
     StrategyLabTrialPage,
     read_strategy_lab_break_even_distribution_v1,
     read_strategy_lab_heatmap_v1,
+    read_strategy_lab_parameter_robustness_v1,
     read_strategy_lab_studies_v1,
     read_strategy_lab_study_v1,
     read_strategy_lab_trial_v1,
@@ -1383,6 +1385,17 @@ class PostgresOperatorDashboardQueries:
         def operation(cursor: _Cursor) -> StrategyLabBreakEvenDistributionView:
             try:
                 return read_strategy_lab_break_even_distribution_v1(cursor, study_id)
+            except StrategyLabObjectNotFound as error:
+                raise DashboardObjectNotFound(str(error)) from error
+        return self._read(operation)
+
+    def strategy_lab_parameter_robustness(
+        self, study_id: UUID, *, metric: str | None,
+    ) -> StrategyLabParameterRobustnessView:
+        """Parameter-neighbourhood description of recorded gross results (no verdict, holdout not read)."""
+        def operation(cursor: _Cursor) -> StrategyLabParameterRobustnessView:
+            try:
+                return read_strategy_lab_parameter_robustness_v1(cursor, study_id, metric=metric)
             except StrategyLabObjectNotFound as error:
                 raise DashboardObjectNotFound(str(error)) from error
         return self._read(operation)
