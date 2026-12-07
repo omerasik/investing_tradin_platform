@@ -5,7 +5,8 @@
 name: trade-terminal-oci
 services:
   postgres:
-    image: postgres:16-alpine
+    # Index digest resolved 2026-12-07T22:37Z via mirror.gcr.io (body sha256 == digest); has linux/arm64/v8.
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     env_file: /etc/trade-terminal/postgres.env
     # No published port: only the api service reaches Postgres, on the internal network.
     volumes:

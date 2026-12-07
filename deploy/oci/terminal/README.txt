@@ -36,9 +36,8 @@ ENV FILES (owner creates; none exist in the repo; chmod 600, owner root)
 OWNER STEPS (in order)
  1. Provision A1.Flex (2 OCPU/12 GB, aarch64) yourself; install Docker + compose
     plugin and Tailscale; join the tailnet.
- 2. Check base images support arm64 (see NOT VERIFIED). Record the postgres:16-alpine
-    digest: docker buildx imagetools inspect postgres:16-alpine, then pin it
-    (postgres:16-alpine@sha256:<digest>) in compose.yml; the tag is unpinned today.
+ 2. Re-check base images support arm64 if you wish (see IMAGE PINS below); to list
+    commands for any unpinned image run: python3 deploy/oci/terminal/preflight.py --check-pins
  3. Create /etc/trade-terminal/ and the three env files above (chmod 600).
  4. Create the lite_reader role and load the Lite research subset into the
     tt_research volume and the database. This bundle does not do that; follow
@@ -52,14 +51,20 @@ OWNER STEPS (in order)
 10. From another tailnet device open https://<host>.<tailnet>.ts.net and log in.
     After any api restart/recreate run `up -d` again so dashboard re-joins its netns.
 
+IMAGE PINS (checked 2026-12-07 22:37Z by curl of the registry HTTP API; Docker Hub
+returned 429, so mirror.gcr.io/v2/library/<img>/manifests/<ref> was used; sha256 of the
+returned index body equals its digest, and a linux/arm64 entry was seen in each index)
+  VERIFIED  python:3.12.14-slim-bookworm@sha256:a116514e...78134  arm64/v8 fa161ca9d626b475...
+  VERIFIED  node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32
+            arm64/v8 manifest sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a
+            (the 22-alpine tag has since moved to 4e5e4d77...; the pin is intentionally kept)
+  VERIFIED  postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+            arm64/v8 manifest sha256:ddc1c45d23db...
+  Verified means the arm64 platform exists in the index; it does not mean a boot was tested.
+  public.ecr.aws returned 401 DENIED for these anonymous requests (not used).
+
 NOT VERIFIED
- - python:3.12.14-slim-bookworm: arm64 digest VERIFIED (linux/arm64/v8
-   sha256:fa161ca9d626b475d504c439b943e295fbca9e2560b1be14654ade60e7d8d45a).
- - node:22-alpine and postgres:16-alpine arm64: UNVERIFIED (Docker Hub 429 rate limit
-   on 2026-12-07). Check each:
-     docker buildx imagetools inspect <ref>
-   and confirm a linux/arm64 entry. Also the pinned Debian package versions in
-   Dockerfile.lite still resolve on arm64.
+ - Debian package pins in Dockerfile.lite still resolving on arm64: UNVERIFIED.
  - read_only rootfs plus tmpfs set: Next.js, Postgres and uvicorn startup under it.
  - Postgres capability set (cap_add) is sufficient for the alpine entrypoint.
  - Tailscale sending X-Forwarded-Proto=https (Secure cookie); network_mode service:api
