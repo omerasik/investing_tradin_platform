@@ -128,3 +128,14 @@ export function resolveDashboardOperatorToken(config: DashboardConfig): string |
   try { return config.operatorTokenFile ? readFileSync(config.operatorTokenFile, "utf8").trim() || undefined : undefined; }
   catch { return undefined; }
 }
+
+/** Phase 1B replay display. The API separately enforces read-only access. */
+export function isPhase1BArchiveReplay(): boolean {
+  return env.TRADE_PLATFORM_LITE === "1" && env.TRADE_PLATFORM_PHASE1B_REPLAY === "1";
+}
+
+/** Display provenance for isolated development datasets. This grants no authority. */
+export function isSyntheticTerminalFixture(): boolean {
+  return env.TRADE_PLATFORM_LITE === "1" && (env.TRADE_PLATFORM_PHASE1A_SYNTHETIC === "1"
+    || (isPhase1BArchiveReplay() && env.TRADE_PLATFORM_PHASE1B_SYNTHETIC === "1"));
+}

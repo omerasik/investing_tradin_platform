@@ -1,0 +1,150 @@
+"""Offline checks of the deploy/oci/terminal bundle (no Docker, no network)."""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import urlparse
+
+import yaml
+
+BUNDLE = Path(__file__).resolve().parents[1] / "deploy" / "oci" / "terminal"
+COMPOSE = BUNDLE / "compose.yml"
+
+
+def _load_preflight():
+    spec = importlib.util.spec_from_file_location("oci_terminal_preflight", BUNDLE / "preflight.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _to_mib(value: str) -> int:
+    match = re.fullmatch(r"(\d+)([mg])", value)
+    assert match, value
+    return int(match.group(1)) * (1024 if match.group(2) == "g" else 1)
+
+
+class OciTerminalComposeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.text = COMPOSE.read_text(encoding="utf-8")
+        self.services = yaml.safe_load(self.text)["services"]
+
+    def test_expected_services(self) -> None:
+        self.assertEqual({"postgres", "api", "dashboard"}, set(self.services))
+
+    def test_ports_are_loopback_only(self) -> None:
+        for name, service in self.services.items():
+            for port in service.get("ports", []):
+                self.assertTrue(str(port).startswith("127.0.0.1:"), (name, port))
+        self.assertNotIn("ports", self.services["postgres"])
+
+    def test_dashboard_shares_api_netns_with_single_loopback_origin(self) -> None:
+        dash = self.services["dashboard"]
+        self.assertEqual("service:api", dash["network_mode"])
+        self.assertNotIn("ports", dash)
+        self.assertNotIn("networks", dash)
+        api_ports = [str(p) for p in self.services["api"]["ports"]]
+        self.assertIn("127.0.0.1:3000:3000", api_ports)
+        self.assertIn("127.0.0.1:8000:8000", api_ports)
+
+    def test_resource_caps_present_and_well_under_host(self) -> None:
+        total = 0
+        for name, service in self.services.items():
+            self.assertIn("mem_limit", service, name)
+            self.assertIn("cpus", service, name)
+            self.assertIn("pids_limit", service, name)
+            total += _to_mib(service["mem_limit"])
+        self.assertLessEqual(total, 6 * 1024)
+
+    def test_hardening_and_healthchecks(self) -> None:
+        for name, service in self.services.items():
+            self.assertIn("no-new-privileges:true", service["security_opt"], name)
+            self.assertTrue(service["read_only"], name)
+            self.assertEqual(["ALL"], service["cap_drop"], name)
+        for name in ("postgres", "api"):
+            self.assertIn("healthcheck", self.services[name], name)
+
+    def test_secrets_come_from_env_files_only(self) -> None:
+        for name, service in self.services.items():
+            self.assertTrue(service["env_file"].startswith("/etc/trade-terminal/"), name)
+            self.assertNotIn("environment", service, name)
+        self.assertNotRegex(self.text, r"(?i)(password|token|secret)\s*[:=]\s*\S")
+
+    def test_named_volumes_declared(self) -> None:
+        volumes = yaml.safe_load(self.text)["volumes"]
+        self.assertEqual({"tt_pgdata", "tt_research"}, set(volumes))
+
+    def test_no_live_trading_or_broker_wiring(self) -> None:
+        self.assertNotRegex(self.text, r"(?i)live_trading|broker|bybit")
+
+
+def _validate_url(raw: str) -> bool:
+    """Mirror of web/app/dashboard-config.ts validateUrl: https, or http only for localhost/127.0.0.1."""
+    parsed = urlparse(raw)
+    if parsed.scheme == "https":
+        return bool(parsed.hostname)
+    return parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
+
+
+class OciTerminalReadmeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.text = (BUNDLE / "README.txt").read_text(encoding="utf-8")
+
+    def test_no_second_api_serve_origin(self) -> None:
+        self.assertNotIn("8443", self.text)
+        self.assertIn("tailscale serve --bg --https=443 http://127.0.0.1:3000", self.text)
+
+    def test_dashboard_env_url_passes_validate_rule(self) -> None:
+        match = re.search(r"TRADE_PLATFORM_API_BASE_URL=(\S+)", self.text)
+        self.assertIsNotNone(match)
+        self.assertEqual("http://127.0.0.1:8000", match.group(1))
+        self.assertTrue(_validate_url(match.group(1)))
+
+    def test_validate_rule_mirror(self) -> None:
+        self.assertTrue(_validate_url("https://x.ts.net"))
+        self.assertTrue(_validate_url("http://localhost:8000"))
+        self.assertFalse(_validate_url("http://api:8000"))
+        self.assertFalse(_validate_url("http://10.0.0.1:8000"))
+
+    def test_postgres_digest_step_and_unverified_notes(self) -> None:
+        self.assertIn("docker buildx imagetools inspect postgres:16-alpine", self.text)
+        self.assertRegex(self.text, r"node:22-alpine and postgres:16-alpine arm64: UNVERIFIED")
+
+
+class OciTerminalPreflightTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.preflight = _load_preflight()
+
+    def test_shipped_compose_passes_port_scan(self) -> None:
+        self.assertEqual([], self.preflight.published_port_problems(COMPOSE.read_text(encoding="utf-8")))
+
+    def test_non_loopback_ports_are_refused(self) -> None:
+        for entry in ('"3000:3000"', '"0.0.0.0:3000:3000"', '"8000"'):
+            text = f"services:\n  a:\n    ports:\n      - {entry}\n    mem_limit: 1m\n"
+            self.assertTrue(self.preflight.published_port_problems(text), entry)
+
+    def test_mem_available_parse_and_threshold(self) -> None:
+        self.assertEqual(1024, self.preflight.mem_available_kib("MemAvailable:    1024 kB\n"))
+        self.assertIsNone(self.preflight.mem_available_kib("MemTotal: 1 kB\n"))
+        self.assertEqual(2 * 1024 * 1024, self.preflight.MIN_MEM_AVAILABLE_KIB)
+
+    def test_secret_file_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "good.env"
+            bad = Path(tmp) / "bad.env"
+            good.write_text("x\n", encoding="utf-8")
+            bad.write_text("x\n", encoding="utf-8")
+            good.chmod(0o600)
+            bad.chmod(0o644)
+            missing = str(Path(tmp) / "absent.env")
+            self.assertEqual([], self.preflight.secret_file_problems((str(good),)))
+            self.assertEqual(1, len(self.preflight.secret_file_problems((str(bad),))))
+            self.assertEqual(1, len(self.preflight.secret_file_problems((missing,))))
+
+
+if __name__ == "__main__":
+    unittest.main()
