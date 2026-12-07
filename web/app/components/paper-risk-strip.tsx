@@ -18,7 +18,7 @@ export function PaperRiskStrip({ killSwitchState, riskStatus }: { killSwitchStat
       <div className="metric-card">
         <span className="metric-label">Platform Risk Status</span>
         <span className="metric-value">{riskStatus ? <StatusBadge status={riskStatus} /> : "UNAVAILABLE"}</span>
-        <span className="metric-sub">Policy limits are shown per decision in the inspector.</span>
+        <span className="metric-sub">Per-decision limit evidence is shown in the inspector.</span>
       </div>
     </aside>
   );
