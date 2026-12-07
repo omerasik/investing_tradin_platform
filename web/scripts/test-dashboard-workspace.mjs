@@ -82,3 +82,12 @@ assert.equal(evidenceClass("UNAVAILABLE", true), "SYNTHETIC");
 assert.equal(evidenceClass("REAL_DATA_RESEARCH_EVIDENCE", true), "CONFLICT");
 
 console.log("PASS: evidence class presentation fails closed (synthetic wins, conflicts flagged, unknown is unverified).");
+
+import { EVIDENCE_CLASS_LABEL } from "../app/lib/evidence-class.ts";
+
+// Inline (text-only) dashboard rendering uses EVIDENCE_CLASS_LABEL[evidenceClass(raw)]; raw backend text is never shown as-is.
+assert.equal(EVIDENCE_CLASS_LABEL[evidenceClass("SYNTHETIC_ENGINEERING_EVIDENCE_ONLY")], "SYNTHETIC - NOT MARKET DATA");
+assert.equal(EVIDENCE_CLASS_LABEL[evidenceClass("SOMETHING_NEW")], "PROVENANCE UNVERIFIED");
+assert.equal(EVIDENCE_CLASS_LABEL[evidenceClass("REAL_DATA_RESEARCH_EVIDENCE", true)], "CONFLICT - TREAT AS UNVERIFIED");
+
+console.log("PASS: inline evidence-class labels fail closed.");

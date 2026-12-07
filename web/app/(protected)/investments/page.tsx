@@ -10,6 +10,7 @@ import {
   type Thesis,
 } from "../../lib/data-access";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { ResearchStatusBadge } from "../../components/research-status-badge";
 import { FilterBar } from "../../components/filter-bar";
 import { DataTable } from "../../components/data-table";
 import { Pagination } from "../../components/pagination";
@@ -163,7 +164,7 @@ export default async function InvestmentsPage({
                             <td>{item.thesis_version}</td>
                             <td><small>{utc(item.as_of)}</small></td>
                             <td>{item.review_state ?? "UNAVAILABLE"}</td>
-                            <td><small>{item.evidence_classification}</small></td>
+                            <td><ResearchStatusBadge classification={item.evidence_classification} syntheticFlag={item.synthetic_demo} /></td>
                             <td className="cell-action">
                               <Link href={`/investments?${params.toString()}`} className="table-link" aria-label={`Inspect thesis ${item.thesis_id}`}>
                                 Inspect &rarr;
@@ -198,7 +199,7 @@ export default async function InvestmentsPage({
                       <h2>{selectedDiscoveryRow.canonical_symbol ?? selectedDiscoveryRow.instrument_id}</h2>
                       <StatusBadge status={selectedDiscoveryRow.status} />
                     </div>
-                    <span className="badge">{selectedDiscoveryRow.evidence_classification}</span>
+                    <ResearchStatusBadge classification={selectedDiscoveryRow.evidence_classification} syntheticFlag={selectedDiscoveryRow.synthetic_demo} />
                   </div>
                 </header>
 
@@ -438,7 +439,7 @@ export default async function InvestmentsPage({
                             <td><small>{utc(item.as_of)}</small></td>
                             <td><StatusBadge status={item.review_status} /></td>
                             <td className="tabular-num">{item.holdings_count}</td>
-                            <td><small>{item.evidence_classification}</small></td>
+                            <td><ResearchStatusBadge classification={item.evidence_classification} /></td>
                             <td className="cell-action">
                               <Link href={`/investments?${params.toString()}`} className="table-link" aria-label={`Inspect portfolio ${item.portfolio_id}`}>
                                 Inspect &rarr;
@@ -473,7 +474,7 @@ export default async function InvestmentsPage({
                       <h2>{selectedPortfolioRow.portfolio_id}</h2>
                       <StatusBadge status={selectedPortfolioRow.review_status} />
                     </div>
-                    <span className="badge">{selectedPortfolioRow.evidence_classification}</span>
+                    <ResearchStatusBadge classification={selectedPortfolioRow.evidence_classification} />
                   </div>
                 </header>
 

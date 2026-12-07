@@ -6,6 +6,8 @@ import {
 } from "../../lib/data-access";
 import { EvidenceMeta } from "../../components/evidence-meta";
 import { StatusBadge } from "../../components/status-badge";
+import { ResearchStatusBadge } from "../../components/research-status-badge";
+import { EVIDENCE_CLASS_LABEL, evidenceClass } from "../../lib/evidence-class";
 import { PageHeader } from "../../components/page-header";
 
 export const dynamic = "force-dynamic";
@@ -101,7 +103,7 @@ export default async function DashboardPage() {
           <strong>
             {commandEvidence?.states.find((item) => item.id === "scorecard")?.status ?? scorecard.state}
           </strong>
-          <small>{scorecardEvidence?.evidence_classification ?? "Eligibility evidence unavailable"}</small>
+          {scorecardEvidence ? <ResearchStatusBadge classification={scorecardEvidence.evidence_classification} /> : <small>Eligibility evidence unavailable</small>}
           <Link href="/scorecards">View scorecard evidence &rarr;</Link>
         </article>
 
@@ -498,9 +500,9 @@ export default async function DashboardPage() {
             <dt>Current Strategy</dt>
             <dd>
               {strategyCard
-                ? `${strategyCard.family} / ${strategyCard.strategy_version} — ${strategyCard.evidence_classification}`
+                ? `${strategyCard.family} / ${strategyCard.strategy_version} — ${EVIDENCE_CLASS_LABEL[evidenceClass(strategyCard.evidence_classification)]}`
                 : strategyRows.length
-                  ? `${strategyRows.length} discovered — ${strategyRows[0].family} (${strategyRows[0].evidence_classification})`
+                  ? `${strategyRows.length} discovered — ${strategyRows[0].family} (${EVIDENCE_CLASS_LABEL[evidenceClass(strategyRows[0].evidence_classification)]})`
                   : stateText(strategies)}
             </dd>
           </dl>
@@ -586,7 +588,7 @@ export default async function DashboardPage() {
           </p>
           {scorecardEvidence ? (
             <>
-              <p className="warning">{scorecardEvidence.evidence_classification}</p>
+              <p className="warning"><ResearchStatusBadge classification={scorecardEvidence.evidence_classification} /></p>
               <dl>
                 <dt>Scorecard / strategy</dt>
                 <dd>

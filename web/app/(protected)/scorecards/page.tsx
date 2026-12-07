@@ -151,7 +151,7 @@ export default async function ScorecardsPage({
                 </div>
               </header>
 
-              <p className="warning">{data.evidence_classification}</p>
+              <p className="warning"><ResearchStatusBadge classification={data.evidence_classification} /></p>
 
               <div className="inspector-section inspector-section-first">
                 <span className="inspector-section-title">Header</span>
