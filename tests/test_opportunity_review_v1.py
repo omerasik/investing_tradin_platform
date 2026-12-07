@@ -148,7 +148,7 @@ class OpportunityReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _build(limit=bad)
         with self.assertRaises(ValueError):
-            _build(as_of=datetime(2026, 9, 3, tzinfo=None))
+            _build(as_of=datetime.fromisoformat("2026-09-03T00:00:00"))
 
     def test_forbidden_key_guard(self) -> None:
         with self.assertRaises(ValueError):
