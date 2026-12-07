@@ -53,6 +53,8 @@ const requested = [
   `/operator-dashboard/strategy-lab/studies/${uuid}/heatmap`,
   `/operator-dashboard/strategy-lab/studies/${uuid}/heatmap?x=fast_bars&y=slow_bars&metric=total_return&fixed=band%3A0.0005&fixed=direction%3Along_only`,
   `/operator-dashboard/strategy-lab/studies/${uuid}/break-even-distribution`,
+  `/operator-dashboard/strategy-lab/studies/${uuid}/robustness`,
+  `/operator-dashboard/strategy-lab/studies/${uuid}/robustness?metric=break_even_cost_bps`,
   "/operator-dashboard/research-terminal/overview",
   "/operator-dashboard/research-terminal/reruns?limit=50",
   "/operator-dashboard/research-terminal/validation?limit=200",
@@ -127,6 +129,8 @@ const refused = [
   "/operator-dashboard/strategy-lab/studies?dsn=x",
   `/operator-dashboard/strategy-lab/studies/${uuid}/heatmap?best=1`,
   `/operator-dashboard/strategy-lab/studies/${uuid}/break-even-distribution?limit=10`,
+  `/operator-dashboard/strategy-lab/studies/${uuid}/robustness?dsn=x`,
+  `/operator-dashboard/strategy-lab/studies/${uuid}/robustness/../reruns`,
   `/operator-dashboard/strategy-lab/studies/${uuid}/heatmap/../reruns`,
 ];
 for (const target of refused) {

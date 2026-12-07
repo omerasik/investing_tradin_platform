@@ -23,6 +23,8 @@ const studyTrialsKeys = new Set(["limit", "offset", "sort", "direction", "outcom
 const studyHeatmapPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}/heatmap$`);
 const studyHeatmapKeys = new Set(["x", "y", "metric", "fixed"]);
 const studyBreakEvenPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}/break-even-distribution$`);
+const studyRobustnessPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}/robustness$`);
+const studyRobustnessKeys = new Set(["metric"]);
 const terminalWalkForwardPath = /^\/operator-dashboard\/research-terminal\/walk-forward\/[0-9a-f]{64}$/;
 const terminalCandidatePath = new RegExp(`^/operator-dashboard/research-terminal/candidates/${studyUuid}/${studyUuid}$`);
 const terminalPaperEvidencePath = new RegExp(`^/operator-dashboard/research-terminal/candidates/${studyUuid}/${studyUuid}/paper-evidence$`);
@@ -108,6 +110,9 @@ export function allowedAuthorityTarget(target: string): boolean {
   }
   if (studyHeatmapPath.test(parsed.pathname)) {
     return [...parsed.searchParams.keys()].every((key) => studyHeatmapKeys.has(key));
+  }
+  if (studyRobustnessPath.test(parsed.pathname)) {
+    return [...parsed.searchParams.keys()].every((key) => studyRobustnessKeys.has(key));
   }
   if (chartSeriesPath.test(parsed.pathname)) {
     return [...parsed.searchParams.keys()].every((key) => key === "instrument" || key === "max_points");
