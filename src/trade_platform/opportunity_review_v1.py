@@ -31,7 +31,7 @@ reason codes; source exception text is never copied into a response.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Final, Generic, Literal, TypeVar
@@ -121,6 +121,24 @@ class SourceRead(Generic[_T]):
 
     value: _T | None
     reason: str | None = None
+
+
+#: Owner review points a page may name; anything else from a composed read model is dropped, never echoed.
+_KNOWN_OWNER_GATES: Final = tuple(f"OR-{n}" for n in range(1, 13))
+
+
+def _stage_tables() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    from .research_terminal_read_model_v1 import _STAGE_CLAIM
+
+    return tuple(_STAGE_CLAIM), tuple(sorted(set(_STAGE_CLAIM.values())))
+
+
+_STAGE_NAMES, _STAGE_CLAIMS = _stage_tables()
+
+
+def _closed(value: object, allowed: Iterable[str]) -> str | None:
+    """Return the matching member of a closed constant set (never the input), else None."""
+    return {item: item for item in allowed}.get(value) if isinstance(value, str) else None
 
 
 def _utc(value: datetime) -> datetime:
@@ -221,17 +239,18 @@ def build_opportunity_review_v1(
             reasons.append(REASON_SIGNAL_NOT_LOADED)
         gates = [MISSING_EVIDENCE_CODES_V1[m] for m in missing if MISSING_EVIDENCE_CODES_V1[m]]
         if lifecycle is not None:
-            gates.extend(lifecycle.readiness.owner_gates)
-            gates.extend(lifecycle.exit_criteria.owner_gates)
+            gates.extend(
+                known for gate in [*lifecycle.readiness.owner_gates, *lifecycle.exit_criteria.owner_gates]
+                if (known := _closed(gate, _KNOWN_OWNER_GATES)) is not None)
         markers = [symbol, lifecycle.links.study_label if lifecycle else ""]
         built.append(OpportunityReviewItemView(
             instrument=symbol, study_id=study_id, trial_id=trial_id, as_of=knowledge,
             evidence_class=_evidence_class(*markers),
-            signal_claim=live.claim if live else None,
+            signal_claim=AUTHORITY_NOT_VALIDATED if live else None,
             signal_decided_at=live.decided_at if live else None,
             watchlist_status="APPROVED_ACTIVE" if approved.get(key) == symbol else "NOT_IN_ACTIVE_WATCHLIST",
-            lifecycle_stage=lifecycle.readiness.stage if lifecycle else None,
-            missing_evidence=missing, owner_gates=sorted({str(g) for g in gates}), reasons=reasons))
+            lifecycle_stage=_closed(lifecycle.readiness.stage, _STAGE_NAMES) if lifecycle else None,
+            missing_evidence=missing, owner_gates=sorted(set(gates)), reasons=reasons))
 
     if not built:
         page_reasons.append(REASON_NO_ITEMS)
