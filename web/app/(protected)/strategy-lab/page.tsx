@@ -8,6 +8,7 @@ import {
   getStrategyLabStudy,
   getStrategyLabTrial,
   getStrategyLabTrials,
+  authorityUrl,
   getWorkspaceContext,
   stateText,
   utc,
@@ -20,9 +21,11 @@ import {
   type StrategyLabTrial,
   type StrategyLabTrialQuery,
 } from "../../lib/data-access";
-import type { EvidenceResult as Evidence } from "../../operator-contracts";
+import { readEvidence, type EvidenceResult as Evidence } from "../../operator-contracts";
 import { BreakEvenView, EvidenceLine, HeatmapView } from "./visual-analytics";
 import { crossViewMismatch, evidenceMismatch, type StudyOnScreen } from "./evidence-consistency";
+import { StrategyRobustnessPanel } from "../../components/strategy-robustness-panel";
+import { robustnessMarkersIntact, robustnessPath, type StrategyLabParameterRobustness } from "../../lib/strategy-lab-robustness";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { QualityStateBadge } from "../../components/quality-state-badge";
 import { DataTable } from "../../components/data-table";
@@ -539,15 +542,20 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
 
   // The heatmap is read only once all three choices are made; fixed values are the server's to check.
   const wantsHeatmap = Boolean(studyId && heatX && heatY && heatMetric);
-  const [detailResult, trialsResult, heatmapResult, breakEvenResult, chartsResult] = studyId
+  // Parameter stability needs only a stored metric (shared with the heatmap selection); never defaulted.
+  const [detailResult, trialsResult, heatmapResult, breakEvenResult, chartsResult, robustnessResult] = studyId
     ? await Promise.all([
       getStrategyLabStudy(ctx, studyId), getStrategyLabTrials(ctx, studyId, query),
       wantsHeatmap ? getStrategyLabHeatmap(ctx, studyId, { x: heatX, y: heatY, metric: heatMetric, fixed: heatFixed }) : Promise.resolve(undefined),
       getStrategyLabBreakEvenDistribution(ctx, studyId),
       // Navigation only: lets the study link to its exact research window on the Market Chart.
       getChartSeriesCatalog(ctx),
+      heatMetric
+        ? readEvidence<StrategyLabParameterRobustness>(
+          authorityUrl(ctx.origin, robustnessPath(studyId, heatMetric)), ctx.protectedApi, "Parameter stability is unavailable.")
+        : Promise.resolve(undefined),
     ])
-    : [undefined, undefined, undefined, undefined, undefined];
+    : [undefined, undefined, undefined, undefined, undefined, undefined];
   const detail = detailResult?.state === "AVAILABLE" ? detailResult.value : undefined;
   const charts = chartsResult?.state === "AVAILABLE" ? chartsResult.value.items : undefined;
   const trials = trialsResult?.state === "AVAILABLE" ? trialsResult.value : undefined;
@@ -725,6 +733,37 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
         <HeatmapPanel detail={detail} study={studyOnScreen} metricKeys={metricKeys} params={params} fixed={heatFixed}
           result={heatmapResult} crossMismatch={analyticsMismatch} />
       ) : null}
+
+      {studyId ? (() => {
+        const view = robustnessResult?.state === "AVAILABLE" ? robustnessResult.value : undefined;
+        const mismatch = view ? evidenceMismatch(view.evidence, studyOnScreen) : null;
+        const unavailableText = !heatMetric
+          ? "No stored metric selected: choose one to read parameter stability. Nothing is defaulted."
+          : !robustnessResult ? "UNAVAILABLE"
+            : !view ? stateText(robustnessResult)
+              : mismatch ? `EVIDENCE MISMATCH: ${mismatch}; parameter stability is not shown.`
+                : !robustnessMarkersIntact(view) ? "UNAVAILABLE: the response lacks the gross / no-verdict / holdout-not-read markers; not shown."
+                  : null;
+        return (
+          <StrategyRobustnessPanel metricLabel={heatMetric ? metricLabel(heatMetric) : null} view={view} unavailableText={unavailableText}>
+            <form method="GET" action="/strategy-lab#robustness" className="filter-bar" aria-label="Parameter stability metric">
+              <Carry params={params} keys={["study", "family", "instrument", "study_offset", "sort", "dir", "outcome", "frozen", "offset", "limit", "hx", "hy", "hf"]} />
+              <div className="filter-groups">
+              <div className="filter-item">
+                <label htmlFor="robustness-metric" className="filter-label">Stored metric</label>
+                <select id="robustness-metric" name="hm" defaultValue={params.hm ?? ""} className="filter-select">
+                  <option value="">Select a metric</option>
+                  {metricKeys.map((key) => <option key={key} value={key}>{metricLabel(key)}</option>)}
+                </select>
+              </div>
+              </div>
+              <div className="filter-actions">
+              <button type="submit" className="filter-apply-btn">Show parameter stability</button>
+              </div>
+            </form>
+          </StrategyRobustnessPanel>
+        );
+      })() : null}
 
       {studyId ? (
         <BreakEvenPanel study={studyOnScreen} result={breakEvenResult} crossMismatch={analyticsMismatch} />
