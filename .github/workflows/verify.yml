@@ -54,9 +54,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: requirements-ci.txt
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev,analytics]"
+      - run: python -m pip install --require-hashes --requirement requirements-ci.txt
+      - run: python -m pip install --no-deps -e .
       - run: alembic upgrade head
       - name: Run the ${{ matrix.shard }} shard of the unittest suite
         run: python scripts/ci_test_shard.py run --shard ${{ matrix.shard }} --report test-shard-report/${{ matrix.shard }}.json
@@ -77,14 +78,19 @@ jobs:
         env:
           RESTORED_POSTGRES_DSN: postgresql://postgres:postgres@127.0.0.1:5432/trade_platform_restore
         run: |
-          pg_dump "$POSTGRES_TEST_DSN" --format=custom --file=/tmp/trade-platform.dump
+          # Run the client tools inside the postgres:16 service container so their major version
+          # always matches the server; the runner-provided pg_dump/pg_restore can be newer and
+          # emit SET transaction_timeout, which PostgreSQL 16 rejects on restore.
+          pg_container="$(docker ps --filter ancestor=postgres:16-alpine --format '{{.ID}}' | head -n 1)"
+          test -n "$pg_container"
+          docker exec "$pg_container" pg_dump -U postgres -d trade_platform --format=custom > /tmp/trade-platform.dump
           head -c 1024 /tmp/trade-platform.dump > /tmp/trade-platform-corrupt.dump
-          if pg_restore --list /tmp/trade-platform-corrupt.dump >/dev/null 2>&1; then
+          if docker exec -i "$pg_container" pg_restore --list < /tmp/trade-platform-corrupt.dump >/dev/null 2>&1; then
             echo "corrupt backup was unexpectedly accepted"
             exit 1
           fi
           psql postgresql://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE trade_platform_restore"
-          pg_restore --no-owner --no-privileges --dbname="$RESTORED_POSTGRES_DSN" /tmp/trade-platform.dump
+          docker exec -i "$pg_container" pg_restore -U postgres --no-owner --no-privileges -d trade_platform_restore < /tmp/trade-platform.dump
           python scripts/verify_postgres_restore.py --source-dsn "$POSTGRES_TEST_DSN" --restored-dsn "$RESTORED_POSTGRES_DSN"
       # The browser E2E reads evidence the core shard's tests persisted, so it runs on that database.
       - uses: actions/setup-node@v5
@@ -238,9 +244,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: requirements-ci.txt
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev,analytics]"
+      - run: python -m pip install --require-hashes --requirement requirements-ci.txt
+      - run: python -m pip install --no-deps -e .
       - run: python -m compileall -q src tests migrations scripts
       - run: ruff check src tests migrations scripts
       - name: Complete-package mypy regression ratchet
