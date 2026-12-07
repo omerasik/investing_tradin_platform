@@ -58,6 +58,13 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from .evidence_tier_authority_v1 import PROFESSIONAL_EVIDENCE_TIERS_V1
+from .research_parameter_robustness_v1 import (
+    MAX_POINTS_V1 as ROBUSTNESS_MAX_POINTS_V1,
+)
+from .research_parameter_robustness_v1 import (
+    ParameterRobustnessErrorV1,
+    parameter_robustness_v1,
+)
 from .strategy_lab_study_v1 import (
     COST_POLICY_UNSET_V1,
     NUMERIC_POLICY_UNSET_V1,
@@ -67,6 +74,10 @@ from .strategy_lab_study_v1 import (
     REASON_NUMERIC_POLICY_UNSET,
     REASON_SEARCH_TIER_ONLY,
     UNTOUCHED_HOLDOUT_BOUNDARY_V1,
+    ParameterDomainV1,
+    ParameterKindV1,
+    ParameterSpaceV1,
+    StrategyLabStudyError,
 )
 
 
@@ -1154,6 +1165,153 @@ def read_strategy_lab_break_even_distribution_v1(cursor: _Cursor, study_id: UUID
     )
 
 
+class StrategyLabRobustnessPointView(BaseModel):
+    space_index: int
+    parameters: dict[str, str]
+    #: Recorded metric, quantized to 1e-18 (exact Decimal text).
+    metric: str
+    neighbour_count: int
+    #: Axis-adjacent neighbours with no usable recorded metric; never imputed.
+    missing_neighbour_count: int
+    complete: bool
+    same_sign_neighbour_count: int
+    neighbour_min: str | None
+    neighbour_median: str | None
+    neighbour_max: str | None
+    worst_neighbour_minus_point: str | None
+
+
+class StrategyLabParameterRobustnessView(BaseModel):
+    """Local parameter-neighbourhood description of recorded gross results: no verdict, no threshold."""
+
+    state: Literal["AVAILABLE", "UNAVAILABLE"]
+    numeric_tier: Literal["SEARCH_NON_AUTHORITATIVE"] = "SEARCH_NON_AUTHORITATIVE"
+    economics: Literal["GROSS_NON_PROMOTABLE"] = "GROSS_NON_PROMOTABLE"
+    claim: Literal["DEVELOPMENT_PARAMETER_NEIGHBOURHOOD_DESCRIPTION_NOT_VALIDATED"] = (
+        "DEVELOPMENT_PARAMETER_NEIGHBOURHOOD_DESCRIPTION_NOT_VALIDATED")
+    verdict: Literal["NONE_NO_THRESHOLD_APPROVED"] = "NONE_NO_THRESHOLD_APPROVED"
+    net_profitability: Literal["UNAVAILABLE"] = "UNAVAILABLE"
+    holdout_data: Literal["NOT_READ"] = "NOT_READ"
+    evidence: StrategyLabEvidenceIdentityView
+    metric: str | None
+    reasons: list[str]
+    assessed_axes: list[str] = []
+    unassessed_axes: list[str] = []
+    planned_point_count: int = 0
+    #: Planned grid points without a usable single recorded metric (counted, never imputed).
+    unrecorded_point_count: int = 0
+    #: Evaluated trials whose stored metric is absent/non-numeric, or whose point has several trials.
+    excluded_trial_count: int = 0
+    points: list[StrategyLabRobustnessPointView] = []
+    #: Evaluator identity hash over the space and result; ``None`` when unavailable.
+    robustness_hash: str | None = None
+    selection: list[str] = []
+
+
+#: Upper bound on the recorded points one robustness view will describe.
+ROBUSTNESS_MAX_RECORDED_POINTS_V1 = 5000
+
+
+def _robustness_space(identity: dict[str, Any]) -> ParameterSpaceV1:
+    raw = identity.get("parameter_space")
+    if not isinstance(raw, list) or not raw:
+        raise StrategyLabStudyError("parameter_space_not_recorded")
+    domains: list[ParameterDomainV1] = []
+    for entry in raw:
+        if not isinstance(entry, dict) or not isinstance(entry.get("values"), list):
+            raise StrategyLabStudyError("parameter_domain_malformed")
+        try:
+            kind = ParameterKindV1(entry.get("kind"))
+        except ValueError as error:
+            raise StrategyLabStudyError("parameter_kind_unknown") from error
+        domains.append(ParameterDomainV1(str(entry.get("name")), kind, tuple(entry["values"])))
+    return ParameterSpaceV1.of(*domains)
+
+
+def read_strategy_lab_parameter_robustness_v1(cursor: _Cursor, study_id: UUID, *,
+                                              metric: str | None) -> StrategyLabParameterRobustnessView:
+    """Describe each evaluated point of the study against its axis-adjacent neighbours.
+
+    Read-only over already-recorded development (search-tier, gross) results via
+    the offline ``parameter_robustness_v1`` evaluator. Fail closed: a missing or
+    malformed metric key, an unusable recorded space, an oversized space, or a
+    stored metric the evaluator refuses makes the view ``UNAVAILABLE`` with
+    reasons. A point whose trial is not evaluated, has no numeric metric, or
+    shares its parameters with another trial is *not* recorded, so it counts as
+    a missing neighbour of whoever borders it -- never imputed, never merged.
+    Holdout data is not read and no threshold or verdict exists.
+    """
+    evidence, identity = _evidence(cursor, study_id)
+
+    def unavailable(*reasons: str, **extra: Any) -> StrategyLabParameterRobustnessView:
+        return StrategyLabParameterRobustnessView(state="UNAVAILABLE", evidence=evidence, metric=metric,
+                                                  reasons=list(reasons), **extra)
+
+    if metric is None:
+        return unavailable("METRIC_REQUIRED")
+    if not re.fullmatch(_METRIC_KEY, metric):
+        return unavailable("METRIC_KEY_MALFORMED")
+    try:
+        space = _robustness_space(identity)
+    except (StrategyLabStudyError, TypeError, ValueError):
+        return unavailable("RECORDED_PARAMETER_SPACE_UNUSABLE")
+    if space.cardinality > ROBUSTNESS_MAX_POINTS_V1:
+        return unavailable("PARAMETER_SPACE_TOO_LARGE", planned_point_count=space.cardinality)
+    names = [d.name for d in space.domains]
+    columns = ", ".join("t.parameters->>%s" for _ in names)
+    cursor.execute(
+        f"SELECT r.outcome, q.state, r.metrics->>%s, {columns} FROM strategy_lab_trials t "  # nosec B608
+        "LEFT JOIN strategy_lab_trial_results r ON r.trial_id = t.trial_id "
+        "LEFT JOIN strategy_lab_trial_queue q ON q.trial_id = t.trial_id "
+        "WHERE t.study_id = %s ORDER BY t.ordinal", (metric, *names, study_id))
+    by_index: dict[int, list[str]] = {}
+    excluded = 0
+    for row in cursor.fetchall():
+        outcome, queue_state, text = row[0], row[1], row[2]
+        if _record_state(outcome, queue_state) != "EVALUATED":
+            continue
+        point = {name: row[3 + i] for i, name in enumerate(names)}
+        try:
+            index = space.index_of({k: str(v) for k, v in point.items()})
+        except StrategyLabStudyError:
+            return unavailable("TRIAL_PARAMETERS_OUTSIDE_RECORDED_SPACE", planned_point_count=space.cardinality)
+        if _decimal_or_none(text) is None:
+            excluded += 1
+            continue
+        by_index.setdefault(index, []).append(str(text))
+    ambiguous = {i for i, texts in by_index.items() if len(texts) > 1}
+    excluded += sum(len(by_index[i]) for i in ambiguous)
+    recorded = {i: texts[0] for i, texts in by_index.items() if i not in ambiguous}
+    if len(recorded) > ROBUSTNESS_MAX_RECORDED_POINTS_V1:
+        return unavailable("TOO_MANY_RECORDED_POINTS", planned_point_count=space.cardinality)
+    if not recorded:
+        return unavailable("NO_RECORDED_METRIC", planned_point_count=space.cardinality,
+                           excluded_trial_count=excluded)
+    try:
+        result = parameter_robustness_v1(space=space, metric_name=metric, metrics_by_space_index=recorded)
+    except ParameterRobustnessErrorV1 as error:
+        return unavailable(f"EVALUATOR_REFUSED:{error}", planned_point_count=space.cardinality,
+                           excluded_trial_count=excluded)
+    return StrategyLabParameterRobustnessView(
+        state="AVAILABLE", evidence=evidence, metric=metric, reasons=[], assessed_axes=result.assessed_axes,
+        unassessed_axes=result.unassessed_axes, planned_point_count=result.planned_point_count,
+        unrecorded_point_count=result.unrecorded_point_count, excluded_trial_count=excluded,
+        points=[StrategyLabRobustnessPointView(
+            space_index=p.space_index, parameters=p.parameters, metric=p.metric, neighbour_count=p.neighbour_count,
+            missing_neighbour_count=p.missing_neighbour_count, complete=p.complete,
+            same_sign_neighbour_count=p.same_sign_neighbour_count, neighbour_min=p.neighbour_min,
+            neighbour_median=p.neighbour_median, neighbour_max=p.neighbour_max,
+            worst_neighbour_minus_point=p.worst_neighbour_minus_point) for p in result.points],
+        robustness_hash=result.identity_hash,
+        selection=[
+            f"Study {study_id}: stored search-tier metrics.{metric} of EVALUATED trials, gross, read in full.",
+            ("Neighbours: adjacent values along each INTEGER/DECIMAL axis in numeric order, others fixed; "
+             "CATEGORICAL axes are unassessed."),
+            "A neighbour with no usable single recorded metric is a missing neighbour, never imputed.",
+            "No threshold, verdict, ranking or holdout data; values quantized to 1e-18.",
+        ])
+
+
 __all__ = [
     "BREAK_EVEN_BINS_PER_SIDE_V1",
     "BREAK_EVEN_METRIC_V1",
@@ -1174,7 +1332,9 @@ __all__ = [
     "StrategyLabObjectNotFound",
     "StrategyLabPageInfo",
     "StrategyLabParameterDimensionView",
+    "StrategyLabParameterRobustnessView",
     "StrategyLabRerunView",
+    "StrategyLabRobustnessPointView",
     "StrategyLabStudyDetailView",
     "StrategyLabStudyFacets",
     "StrategyLabStudyPage",
@@ -1186,6 +1346,7 @@ __all__ = [
     "economics_v1",
     "read_strategy_lab_break_even_distribution_v1",
     "read_strategy_lab_heatmap_v1",
+    "read_strategy_lab_parameter_robustness_v1",
     "read_strategy_lab_studies_v1",
     "read_strategy_lab_study_v1",
     "read_strategy_lab_trial_v1",
