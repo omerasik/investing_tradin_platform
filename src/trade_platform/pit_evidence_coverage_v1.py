@@ -78,7 +78,6 @@ _READ_FAILED: Final = {family: f"{family}_READ_FAILED" for family in FAMILIES_V1
 
 _FORBIDDEN_KEYS: Final = frozenset({"rank", "score", "expected_return", "size", "order", "buy", "sell", "ready"})
 _SAFE_INSTRUMENT_ID: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_.\-/]{0,63}$")
-_SEC_PROVENANCE_PREFIX: Final = "https://data.sec.gov/%"
 
 Status = Literal["PRESENT", "STALE", "MISSING", "UNAVAILABLE"]
 Staleness = Literal["ASSESSED_FRESH", "ASSESSED_STALE", "UNASSESSED"]
@@ -298,7 +297,7 @@ _INNER: Final[dict[str, str]] = {
     SEC_EDGAR_FILINGS: (
         "SELECT f.research_available_at AS k, f.reporting_period_end AS e, NULL::text AS m "
         "FROM pit_fundamental_filings f WHERE f.instrument_id = i.instrument_id "
-        "AND f.provenance_uri LIKE '" + _SEC_PROVENANCE_PREFIX.replace("%", "%%") + "' "
+        "AND f.provenance_uri LIKE 'https://data.sec.gov/%%' "
         "AND f.research_available_at <= %s AND f.ingested_at <= %s ORDER BY f.research_available_at DESC LIMIT %s"),
     PRICE_CANDLES_DEVELOPMENT: (
         "SELECT b.effective_at AS k, b.event_at AS e, b.provider AS m FROM historical_bars b "
