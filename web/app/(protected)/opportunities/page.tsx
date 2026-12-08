@@ -1,3 +1,4 @@
+import { EvidenceReviewLinks } from "../../components/evidence-review-links";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { OpportunityReviewBanner, OpportunityReviewView } from "../../components/opportunity-review-view";
 import { authorityUrl, getWorkspaceContext, stateText } from "../../lib/data-access";
@@ -26,6 +27,7 @@ export default async function OpportunityReviewPage() {
         status={page?.state ?? "UNAVAILABLE"}
         asOf={page?.as_of ?? ctx.evidenceTime}
       />
+      <EvidenceReviewLinks current="review-queue" />
       <OpportunityReviewBanner />
       {page ? <OpportunityReviewView page={page} /> : (
         <section className="panel" aria-label="Review queue items" data-opportunity-state="UNAVAILABLE">

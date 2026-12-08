@@ -35,6 +35,7 @@ const NAVIGATION_GROUPS: NavGroup[] = [
       { href: "/instruments", label: "Instruments" },
       { href: "/data-health", label: "Data Health" },
       { href: "/features", label: "Features" },
+      { href: "/pit-coverage", label: "PIT Coverage" },
     ],
   },
   {
@@ -45,7 +46,9 @@ const NAVIGATION_GROUPS: NavGroup[] = [
       { href: "/scorecards", label: "Scorecards" },
       { href: "/signals", label: "Signals" },
       { href: "/regimes", label: "Regimes" },
-      { href: "/opportunities", label: "Review Queue" },
+      { href: "/campaign-summary", label: "Campaign Summary" },
+      { href: "/opportunities", label: "Opportunity Review" },
+      { href: "/watchlist", label: "Watch List (OR-9)" },
     ],
   },
   {

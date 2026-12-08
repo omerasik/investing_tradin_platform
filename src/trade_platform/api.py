@@ -98,6 +98,7 @@ from .portfolio_risk import (
 )
 from .postgres_paper_oms import PostgresPaperOms
 from .research import CostModel, ResearchValidationError, SQLiteExperimentStore, WalkForwardProtocol
+from .research_campaign_summary_read_v1 import ResearchCampaignSummaryPage
 from .research_candidate_comparison_v1 import MAX_STUDIES_V1 as COMPARISON_MAX_STUDIES_V1
 from .research_candidate_comparison_v1 import ComparisonSortV1, SortDimensionV1
 from .research_terminal_commands_v1 import (
@@ -1442,6 +1443,14 @@ def build_app(
         """Bounded per-instrument evidence coverage; staleness is UNASSESSED unless the caller supplies a threshold."""
         threshold = None if stale_after_hours is None else {f: timedelta(hours=stale_after_hours) for f in PIT_COVERAGE_FAMILIES}
         return read_dashboard(lambda: queries.pit_evidence_coverage(limit=limit, stale_after=threshold))
+
+    @app.get("/operator-dashboard/research-campaign-summary", response_model=ResearchCampaignSummaryPage)
+    def dashboard_research_campaign_summary(
+        limit: int = Query(default=20, ge=1, le=50),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Bounded campaign summary of recorded walk-forward reports: counts only, GROSS_NON_PROMOTABLE, no verdict."""
+        return read_dashboard(lambda: queries.research_campaign_summary(limit=limit))
 
     @app.get("/observability/metrics")
     def metrics_snapshot(_: None = Depends(protected_operator)) -> dict[str, int]:

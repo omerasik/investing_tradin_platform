@@ -1,0 +1,6 @@
+{
+  "environment": "CI",
+  "api_base_url": "http://127.0.0.1:8791",
+  "operator_token_env": "TRADE_PLATFORM_OPERATOR_TOKEN",
+  "dashboard_origin": "http://127.0.0.1:3002"
+}

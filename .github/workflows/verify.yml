@@ -227,6 +227,10 @@ jobs:
           pnpm test:e2e:module2b4
           pnpm test:e2e:module2b5
           echo "Human browser demo: PASS"
+      - name: Evidence-review pages browser E2E against a deterministic API stub
+        if: matrix.shard == 'core'
+        working-directory: web
+        run: pnpm test:e2e:review
       - name: Retain frontend licensing evidence
         if: always() && matrix.shard == 'core'
         uses: actions/upload-artifact@v7

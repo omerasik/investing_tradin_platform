@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-12-01T00:00:00Z",
+  "claim_statement": "no profitability claim",
+  "content_hash": "8f418c5df440f7fea6f381cfe7fdce279fbe5d5f689f6a204e1ca36130860b3c",
+  "holdout_boundary_exclusive": "2026-08-20T00:00:00.000000+00:00",
+  "labels": [
+    "GROSS_NON_PROMOTABLE",
+    "SEARCH_NON_AUTHORITATIVE",
+    "RESEARCH_ONLY"
+  ],
+  "limit": 20,
+  "planned_trial_denominator_complete": false,
+  "planned_trial_denominator_sum": 0,
+  "reason_codes": [
+    {
+      "code": "NO_STUDIES_SUPPLIED",
+      "study_id": ""
+    }
+  ],
+  "schema_version": "research-campaign-summary-v1",
+  "state": "UNAVAILABLE",
+  "studies": [],
+  "study_count": 0,
+  "truncated": false
+}

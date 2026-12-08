@@ -10,6 +10,7 @@ import {
   utc,
 } from "../../lib/data-access";
 import { TimingSourcesTable } from "../../components/timing-sources-table";
+import { EvidenceReviewLinks } from "../../components/evidence-review-links";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { QualityStateBadge } from "../../components/quality-state-badge";
 import { ResearchStatusBadge } from "../../components/research-status-badge";
@@ -57,6 +58,7 @@ export default async function MarketsPage({
         statusLabel={catalog ? "PUBLIC MARKET DATA ONLY" : catalogResult.state}
         asOf={ctx.evidenceTime}
       />
+      <EvidenceReviewLinks current="markets" />
 
       {hasDemoDatasets && (
         <DemoEvidenceBanner message="Market datasets listed below include sealed synthetic engineering versions produced in controlled sandbox environments. They are engineering evidence, not market observations." />
