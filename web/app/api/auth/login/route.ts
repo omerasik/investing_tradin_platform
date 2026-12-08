@@ -6,6 +6,7 @@ import {
   getSessionSecret,
   SESSION_COOKIE_NAME,
 } from "../../../session";
+import { resolveCookieSecurity } from "../../../lib/cookie-security";
 
 export const dynamic = "force-dynamic";
 
@@ -73,10 +74,20 @@ export async function POST(request: Request) {
     }
 
     const token = await createSessionToken(secret);
-    const isHttps =
-      request.url.startsWith("https://") ||
-      request.headers.get("x-forwarded-proto") === "https";
-    const cookieOptions = getSessionCookieOptions(isHttps);
+    const security = resolveCookieSecurity(
+      request.url,
+      request.headers.get("x-forwarded-proto"),
+      request.headers.get("x-forwarded-host"),
+      request.headers.get("host"),
+    );
+    if (!security.ok) {
+      // Never issue a session cookie without Secure unless the request is plain http on loopback.
+      return NextResponse.json(
+        { detail: "Dashboard sign-in requires an https origin." },
+        { status: 400 },
+      );
+    }
+    const cookieOptions = getSessionCookieOptions(security.secure);
 
     if (isFormSubmit) {
       const baseUrl = getBaseUrl(request);

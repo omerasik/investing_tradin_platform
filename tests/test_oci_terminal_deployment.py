@@ -261,19 +261,21 @@ class OciTerminalSecureCookieTest(unittest.TestCase):
         root = BUNDLE.parents[2]
         self.route = (root / "web/app/api/auth/login/route.ts").read_text(encoding="utf-8")
         self.session = (root / "web/app/session.ts").read_text(encoding="utf-8")
+        self.sec = (root / "web/app/lib/cookie-security.ts").read_text(encoding="utf-8")
 
     def test_shipped_sources_pass_guard(self) -> None:
-        self.assertEqual([], self.pre.cookie_source_problems(self.route, self.session))
+        self.assertEqual([], self.pre.cookie_source_problems(self.route, self.session, self.sec))
 
     def test_guard_detects_weakening(self) -> None:
         weakened = {
-            "route-no-xfp": (self.route.replace('"x-forwarded-proto") === "https"', '"x-forwarded-proto") === "http"'), self.session),
-            "route-no-url": (self.route.replace('request.url.startsWith("https://")', "false"), self.session),
-            "route-ignores-flag": (self.route.replace("getSessionCookieOptions(isHttps)", "getSessionCookieOptions()"), self.session),
-            "hardcoded": (self.route, self.session.replace("    secure,\n  };", "    secure: false,\n  };", 1)),
+            "route-no-resolver": (self.route.replace("resolveCookieSecurity(", "legacyResolve("), self.session, self.sec),
+            "route-ignores-flag": (self.route.replace("getSessionCookieOptions(security.secure)", "getSessionCookieOptions()"), self.session, self.sec),
+            "no-refusal": (self.route.replace("security.ok", "true"), self.session, self.sec),
+            "sec-no-xfp": (self.route, self.session, self.sec.replace('proto === "https"', 'proto === "http"')),
+            "hardcoded": (self.route, self.session.replace("    secure,\n  };", "    secure: false,\n  };", 1), self.sec),
         }
-        for label, (route, session) in weakened.items():
-            self.assertTrue(self.pre.cookie_source_problems(route, session), label)
+        for label, (route, session, sec) in weakened.items():
+            self.assertTrue(self.pre.cookie_source_problems(route, session, sec), label)
 
     def test_scheme_decision_table_matches_route(self) -> None:
         f = self.pre.forwarded_scheme_is_https
