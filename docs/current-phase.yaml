@@ -100,8 +100,27 @@ safety_gates:
     activation, no execution-authority change, no live trading.
   - Research evidence never becomes execution authority.
 
-repo_hygiene:
-  - At most two open feature PRs at a time; merge or close before starting another.
-  - Delete the head branch on merge (repository setting) and prune with
-    scripts/prune_merged_branches.py (dry run by default).
-  - Dependabot sends one grouped minor/patch PR per ecosystem per month.
+repo_hygiene:                 # baseline established 2026-12-08 (PR #327)
+  - >-
+    At most two open feature PRs at a time; merge or close before starting
+    another.
+  - >-
+    Delete the head branch on merge (repository setting
+    delete_branch_on_merge) and prune with scripts/prune_merged_branches.py
+    (dry run by default).
+  - >-
+    Dependabot sends one grouped minor/patch PR per ecosystem per month.
+    Version updates are reviewed in that grouped PR; security updates are
+    handled at once.
+  - >-
+    Dependabot PRs need DOCKERHUB_USERNAME and DOCKERHUB_TOKEN under
+    Settings, Secrets and variables, Dependabot (separate from Actions
+    secrets).
+  - >-
+    Validation while iterating is the one relevant test module plus ruff
+    (and tsc for web/). Run the full suite and ruff once before opening the
+    PR, push only when that passes, and batch fixes so each PR triggers few
+    verify runs. Leave container, scan, E2E and supply-chain jobs to CI.
+  - >-
+    Docs-only changes edit current-phase.yaml or the one relevant doc; no
+    new roadmaps or per-phase reports.
