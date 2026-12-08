@@ -36,6 +36,10 @@ from .real_market_data_provenance_v1 import (
     RealMarketDataProvenanceV1,
 )
 from .research_account_fee_evidence_v1 import DevelopmentFeeBindingV1
+from .research_campaign_summary_read_v1 import (
+    ResearchCampaignSummaryPage,
+    read_research_campaign_summary_v1,
+)
 from .research_terminal_commands_v1 import CommandView, read_commands_v1
 from .research_terminal_read_model_v1 import (
     AccountView,
@@ -1504,6 +1508,10 @@ class PostgresOperatorDashboardQueries:
     ) -> PitEvidenceCoveragePage:
         """Bounded read-only per-instrument evidence coverage; no default staleness threshold."""
         return self._read(lambda cursor: read_pit_evidence_coverage_v1(cursor, limit=limit, stale_after=stale_after))
+
+    def research_campaign_summary(self, *, limit: int = 20) -> ResearchCampaignSummaryPage:
+        """Bounded read-only campaign summary of recorded walk-forward reports; no verdict, GROSS_NON_PROMOTABLE."""
+        return self._read(lambda cursor: read_research_campaign_summary_v1(cursor, limit=limit))
 
     def terminal_commands(self, *, limit: int = 50) -> list[CommandView]:
         """Recent terminal commands with their latest outcome event."""

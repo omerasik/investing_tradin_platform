@@ -1,0 +1,183 @@
+{
+  "as_of": "2026-12-01T00:00:00Z",
+  "claim_statement": "no profitability claim",
+  "content_hash": "c0b259b5051686a89cac768c8dc47b9af41018a0e40eb86a5d6cd40967eb7a1e",
+  "holdout_boundary_exclusive": "2026-08-20T00:00:00.000000+00:00",
+  "labels": [
+    "GROSS_NON_PROMOTABLE",
+    "SEARCH_NON_AUTHORITATIVE",
+    "RESEARCH_ONLY"
+  ],
+  "limit": 20,
+  "planned_trial_denominator_complete": true,
+  "planned_trial_denominator_sum": 12,
+  "reason_codes": [],
+  "schema_version": "research-campaign-summary-v1",
+  "state": "AVAILABLE",
+  "studies": [
+    {
+      "authority_rerun_hash": "65438c74d90cc2e77a335772c5b5a6b74173579786daf3fb14fbbd67cfb26243",
+      "fold_count": 4,
+      "folds": [
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 4,
+          "flags": [],
+          "fold": 0,
+          "ineligible_trials": 0,
+          "purged_intervals": 3,
+          "selected_trial_content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "selection_tie": false,
+          "status": "SELECTED_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": "0.123456789012345679"
+        },
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 4,
+          "flags": [],
+          "fold": 1,
+          "ineligible_trials": 0,
+          "purged_intervals": 4,
+          "selected_trial_content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "selection_tie": false,
+          "status": "SELECTED_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": "0.123456789012345679"
+        },
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 4,
+          "flags": [],
+          "fold": 2,
+          "ineligible_trials": 0,
+          "purged_intervals": 5,
+          "selected_trial_content_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "selection_tie": false,
+          "status": "SELECTED_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": "0.123456789012345679"
+        },
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 0,
+          "flags": [],
+          "fold": 3,
+          "ineligible_trials": 4,
+          "purged_intervals": 6,
+          "selected_trial_content_hash": null,
+          "selection_tie": null,
+          "status": "EXCLUDED_NO_ELIGIBLE_TRIAL_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": null
+        }
+      ],
+      "interval_totals": {
+        "censored_intervals": 4,
+        "excluded_folds": 1,
+        "purged_intervals": 18,
+        "selected_folds": 3,
+        "tied_selection_folds": 0
+      },
+      "planned_trial_count": 5,
+      "reason_codes": [],
+      "selection_stability": {
+        "distinct_selected_trials": 2,
+        "selection_count_by_trial_content_hash": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 2,
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
+        }
+      },
+      "status": "AVAILABLE",
+      "study_id": "00000000-0000-0000-0000-000000000001",
+      "walk_forward_report_hash": "a498291a430a3d441cde59926f5582f68e4346be46fea81d7d8794494aa4d54c"
+    },
+    {
+      "authority_rerun_hash": "a5898e0a0aaea457405f4bce6b018524987141742bf02d6f81d46cd626e8dfb6",
+      "fold_count": 4,
+      "folds": [
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 4,
+          "flags": [],
+          "fold": 0,
+          "ineligible_trials": 0,
+          "purged_intervals": 3,
+          "selected_trial_content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "selection_tie": false,
+          "status": "SELECTED_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": "0.123456789012345679"
+        },
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 4,
+          "flags": [],
+          "fold": 1,
+          "ineligible_trials": 0,
+          "purged_intervals": 4,
+          "selected_trial_content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "selection_tie": false,
+          "status": "SELECTED_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": "0.123456789012345679"
+        },
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 4,
+          "flags": [],
+          "fold": 2,
+          "ineligible_trials": 0,
+          "purged_intervals": 5,
+          "selected_trial_content_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "selection_tie": false,
+          "status": "SELECTED_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": "0.123456789012345679"
+        },
+        {
+          "censored_intervals": 1,
+          "eligible_trials": 0,
+          "flags": [],
+          "fold": 3,
+          "ineligible_trials": 4,
+          "purged_intervals": 6,
+          "selected_trial_content_hash": null,
+          "selection_tie": null,
+          "status": "EXCLUDED_NO_ELIGIBLE_TRIAL_ON_TRAIN",
+          "test_intervals": 50,
+          "train_intervals": 100,
+          "train_selection_metric_value": null
+        }
+      ],
+      "interval_totals": {
+        "censored_intervals": 4,
+        "excluded_folds": 1,
+        "purged_intervals": 18,
+        "selected_folds": 3,
+        "tied_selection_folds": 0
+      },
+      "planned_trial_count": 7,
+      "reason_codes": [],
+      "selection_stability": {
+        "distinct_selected_trials": 2,
+        "selection_count_by_trial_content_hash": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 2,
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
+        }
+      },
+      "status": "AVAILABLE",
+      "study_id": "00000000-0000-0000-0000-000000000002",
+      "walk_forward_report_hash": "57de8b4dcc505543732bd18b13f92af3b77ed2f586636ce767aa7479cea5402f"
+    }
+  ],
+  "study_count": 2,
+  "truncated": false
+}

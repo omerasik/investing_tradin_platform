@@ -11,6 +11,7 @@ import {
   utc,
   type ChartSeriesRef,
 } from "../../lib/data-access";
+import { EvidenceReviewLinks } from "../../components/evidence-review-links";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { QualityStateBadge } from "../../components/quality-state-badge";
 import { KeyValueGrid } from "../../components/key-value-grid";
@@ -128,6 +129,7 @@ export default async function ChartPage({
         statusLabel={selected ? `CLAIM CEILING: ${selected.tier_ceiling}` : undefined}
         asOf={ctx.evidenceTime}
       />
+      <EvidenceReviewLinks current="chart" />
 
       <ResearchWorkflowNav current="chart" hrefs={{terminal: `/terminal?${terminalQuery(selection)}`,
         chart: selected ? chartHref(selected.manifest_hash, timeframe, params?.end) : null,
