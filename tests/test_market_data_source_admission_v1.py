@@ -85,6 +85,29 @@ class AdmissionTests(unittest.TestCase):
                 as_of=AS_OF, request_start=date(2020, 1, 1), request_end=AS_OF, sources=(rows[0], rows[0])
             )
 
+    def test_binance_listing_observations_do_not_unlock_coverage(self) -> None:
+        row = {r.venue: r for r in m.candidate_sources_v1()}["BINANCE"]
+        seen = {(o.market, o.symbol): o.first_monthly_file for o in row.listing_observations}
+        self.assertEqual(
+            {
+                ("SPOT", "BTCUSDT"): "2017-08",
+                ("SPOT", "ETHUSDT"): "2017-08",
+                ("SPOT", "SOLUSDT"): "2020-08",
+                ("USD_M_FUTURES", "BTCUSDT"): "2020-01",
+                ("USD_M_FUTURES", "ETHUSDT"): "2020-01",
+                ("USD_M_FUTURES", "SOLUSDT"): "2020-09",
+            },
+            seen,
+        )
+        # Observations are not publisher-stated windows and not rights clearance.
+        self.assertTrue(all(w.start is None and not w.stated_by_publisher for w in row.windows.values()))
+        self.assertIs(row.rights_status, m.RightsStatusV1.OWNER_CONFIRMED_REQUIRED)
+        self.assertFalse(row.facts_verified)
+        plan = m.build_continuous_coverage_plan_v1(
+            as_of=AS_OF, request_start=date(2020, 1, 1), request_end=AS_OF
+        )
+        self.assertFalse(plan["ready"])
+
 
 if __name__ == "__main__":
     unittest.main()

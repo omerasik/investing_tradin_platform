@@ -15,8 +15,11 @@ itself states it (``None`` is "unknown", never "empty" and never a default).
   closed registry of timing contracts); none is redefined or relaxed.
 * **Binance Vision**: the publisher's repository README and
   ``TERMS_AND_CONDITIONS.md`` were read (``raw.githubusercontent.com``); the
-  ``data.binance.vision`` host itself was not reachable, so symbol start dates
-  are unstated here. The terms say CC BY-NC-SA 4.0 (clause 3.1), permit
+  ``data.binance.vision`` host was later reached read-only (HEAD requests and
+  one ``.CHECKSUM`` file; no data ingested). The first published monthly ``1d``
+  kline file per market and symbol is recorded as a listing *observation*
+  (:class:`ListingObservationV1`), which is neither a publisher-stated coverage
+  window nor trade-level coverage, so ``windows`` stays unstated. The terms say CC BY-NC-SA 4.0 (clause 3.1), permit
   "algorithmic historical backtesting for purely personal non-production
   research" (clause 4.1) and forbid commercial use (3.4, 4.2-4.4). Whether this
   platform's use falls inside that wording is an owner confirmation item, so the
@@ -86,6 +89,17 @@ class CoverageWindowV1:
 
 
 @dataclass(frozen=True, slots=True)
+class ListingObservationV1:
+    """One read-only observation of a publisher listing (not a publisher-stated coverage window)."""
+
+    market: str
+    symbol: str
+    interval: str
+    first_monthly_file: str  # YYYY-MM of the earliest monthly file observed
+    method: str
+
+
+@dataclass(frozen=True, slots=True)
 class SourceEvidenceRowV1:
     source_id: str
     venue: str
@@ -101,6 +115,7 @@ class SourceEvidenceRowV1:
     facts_verified: bool
     zero_cost: bool
     blockers: tuple[str, ...]
+    listing_observations: tuple[ListingObservationV1, ...] = ()
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -125,6 +140,16 @@ class SourceEvidenceRowV1:
             "facts_verified": self.facts_verified,
             "zero_cost": self.zero_cost,
             "blockers": list(self.blockers),
+            "listing_observations": [
+                {
+                    "market": o.market,
+                    "symbol": o.symbol,
+                    "interval": o.interval,
+                    "first_monthly_file": o.first_monthly_file,
+                    "method": o.method,
+                }
+                for o in self.listing_observations
+            ],
         }
 
 
@@ -156,6 +181,17 @@ def _bybit_row() -> SourceEvidenceRowV1:
     )
 
 
+_BINANCE_LISTING_METHOD: Final = "HEAD on monthly 1d kline zip names at data.binance.vision; earliest existing month"
+_BINANCE_FIRST_MONTHLY_1D: Final = (
+    ("SPOT", "BTCUSDT", "2017-08"),
+    ("SPOT", "ETHUSDT", "2017-08"),
+    ("SPOT", "SOLUSDT", "2020-08"),
+    ("USD_M_FUTURES", "BTCUSDT", "2020-01"),
+    ("USD_M_FUTURES", "ETHUSDT", "2020-01"),
+    ("USD_M_FUTURES", "SOLUSDT", "2020-09"),
+)
+
+
 def _binance_row() -> SourceEvidenceRowV1:
     return SourceEvidenceRowV1(
         source_id="binance-vision-public-data-v1",
@@ -171,7 +207,8 @@ def _binance_row() -> SourceEvidenceRowV1:
         rights_status=RightsStatusV1.OWNER_CONFIRMED_REQUIRED,
         rights_evidence=(
             "TERMS_AND_CONDITIONS.md v1.0 clauses 3.1 (CC BY-NC-SA 4.0), 3.4, 4.1, 4.2-4.5; "
-            "data.binance.vision host itself not reachable by the research session"
+            "per-file .CHECKSUM (SHA-256 + file name) observed on one file; "
+            "listing observations are not publisher-stated windows"
         ),
         checksum_published="PER_FILE_SHA256_CHECKSUM_FILE",
         rate_limit_stated="clause 7.1 refers to posted limits; numeric limit not read",
@@ -179,6 +216,10 @@ def _binance_row() -> SourceEvidenceRowV1:
         facts_verified=False,
         zero_cost=True,
         blockers=(),
+        listing_observations=tuple(
+            ListingObservationV1(m, sym, "1d", first, _BINANCE_LISTING_METHOD)
+            for m, sym, first in _BINANCE_FIRST_MONTHLY_1D
+        ),
     )
 
 
