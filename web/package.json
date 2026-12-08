@@ -5,7 +5,7 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint .",
-    "test:session": "node --experimental-strip-types scripts/test-session.mjs",
+    "test:session": "node --experimental-strip-types scripts/test-session.mjs && node --experimental-strip-types scripts/test-cookie-security.mjs",
     "test:terminal": "node scripts/test-terminal-candidate-journey.cjs && node scripts/test-terminal-study-pagination.cjs && node scripts/test-research-context.cjs",
     "test:workspace": "node --experimental-strip-types scripts/test-dashboard-workspace.mjs && node --experimental-strip-types scripts/test-authority-targets.mjs && node --experimental-strip-types scripts/test-research-workflow.mjs && node --experimental-strip-types scripts/test-terminal-paper-economics.mjs && node --experimental-strip-types scripts/test-opportunity-review.mjs",
     "verify:dashboard": "node scripts/verify-dashboard.mjs",

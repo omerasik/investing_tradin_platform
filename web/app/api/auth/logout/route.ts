@@ -3,6 +3,7 @@ import {
   getClearSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from "../../../session";
+import { resolveCookieSecurity } from "../../../lib/cookie-security";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +18,20 @@ function getBaseUrl(request: Request): string {
   return request.url;
 }
 
+// Clearing a cookie that could only have been set as Secure is harmless, so an undeterminable
+// origin clears with Secure rather than guessing non-Secure.
+function clearSecure(request: Request): boolean {
+  const security = resolveCookieSecurity(
+    request.url,
+    request.headers.get("x-forwarded-proto"),
+    request.headers.get("x-forwarded-host"),
+    request.headers.get("host"),
+  );
+  return security.ok ? security.secure : true;
+}
+
 export async function POST(request: NextRequest) {
-  const isHttps =
-    request.url.startsWith("https://") ||
-    request.headers.get("x-forwarded-proto") === "https";
-  const clearOptions = getClearSessionCookieOptions(isHttps);
+  const clearOptions = getClearSessionCookieOptions(clearSecure(request));
 
   // If request came from a form submit that expects a redirect:
   const acceptHeader = request.headers.get("accept") ?? "";
@@ -41,10 +51,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   // Support standard GET redirect to login while clearing session
-  const isHttps =
-    request.url.startsWith("https://") ||
-    request.headers.get("x-forwarded-proto") === "https";
-  const clearOptions = getClearSessionCookieOptions(isHttps);
+  const clearOptions = getClearSessionCookieOptions(clearSecure(request));
 
   const baseUrl = getBaseUrl(request);
   const response = NextResponse.redirect(new URL("/login", baseUrl), { status: 303 });
