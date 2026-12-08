@@ -45,6 +45,7 @@ const NAVIGATION_GROUPS: NavGroup[] = [
       { href: "/scorecards", label: "Scorecards" },
       { href: "/signals", label: "Signals" },
       { href: "/regimes", label: "Regimes" },
+      { href: "/opportunities", label: "Review Queue" },
     ],
   },
   {

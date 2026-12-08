@@ -53,6 +53,7 @@ const requested = [
   `/operator-dashboard/strategy-lab/studies/${uuid}/heatmap`,
   `/operator-dashboard/strategy-lab/studies/${uuid}/heatmap?x=fast_bars&y=slow_bars&metric=total_return&fixed=band%3A0.0005&fixed=direction%3Along_only`,
   `/operator-dashboard/strategy-lab/studies/${uuid}/break-even-distribution`,
+  "/operator-dashboard/opportunity-review?limit=50",
   `/operator-dashboard/strategy-lab/studies/${uuid}/robustness`,
   `/operator-dashboard/strategy-lab/studies/${uuid}/robustness?metric=break_even_cost_bps`,
   "/operator-dashboard/research-terminal/overview",
