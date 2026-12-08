@@ -21,6 +21,7 @@ from .strategy_lab_policies_v1 import SlippageScenarioV1, StrategyLabPolicyError
 
 # Existing prepared proposal, not a new cost estimate or an approved envelope.
 PROPOSAL_SOURCE_V1 = "docs/current-phase.yaml@8f56062:prepared_packets.or6:CONSERVATIVE_MEDIUM"
+STUDY_BOUND_SOURCE_V1 = "STUDY_BOUND_COST_POLICY_NOT_APPROVAL"
 PREPARED_SCENARIOS_V1 = tuple(
     SlippageScenarioV1(f"conservative_medium_{name}", value,
                        "Existing prepared CONSERVATIVE_MEDIUM proposal; no owner approval asserted")
@@ -116,7 +117,7 @@ def cost_fragility_v1(*, baseline: Mapping[str, Any], search: Mapping[str, Any],
         except (TypeError, ValueError):
             reasons.append("MALFORMED_BOUND_SCENARIO_UNAVAILABLE")
             continue
-        scenarios.append((item, "STUDY_BOUND_COST_POLICY_NOT_APPROVAL"))
+        scenarios.append((item, STUDY_BOUND_SOURCE_V1))
     fees = assess_account_fees_v1(fee_binding, study_content_hash=study_content_hash,
         candidate_set_hash=candidate_set_hash, dataset_content_hashes=dataset_content_hashes,
         evaluation_end_exclusive=evaluation_end_exclusive)
