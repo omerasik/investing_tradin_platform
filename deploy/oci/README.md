@@ -278,6 +278,14 @@ equals the ledger's. The restored tree is an archive root:
 `--root <empty-dir>/u2 universe-acceptance ...` works on it, and `backup` copies
 it into the long-term Windows archive.
 
+**Terminal stack Postgres (`deploy/oci/terminal`).** `postgres_backup.py` dumps a
+database the VM host can reach; the terminal's `tt_pgdata` Postgres publishes no port,
+so it is not covered until the owner wires `docker compose exec -T postgres pg_dump`
+into the same age/PAR path. `deploy/oci/terminal/restore_rehearsal.py` rehearses the
+dump/encrypt/decrypt/restore round trip offline (receipt `restore_verified:false`);
+status today: rehearsal tested against an ephemeral Postgres, `RESTORE_VERIFIED` for
+any uploaded object: none. Only a real download-and-restore sets that state.
+
 ### 7b. Pull to a second machine
 
 Pull finalized partitions to a second machine and re-verify them there:

@@ -193,3 +193,124 @@ class OciTerminalImagePinTest(unittest.TestCase):
         text = f"FROM node:22 AS b\\nFROM b AS c\\n  image: postgres:16\\n  image: x:1@sha256:{digest}\\n"
         text = text.replace("\\n", "\n")
         self.assertEqual(["node:22", "postgres:16"], pre.unpinned_images(text))
+
+
+class OciTerminalRuntimeStaticTest(unittest.TestCase):
+    """Shared-netns publishing and read_only writable-path coverage (static)."""
+
+    def setUp(self) -> None:
+        self.pre = _load_preflight()
+        self.root = BUNDLE.parents[2]
+        self.services, self.dockerfiles = self.pre._load_compose_for_runtime(COMPOSE, self.root)
+
+    def _problems(self, mutate) -> list[str]:
+        import copy
+
+        services = copy.deepcopy(self.services)
+        mutate(services)
+        return self.pre.compose_runtime_problems(services, self.dockerfiles)
+
+    def test_shipped_compose_has_no_runtime_gaps(self) -> None:
+        self.assertEqual([], self.pre.compose_runtime_problems(self.services, self.dockerfiles))
+
+    def test_dockerfile_facts_drive_the_requirements(self) -> None:
+        dash = self.pre._dockerfile_facts(self.dockerfiles["dashboard"])
+        self.assertEqual({3000}, dash["expose"])
+        self.assertTrue(dash["next_start"])
+        self.assertEqual("/app", dash["workdir"])
+        self.assertTrue(self.pre._dockerfile_facts(self.dockerfiles["api"])["uvicorn"])
+
+    def test_dashboard_port_must_be_published_by_api(self) -> None:
+        problems = self._problems(lambda s: s["api"].__setitem__("ports", ["127.0.0.1:8000:8000"]))
+        self.assertTrue(any("must publish dashboard's port 3000" in p for p in problems), problems)
+
+    def test_dashboard_must_not_publish_or_join_networks(self) -> None:
+        problems = self._problems(lambda s: s["dashboard"].__setitem__("ports", ["127.0.0.1:3000:3000"]))
+        self.assertTrue(any("ports is not allowed" in p for p in problems), problems)
+
+    def test_unknown_netns_owner_is_refused(self) -> None:
+        problems = self._problems(lambda s: s["dashboard"].__setitem__("network_mode", "service:nope"))
+        self.assertTrue(any("unknown service" in p for p in problems), problems)
+
+    def test_each_required_writable_path_is_enforced(self) -> None:
+        cases = {
+            "api": ("tmpfs", ["/var/tmp"], "/tmp tmpfs"),
+            "dashboard": ("tmpfs", ["/tmp:size=64m"], "/app/.next/cache"),
+            "postgres": ("tmpfs", ["/tmp:size=64m"], "/var/run/postgresql"),
+        }
+        for name, (key, value, needle) in cases.items():
+            problems = self._problems(lambda s, n=name, k=key, v=value: s[n].__setitem__(k, v))
+            self.assertTrue(any(needle in p for p in problems), (name, problems))
+
+    def test_postgres_data_volume_and_caps_are_enforced(self) -> None:
+        ro = self._problems(lambda s: s["postgres"].__setitem__("volumes", ["tt_pgdata:/var/lib/postgresql/data:ro"]))
+        self.assertTrue(any("writable named volume" in p for p in ro), ro)
+        caps = self._problems(lambda s: s["postgres"].__setitem__("cap_add", ["CHOWN"]))
+        self.assertTrue(any("caps missing" in p for p in caps), caps)
+
+    def test_non_writable_tmpfs_mode_for_non_root_user_is_refused(self) -> None:
+        problems = self._problems(lambda s: s["api"].__setitem__("tmpfs", ["/tmp:size=64m,mode=0755"]))
+        self.assertTrue(any("not writable by non-root" in p for p in problems), problems)
+
+
+class OciTerminalSecureCookieTest(unittest.TestCase):
+    """The Secure flag must follow https and never silently turn off."""
+
+    def setUp(self) -> None:
+        self.pre = _load_preflight()
+        root = BUNDLE.parents[2]
+        self.route = (root / "web/app/api/auth/login/route.ts").read_text(encoding="utf-8")
+        self.session = (root / "web/app/session.ts").read_text(encoding="utf-8")
+
+    def test_shipped_sources_pass_guard(self) -> None:
+        self.assertEqual([], self.pre.cookie_source_problems(self.route, self.session))
+
+    def test_guard_detects_weakening(self) -> None:
+        weakened = {
+            "route-no-xfp": (self.route.replace('"x-forwarded-proto") === "https"', '"x-forwarded-proto") === "http"'), self.session),
+            "route-no-url": (self.route.replace('request.url.startsWith("https://")', "false"), self.session),
+            "route-ignores-flag": (self.route.replace("getSessionCookieOptions(isHttps)", "getSessionCookieOptions()"), self.session),
+            "hardcoded": (self.route, self.session.replace("    secure,\n  };", "    secure: false,\n  };", 1)),
+        }
+        for label, (route, session) in weakened.items():
+            self.assertTrue(self.pre.cookie_source_problems(route, session), label)
+
+    def test_scheme_decision_table_matches_route(self) -> None:
+        f = self.pre.forwarded_scheme_is_https
+        self.assertTrue(f("http://0.0.0.0:3000/api/auth/login", "https"))  # tailscale serve: TLS terminated
+        self.assertTrue(f("https://h.ts.net/api/auth/login", None))
+        self.assertFalse(f("http://0.0.0.0:3000/api/auth/login", None))  # undeterminable -> not https
+        self.assertFalse(f("http://0.0.0.0:3000/api/auth/login", "http"))
+
+    def test_session_ts_applies_secure_flag(self) -> None:
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if node is None:
+            return  # source guard above still covers the contract where node is absent
+        script = (
+            "import {getSessionCookieOptions as g} from './app/session.ts';"
+            "console.log(JSON.stringify([g(true).secure,g(false).secure,g().secure,g(true).httpOnly,g(true).sameSite]))"
+        )
+        out = subprocess.run(  # nosec B603
+            [node, "--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=BUNDLE.parents[2] / "web", capture_output=True, text=True, timeout=60, check=False,
+        )
+        if out.returncode != 0:
+            return  # node without type stripping (< 22.6): source guard above still applies
+        self.assertEqual('[true,false,false,true,"lax"]', out.stdout.strip())
+
+    def test_probe_requires_https_origin_and_secure_attribute(self) -> None:
+        probe = self.pre.cookie_probe_problems
+        good = ["Set-Cookie: dashboard_session=abc; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=lax"]
+        self.assertEqual([], probe("https://h.ts.net", good))
+        self.assertTrue(probe("https://h.ts.net", [good[0].replace(" Secure;", "")]))
+        self.assertTrue(probe("https://h.ts.net", []))
+        for origin in ("http://h.ts.net", "h.ts.net", "", "ftp://x"):
+            self.assertTrue(probe(origin, good), origin)  # undeterminable/non-https scheme fails closed
+
+    def test_readme_documents_cookie_status(self) -> None:
+        readme = (BUNDLE / "README.txt").read_text(encoding="utf-8")
+        self.assertIn("--check-cookie", readme)
+        self.assertRegex(readme, r"UNVERIFIED[^\n]*Secure")
