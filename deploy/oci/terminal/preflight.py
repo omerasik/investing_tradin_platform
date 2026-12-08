@@ -201,16 +201,21 @@ def _load_compose_for_runtime(compose: Path, root: Path) -> tuple[dict, dict[str
 COOKIE_NAME = "dashboard_session"
 
 
-def cookie_source_problems(route_ts: str, session_ts: str) -> list[str]:
-    """Static guard: the login route must derive Secure from https / X-Forwarded-Proto
-    and pass it to getSessionCookieOptions; session.ts must apply it unconditionally."""
+def cookie_source_problems(route_ts: str, session_ts: str, security_ts: str) -> list[str]:
+    """Static guard: the login route must take Secure from resolveCookieSecurity (which honours
+    https / X-Forwarded-Proto and refuses non-loopback plain http), pass it to
+    getSessionCookieOptions, and session.ts must apply it unconditionally."""
     problems: list[str] = []
-    if 'request.url.startsWith("https://")' not in route_ts:
-        problems.append("login route no longer derives Secure from an https request URL")
-    if not re.search(r'headers\.get\("x-forwarded-proto"\)\s*===\s*"https"', route_ts):
-        problems.append("login route no longer honours X-Forwarded-Proto === https")
-    if len(re.findall(r"getSessionCookieOptions\(isHttps\)", route_ts)) != 1:
-        problems.append("login route must pass the derived scheme flag to getSessionCookieOptions")
+    if "resolveCookieSecurity(" not in route_ts:
+        problems.append("login route no longer derives Secure via resolveCookieSecurity")
+    if not re.search(r'request\.headers\.get\("x-forwarded-proto"\)', route_ts):
+        problems.append("login route no longer passes X-Forwarded-Proto to the cookie decision")
+    if len(re.findall(r"getSessionCookieOptions\(security\.secure\)", route_ts)) != 1:
+        problems.append("login route must pass the resolved Secure flag to getSessionCookieOptions")
+    if not re.search(r"security\.ok", route_ts):
+        problems.append("login route no longer refuses when the cookie scheme is undeterminable")
+    if 'proto === "https"' not in security_ts or 'startsWith("https://")' not in security_ts:
+        problems.append("cookie-security no longer treats https URL / X-Forwarded-Proto as Secure")
     if re.search(r"secure\s*:\s*(false|0)\b", route_ts + session_ts):
         problems.append("a session cookie is hard-coded with secure: false")
     if not re.search(r"export function getSessionCookieOptions\(secure[^)]*\)[^}]*\bsecure,\s*\n", session_ts, re.DOTALL):
@@ -289,6 +294,7 @@ def main() -> int:
         problems += cookie_source_problems(
             (root / "web/app/api/auth/login/route.ts").read_text(encoding="utf-8"),
             (root / "web/app/session.ts").read_text(encoding="utf-8"),
+            (root / "web/app/lib/cookie-security.ts").read_text(encoding="utf-8"),
         )
     except OSError as exc:
         problems.append(f"cannot read dashboard cookie sources: {exc}")
