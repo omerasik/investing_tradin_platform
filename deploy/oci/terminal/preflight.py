@@ -4,6 +4,12 @@
 Exits non-zero (refuses) when any published port is not loopback, MemAvailable is
 below 2 GiB, a secrets env file is missing or accessible to group/other, or the
 host is not aarch64. It does not claim the deployment is ready.
+
+Check mode: `preflight.py --check-pins` only prints (never executes) a
+`docker buildx imagetools inspect <ref>` command for every image reference in
+compose.yml and the Dockerfiles that lacks an @sha256:<64 hex> digest. Run the
+printed commands yourself and confirm a linux/arm64 entry. Exit 0 when all are pinned,
+1 when any is unpinned.
 """
 
 from __future__ import annotations
@@ -66,6 +72,44 @@ def secret_file_problems(paths: tuple[str, ...] = SECRET_FILES) -> list[str]:
     return problems
 
 
+_IMAGE_LINE = re.compile(r"^\s*(?:image:|FROM)\s+(\S+)", re.IGNORECASE)
+_DIGEST_REF = re.compile(r"@sha256:[0-9a-f]{64}$")
+
+
+def unpinned_images(text: str, local_images: frozenset[str] = frozenset()) -> list[str]:
+    """Image references without a sha256 digest (build-stage aliases and local tags skipped)."""
+    stages = {m.group(1) for m in re.finditer(r"\bAS\s+(\S+)", text, re.IGNORECASE)}
+    refs: list[str] = []
+    for line in text.splitlines():
+        match = _IMAGE_LINE.match(line)
+        if match is None:
+            continue
+        ref = match.group(1).strip("\"'")
+        if ref in stages or ref in local_images or _DIGEST_REF.search(ref):
+            continue
+        refs.append(ref)
+    return refs
+
+
+def check_pins_main() -> int:
+    root = Path(__file__).resolve().parents[3]
+    files = (Path(__file__).with_name("compose.yml"), root / "web" / "Dockerfile", root / "Dockerfile.lite")
+    unpinned: list[str] = []
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            print(f"cannot read {path}: {exc}", file=sys.stderr)
+            return 1
+        local = frozenset(re.findall(r"^\s*image:\s*(trade-terminal-\S+)", text, re.MULTILINE))
+        for ref in unpinned_images(text, local):
+            unpinned.append(ref)
+            print(f"docker buildx imagetools inspect {ref}   # {path.name}")
+    if not unpinned:
+        print("all images are digest-pinned")
+    return 1 if unpinned else 0
+
+
 def main() -> int:
     problems: list[str] = []
     compose = Path(__file__).with_name("compose.yml")
@@ -93,4 +137,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(check_pins_main() if "--check-pins" in sys.argv[1:] else main())
