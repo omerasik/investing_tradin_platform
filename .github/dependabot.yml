@@ -1,16 +1,23 @@
 version: 2
 
+# One grouped minor/patch PR per ecosystem per month instead of one PR per package per week.
+# Major updates still arrive one PR each so a breaking change is reviewed on its own. Security
+# updates are separate Dependabot security PRs and are not delayed by this schedule.
+#
+# Dependabot-triggered workflow runs only see Dependabot secrets. Verify pulls postgres and other
+# images with DOCKERHUB_USERNAME/DOCKERHUB_TOKEN, so add both under
+# Settings -> Secrets and variables -> Dependabot, or every Dependabot PR fails at job setup.
+
 updates:
   # Python backend dependencies (pyproject.toml).
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 10
+      interval: "monthly"
+    open-pull-requests-limit: 5
     groups:
-      python-dev-dependencies:
-        dependency-type: "development"
+      python-minor-and-patch:
+        patterns: ["*"]
         update-types: ["minor", "patch"]
     labels:
       - "dependencies"
@@ -20,12 +27,11 @@ updates:
   - package-ecosystem: "npm"
     directory: "/web"
     schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 10
+      interval: "monthly"
+    open-pull-requests-limit: 5
     groups:
-      frontend-dev-dependencies:
-        dependency-type: "development"
+      frontend-minor-and-patch:
+        patterns: ["*"]
         update-types: ["minor", "patch"]
     labels:
       - "dependencies"
@@ -35,9 +41,12 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 10
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
       - "ci"
