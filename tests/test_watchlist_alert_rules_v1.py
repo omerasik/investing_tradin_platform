@@ -122,7 +122,7 @@ class EvaluatorTests(unittest.TestCase):
         events = m.evaluate_alert_events_v1(self.plan, self.prev, cur)["events"]
         self.assertEqual([e["rule_kind"] for e in events], [m.DATA_STALE])
         with self.assertRaises(m.WatchlistAlertRulesError):
-            m.EvidenceSnapshotV1(datetime(2026, 1, 1))  # noqa: DTZ001 - naive on purpose
+            m.EvidenceSnapshotV1(datetime.fromisoformat("2026-01-01T00:00:00"))  # naive on purpose
 
 
 class InertModuleTests(unittest.TestCase):
