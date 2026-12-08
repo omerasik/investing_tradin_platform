@@ -27,7 +27,16 @@ ENV FILES (owner creates; none exist in the repo; chmod 600, owner root)
     TRADE_PLATFORM_API_BASE_URL=http://127.0.0.1:8000
   Secure cookie: web/app/api/auth/login/route.ts sets Secure when the request URL
   is https or X-Forwarded-Proto is https; tailscale serve supplies the latter.
-  Verify in the browser that dashboard_session carries Secure after login.
+  preflight.py (default run) fails if that derivation is weakened in the sources.
+  After login, capture the response headers and run
+    curl -si -d "credential=<token>" https://<host>.<tailnet>.ts.net/api/auth/login \
+      | python3 deploy/oci/terminal/preflight.py --check-cookie https://<host>.<tailnet>.ts.net -
+  It refuses unless dashboard_session has Secure, HttpOnly and SameSite; an origin
+  whose scheme is not https (or cannot be determined) is refused, never assumed.
+  KNOWN GAP (not changed here; web/ is outside this bundle's scope): if neither an
+  https URL nor X-Forwarded-Proto reaches the route, the route silently issues a
+  non-Secure cookie. Behind tailscale serve the header is present (see COOKIE EVIDENCE),
+  so the --check-cookie probe above is the guard until the route itself fails closed.
   The dashboard rejects non-https API URLs except localhost/127.0.0.1
   (web/app/dashboard-config.ts). It shares the api network namespace
   (network_mode: service:api), so 127.0.0.1:8000 is the API. Only the dashboard
@@ -51,6 +60,25 @@ OWNER STEPS (in order)
 10. From another tailnet device open https://<host>.<tailnet>.ts.net and log in.
     After any api restart/recreate run `up -d` again so dashboard re-joins its netns.
 
+COOKIE EVIDENCE (read 2026-12-08)
+  tailscale.com/kb was unreachable from the review sandbox (proxy 403), so the vendor
+  KB pages were NOT read. Read instead: tailscale/tailscale ipn/ipnlocal/serve.go (main),
+  addProxyForwardedHeaders: it sets X-Forwarded-Host = r.In.Host, sets
+  X-Forwarded-Proto = "https" only `if r.In.TLS != nil`, and X-Forwarded-For. Serve
+  https handlers terminate TLS, so the header is expected; this is source reading, not a
+  live observation. Next 16 sees request.url as http://<bind>:3000, so the header is
+  what turns Secure on. session.ts getSessionCookieOptions(secure) is also exercised
+  under node in tests (true -> Secure, false/default -> not).
+
+STATIC RUNTIME CHECKS (preflight.py default run; tests/test_oci_terminal_deployment.py)
+  - dashboard network_mode service:api: api must publish 3000 (from the Dockerfile
+    EXPOSE), dashboard must have no ports/networks and depend_on api.
+  - read_only coverage: /tmp tmpfs on every service; /app/.next/cache for `next start`
+    (WORKDIR /app); /var/run/postgresql tmpfs, writable tt_pgdata and the CHOWN,
+    DAC_OVERRIDE, FOWNER, SETGID, SETUID caps for the postgres alpine entrypoint.
+    No compose defect was found; compose.yml is unchanged. These are static checks
+    against the Dockerfiles; no container was started (no Docker daemon here).
+
 IMAGE PINS (checked 2026-12-07 22:37Z by curl of the registry HTTP API; Docker Hub
 returned 429, so mirror.gcr.io/v2/library/<img>/manifests/<ref> was used; sha256 of the
 returned index body equals its digest, and a linux/arm64 entry was seen in each index)
@@ -63,11 +91,35 @@ returned index body equals its digest, and a linux/arm64 entry was seen in each 
   Verified means the arm64 platform exists in the index; it does not mean a boot was tested.
   public.ecr.aws returned 401 DENIED for these anonymous requests (not used).
 
+ARM64 RE-CHECK (2026-12-08, curl via mirror.gcr.io; body sha256 == pinned digest for all
+three; each index has a linux/arm64 entry)
+  VERIFIED  python  index a116514e... -> arm64 manifest fa161ca9d626b475...
+  VERIFIED  node    index c610fcdf... -> arm64 manifest 1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a
+  VERIFIED  postgres index f2f98726... -> arm64 manifest ddc1c45d23db7f0702f5a2727e28f24cbb75746f625c8c5083a190e50cf01740
+  ghcr.io, public.ecr.aws and registry-1.docker.io answered 401 (anonymous token not
+  attempted; none of the pins live there); quay.io was unreachable. Not needed.
+
+BACKUP / RESTORE STATUS
+  The tt_pgdata Postgres is not published, so deploy/oci/postgres_backup.py (host
+  pg_dump) cannot reach it as shipped; a backup of it needs `docker compose exec -T
+  postgres pg_dump ...` piped to age. It is a reloadable research subset, so rebuilding
+  from the Lite load steps is the fallback. restore_rehearsal.py (this directory) rehearses
+  pg_dump -> age -> age -d -> pg_restore into an empty restore_drill_* database and compares
+  per-table row fingerprints; it ran against a real ephemeral Postgres 16 in
+  tests/test_oci_terminal_restore_rehearsal.py. Its receipt always has
+  restore_verified:false. An artifact is RESTORE_VERIFIED only after that exact object is
+  downloaded and restored on another host; UPLOADED never implies it.
+
 NOT VERIFIED
- - Debian package pins in Dockerfile.lite still resolving on arm64: UNVERIFIED.
- - read_only rootfs plus tmpfs set: Next.js, Postgres and uvicorn startup under it.
- - Postgres capability set (cap_add) is sufficient for the alpine entrypoint.
- - Tailscale sending X-Forwarded-Proto=https (Secure cookie); network_mode service:api
-   behaviour with healthcheck ordering.
+ - UNVERIFIED Debian package pins in Dockerfile.lite (libpcre2-8-0=10.42-1+deb12u2,
+   perl-base=5.36.0-7+deb12u4, libssl3/openssl=3.0.22-1~deb12u2) existing for arm64:
+   deb.debian.org, security.debian.org, snapshot.debian.org and packages.debian.org were
+   all unreachable (proxy), so no arm64 Packages metadata was read. A stale pin fails the
+   image build loudly on the host; it cannot silently pass.
+ - UNVERIFIED actual startup of Next.js, Postgres and uvicorn under read_only (static
+   coverage only, see above); duckdb/pyarrow temp or HOME writes in the Lite API.
+ - UNVERIFIED that the vendor docs agree with serve.go; UNVERIFIED live Secure cookie
+   behind tailscale serve until --check-cookie passes on the host.
+ - Postgres capability set verified only against the entrypoint's known needs, not booted.
  - Memory caps are sized by estimate, not measured.
- - Backups/restore of tt_pgdata are not configured here.
+ - Backups of tt_pgdata are not configured; RESTORE_VERIFIED: none (nothing uploaded).
