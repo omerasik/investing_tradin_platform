@@ -118,3 +118,16 @@ class CampaignSummaryApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReadModelConstantPinTests(unittest.TestCase):
+    """The read module keeps numpy-free literals; they must equal the builder's published values."""
+
+    def test_local_literals_equal_source_constants(self) -> None:
+        from trade_platform import research_campaign_summary_read_v1 as read_module
+        from trade_platform import research_campaign_summary_v1 as summary_module
+        from trade_platform import strategy_lab_walk_forward_v1 as walk_forward_module
+
+        self.assertEqual(read_module.SCHEMA_VERSION_V1, summary_module.SCHEMA_VERSION_V1)
+        self.assertEqual(read_module.COST_MODE_V1, walk_forward_module.COST_MODE_V1)
+        self.assertEqual(read_module.NUMERIC_TIER_V1, walk_forward_module.NUMERIC_TIER_V1)

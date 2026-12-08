@@ -22,17 +22,17 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 
 from pydantic import BaseModel
 
-from .research_campaign_summary_v1 import (
-    SCHEMA_VERSION_V1,
-    CampaignStudyInputV1,
-    build_research_campaign_summary_v1,
-)
 from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1, identity_hash_v1
-from .strategy_lab_walk_forward_v1 import COST_MODE_V1, NUMERIC_TIER_V1, WalkForwardReportV1
 
 if TYPE_CHECKING:
     from .research_terminal_read_model_v1 import _Cursor
 
+# The runtime image has no numerical libraries, and the summary builder reaches numpy through the
+# walk-forward module. Only the builder is imported (lazily, inside the read function); these three
+# literals are the values it publishes and a test pins them to the source constants.
+SCHEMA_VERSION_V1: Final = "research-campaign-summary-v1"
+COST_MODE_V1: Final = "GROSS_NON_PROMOTABLE"
+NUMERIC_TIER_V1: Final = "SEARCH_NON_AUTHORITATIVE"
 MAX_STUDIES_V1: Final = 50
 REASON_SOURCE_READ_FAILED: Final = "SOURCE_READ_FAILED"
 REASON_TRUNCATED: Final = "STUDY_LIMIT_REACHED_MORE_STUDIES_EXIST"
@@ -105,6 +105,12 @@ def read_research_campaign_summary_v1(
     if not 1 <= limit <= MAX_STUDIES_V1:
         raise ValueError("research_campaign_summary_limit_out_of_range")
     try:
+        from .research_campaign_summary_v1 import (
+            CampaignStudyInputV1,
+            build_research_campaign_summary_v1,
+        )
+        from .strategy_lab_walk_forward_v1 import WalkForwardReportV1
+
         cursor.execute(
             "SELECT study_id::text, report_hash, identity FROM ("
             "SELECT DISTINCT ON (study_id) study_id, report_hash, identity, recorded_at "
