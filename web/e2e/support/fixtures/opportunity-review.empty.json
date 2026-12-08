@@ -1,0 +1,17 @@
+{
+  "as_of": "2026-12-01T00:00:00Z",
+  "claim": "REVIEW_QUEUE_NOT_A_RANKING_OR_RECOMMENDATION",
+  "content_hash": "ad942bf21bcb09ceb1f745c2f71cb10946bee2b9e3144fae8f008a1895a7e830",
+  "items": [],
+  "limit": 50,
+  "ordering": "INSTRUMENT_STUDY_TRIAL_ASCENDING_NOT_A_PREFERENCE",
+  "reasons": [
+    "CYCLE_UNAVAILABLE",
+    "NO_ACTIVE_WATCHLIST",
+    "NO_CANDIDATE_OR_SIGNAL_IN_THE_STORED_EVIDENCE"
+  ],
+  "returned": 0,
+  "schema_version": "opportunity-review-v1",
+  "state": "UNAVAILABLE",
+  "truncated": false
+}

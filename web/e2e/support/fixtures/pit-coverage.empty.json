@@ -1,0 +1,17 @@
+{
+  "as_of": "2026-12-01T00:00:00Z",
+  "claim": "COVERAGE_DESCRIPTION_NOT_READINESS",
+  "content_hash": "a19d8f8585248d68187582e1235d3f7b0f92685e6d374aa4f1bed4219985b2f1",
+  "instruments": [],
+  "limit": 50,
+  "ordering": "INSTRUMENT_ID_ASCENDING_NOT_A_PREFERENCE",
+  "reasons": [
+    "NO_INSTRUMENT_IN_THE_STORED_EVIDENCE"
+  ],
+  "returned": 0,
+  "row_cap": 1000,
+  "schema_version": "pit-evidence-coverage-v1",
+  "stale_after_seconds": {},
+  "state": "UNAVAILABLE",
+  "truncated": false
+}

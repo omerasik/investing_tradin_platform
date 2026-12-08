@@ -1,0 +1,64 @@
+{
+  "as_of": "2026-09-03T00:00:00Z",
+  "claim": "REVIEW_QUEUE_NOT_A_RANKING_OR_RECOMMENDATION",
+  "content_hash": "f1b76cf8112d2d56b7d30a8314e5bb38ea82b42144d0723e897afb18b75c7134",
+  "items": [
+    {
+      "as_of": "2026-09-03T00:00:00Z",
+      "authority": "NOT_VALIDATED",
+      "evidence_class": "UNAVAILABLE",
+      "instrument": "ETHUSDT",
+      "lifecycle_stage": "DECIMAL_SELECTION_ESTABLISHED",
+      "missing_evidence": [
+        "MISSING_WATCHLIST_APPROVAL",
+        "MISSING_ACCOUNT",
+        "MISSING_NET_COST_ASSUMPTIONS",
+        "HOLDOUT_UNOPENED",
+        "MISSING_VALUATION"
+      ],
+      "owner_gates": [
+        "OR-11",
+        "OR-6",
+        "OR-7",
+        "OR-9"
+      ],
+      "reasons": [],
+      "signal_claim": "NOT_VALIDATED",
+      "signal_decided_at": "2026-09-03T00:00:00Z",
+      "study_id": "00000000-0000-0000-0000-000000000002",
+      "trial_id": "00000000-0000-0000-0000-00000000000c",
+      "watchlist_status": "NOT_IN_ACTIVE_WATCHLIST"
+    },
+    {
+      "as_of": "2026-09-03T00:00:00Z",
+      "authority": "NOT_VALIDATED",
+      "evidence_class": "UNAVAILABLE",
+      "instrument": "SOLUSDT",
+      "lifecycle_stage": "DECIMAL_SELECTION_ESTABLISHED",
+      "missing_evidence": [
+        "MISSING_ACCOUNT",
+        "MISSING_NET_COST_ASSUMPTIONS",
+        "HOLDOUT_UNOPENED",
+        "MISSING_VALUATION"
+      ],
+      "owner_gates": [
+        "OR-11",
+        "OR-6",
+        "OR-7"
+      ],
+      "reasons": [],
+      "signal_claim": "NOT_VALIDATED",
+      "signal_decided_at": "2026-09-03T00:00:00Z",
+      "study_id": "00000000-0000-0000-0000-000000000001",
+      "trial_id": "00000000-0000-0000-0000-00000000000b",
+      "watchlist_status": "APPROVED_ACTIVE"
+    }
+  ],
+  "limit": 10,
+  "ordering": "INSTRUMENT_STUDY_TRIAL_ASCENDING_NOT_A_PREFERENCE",
+  "reasons": [],
+  "returned": 2,
+  "schema_version": "opportunity-review-v1",
+  "state": "AVAILABLE",
+  "truncated": false
+}

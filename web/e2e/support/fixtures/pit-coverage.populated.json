@@ -1,0 +1,148 @@
+{
+  "as_of": "2026-12-01T00:00:00Z",
+  "claim": "COVERAGE_DESCRIPTION_NOT_READINESS",
+  "content_hash": "5e856dba1d2b4d2ff8b6da6c587c694f0877948dd8387c5fb790bc2a0e5e9237",
+  "instruments": [
+    {
+      "families": [
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "FUNDAMENTALS_PIT",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "MACRO_PIT",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "GLOBAL",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "SEC_EDGAR_FILINGS",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "PRICE_CANDLES_DEVELOPMENT",
+          "latest_effective_time": "2026-11-30T00:00:00Z",
+          "latest_knowledge_time": "2026-11-30T00:00:00Z",
+          "reasons": [
+            "STALE_THRESHOLD_NOT_SUPPLIED"
+          ],
+          "row_count": 900,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "PRESENT"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "NEWS",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        }
+      ],
+      "instrument_id": "BTCUSDT"
+    },
+    {
+      "families": [
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "FUNDAMENTALS_PIT",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "MACRO_PIT",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "GLOBAL",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "SEC_EDGAR_FILINGS",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "PRICE_CANDLES_DEVELOPMENT",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        },
+        {
+          "evidence_class": "UNAVAILABLE",
+          "family": "NEWS",
+          "latest_effective_time": null,
+          "latest_knowledge_time": null,
+          "reasons": [],
+          "row_count": 0,
+          "row_count_capped": false,
+          "scope": "INSTRUMENT",
+          "staleness_assessment": "UNASSESSED",
+          "status": "MISSING"
+        }
+      ],
+      "instrument_id": "ETHUSDT"
+    }
+  ],
+  "limit": 50,
+  "ordering": "INSTRUMENT_ID_ASCENDING_NOT_A_PREFERENCE",
+  "reasons": [],
+  "returned": 2,
+  "row_cap": 1000,
+  "schema_version": "pit-evidence-coverage-v1",
+  "stale_after_seconds": {},
+  "state": "AVAILABLE",
+  "truncated": false
+}
