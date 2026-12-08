@@ -354,7 +354,7 @@ def build_continuous_coverage_plan_v1(
                 for row in rows
                 if not any(s["source_id"] == row.source_id for s in segments)
             }.values(),
-            key=lambda item: item["source_id"],
+            key=lambda item: str(item["source_id"]),
         )
         per_symbol[symbol] = {
             "segments": segments,
