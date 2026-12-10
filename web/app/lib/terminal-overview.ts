@@ -33,7 +33,8 @@ export function overviewRows(
   catalog: readonly ChartSeriesRef[],
   datasets: readonly HistoricalDataset[],
   nowIso: string,
-  syntheticFixture: boolean,
+  /** Page-wide fixture flag, or a per-series predicate when real and synthetic series coexist. */
+  syntheticFixture: boolean | ((item: ChartSeriesRef) => boolean),
 ): OverviewRow[] {
   const byId = new Map<string, HistoricalDataset>();
   for (const dataset of datasets) byId.set(dataset.dataset_version_id, dataset);
@@ -48,7 +49,7 @@ export function overviewRows(
       lastBarAt,
       ageText: ageText(lastBarAt, nowIso),
       classification: dataset?.evidence_classification ?? null,
-      syntheticFlag: syntheticFixture || dataset?.synthetic_demo === true,
+      syntheticFlag: (typeof syntheticFixture === "function" ? syntheticFixture(item) : syntheticFixture) || dataset?.synthetic_demo === true,
       tierCeiling: item.tier_ceiling,
       window: item.window ? `${item.window.first_utc_day}..${item.window.last_utc_day}` : null,
     };

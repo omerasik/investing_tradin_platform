@@ -13,7 +13,7 @@ import { EVIDENCE_CLASS_LABEL, evidenceClass } from "../../lib/evidence-class";
 import { PageHeader } from "../../components/page-header";
 import { MarketOverview } from "../../components/market-overview";
 import { overviewRows } from "../../lib/terminal-overview";
-import { isSyntheticTerminalFixture } from "../../dashboard-config";
+import { isSyntheticSeries } from "../../dashboard-config";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export default async function DashboardPage() {
     overviewCatalog.state === "AVAILABLE" ? overviewCatalog.value.items : [],
     overviewDatasets.state === "AVAILABLE" ? overviewDatasets.value.items : [],
     data.ctx.evidenceTime,
-    isSyntheticTerminalFixture(),
+    isSyntheticSeries,
   );
   const {
     command,
