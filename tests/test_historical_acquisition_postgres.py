@@ -104,6 +104,7 @@ def _disposable_dsn(source_dsn: str, database_name: str) -> str:
 
 @unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "POSTGRES_TEST_DSN not configured")
 class HistoricalAcquisitionPostgresTests(unittest.TestCase):
+    NORMALIZE_WORKERS = 1
     database_name: str
     dsn: str
 
@@ -250,7 +251,10 @@ class HistoricalAcquisitionPostgresTests(unittest.TestCase):
             )
 
         service = HistoricalAcquisitionService.for_postgres(
-            database, adapter_factory=adapter_factory, now=lambda: NOW
+            database,
+            adapter_factory=adapter_factory,
+            now=lambda: NOW,
+            normalize_workers=self.NORMALIZE_WORKERS,
         )
 
         request = HistoricalAcquisitionRequest(
@@ -384,6 +388,7 @@ class HistoricalAcquisitionPostgresTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "POSTGRES_TEST_DSN not configured")
 class HistoricalAcquisitionRetryPostgresTests(unittest.TestCase):
+    NORMALIZE_WORKERS = 1
     """Real-PostgreSQL evidence that a retry after COVERAGE_FAILED is restart-safe.
 
     ``historical_normalized_observations.raw_observation_id`` is UNIQUE. A first
@@ -539,7 +544,10 @@ class HistoricalAcquisitionRetryPostgresTests(unittest.TestCase):
             )
 
         service = HistoricalAcquisitionService.for_postgres(
-            database, adapter_factory=adapter_factory, now=lambda: NOW
+            database,
+            adapter_factory=adapter_factory,
+            now=lambda: NOW,
+            normalize_workers=self.NORMALIZE_WORKERS,
         )
 
         dataset_version = "bybit-v5-linear-btcusdt-phase3b1-retry"
@@ -650,6 +658,20 @@ class HistoricalAcquisitionRetryPostgresTests(unittest.TestCase):
             self.assertEqual(int(str(cursor.fetchone()[0])), 1)
 
         database.close()
+
+
+@unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "POSTGRES_TEST_DSN not configured")
+class HistoricalAcquisitionParallelNormalizationPostgresTests(HistoricalAcquisitionPostgresTests):
+    """The same end-to-end evidence assertions with concurrent normalization workers."""
+
+    NORMALIZE_WORKERS = 4
+
+
+@unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "POSTGRES_TEST_DSN not configured")
+class HistoricalAcquisitionParallelRetryPostgresTests(HistoricalAcquisitionRetryPostgresTests):
+    """Restart safety (reuse of persisted normalized rows) with concurrent workers."""
+
+    NORMALIZE_WORKERS = 4
 
 
 if __name__ == "__main__":

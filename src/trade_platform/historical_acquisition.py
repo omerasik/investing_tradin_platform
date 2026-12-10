@@ -49,7 +49,10 @@ required and none is added.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Mapping
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -719,6 +722,10 @@ class HistoricalAcquisitionService:
             [Callable[[], datetime]], ProviderHealthRegistry
         ] = ProviderHealthRegistry,
         now: Callable[[], datetime] | None = None,
+        normalize_workers: int = 1,
+        worker_pipeline_factory: Callable[[], tuple[HistoricalAcquisitionPipeline, Callable[[], None]]]
+        | None = None,
+        progress: Callable[[str], None] | None = None,
     ) -> None:
         self._evidence = evidence
         self._pipeline = pipeline
@@ -727,6 +734,22 @@ class HistoricalAcquisitionService:
         self._adapter_factory = adapter_factory or _default_adapter_factory
         self._health_factory = health_factory
         self._now = now or (lambda: datetime.now(UTC))
+        # Normalization is latency-bound over a remote database (about 19
+        # sequential round trips per raw row). Extra workers each own a private
+        # pipeline/connection; results are consumed in input order, so every
+        # decision, abort and the member order are identical to the serial path.
+        if normalize_workers < 1 or normalize_workers > 32:
+            raise HistoricalAcquisitionError("normalize_workers_out_of_range")
+        if normalize_workers > 1 and worker_pipeline_factory is None:
+            raise HistoricalAcquisitionError("worker_pipeline_factory_required")
+        self._normalize_workers = normalize_workers
+        self._worker_pipeline_factory = worker_pipeline_factory
+        self._progress = progress
+
+    def _emit(self, message: str) -> None:
+        """Counts and stage names only: never a DSN, header, URL or payload."""
+        if self._progress is not None:
+            self._progress(message)
 
     @classmethod
     def for_postgres(
@@ -739,9 +762,18 @@ class HistoricalAcquisitionService:
         | None = None,
         feature_materializer: FeatureMaterializer | None = None,
         now: Callable[[], datetime] | None = None,
+        normalize_workers: int = 1,
+        progress: Callable[[str], None] | None = None,
     ) -> HistoricalAcquisitionService:
         """Wire the real PostgreSQL-backed collaborators around one database."""
         pipeline = PostgresHistoricalMarketDataPipeline(database)
+
+        def worker_pipeline() -> tuple[HistoricalAcquisitionPipeline, Callable[[], None]]:
+            from .persistence import PostgresDatabase
+
+            worker_database = PostgresDatabase(database.dsn)
+            return PostgresHistoricalMarketDataPipeline(worker_database), worker_database.close
+
         return cls(
             evidence=PostgresCanonicalAcquisitionEvidence(database),
             pipeline=pipeline,
@@ -750,6 +782,9 @@ class HistoricalAcquisitionService:
             or PostgresAcquisitionFeatureMaterializer(database),
             adapter_factory=adapter_factory or _default_adapter_factory,
             now=now,
+            normalize_workers=normalize_workers,
+            worker_pipeline_factory=worker_pipeline if normalize_workers > 1 else None,
+            progress=progress,
         )
 
     def acquire(
@@ -781,6 +816,7 @@ class HistoricalAcquisitionService:
             sink = _RecordingCaptureSink(self._pipeline)
 
             captured: dict[ObservationKind, tuple[UUID, ...]] = {}
+            started = time.monotonic()
             for kind in request.ordered_kinds():
                 outcome = ingest_raw_historical_pages(
                     adapter,
@@ -801,6 +837,10 @@ class HistoricalAcquisitionService:
                 )
                 health_status = _health_status(health)
                 raw_counts[kind] = len(outcome.captured_raw_ids)
+                self._emit(
+                    f"PROGRESS stage=ingest kind={kind.value} raw={raw_counts[kind]} "
+                    f"state={outcome.state.value} elapsed_s={time.monotonic() - started:.0f}"
+                )
                 if outcome.state is not ProviderOperationalStatus.HEALTHY:
                     # Stop immediately; no later kind is attempted, nothing is
                     # sealed, and already-captured raw evidence stays immutable.
@@ -811,7 +851,9 @@ class HistoricalAcquisitionService:
             normalized_ids = self._normalize(request, captured, normalized_counts)
             self._validate_coverage(request, sink)
 
+            self._emit(f"PROGRESS stage=seal members={len(normalized_ids)} elapsed_s={time.monotonic() - started:.0f}")
             dataset = self._seal(request, normalized_ids)
+            self._emit(f"PROGRESS stage=sealed elapsed_s={time.monotonic() - started:.0f}")
             feature_counts = self._maybe_materialize_features(request, spec, dataset)
 
             return HistoricalAcquisitionResult(
@@ -1144,10 +1186,19 @@ class HistoricalAcquisitionService:
         normalized_at = self._now()
         rejected = 0
         member_ids: list[UUID] = []
+        started = time.monotonic()
         for kind in request.ordered_kinds():
             normalized_counts[kind] = 0
-            for raw_id in dict.fromkeys(captured.get(kind, ())):
-                existing = self._evidence.normalized_observation_for_raw(raw_id)
+            raw_ids = tuple(dict.fromkeys(captured.get(kind, ())))
+            existing_by_raw = self._existing_normalized(raw_ids)
+            missing = tuple(raw_id for raw_id in raw_ids if raw_id not in existing_by_raw)
+            self._emit(
+                f"PROGRESS stage=normalize kind={kind.value} raw={len(raw_ids)} "
+                f"already_normalized={len(existing_by_raw)} to_normalize={len(missing)}"
+            )
+            fresh = self._normalize_missing(missing, request.normalization_version, normalized_at, started)
+            for raw_id in raw_ids:
+                existing = existing_by_raw.get(raw_id)
                 if existing is not None:
                     if existing.normalization_version != request.normalization_version:
                         raise _Abort(
@@ -1171,14 +1222,14 @@ class HistoricalAcquisitionService:
                     normalized_counts[kind] += 1
                     member_ids.append(existing.normalized_observation_id)
                     continue
-                try:
-                    result = self._pipeline.normalize(
-                        raw_id, request.normalization_version, normalized_at
-                    )
-                except HistoricalDataQualityError as error:
-                    raise _Abort(AcquisitionStatus.QUALITY_FAILED, str(error)) from error
-                except (HistoricalDataResolutionError, HistoricalMarketDataError) as error:
-                    raise _Abort(AcquisitionStatus.NORMALIZATION_FAILED, str(error)) from error
+                outcome = fresh(raw_id)
+                if isinstance(outcome, HistoricalDataQualityError):
+                    raise _Abort(AcquisitionStatus.QUALITY_FAILED, str(outcome)) from outcome
+                if isinstance(outcome, (HistoricalDataResolutionError, HistoricalMarketDataError)):
+                    raise _Abort(AcquisitionStatus.NORMALIZATION_FAILED, str(outcome)) from outcome
+                if isinstance(outcome, BaseException):
+                    raise outcome
+                result = outcome
                 if result.instrument_id != request.instrument_id:
                     raise _Abort(
                         AcquisitionStatus.NORMALIZATION_FAILED,
@@ -1193,7 +1244,84 @@ class HistoricalAcquisitionService:
                     )
                 normalized_counts[kind] += 1
                 member_ids.append(result.normalized_observation_id)
+            self._emit(
+                f"PROGRESS stage=normalized kind={kind.value} members={normalized_counts[kind]} "
+                f"elapsed_s={time.monotonic() - started:.0f}"
+            )
         return tuple(member_ids)
+
+    def _existing_normalized(
+        self, raw_ids: Sequence[UUID]
+    ) -> dict[UUID, NormalizedObservationView]:
+        """Already-persisted normalized rows, in one query where the evidence supports it."""
+        batch = getattr(self._evidence, "normalized_observations_for_raws", None)
+        if batch is not None:
+            return dict(batch(tuple(raw_ids)))
+        found: dict[UUID, NormalizedObservationView] = {}
+        for raw_id in raw_ids:
+            view = self._evidence.normalized_observation_for_raw(raw_id)
+            if view is not None:
+                found[raw_id] = view
+        return found
+
+    def _normalize_missing(
+        self,
+        raw_ids: Sequence[UUID],
+        normalization_version: str,
+        normalized_at: datetime,
+        started: float,
+    ) -> Callable[[UUID], Any]:
+        """Return ``raw_id -> NormalizedHistoricalObservation | Exception``.
+
+        One worker normalizes lazily, exactly as before. With several workers the
+        independent rows are normalized concurrently on private connections and
+        each outcome is captured, never raised, so the caller still applies every
+        decision in input order (the first failing row decides the abort).
+        """
+        if self._normalize_workers <= 1 or len(raw_ids) < 2 or self._worker_pipeline_factory is None:
+
+            def lazy(raw_id: UUID) -> Any:
+                try:
+                    return self._pipeline.normalize(raw_id, normalization_version, normalized_at)
+                except Exception as error:  # noqa: BLE001 - captured, re-raised in input order by the caller
+                    return error
+
+            return lazy
+
+        factory = self._worker_pipeline_factory
+        local = threading.local()
+        closers: list[Callable[[], None]] = []
+        guard = threading.Lock()
+        done = [0]
+        total = len(raw_ids)
+
+        def work(raw_id: UUID) -> Any:
+            pipeline = getattr(local, "pipeline", None)
+            if pipeline is None:
+                pipeline, closer = factory()
+                local.pipeline = pipeline
+                with guard:
+                    closers.append(closer)
+            try:
+                outcome: Any = pipeline.normalize(raw_id, normalization_version, normalized_at)
+            except Exception as error:  # noqa: BLE001 - captured, re-raised in input order by the caller
+                outcome = error
+            with guard:
+                done[0] += 1
+                count = done[0]
+            if count % 500 == 0 or count == total:
+                self._emit(
+                    f"PROGRESS stage=normalize done={count}/{total} elapsed_s={time.monotonic() - started:.0f}"
+                )
+            return outcome
+
+        try:
+            with ThreadPoolExecutor(max_workers=min(self._normalize_workers, total)) as executor:
+                outcomes = dict(zip(raw_ids, executor.map(work, raw_ids), strict=True))
+        finally:
+            for close in closers:
+                close()
+        return outcomes.__getitem__
 
     def _validate_coverage(
         self, request: HistoricalAcquisitionRequest, sink: _RecordingCaptureSink
@@ -1459,6 +1587,32 @@ class PostgresCanonicalAcquisitionEvidence:
             )
             rows = cursor.fetchall()
         return {UUID(str(row[0])): int(row[1]) for row in rows}
+
+    def normalized_observations_for_raws(
+        self, raw_observation_ids: tuple[UUID, ...]
+    ) -> dict[UUID, NormalizedObservationView]:
+        """The same read as :meth:`normalized_observation_for_raw`, for many ids in one query."""
+        if not raw_observation_ids:
+            return {}
+        with self._database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT normalized_observation_id,raw_observation_id,instrument_id,"
+                "normalization_version,quality_status,quality_issues "
+                "FROM historical_normalized_observations WHERE raw_observation_id=ANY(%s)",
+                ([str(raw_id) for raw_id in raw_observation_ids],),
+            )
+            rows = cursor.fetchall()
+        return {
+            UUID(str(row[1])): NormalizedObservationView(
+                normalized_observation_id=UUID(str(row[0])),
+                raw_observation_id=UUID(str(row[1])),
+                instrument_id=str(row[2]),
+                normalization_version=str(row[3]),
+                quality_status=QualityStatus(str(row[4])),
+                quality_issues=tuple(str(item) for item in row[5]),
+            )
+            for row in rows
+        }
 
     def normalized_observation_for_raw(
         self, raw_observation_id: UUID

@@ -282,5 +282,49 @@ class Phase1BGcsStoreTests(unittest.TestCase):
             runner.GcsObjectStore("a/b")
 
 
+class Phase1BPersistedStateTests(unittest.TestCase):
+    def test_persisted_counts_line_is_read_only_counts(self) -> None:
+        executed: list[str] = []
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, statement, params):
+                executed.append(statement)
+
+            def fetchall(self):
+                return [("MARK_PRICE", 1440, 1440), ("OHLCV", 1440, 12)]
+
+        class Database:
+            def transaction(self):
+                class Context:
+                    def __enter__(self):
+                        return SimpleNamespace(cursor=lambda: Cursor())
+
+                    def __exit__(self, *exc):
+                        return False
+
+                return Context()
+
+        line = runner.persisted_counts_line(Database(), uuid4())
+        self.assertEqual(
+            line,
+            "STATE_PERSISTED raw={'MARK_PRICE': 1440, 'OHLCV': 1440} normalized={'MARK_PRICE': 1440, 'OHLCV': 12}",
+        )
+        self.assertTrue(all(statement.lstrip().upper().startswith("SELECT") for statement in executed))
+
+    def test_normalize_worker_setting_is_bounded(self) -> None:
+        for value in ("0", "17", "x", ""):
+            with mock.patch.dict("os.environ", {"ACQUISITION_NORMALIZE_WORKERS": value}), \
+                    self.assertRaises(SystemExit):
+                runner.normalize_workers_from_environment()
+        with mock.patch.dict("os.environ", {"ACQUISITION_NORMALIZE_WORKERS": "4"}):
+            self.assertEqual(runner.normalize_workers_from_environment(), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
