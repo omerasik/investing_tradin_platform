@@ -121,8 +121,9 @@ gcloud iam service-accounts create trade-acquirer
 A=trade-acquirer@$PROJECT_ID.iam.gserviceaccount.com
 gcloud secrets add-iam-policy-binding owner-dsn --member=serviceAccount:$A --role=roles/secretmanager.secretAccessor
 gcloud storage buckets create gs://$PROJECT_ID-acquisition --location=$REGION --uniform-bucket-level-access --public-access-prevention
-gcloud storage buckets update gs://$PROJECT_ID-acquisition --retention-period=30d   # manifests cannot be overwritten or deleted for 30 days
-gcloud storage buckets add-iam-policy-binding gs://$PROJECT_ID-acquisition --member=serviceAccount:$A --role=roles/storage.objectUser
+gcloud storage buckets update gs://$PROJECT_ID-acquisition --retention-period=30d   # manifests cannot be overwritten or deleted for 30 days (retention buckets cannot be FUSE-mounted for writes; the job uses the Cloud Storage API directly)
+gcloud storage buckets add-iam-policy-binding gs://$PROJECT_ID-acquisition --member=serviceAccount:$A --role=roles/storage.objectCreator   # create-only: no overwrite, no delete
+gcloud storage buckets add-iam-policy-binding gs://$PROJECT_ID-acquisition --member=serviceAccount:$A --role=roles/storage.objectViewer
 # stay inside the 6 free secret versions: disable superseded rotated versions
 for n in view-token session-secret; do for v in 1 2; do gcloud secrets versions disable $v --secret=$n --quiet; done; done
 ```
@@ -131,8 +132,8 @@ for n in view-token session-secret; do for v in 1 2; do gcloud secrets versions 
 ```bash
 gcloud run jobs deploy phase1b-acquire --image=$IMAGE --region=$REGION --service-account=$A --max-retries=0 \
   --task-timeout=900s --memory=768Mi --command=python --args=/app/deploy/cloudrun/acquire_phase1b.py \
-  --set-secrets=OWNER_DSN=owner-dsn:latest --set-env-vars=SOURCE_GIT_SHA=$(git rev-parse HEAD) \
-  --add-volume=name=out,type=cloud-storage,bucket=$PROJECT_ID-acquisition --add-volume-mount=volume=out,mount-path=/out
+  --set-secrets=OWNER_DSN=owner-dsn:latest \
+  --set-env-vars=ACQUISITION_BUCKET=$PROJECT_ID-acquisition,SOURCE_GIT_SHA=$(git rev-parse HEAD)
 gcloud run jobs execute phase1b-acquire --region=$REGION --wait
 gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-acquire' --limit=10 --format='value(textPayload)'
 ```
@@ -145,7 +146,8 @@ gcloud run jobs execute phase1b-acquire --region=$REGION --wait \
 ```
 Success prints `acquisition status=SUCCEEDED ... dataset_content_hash=<sha256> manifest=manifest-<fp16>-sealed.json`.
 A failed attempt seals nothing (raw evidence stays immutable) and leaves a timestamped manifest.
-Re-running 9c is safe: the sealed dataset is replayed (`already_completed=True`) and the manifest is
+The manifest is created through the Cloud Storage JSON API with `ifGenerationMatch=0` (create-only; HTTP 412 means it exists).
+Re-running 9c is safe: the sealed dataset is replayed (`already_completed=True`) and an existing manifest is
 accepted only if every identity, count and hash field is identical; any difference aborts.
 
 **9d. Verify (read-only; no provider call).**
@@ -154,7 +156,8 @@ gcloud run jobs execute phase1b-acquire --region=$REGION --wait --args=/app/depl
 gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-acquire' --limit=5 --format='value(textPayload)'
 gcloud storage ls gs://$PROJECT_ID-acquisition/
 ```
-Expect `VERIFIED sealed=true content_hash=... members={OHLCV:1440,MARK_PRICE:1440,INDEX_PRICE:1440,OPEN_INTEREST:288} last_event=... holdout_excluded=true manifest=MATCHES`.
+`--verify` requires the manifest: before a successful 9c it fails with `manifest_missing`. It compares the manifest's dataset id, content hash, counts and idempotency key with the sealed dataset.
+Expect `ACQUISITION_VERIFIED sealed=true content_hash=... members={OHLCV:1440,MARK_PRICE:1440,INDEX_PRICE:1440,OPEN_INTEREST:288} last_event=... holdout_excluded=true manifest=VERIFIED`.
 
 **9e. Remove the write access after the pilot.**
 ```bash

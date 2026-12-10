@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import io
+import json
 import os
 import tempfile
 import unittest
+import urllib.error
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,13 +88,13 @@ class Phase1BManifestTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             when = datetime(2026, 12, 11, tzinfo=UTC)
-            path = runner.write_manifest(Path(directory), request, result, accepted_at=when)
-            text = path.read_text()
+            path = runner.write_manifest(runner.DirectoryStore(Path(directory)), request, result, accepted_at=when)
+            text = (Path(directory) / path).read_text()
             self.assertIn(runner.TERMS_STATEMENT, text)
             self.assertIn("ab" * 32, text)
             self.assertIn('"untouched_holdout_excluded": true', text)
-            self.assertEqual(runner.write_manifest(Path(directory), request, result, accepted_at=when), path)
-            self.assertEqual(path.read_text(), text)
+            self.assertEqual(runner.write_manifest(runner.DirectoryStore(Path(directory)), request, result, accepted_at=when), path)
+            self.assertEqual((Path(directory) / path).read_text(), text)
 
 
     def test_rerun_of_the_same_sealed_result_is_safe_but_a_different_one_is_refused(self) -> None:
@@ -101,14 +104,14 @@ class Phase1BManifestTests(unittest.TestCase):
             dataset_content_hash=hash_, raw_counts={}, normalized_counts={}, rejected_count=0, failure_code=None,
         )
         with tempfile.TemporaryDirectory() as directory:
-            first = runner.write_manifest(Path(directory), request, make("ab" * 32),
+            first = runner.write_manifest(runner.DirectoryStore(Path(directory)), request, make("ab" * 32),
                                           accepted_at=datetime(2026, 12, 11, tzinfo=UTC))
-            again = runner.write_manifest(Path(directory), request, make("ab" * 32),
+            again = runner.write_manifest(runner.DirectoryStore(Path(directory)), request, make("ab" * 32),
                                           accepted_at=datetime(2026, 12, 12, tzinfo=UTC))
             self.assertEqual(first, again)
-            self.assertIn("2026-12-11", first.read_text())  # the original record is untouched
+            self.assertIn("2026-12-11", (Path(directory) / first).read_text())  # original record untouched
             with self.assertRaises(SystemExit):
-                runner.write_manifest(Path(directory), request, make("cd" * 32),
+                runner.write_manifest(runner.DirectoryStore(Path(directory)), request, make("cd" * 32),
                                       accepted_at=datetime(2026, 12, 12, tzinfo=UTC))
 
     def test_failed_attempts_are_kept_as_separate_evidence(self) -> None:
@@ -119,14 +122,16 @@ class Phase1BManifestTests(unittest.TestCase):
             failure_code="coverage_gap",
         )
         with tempfile.TemporaryDirectory() as directory:
-            one = runner.write_manifest(Path(directory), request, failed, accepted_at=datetime(2026, 12, 11, 1, tzinfo=UTC))
-            two = runner.write_manifest(Path(directory), request, failed, accepted_at=datetime(2026, 12, 11, 2, tzinfo=UTC))
+            one = runner.write_manifest(runner.DirectoryStore(Path(directory)), request, failed, accepted_at=datetime(2026, 12, 11, 1, tzinfo=UTC))
+            two = runner.write_manifest(runner.DirectoryStore(Path(directory)), request, failed, accepted_at=datetime(2026, 12, 11, 2, tzinfo=UTC))
             self.assertNotEqual(one, two)
 
 
 class Phase1BVerifyTests(unittest.TestCase):
     def _sealed(self, request, *, drop: bool = False, extra_member: bool = False) -> SealedDatasetView:
-        events = {kind: frozenset(expected_event_ats(kind, request.start, request.end)) for kind in request.ordered_kinds()}
+        events = {
+            kind: frozenset(expected_event_ats(kind, request.start, request.end)) for kind in request.ordered_kinds()
+        }
         if drop:
             kind = ObservationKind.OHLCV
             events[kind] = frozenset(sorted(events[kind])[:-1])
@@ -136,23 +141,58 @@ class Phase1BVerifyTests(unittest.TestCase):
         return SealedDatasetView(
             dataset_version_id=uuid4(), content_hash="ef" * 32, normalization_version=request.normalization_version,
             valid_from=request.start, valid_until=request.end, created_at=request.end,
-            instrument_ids=frozenset({request.instrument_id}), provider_identifiers=frozenset({request.provider_symbol}),
-            provider_symbols=frozenset({request.provider_symbol}), event_ats_by_kind=events, member_count_by_kind=members,
+            instrument_ids=frozenset({request.instrument_id}),
+            provider_identifiers=frozenset({request.provider_symbol}),
+            provider_symbols=frozenset({request.provider_symbol}),
+            event_ats_by_kind=events, member_count_by_kind=members,
         )
 
-    def _verify(self, **flags) -> str:
+    def _manifest(self, request, sealed, **overrides) -> bytes:
+        counts = {kind: len(expected_event_ats(kind, request.start, request.end)) for kind in request.ordered_kinds()}
+        result = SimpleNamespace(
+            status=AcquisitionStatus.SUCCEEDED, already_completed=False, dataset_version_id=sealed.dataset_version_id,
+            dataset_content_hash=sealed.content_hash, raw_counts=counts, normalized_counts=counts,
+            rejected_count=0, failure_code=None,
+        )
+        body = runner.manifest_body(request, result, accepted_at=datetime(2026, 12, 11, tzinfo=UTC))
+        body.update(overrides)
+        return json.dumps(body).encode()
+
+    def _verify(self, *, manifest: str = "good", **flags) -> str:
         source = uuid4()
         request = runner.build_request(source)
-        evidence = SimpleNamespace(existing_sealed_dataset=lambda *_: self._sealed(request, **flags))
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(runner, "planned_source_id", return_value=source), \
+        sealed = self._sealed(request, **flags)
+        evidence = SimpleNamespace(existing_sealed_dataset=lambda *_: sealed)
+        store = runner.DirectoryStore(Path(tempfile.mkdtemp()))
+        if manifest != "absent":
+            overrides = {"dataset_content_hash": "00" * 32} if manifest == "wrong_hash" else {}
+            if manifest == "wrong_counts":
+                overrides = {"normalized_counts": {"OHLCV": 1}}
+            if manifest == "wrong_dataset_id":
+                overrides = {"dataset_version_id": str(uuid4())}
+            if manifest == "wrong_key":
+                overrides = {"idempotency_key": "x" * 64}
+            store.create(runner.manifest_name(request, "SUCCEEDED"), self._manifest(request, sealed, **overrides))
+        with mock.patch.object(runner, "planned_source_id", return_value=source), \
                 mock.patch.object(runner, "_evidence", return_value=evidence):
-            return runner.verify_sealed_dataset(object(), Path(directory))
+            return runner.verify_sealed_dataset(object(), store)
 
-    def test_complete_sealed_dataset_verifies(self) -> None:
+    def test_complete_sealed_dataset_with_matching_manifest_is_accepted(self) -> None:
         text = self._verify()
-        self.assertIn("VERIFIED sealed=true", text)
-        self.assertIn("holdout_excluded=true", text)
+        self.assertIn("ACQUISITION_VERIFIED sealed=true", text)
+        self.assertIn("holdout_excluded=true manifest=VERIFIED", text)
+
+    def test_missing_manifest_is_not_accepted(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            self._verify(manifest="absent")
+        self.assertEqual(str(raised.exception), "manifest_missing")
+
+    def test_manifest_disagreeing_on_hash_counts_dataset_or_key_is_not_accepted(self) -> None:
+        for case, field in (("wrong_hash", "dataset_content_hash"), ("wrong_counts", "normalized_counts"),
+                            ("wrong_dataset_id", "dataset_version_id"), ("wrong_key", "idempotency_key")):
+            with self.subTest(case=case), self.assertRaises(SystemExit) as raised:
+                self._verify(manifest=case)
+            self.assertEqual(str(raised.exception), f"manifest_mismatch:{field}")
 
     def test_missing_event_or_duplicate_member_fails_closed(self) -> None:
         for flags in ({"drop": True}, {"extra_member": True}):
@@ -164,7 +204,82 @@ class Phase1BVerifyTests(unittest.TestCase):
         evidence = SimpleNamespace(existing_sealed_dataset=lambda *_: None)
         with mock.patch.object(runner, "planned_source_id", return_value=source), \
                 mock.patch.object(runner, "_evidence", return_value=evidence), self.assertRaises(SystemExit):
-            runner.verify_sealed_dataset(object(), Path(tempfile.gettempdir()))
+            runner.verify_sealed_dataset(object(), runner.DirectoryStore(Path(tempfile.gettempdir())))
+
+
+class _Response(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class Phase1BGcsStoreTests(unittest.TestCase):
+    def _store(self, *, create_status: int | None = None, objects: dict[str, bytes] | None = None):
+        calls: list[object] = []
+        objects = objects if objects is not None else {}
+
+        def opener(request, timeout=0):
+            calls.append(request)
+            url = request.full_url
+            if "metadata.google.internal" in url:
+                return _Response(json.dumps({"access_token": "tok"}).encode())
+            if request.get_method() == "POST":
+                if create_status is not None:
+                    raise urllib.error.HTTPError(url, create_status, "x", {}, None)
+                return _Response(b"{}")
+            name = url.split("/o/")[1].split("?")[0]
+            if name not in objects:
+                raise urllib.error.HTTPError(url, 404, "nf", {}, None)
+            return _Response(objects[name])
+
+        return runner.GcsObjectStore("proj-acquisition", opener=opener), calls
+
+    def test_create_uses_the_if_generation_match_zero_precondition_and_the_account_token(self) -> None:
+        store, calls = self._store()
+        self.assertTrue(store.create("manifest-ab-sealed.json", b"{}"))
+        post = calls[-1]
+        self.assertEqual(post.get_method(), "POST")
+        self.assertIn("/upload/storage/v1/b/proj-acquisition/o?", post.full_url)
+        self.assertIn("ifGenerationMatch=0", post.full_url)
+        self.assertIn("name=manifest-ab-sealed.json", post.full_url)
+        self.assertEqual(post.get_header("Authorization"), "Bearer tok")
+
+    def test_existing_object_is_reported_not_overwritten(self) -> None:
+        store, _ = self._store(create_status=412)
+        self.assertFalse(store.create("manifest-ab-sealed.json", b"{}"))
+
+    def test_other_http_errors_fail_closed_without_leaking_bodies(self) -> None:
+        store, _ = self._store(create_status=403)
+        with self.assertRaises(SystemExit) as raised:
+            store.create("m.json", b"{}")
+        self.assertEqual(str(raised.exception), "manifest_create_failed:http_403")
+
+    def test_read_returns_bytes_or_none(self) -> None:
+        store, _ = self._store(objects={"m.json": b"data"})
+        self.assertEqual(store.read("m.json"), b"data")
+        self.assertIsNone(store.read("absent.json"))
+
+    def test_rerun_against_the_bucket_accepts_an_identical_manifest_only(self) -> None:
+        request = runner.build_request(uuid4())
+        result = SimpleNamespace(
+            status=AcquisitionStatus.SUCCEEDED, already_completed=True, dataset_version_id=uuid4(),
+            dataset_content_hash="ab" * 32, raw_counts={}, normalized_counts={}, rejected_count=0, failure_code=None,
+        )
+        when = datetime(2026, 12, 11, tzinfo=UTC)
+        name = runner.manifest_name(request, "SUCCEEDED")
+        original = json.dumps(runner.manifest_body(request, result, accepted_at=when)).encode()
+        store, _ = self._store(create_status=412, objects={name: original})
+        self.assertEqual(runner.write_manifest(store, request, result, accepted_at=when), name)
+        different = json.dumps({**json.loads(original), "dataset_content_hash": "cd" * 32}).encode()
+        store, _ = self._store(create_status=412, objects={name: different})
+        with self.assertRaises(SystemExit):
+            runner.write_manifest(store, request, result, accepted_at=when)
+
+    def test_bucket_name_with_a_path_is_refused(self) -> None:
+        with self.assertRaises(SystemExit):
+            runner.GcsObjectStore("a/b")
 
 
 if __name__ == "__main__":
