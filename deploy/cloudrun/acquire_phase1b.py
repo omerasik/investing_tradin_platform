@@ -230,6 +230,38 @@ class GcsObjectStore:
             raise SystemExit(f"manifest_read_failed:http_{error.code}") from None
 
 
+def persisted_counts_line(database: Any, source_id: Any) -> str:
+    """Read-only counts of the evidence already persisted for this source (resume state)."""
+    with database.transaction() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT r.observation_kind,count(*),count(n.normalized_observation_id) "
+            "FROM historical_raw_observations r LEFT JOIN historical_normalized_observations n "
+            "ON n.raw_observation_id=r.raw_observation_id WHERE r.source_id=%s "
+            "GROUP BY r.observation_kind ORDER BY r.observation_kind",
+            (source_id,),
+        )
+        rows = cursor.fetchall()
+    raw = {str(row[0]): int(row[1]) for row in rows}
+    normalized = {str(row[0]): int(row[2]) for row in rows}
+    return f"STATE_PERSISTED raw={raw} normalized={normalized}"
+
+
+DEFAULT_NORMALIZE_WORKERS = 8
+
+
+def normalize_workers_from_environment() -> int:
+    """Concurrent normalization connections (the remote database is latency-bound)."""
+    raw = os.environ.get("ACQUISITION_NORMALIZE_WORKERS", str(DEFAULT_NORMALIZE_WORKERS))
+    if not raw.isdigit() or not 1 <= int(raw) <= 16:
+        raise SystemExit("normalize_workers_invalid")
+    return int(raw)
+
+
+def _progress(message: str) -> None:
+    """Counts and stage names only; flushed so Cloud Logging shows live progress."""
+    print(message, flush=True)
+
+
 def store_from_environment() -> ManifestStore:
     bucket = os.environ.get("ACQUISITION_BUCKET", "").strip()
     if bucket:
@@ -378,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
             onboarded = evidence.source_profile(request.source_id) is not None
             sealed = evidence.existing_sealed_dataset(request.source_id, request.dataset_version) is not None
             print(f"STATE source_onboarded={onboarded} dataset_already_sealed={sealed}")
+            print(persisted_counts_line(database, request.source_id))
             print(f"PLAN window={request.start.isoformat()}..{request.end.isoformat()} "
                   f"kinds={','.join(sorted(k.value for k in request.observation_kinds))} "
                   f"dataset_version={request.dataset_version} pages<={request.maximum_pages_per_kind}/kind "
@@ -394,7 +427,9 @@ def main(argv: list[str] | None = None) -> int:
             request_timeout_seconds=REQUEST_TIMEOUT_SECONDS,
             minimum_request_interval=MINIMUM_REQUEST_INTERVAL,
         )
-        result = HistoricalAcquisitionService.for_postgres(database).acquire(request, configuration)
+        result = HistoricalAcquisitionService.for_postgres(
+            database, normalize_workers=normalize_workers_from_environment(), progress=_progress
+        ).acquire(request, configuration)
         if store is None:
             raise SystemExit("manifest_store_required")
         name = write_manifest(store, request, result, accepted_at=now)

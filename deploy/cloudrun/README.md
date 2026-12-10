@@ -144,6 +144,11 @@ Expect `STATE source_onboarded=False dataset_already_sealed=False` and `PLAN ...
 gcloud run jobs execute phase1b-acquire --region=$REGION --wait \
   --args=/app/deploy/cloudrun/acquire_phase1b.py,--execute,--accept-provider-terms
 ```
+Live progress is logged as `PROGRESS stage=...` lines (counts and stage names only). Normalization is
+latency-bound over the remote database (about 19 round trips per row), so it runs on
+`ACQUISITION_NORMALIZE_WORKERS` connections (default 8, max 16); decisions and member order are identical to the
+serial path. If an execution is interrupted, every committed row is kept and the retry reuses it: run 9b's plan
+first and read `STATE_PERSISTED raw={...} normalized={...}`.
 Success prints `acquisition status=SUCCEEDED ... dataset_content_hash=<sha256> manifest=manifest-<fp16>-sealed.json`.
 A failed attempt seals nothing (raw evidence stays immutable) and leaves a timestamped manifest.
 The manifest is created through the Cloud Storage JSON API with `ifGenerationMatch=0` (create-only; HTTP 412 means it exists).
