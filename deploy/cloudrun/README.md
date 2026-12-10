@@ -101,13 +101,80 @@ HTTP status. Success prints `PROVIDER_VERIFIED` (exit 0); `GEO_BLOCKED` (exit 2)
 refuses that egress country -- do not work around it; anything else exits 1. Nothing is stored.
 Other sources are not contacted: they lack an approved licence or provider decision.
 
+## 9. Phase 1B acquisition (BTCUSDT, 2026-08-01 UTC, Bybit V5 public REST)
+`acquire_phase1b.py` runs the existing `HistoricalAcquisitionService` once: OHLCV, mark, index and open
+interest (no funding, no features), `2026-08-01T00:00Z..2026-08-02T00:00Z`, strictly before the untouched
+holdout (2026-08-20). Modes: plan (default; no provider call, no write), `--verify` (read-only proof of
+the sealed dataset), `--execute --accept-provider-terms` (the only mode that contacts the provider or
+writes). **The job's stored configuration is always plan mode.** Execution is a separate, explicit
+`gcloud run jobs execute --args=...` that you type after reviewing the Bybit terms; it is never persisted.
+
+Why the owner DSN: onboarding and sealing write to many authority tables, so a per-table writer role
+would be a new, unreviewed permission model. Instead the owner DSN is readable only by the isolated
+`trade-acquirer` account, is used only by this job, and its access is removed after the pilot (below).
+The terminal's account and its SELECT-only `lite_reader` are untouched.
+
+**9a. Resources (once).** Needs `$IMAGE` from step 5 built from main.
+```bash
+read -rs OWNER_DSN; printf %s "$OWNER_DSN" | gcloud secrets create owner-dsn --data-file=-; unset OWNER_DSN
+gcloud iam service-accounts create trade-acquirer
+A=trade-acquirer@$PROJECT_ID.iam.gserviceaccount.com
+gcloud secrets add-iam-policy-binding owner-dsn --member=serviceAccount:$A --role=roles/secretmanager.secretAccessor
+gcloud storage buckets create gs://$PROJECT_ID-acquisition --location=$REGION --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets update gs://$PROJECT_ID-acquisition --retention-period=30d   # manifests cannot be overwritten or deleted for 30 days
+gcloud storage buckets add-iam-policy-binding gs://$PROJECT_ID-acquisition --member=serviceAccount:$A --role=roles/storage.objectUser
+# stay inside the 6 free secret versions: disable superseded rotated versions
+for n in view-token session-secret; do for v in 1 2; do gcloud secrets versions disable $v --secret=$n --quiet; done; done
+```
+
+**9b. Job in plan mode, then the non-mutating plan.**
+```bash
+gcloud run jobs deploy phase1b-acquire --image=$IMAGE --region=$REGION --service-account=$A --max-retries=0 \
+  --task-timeout=900s --memory=768Mi --command=python --args=/app/deploy/cloudrun/acquire_phase1b.py \
+  --set-secrets=OWNER_DSN=owner-dsn:latest --set-env-vars=SOURCE_GIT_SHA=$(git rev-parse HEAD) \
+  --add-volume=name=out,type=cloud-storage,bucket=$PROJECT_ID-acquisition --add-volume-mount=volume=out,mount-path=/out
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait
+gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-acquire' --limit=10 --format='value(textPayload)'
+```
+Expect `STATE source_onboarded=False dataset_already_sealed=False` and `PLAN ... provider_calls=NONE database_writes=NONE`.
+
+**9c. Execute (only after you reviewed the Bybit terms and confirm acceptance; one-time, not persisted).**
+```bash
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait \
+  --args=/app/deploy/cloudrun/acquire_phase1b.py,--execute,--accept-provider-terms
+```
+Success prints `acquisition status=SUCCEEDED ... dataset_content_hash=<sha256> manifest=manifest-<fp16>-sealed.json`.
+A failed attempt seals nothing (raw evidence stays immutable) and leaves a timestamped manifest.
+Re-running 9c is safe: the sealed dataset is replayed (`already_completed=True`) and the manifest is
+accepted only if every identity, count and hash field is identical; any difference aborts.
+
+**9d. Verify (read-only; no provider call).**
+```bash
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait --args=/app/deploy/cloudrun/acquire_phase1b.py,--verify
+gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-acquire' --limit=5 --format='value(textPayload)'
+gcloud storage ls gs://$PROJECT_ID-acquisition/
+```
+Expect `VERIFIED sealed=true content_hash=... members={OHLCV:1440,MARK_PRICE:1440,INDEX_PRICE:1440,OPEN_INTEREST:288} last_event=... holdout_excluded=true manifest=MATCHES`.
+
+**9e. Remove the write access after the pilot.**
+```bash
+gcloud secrets delete owner-dsn --quiet
+gcloud run jobs delete phase1b-acquire --region=$REGION --quiet
+gcloud iam service-accounts delete $A --quiet
+```
+Also rotate the Neon owner password in the Neon console. The bucket keeps the manifests (read-only for 30 days).
+The sealed dataset lives in Neon; bridging it into the Lite terminal's evidence format is the next step
+and is not part of this run.
+
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |
 | :--- | :--- | :--- |
 | Cloud Run | 1 vCPU / 1 GiB, min 0, max 1, request-based CPU | idle = 0; low traffic inside the monthly free vCPU-s/GiB-s/requests allowance |
 | Artifact Registry | cleanup keeps the 2 newest, deletes older than 7 days; image ~0.5 GB compressed | at or just above the 0.5 GB free tier: cents/month, covered by trial credit |
 | Cloud Storage | 1 bucket, < 1 MB synthetic (<= 16 MB real) | europe-west1 is outside the Always Free US regions: negligible, covered by credit |
-| Secret Manager | 4 secrets | within 6 free active versions |
+| Secret Manager | 4 secrets (+ `owner-dsn` during the pilot); old rotated versions disabled | within 6 free active versions |
+| Cloud Storage (acquisition) | 1 private bucket, one manifest of a few KB, 30-day retention | negligible |
+| Cloud Run job | `phase1b-acquire`, 768 MiB, minutes per run, max-retries 0 | inside the free monthly allowance |
 | Neon Free | 0.5 GB, autosuspend | no card required |
 | Logging | default `_Default` bucket, 50 GiB/project free | no custom sinks |
 | Egress | Europe internet egress not in the free allowance | a few MB/page view: negligible |
@@ -121,6 +188,8 @@ Neon and is unaffected. Then shut down:
 ```bash
 gcloud run services delete trade-terminal --region=$REGION
 gcloud run jobs delete provider-probe --region=$REGION
+gcloud run jobs delete phase1b-acquire --region=$REGION --quiet   # if still present
+gcloud storage buckets update gs://$PROJECT_ID-acquisition --clear-retention-period; gcloud storage rm -r gs://$PROJECT_ID-acquisition
 gcloud artifacts repositories delete trade --location=$REGION
 gcloud storage rm -r gs://$PROJECT_ID-evidence
 for n in lite-reader-dsn operator-token view-token session-secret; do gcloud secrets delete $n; done
