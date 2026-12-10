@@ -16,7 +16,7 @@ delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
 
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
-  1B_bounded_real_data_replay: BLOCKED on a reachable, admitted source (see active_task.blocked)
+  1B_bounded_real_data_replay: Bybit V5 REST reachable from Cloud Run (probe PROVIDER_VERIFIED 2026-12-10); acquisition runner prepared, execution awaits explicit owner authorization
   2A_credible_research_pipeline: NOT_STARTED in cloud; needs 1B data + OR-6 costs
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
@@ -52,9 +52,9 @@ active_task:
     SYNTHETIC T0 fixture only. Not deployed until the owner runs the Cloud Shell steps.
   operational: login, terminal/strategy-lab/evidence pages, synthetic charts, read-only API, refusal of mutations.
   blocked: >-
-    Real market data (1B). Bybit REST is geo-blocked from the earlier build host; from Cloud Run
-    run deploy/cloudrun/probe_providers.py first. public.bybit.com archive rights unresolved;
-    Tardis free sample needs its own adapter. No provider is switched without owner approval.
+    Real market data (1B) until the owner authorizes deploy/cloudrun/acquire_phase1b.py --execute
+    (BTCUSDT, 2026-08-01 UTC, Bybit V5 public REST) and its sealed dataset is bridged into the terminal.
+    public.bybit.com archive rights stay unresolved; no other provider is used.
   freeze: >-
     No new dashboard pages or review surfaces until real data is displayed. Bug, security and
     CI fixes stay allowed.

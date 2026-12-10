@@ -101,6 +101,40 @@ HTTP status. Success prints `PROVIDER_VERIFIED` (exit 0); `GEO_BLOCKED` (exit 2)
 refuses that egress country -- do not work around it; anything else exits 1. Nothing is stored.
 Other sources are not contacted: they lack an approved licence or provider decision.
 
+## 9. Phase 1B acquisition (BTCUSDT, 2026-08-01 UTC, Bybit V5 public REST)
+`acquire_phase1b.py` runs the existing `HistoricalAcquisitionService` once: OHLCV, mark, index and open
+interest (no funding, no features), window `2026-08-01T00:00Z..2026-08-02T00:00Z`, strictly before the
+untouched holdout. It needs a *writer* login, so it uses a separate service account that alone can read
+the owner DSN; the terminal's account and its SELECT-only reader are untouched. Default mode is a plan:
+no provider call, no database write. `--execute --accept-provider-terms` is the explicit authorization
+and is recorded in an immutable manifest (`manifest-<fingerprint>-<status>.json`) in a private bucket.
+```bash
+# once: owner DSN secret (Neon owner role, direct connection, ...?sslmode=require), bucket, account
+read -rs OWNER_DSN; printf %s "$OWNER_DSN" | gcloud secrets create owner-dsn --data-file=-; unset OWNER_DSN
+gcloud iam service-accounts create trade-acquirer
+A=trade-acquirer@$PROJECT_ID.iam.gserviceaccount.com
+gcloud secrets add-iam-policy-binding owner-dsn --member=serviceAccount:$A --role=roles/secretmanager.secretAccessor
+gcloud storage buckets create gs://$PROJECT_ID-acquisition --location=$REGION --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding gs://$PROJECT_ID-acquisition --member=serviceAccount:$A --role=roles/storage.objectUser
+# keep inside the 6 free secret versions: disable the superseded rotated versions
+gcloud secrets versions disable 1 --secret=view-token; gcloud secrets versions disable 2 --secret=view-token
+gcloud secrets versions disable 1 --secret=session-secret; gcloud secrets versions disable 2 --secret=session-secret
+# plan only (safe)
+gcloud run jobs deploy phase1b-acquire --image=$IMAGE --region=$REGION --service-account=$A --max-retries=0 \
+  --task-timeout=900s --memory=768Mi --command=python --args=/app/deploy/cloudrun/acquire_phase1b.py \
+  --set-secrets=OWNER_DSN=owner-dsn:latest --set-env-vars=SOURCE_GIT_SHA=$(git rev-parse HEAD) \
+  --add-volume=name=out,type=cloud-storage,bucket=$PROJECT_ID-acquisition --add-volume-mount=volume=out,mount-path=/out
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait
+# ONLY after explicit owner authorization (provider terms acceptance):
+gcloud run jobs update phase1b-acquire --region=$REGION \
+  --args=/app/deploy/cloudrun/acquire_phase1b.py,--execute,--accept-provider-terms
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait
+gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-acquire' --limit=10 --format='value(textPayload)'
+```
+A re-run is an idempotent replay of the sealed dataset (the manifest records `already_completed`). The
+sealed dataset lives in Neon; bridging it into the Lite terminal's evidence format is the next step and
+is not part of this run.
+
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |
 | :--- | :--- | :--- |
