@@ -1,0 +1,54 @@
+name: deploy-cloudrun
+
+# Manual only. Builds Dockerfile.cloudrun on a free GitHub runner (no Cloud Build charges),
+# pushes it to Artifact Registry and rolls the existing Cloud Run service to it. The service,
+# secrets and bucket are created once by hand (deploy/cloudrun/README.md); this workflow never
+# touches them. Authentication is keyless Workload Identity Federation: no key is stored.
+# One-time owner setup of the repository variables below is in deploy/cloudrun/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact merged main SHA to deploy (must equal the dispatched commit)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-cloudrun
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: cloudrun
+    steps:
+      - name: Refuse anything but the exact main commit
+        run: |
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$GITHUB_SHA" = "${{ inputs.source_sha }}"
+      - uses: actions/checkout@v5
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and push
+        run: |
+          REGION=europe-west1
+          IMAGE="$REGION-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/trade/terminal:${GITHUB_SHA::12}"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          DOCKER_BUILDKIT=1 docker build -f Dockerfile.cloudrun -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Roll the service and smoke test
+        env:
+          SMOKE_VIEW_TOKEN: ${{ secrets.TERMINAL_VIEW_TOKEN }}
+        run: |
+          gcloud run services update trade-terminal --region=europe-west1 --image="$IMAGE"
+          export SMOKE_BASE_URL="$(gcloud run services describe trade-terminal --region=europe-west1 --format='value(status.url)')"
+          python3 deploy/cloudrun/smoke.py

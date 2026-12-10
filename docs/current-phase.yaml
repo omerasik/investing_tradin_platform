@@ -16,7 +16,7 @@ delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
 
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
-  1B_bounded_real_data_replay: BLOCKED on source admission (see blockers.data_source)
+  1B_bounded_real_data_replay: BLOCKED on a reachable, admitted source (see active_task.blocked)
   2A_credible_research_pipeline: NOT_STARTED in cloud; needs 1B data + OR-6 costs
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
@@ -41,25 +41,26 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: 1B-REAL-DATA
+  id: CLOUD-TERMINAL-1
   goal: >-
-    Get the first admitted real BTCUSDT (then ETH/SOL) bars into the canonical
-    store and show chart + study on the same sealed dataset identity, with the
-    evidence tier displayed and holdout days refused.
-  pending_owner_choice: >-
-    Which admitted source: (a) the already-authorized public Bybit V5 REST
-    market-data path (CLAUDE.md product boundary; the earlier T1 SOLUSDT
-    dataset came from it), (b) the Tardis free first-of-month sample the owner
-    accepted on 2026-12-04 (needs a separate CSV adapter and identity), or
-    (c) the public.bybit.com archive once its download/derivation rights are
-    confirmed. Until the owner picks, do not start acquisition.
-  scope_paths: decided with the source; propose them in the PR description.
+    First hosted terminal on Cloud Run (europe-west1) + Neon PostgreSQL 16 + Cloud Storage
+    evidence volume, GCP free trial (ends 2027-03-11), scale to zero. Assets and the exact
+    owner commands: deploy/cloudrun/README.md (Dockerfile.cloudrun, smoke, provider probe).
+    The OCI VM is gone; the OCI runbooks are historical.
+  status: >-
+    Image builds and passes the black-box smoke locally against a TLS PostgreSQL 16. Serves the
+    SYNTHETIC T0 fixture only. Not deployed until the owner runs the Cloud Shell steps.
+  operational: login, terminal/strategy-lab/evidence pages, synthetic charts, read-only API, refusal of mutations.
+  blocked: >-
+    Real market data (1B). Bybit REST is geo-blocked from the earlier build host; from Cloud Run
+    run deploy/cloudrun/probe_providers.py first. public.bybit.com archive rights unresolved;
+    Tardis free sample needs its own adapter. No provider is switched without owner approval.
   freeze: >-
-    No new synthetic-only dashboard pages or review surfaces until 1B is
-    accepted. Bug, security and CI fixes stay allowed.
+    No new dashboard pages or review surfaces until real data is displayed. Bug, security and
+    CI fixes stay allowed.
 
 blockers:
-  data_source: see active_task.pending_owner_choice.
+  data_source: see active_task.blocked.
   owner_packets: >-
     Prepared, NOT approved (full text at d5c0e26). OR-6: verified Bybit
     maker/taker fee for the real account tier (slippage candidate 1/2.5/5 bps

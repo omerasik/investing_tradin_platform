@@ -192,6 +192,12 @@ and manifest chain across chart, study and result.
   and any metered storage, runner or external service exposure still require
   the owner check in the recovery baseline. Keep workflows, visibility and
   required reviews intact. No CI was triggered for this plan.
+- **Hosting update 2026-12-10:** the OCI A1 host is no longer operational. Hosted target is
+  now Cloud Run (europe-west1, scale to zero) + Neon Free PostgreSQL 16 + a Cloud Storage
+  evidence volume on the GCP free trial (ends 2027-03-11); deployment assets and owner steps
+  are in `deploy/cloudrun/README.md`. Same Lite contract (read-only SELECT-only API, no
+  execution authority). The OCI items below are historical. Phase 1B data admission is
+  unchanged: no provider switch without owner approval.
 - **Existing OCI A1** is the conditional single-host option. Start capacity
   planning at 2 OCPU and 6–8 GiB for the read stack plus one serial worker,
   an estimate to test. Lite's proposed service limits total 2.75 GiB, before

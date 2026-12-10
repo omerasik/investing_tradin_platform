@@ -1,0 +1,17 @@
+**
+!Dockerfile.cloudrun
+!Dockerfile.cloudrun.dockerignore
+!requirements-runtime.txt
+!requirements-lite.txt
+!src/
+!src/**
+!web/
+!web/**
+web/node_modules
+web/.next
+web/e2e
+web/test-results
+web/playwright-report
+!deploy/cloudrun/
+!deploy/cloudrun/**
+**/__pycache__
