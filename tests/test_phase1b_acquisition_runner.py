@@ -297,6 +297,8 @@ class Phase1BPersistedStateTests(unittest.TestCase):
                 executed.append(statement)
 
             def fetchall(self):
+                if "historical_ingestion_checkpoints" in executed[-1]:
+                    return [("HEALTHY", 4, 4608)]
                 return [("MARK_PRICE", 1440, 1440), ("OHLCV", 1440, 12)]
 
         class Database:
@@ -313,7 +315,8 @@ class Phase1BPersistedStateTests(unittest.TestCase):
         line = runner.persisted_counts_line(Database(), uuid4())
         self.assertEqual(
             line,
-            "STATE_PERSISTED raw={'MARK_PRICE': 1440, 'OHLCV': 1440} normalized={'MARK_PRICE': 1440, 'OHLCV': 12}",
+            "STATE_PERSISTED raw={'MARK_PRICE': 1440, 'OHLCV': 1440} normalized={'MARK_PRICE': 1440, 'OHLCV': 12} "
+            "checkpoints={'HEALTHY': '4x/captured=4608'}",
         )
         self.assertTrue(all(statement.lstrip().upper().startswith("SELECT") for statement in executed))
 
