@@ -11,6 +11,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import secrets
 import sys
 import urllib.error
 import urllib.request
@@ -80,7 +81,10 @@ def main() -> int:
         print("LEAK api: " + ",".join(leaked))
     check("garbage_bearer_denied", call(TARGET, headers={"Authorization": "Bearer not-the-token"})[0] == 401)
     check("forged_cookie_denied", call(TARGET, headers={"Cookie": "dashboard_session=forged.value"})[0] == 401)
-    check("query_token_rejected", call(f"{TARGET}&token={TOKEN}")[0] == 401)
+    # Never put the real credential in a URL (request logs). A random decoy proves query-string
+    # tokens are not honoured; the real-credential variant runs in CI (web/e2e/auth-flow.spec.ts)
+    # against a throwaway token.
+    check("query_token_rejected", call(f"{TARGET}&token={secrets.token_hex(24)}")[0] == 401)
     check("authorities_unauthenticated_401", call(TARGET)[0] == 401)
     check("wrong_credential_401", call("/api/auth/login", data={"credential": "incorrect"})[0] == 401)
     jar = http.cookiejar.CookieJar()
@@ -96,7 +100,13 @@ def main() -> int:
     if os.environ.get("SMOKE_EXPECT_SYNTHETIC", "1") == "1":
         check("synthetic_label_visible", "SYNTHETIC DATA" in call("/terminal", opener=opener)[2])
     status, _, payload = call(TARGET, opener=opener)
-    check("authorities_authenticated", status == 200 and "total" in json.loads(payload))
+    try:
+        authorities_ok = status == 200 and "total" in json.loads(payload)
+    except ValueError:
+        authorities_ok = False
+    check("authorities_authenticated", authorities_ok)
+    if not authorities_ok:
+        print(f"DIAG authorities status={status} body_bytes={len(payload)}")
     check("mutation_refused_403", call("/api/terminal/commands", opener=opener, data={})[0] == 403)
     check("logout", call("/api/auth/logout", opener=opener, data={})[0] in (200, 303))
     check("logout_clears_cookie", not list(jar))

@@ -9,8 +9,11 @@ it does not enable paper execution in this composition.
 from __future__ import annotations
 
 import os
-from contextlib import asynccontextmanager
+import threading
+from collections.abc import Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -18,9 +21,78 @@ from fastapi.responses import JSONResponse
 from .api import build_app
 from .config import PlatformConfig
 from .operator_dashboard import DashboardQueryError, PostgresOperatorDashboardQueries
-from .persistence import PersistenceTarget, PostgresDatabase
+from .persistence import PersistenceError, PersistenceTarget, PostgresDatabase
 from .security import InMemoryRateLimiter, OperatorAuthenticator
 from .terminal_lite_evidence_v1 import verify_lite_subset
+
+
+def _assert_lite_session(connection: Any) -> None:
+    """Fail closed unless this session is the SELECT-only Lite reader on the pinned schema."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT current_database(), current_user, current_setting('server_version_num')::int")
+        name, user, version = cursor.fetchone()
+        cursor.execute("SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname=current_user")
+        privileges = cursor.fetchone()
+        cursor.execute("SHOW default_transaction_read_only")
+        readonly = cursor.fetchone()[0]
+        if (name, user) != ("trade_terminal_lite", "lite_reader") or not 160000 <= version < 170000:
+            raise ValueError("lite_database_identity_or_version_mismatch")
+        cursor.execute(
+            "SELECT has_database_privilege(current_user, current_database(), 'CREATE'), "
+            "has_schema_privilege(current_user, 'public', 'CREATE'), "
+            "EXISTS (SELECT 1 FROM information_schema.role_table_grants "
+            "WHERE grantee=current_user AND table_schema='public' AND privilege_type<>'SELECT')"
+        )
+        if any(privileges) or readonly != "on" or any(cursor.fetchone()):
+            raise ValueError("lite_reader_must_be_select_only")
+        cursor.execute("SELECT version_num FROM alembic_version")
+        if cursor.fetchall() != [("20261020_0067",)]:
+            raise ValueError("lite_schema_revision_mismatch")
+
+
+class _LiteDatabase(PostgresDatabase):
+    """The Lite reader's single connection, replaced when the server has dropped it.
+
+    Managed free-tier PostgreSQL suspends idle computes and ends their sessions; a long-lived
+    connection then fails every query until restart. Before each transaction the session is
+    pinged and, only if it is dead, replaced by a new connection to the same DSN that must pass
+    the full SELECT-only identity, privilege and schema checks again, so reconnecting can never
+    widen what the Lite API may do.
+    """
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self._reconnect_lock = threading.Lock()
+
+    @contextmanager
+    def transaction(self) -> Iterator[Any]:
+        self._ensure_live()
+        with super().transaction() as connection:
+            yield connection
+
+    def _ensure_live(self) -> None:
+        import psycopg
+
+        with self._reconnect_lock:
+            try:
+                if self.connection.closed:
+                    raise psycopg.OperationalError("connection_closed")
+                with self.connection.transaction():
+                    self.connection.execute("SELECT 1")
+                return
+            except psycopg.Error:
+                pass
+            try:
+                self.connection.close()
+            except psycopg.Error:
+                pass
+            try:
+                replacement = psycopg.connect(self.dsn, connect_timeout=10)
+                with replacement.transaction():
+                    _assert_lite_session(replacement)
+            except (psycopg.Error, ValueError) as error:
+                raise PersistenceError("postgres_connection_failed") from error
+            self.connection = replacement
 
 
 def create_lite_app() -> FastAPI:
@@ -34,35 +106,10 @@ def create_lite_app() -> FastAPI:
         raise ValueError("lite_query_resource_profile_required")
     root = Path(os.environ["LITE_RESEARCH_ROOT"])
     verify_lite_subset(root)
-    database = PostgresDatabase(dsn)
+    database = _LiteDatabase(dsn)
     try:
-        with database.transaction() as connection, connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT current_database(), current_user, current_setting('server_version_num')::int"
-            )
-            name, user, version = cursor.fetchone()
-            cursor.execute(
-                "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname=current_user"
-            )
-            privileges = cursor.fetchone()
-            cursor.execute("SHOW default_transaction_read_only")
-            readonly = cursor.fetchone()[0]
-            if (name, user) != (
-                "trade_terminal_lite",
-                "lite_reader",
-            ) or not 160000 <= version < 170000:
-                raise ValueError("lite_database_identity_or_version_mismatch")
-            cursor.execute(
-                "SELECT has_database_privilege(current_user, current_database(), 'CREATE'), "
-                "has_schema_privilege(current_user, 'public', 'CREATE'), "
-                "EXISTS (SELECT 1 FROM information_schema.role_table_grants "
-                "WHERE grantee=current_user AND table_schema='public' AND privilege_type<>'SELECT')"
-            )
-            if any(privileges) or readonly != "on" or any(cursor.fetchone()):
-                raise ValueError("lite_reader_must_be_select_only")
-            cursor.execute("SELECT version_num FROM alembic_version")
-            if cursor.fetchall() != [("20261020_0067",)]:
-                raise ValueError("lite_schema_revision_mismatch")
+        with database.connection.transaction():
+            _assert_lite_session(database.connection)
         queries = PostgresOperatorDashboardQueries(database)
         app = build_app(
             config=PlatformConfig(
