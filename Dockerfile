@@ -24,6 +24,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # 1.5.4+dfsg2-5 (CVE-2026-124851, fixed in deb12u1) and zlib1g 1:1.2.13.dfsg-1
 # (CVE-2026-85091, fixed in deb12u1). Same exact-pin rule; the build fails closed
 # if a pinned security build is withdrawn, and the scan threshold is unchanged.
+# CI recovery (2026-12-10): util-linux 2.38.1-5+deb12u3 (CVE-2026-53613, fixed in
+# deb12u4) and glibc 2.36-9+deb12u14 (CVE-2026-136270, fixed in deb12u15). Same
+# exact-pin rule; the scan threshold is unchanged.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         libpcre2-8-0=10.42-1+deb12u2 \
@@ -38,6 +41,16 @@ RUN apt-get update \
         libpam-runtime=1.5.2-6+deb12u3 \
         libzstd1=1.5.4+dfsg2-5+deb12u1 \
         zlib1g=1:1.2.13.dfsg-1+deb12u1 \
+        bsdutils=1:2.38.1-5+deb12u4 \
+        libblkid1=2.38.1-5+deb12u4 \
+        libmount1=2.38.1-5+deb12u4 \
+        libsmartcols1=2.38.1-5+deb12u4 \
+        libuuid1=2.38.1-5+deb12u4 \
+        mount=2.38.1-5+deb12u4 \
+        util-linux=2.38.1-5+deb12u4 \
+        util-linux-extra=2.38.1-5+deb12u4 \
+        libc-bin=2.36-9+deb12u15 \
+        libc6=2.36-9+deb12u15 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10001 tradeplatform \
