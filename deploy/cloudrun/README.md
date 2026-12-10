@@ -48,7 +48,7 @@ PYTHONPATH=src python deploy/cloudrun/bootstrap_hosted_db.py --reader-dsn-out re
 ## 3. Secrets (4 of the 6 free active versions)
 ```bash
 gcloud secrets create lite-reader-dsn --data-file=reader.dsn && shred -u reader.dsn
-for n in operator-token view-token session-secret; do openssl rand -hex 32 | gcloud secrets create $n --data-file=-; done
+for n in operator-token view-token session-secret; do openssl rand -hex 32 | tr -d '\n' | gcloud secrets create $n --data-file=-; done
 for n in lite-reader-dsn operator-token view-token session-secret; do
   gcloud secrets add-iam-policy-binding $n --member=serviceAccount:trade-terminal-run@$PROJECT_ID.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor; done
 ```

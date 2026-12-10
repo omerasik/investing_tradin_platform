@@ -75,5 +75,29 @@ class LiteReconnectTests(unittest.TestCase):
             database._ensure_live()
 
 
+class LiteOperatorTokenTests(unittest.TestCase):
+    def _token(self, value: str) -> str:
+        with mock.patch.dict("os.environ", {"TRADE_PLATFORM_OPERATOR_TOKEN": value}):
+            return lite.lite_operator_token()
+
+    def test_trailing_newline_from_a_secret_store_is_removed(self) -> None:
+        self.assertEqual(self._token("abc123\n"), "abc123")
+        self.assertEqual(self._token("  abc123\r\n"), "abc123")
+
+    def test_forwarded_header_authenticates_a_newline_terminated_secret(self) -> None:
+        from trade_platform.security import OperatorAuthenticator
+
+        authenticator = OperatorAuthenticator(self._token("abc123\n"))
+        # What a fetch()-based forwarder sends: the header value has no surrounding whitespace.
+        self.assertEqual(authenticator.verify("Bearer abc123").subject, "local-operator")
+        with self.assertRaises(PermissionError):
+            authenticator.verify("Bearer abc124")
+
+    def test_empty_or_interior_whitespace_tokens_fail_closed(self) -> None:
+        for value in ("", "  \n", "ab c"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self._token(value)
+
+
 if __name__ == "__main__":
     unittest.main()
