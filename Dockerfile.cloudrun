@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1.7
+# Single-container Cloud Run image: read-only Lite API on loopback + Next.js dashboard on
+# $PORT. Same code, pins and reader contract as Dockerfile.lite and web/Dockerfile; the
+# dashboard reaches the API over 127.0.0.1 exactly as in the qualified shared-namespace
+# layout, so the API is never exposed. Evidence is mounted at runtime (Cloud Storage
+# volume at /evidence), never copied into the image; no credential is baked in.
+ARG NODE_IMAGE=node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+ARG PYTHON_IMAGE=python:3.12.14-slim-bookworm@sha256:a116514e19457bcb7af7efe9c3dd0b9b71e85b317694e7882a1c52aa15a78134
+
+FROM ${NODE_IMAGE} AS web
+RUN corepack enable
+WORKDIR /web
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY web/ ./
+RUN NEXT_TELEMETRY_DISABLED=1 pnpm exec next build && pnpm prune --prod --ignore-scripts
+
+FROM ${PYTHON_IMAGE}
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app/src TRADE_PLATFORM_LITE=1 OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
+    NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=384
+# Same exact security pins as the canonical API image (Dockerfile), so the scan policy is identical.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        libpcre2-8-0=10.42-1+deb12u2 \
+        perl-base=5.36.0-7+deb12u4 \
+        libssl3=3.0.22-1~deb12u2 \
+        openssl=3.0.22-1~deb12u2 \
+        apt=2.6.2 \
+        libapt-pkg6.0=2.6.2 \
+        libpam0g=1.5.2-6+deb12u3 \
+        libpam-modules=1.5.2-6+deb12u3 \
+        libpam-modules-bin=1.5.2-6+deb12u3 \
+        libpam-runtime=1.5.2-6+deb12u3 \
+        libzstd1=1.5.4+dfsg2-5+deb12u1 \
+        zlib1g=1:1.2.13.dfsg-1+deb12u1 \
+        bsdutils=1:2.38.1-5+deb12u4 \
+        libblkid1=2.38.1-5+deb12u4 \
+        libmount1=2.38.1-5+deb12u4 \
+        libsmartcols1=2.38.1-5+deb12u4 \
+        libuuid1=2.38.1-5+deb12u4 \
+        mount=2.38.1-5+deb12u4 \
+        util-linux=2.38.1-5+deb12u4 \
+        util-linux-extra=2.38.1-5+deb12u4 \
+        libc-bin=2.36-9+deb12u15 \
+        libc6=2.36-9+deb12u15 \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-runtime.txt requirements-lite.txt /tmp/
+RUN python -m pip install --no-deps -r /tmp/requirements-runtime.txt -r /tmp/requirements-lite.txt \
+    && python -m pip check && rm /tmp/requirements*.txt
+# Same Debian release as the Node build stage, so the binary is copied without a package manager.
+COPY --from=web /usr/local/bin/node /usr/local/bin/node
+RUN groupadd --gid 10001 tradeplatform && useradd --uid 10001 --gid 10001 \
+    --no-log-init --home-dir /app --shell /usr/sbin/nologin tradeplatform
+WORKDIR /app
+COPY --chown=10001:10001 src ./src
+COPY --chown=10001:10001 deploy/cloudrun ./deploy/cloudrun
+COPY --from=web --chown=10001:10001 /web/.next ./web/.next
+COPY --from=web --chown=10001:10001 /web/node_modules ./web/node_modules
+COPY --from=web --chown=10001:10001 /web/package.json ./web/package.json
+USER 10001:10001
+EXPOSE 8080
+CMD ["bash", "/app/deploy/cloudrun/entrypoint.sh"]

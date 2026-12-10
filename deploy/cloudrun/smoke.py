@@ -1,0 +1,111 @@
+"""Black-box smoke test of a deployed terminal. Standard library only.
+
+    SMOKE_BASE_URL=https://<service-url> SMOKE_VIEW_TOKEN=<login credential> \
+        python3 deploy/cloudrun/smoke.py
+
+The credential is read from the environment, never argv or logs. Only status facts are printed.
+"""
+
+from __future__ import annotations
+
+import http.cookiejar
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ["SMOKE_BASE_URL"].rstrip("/")
+TOKEN = os.environ["SMOKE_VIEW_TOKEN"]
+TARGET = "/api/authorities?target=/operator-dashboard/strategy-lab/studies"
+# Every dashboard page group and API route handler. Unauthenticated access to any of them,
+# and to backend-style paths that must not be reachable through the public port, must fail.
+PROTECTED_PAGES = (
+    "/", "/audit", "/backtests", "/campaign-summary", "/chart", "/dashboard", "/data-health",
+    "/evidence", "/features", "/instruments", "/investments", "/markets", "/news", "/operations",
+    "/opportunities", "/paper", "/pit-coverage", "/portfolio", "/regimes", "/risk", "/scorecards",
+    "/signals", "/strategies", "/strategy-lab", "/terminal", "/watchlist",
+)
+PROTECTED_API = (
+    "/api/alerts", "/api/authorities", "/api/data-health", "/api/investments", "/api/operator",
+    "/api/research", "/api/risk", "/api/terminal/commands",
+    "/health/lite-ready", "/health/ready", "/audit/events", "/operator-dashboard/strategy-lab/studies",
+)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def call(path, *, opener=None, data=None, method=None, headers=None):
+    headers = dict(headers or {})
+    body = None
+    if data is not None:
+        body = json.dumps(data).encode()
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(BASE + path, data=body, method=method, headers=headers)
+    try:
+        with (opener or urllib.request.build_opener(_NoRedirect)).open(request, timeout=60) as response:
+            return response.status, response.headers, response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers, error.read().decode("utf-8", "replace")
+
+
+def main() -> int:
+    results: list[tuple[str, bool]] = []
+
+    def check(name: str, condition: bool) -> None:
+        results.append((name, bool(condition)))
+
+    check("login_page", call("/login")[0] == 200)
+    # Unauthenticated: pages redirect to /login without a body; APIs and backend paths are 401/redirect.
+    leaked = []
+    for page in PROTECTED_PAGES:
+        status, headers, body = call(page)
+        if not (status in (301, 302, 303, 307, 308) and headers.get("Location", "").endswith("/login")
+                and len(body) < 512):
+            leaked.append(page)
+    check("pages_unauthenticated_redirect_to_login", not leaked)
+    if leaked:
+        print("LEAK pages: " + ",".join(leaked))
+    leaked = []
+    for path in PROTECTED_API:
+        for method, data in (("GET", None), ("POST", {})):
+            status, _, body = call(path, data=data, method=method)
+            if status not in (401, 301, 302, 303, 307, 308) or len(body) > 512:
+                leaked.append(f"{method} {path}")
+    check("api_unauthenticated_denied", not leaked)
+    if leaked:
+        print("LEAK api: " + ",".join(leaked))
+    check("garbage_bearer_denied", call(TARGET, headers={"Authorization": "Bearer not-the-token"})[0] == 401)
+    check("forged_cookie_denied", call(TARGET, headers={"Cookie": "dashboard_session=forged.value"})[0] == 401)
+    check("query_token_rejected", call(f"{TARGET}&token={TOKEN}")[0] == 401)
+    check("authorities_unauthenticated_401", call(TARGET)[0] == 401)
+    check("wrong_credential_401", call("/api/auth/login", data={"credential": "incorrect"})[0] == 401)
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), _NoRedirect)
+    check("login_ok", call("/api/auth/login", opener=opener, data={"credential": TOKEN})[0] == 200)
+    cookie = next(iter(jar), None)
+    check("cookie_httponly", cookie is not None and cookie.has_nonstandard_attr("HttpOnly"))
+    check("cookie_secure_on_https", BASE.startswith("http://") or (cookie is not None and cookie.secure))
+    for page in ("/terminal", "/strategy-lab", "/evidence"):
+        status, headers, body = call(page, opener=opener)
+        check(f"page{page}", status == 200 and bool(headers.get("Content-Security-Policy"))
+              and headers.get("X-Frame-Options") == "DENY" and TOKEN not in body)
+    if os.environ.get("SMOKE_EXPECT_SYNTHETIC", "1") == "1":
+        check("synthetic_label_visible", "SYNTHETIC DATA" in call("/terminal", opener=opener)[2])
+    status, _, payload = call(TARGET, opener=opener)
+    check("authorities_authenticated", status == 200 and "total" in json.loads(payload))
+    check("mutation_refused_403", call("/api/terminal/commands", opener=opener, data={})[0] == 403)
+    check("logout", call("/api/auth/logout", opener=opener, data={})[0] in (200, 303))
+    check("logout_clears_cookie", not list(jar))
+    failed = [name for name, ok in results if not ok]
+    for name, ok in results:
+        print(("PASS " if ok else "FAIL ") + name)
+    print("SMOKE_PASS" if not failed else "SMOKE_FAIL " + ",".join(failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
