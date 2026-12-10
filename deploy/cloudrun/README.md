@@ -19,8 +19,18 @@ export PROJECT_ID=<your-project-id> REGION=europe-west1
 gcloud config set project $PROJECT_ID
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
 gcloud artifacts repositories create trade --repository-format=docker --location=$REGION
-gcloud artifacts repositories set-cleanup-policies trade --location=$REGION --no-dry-run \
-  --policy=<(echo '[{"name":"keep-two","action":{"type":"Keep"},"mostRecentVersions":{"keepCount":2}}]')
+cat > cleanup.json <<'JSON'
+[
+  {"name":"keep-newest-2","action":{"type":"Keep"},"mostRecentVersions":{"keepCount":2}},
+  {"name":"delete-untagged-after-1d","action":{"type":"Delete"},"condition":{"tagState":"untagged","olderThan":"86400s"}},
+  {"name":"delete-anything-older-than-7d","action":{"type":"Delete"},"condition":{"tagState":"any","olderThan":"604800s"}}
+]
+JSON
+# Keep wins over Delete: the 2 newest versions always survive; everything else older than 7 days
+# (untagged: 1 day) is deleted by the daily cleanup run. Dry-run first, then apply.
+gcloud artifacts repositories set-cleanup-policies trade --location=$REGION --policy=cleanup.json --dry-run
+gcloud artifacts repositories set-cleanup-policies trade --location=$REGION --policy=cleanup.json --no-dry-run
+gcloud artifacts repositories list-cleanup-policies trade --location=$REGION --format='value(name)'
 gcloud iam service-accounts create trade-terminal-run
 git clone https://github.com/omerasik/investing_tradin_platform.git && cd investing_tradin_platform
 ```
@@ -61,7 +71,7 @@ gcloud run deploy trade-terminal --image=$IMAGE --region=$REGION --allow-unauthe
   --cpu=1 --memory=1Gi --min-instances=0 --max-instances=1 --concurrency=20 --timeout=60 \
   --add-volume=name=evidence,type=cloud-storage,bucket=$PROJECT_ID-evidence,readonly=true \
   --add-volume-mount=volume=evidence,mount-path=/evidence \
-  --set-env-vars=LITE_RESEARCH_ROOT=/evidence,TRADE_PLATFORM_DASHBOARD_ORIGIN=https://placeholder.invalid \
+  --set-env-vars=LITE_RESEARCH_ROOT=/evidence,TRADE_PLATFORM_PHASE1A_SYNTHETIC=1,TRADE_PLATFORM_DASHBOARD_ORIGIN=https://placeholder.invalid \
   --set-secrets=LITE_READ_DSN=lite-reader-dsn:latest,TRADE_PLATFORM_OPERATOR_TOKEN=operator-token:latest,TRADE_PLATFORM_DASHBOARD_VIEW_TOKEN=view-token:latest,TRADE_PLATFORM_SESSION_SECRET=session-secret:latest
 URL=$(gcloud run services describe trade-terminal --region=$REGION --format='value(status.url)')
 gcloud run services update trade-terminal --region=$REGION --update-env-vars=TRADE_PLATFORM_DASHBOARD_ORIGIN=$URL
@@ -73,7 +83,7 @@ dashboard login (the `view-token` secret) and the API is loopback-only.
 ## 6. Verify
 ```bash
 export SMOKE_BASE_URL=$URL SMOKE_VIEW_TOKEN=$(gcloud secrets versions access latest --secret=view-token)
-python3 deploy/cloudrun/smoke.py            # expect SMOKE_PASS
+python3 deploy/cloudrun/smoke.py            # expect SMOKE_PASS (includes unauthenticated-denied checks and the SYNTHETIC label)
 ```
 Log in at `$URL/login` with the same token (read it with the command above; do not paste it in chat).
 
@@ -84,13 +94,18 @@ gcloud run jobs deploy provider-probe --image=$IMAGE --region=$REGION --command=
 gcloud run jobs execute provider-probe --region=$REGION --wait
 gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=provider-probe' --limit=10 --format='value(textPayload)'
 ```
-A `GEO_BLOCKED` line means the provider refuses that egress country; do not work around it.
+Only the approved Bybit V5 public REST path is contacted: five 1-minute BTCUSDT candles at the
+start of the approved 2026-08-01 UTC pilot day. The response itself is validated (retCode, symbol,
+row shape, the exact five timestamps, numeric OHLCV, OHLC consistency, holdout bound), not only the
+HTTP status. Success prints `PROVIDER_VERIFIED` (exit 0); `GEO_BLOCKED` (exit 2) means the provider
+refuses that egress country -- do not work around it; anything else exits 1. Nothing is stored.
+Other sources are not contacted: they lack an approved licence or provider decision.
 
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |
 | :--- | :--- | :--- |
 | Cloud Run | 1 vCPU / 1 GiB, min 0, max 1, request-based CPU | idle = 0; low traffic inside the monthly free vCPU-s/GiB-s/requests allowance |
-| Artifact Registry | cleanup keeps 2 images; image ~0.5 GB compressed | at or just above the 0.5 GB free tier: cents/month, covered by trial credit |
+| Artifact Registry | cleanup keeps the 2 newest, deletes older than 7 days; image ~0.5 GB compressed | at or just above the 0.5 GB free tier: cents/month, covered by trial credit |
 | Cloud Storage | 1 bucket, < 1 MB synthetic (<= 16 MB real) | europe-west1 is outside the Always Free US regions: negligible, covered by credit |
 | Secret Manager | 4 secrets | within 6 free active versions |
 | Neon Free | 0.5 GB, autosuspend | no card required |

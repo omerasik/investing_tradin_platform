@@ -380,6 +380,33 @@ jobs:
           )
           test -s "$artifact_output/research-api.tar.gz"
           test -s "$artifact_output/research-api.tar.gz.sha256"
+      - name: Build and scan the Cloud Run terminal image (same vulnerability policy)
+        run: |
+          image_ref="trade-platform-cloudrun:${GITHUB_SHA}"
+          scanner_ref="aquasec/trivy:0.73.0@sha256:7cced7cae583819fc7806d4cbc0dbbc7cad18b99f7d3e235192e6da8c091045c"
+          scan_input="$RUNNER_TEMP/trivy-cloudrun-input"
+          scan_cache="$RUNNER_TEMP/trivy-cache"
+          mkdir -p "$scan_input" "$scan_cache"
+          docker build --file Dockerfile.cloudrun --tag "$image_ref" .
+          test "$(docker image inspect --format '{{.Config.User}}' "$image_ref")" = "10001:10001"
+          docker save --output "$scan_input/cloudrun-terminal.tar" "$image_ref"
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,size=1g \
+            --volume "$scan_input:/input:ro" \
+            --volume "$scan_cache:/cache:rw" \
+            --env TRIVY_CACHE_DIR=/cache \
+            "$scanner_ref" image \
+            --input /input/cloudrun-terminal.tar \
+            --scanners vuln \
+            --ignore-unfixed \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --exit-on-eol 1 \
+            --no-progress
       - name: Bring up the full staging Compose stack and verify it end-to-end
         env:
           STAGING_POSTGRES_PASSWORD: staging-ci-postgres-password # pragma: allowlist secret
