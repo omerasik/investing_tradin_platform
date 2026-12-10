@@ -95,6 +95,20 @@ class _LiteDatabase(PostgresDatabase):
             self.connection = replacement
 
 
+def lite_operator_token() -> str:
+    """The operator token with surrounding whitespace removed; fail closed when nothing is left.
+
+    Secret stores commonly hold a trailing newline (``openssl rand | create --data-file=-``).
+    The dashboard forwards the token as an HTTP header, and the fetch specification strips
+    leading and trailing whitespace from header values, so an un-normalized comparison here
+    would reject every forwarded request with 401. Interior whitespace stays a hard error.
+    """
+    token = os.environ["TRADE_PLATFORM_OPERATOR_TOKEN"].strip()
+    if not token or any(character.isspace() for character in token):
+        raise ValueError("lite_operator_token_invalid")
+    return token
+
+
 def create_lite_app() -> FastAPI:
     from psycopg.conninfo import conninfo_to_dict
 
@@ -117,7 +131,7 @@ def create_lite_app() -> FastAPI:
                 persistence_target=PersistenceTarget.POSTGRES,
                 persistence_location=dsn,
             ),
-            authenticator=OperatorAuthenticator(os.environ["TRADE_PLATFORM_OPERATOR_TOKEN"]),
+            authenticator=OperatorAuthenticator(lite_operator_token()),
             rate_limiter=InMemoryRateLimiter(max_requests=300),
             operator_dashboard_queries=queries,
             research_data_root=root,
