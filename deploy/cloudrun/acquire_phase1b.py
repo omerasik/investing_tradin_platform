@@ -241,9 +241,16 @@ def persisted_counts_line(database: Any, source_id: Any) -> str:
             (source_id,),
         )
         rows = cursor.fetchall()
+        cursor.execute(
+            "SELECT state,count(*),COALESCE(sum(captured_count),0) FROM historical_ingestion_checkpoints "
+            "WHERE source_id=%s GROUP BY state ORDER BY state",
+            (source_id,),
+        )
+        checkpoint_rows = cursor.fetchall()
     raw = {str(row[0]): int(row[1]) for row in rows}
     normalized = {str(row[0]): int(row[2]) for row in rows}
-    return f"STATE_PERSISTED raw={raw} normalized={normalized}"
+    checkpoints = {str(row[0]): f"{int(row[1])}x/captured={int(row[2])}" for row in checkpoint_rows}
+    return f"STATE_PERSISTED raw={raw} normalized={normalized} checkpoints={checkpoints}"
 
 
 DEFAULT_NORMALIZE_WORKERS = 8
