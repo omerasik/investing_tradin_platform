@@ -140,6 +140,31 @@ console.log("terminal paper economics and risk: ok");
     [dataset("d1", "REAL_DATA_RESEARCH_EVIDENCE", false)], now, (item) => item.frame_kind !== "OHLCV");
   assert.equal(evidenceClass(mixed[0].classification, mixed[0].syntheticFlag), "CONFLICT");
   assert.equal(evidenceClass(mixed[1].classification, mixed[1].syntheticFlag), "REAL");
+  // Per-series synthetic decision comes from authoritative lineage, never from frame_kind or the page flag alone.
+  {
+    const { seriesIsSynthetic, syntheticSeriesPredicate } = await import("../app/lib/series-evidence.ts");
+    const ds = [dataset("real", "REAL_DATA_RESEARCH_EVIDENCE", false), dataset("syn", "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY", true),
+      dataset("both", "REAL_DATA_RESEARCH_EVIDENCE", true), dataset("unk", "UNAVAILABLE", false)];
+    assert.equal(seriesIsSynthetic({ dataset_version_id: "real" }, ds, true), false);
+    assert.equal(seriesIsSynthetic({ dataset_version_id: "real" }, ds, false), false);
+    assert.equal(seriesIsSynthetic({ dataset_version_id: "syn" }, ds, false), true);
+    assert.equal(seriesIsSynthetic({ dataset_version_id: "both" }, ds, false), true);
+    assert.equal(seriesIsSynthetic({ dataset_version_id: "unk" }, ds, true), true);
+    assert.equal(seriesIsSynthetic({ dataset_version_id: "missing" }, ds, true), true);
+    assert.equal(seriesIsSynthetic({ dataset_version_id: "missing" }, [], false), false);
+    const predicate = syntheticSeriesPredicate(ds, true);
+    const rows2 = overview.overviewRows([series("r", "real"), series("s", "syn"), series("u", "missing")], ds, now, predicate);
+    assert.equal(evidenceClass(rows2[0].classification, rows2[0].syntheticFlag), "REAL");
+    assert.equal(evidenceClass(rows2[1].classification, rows2[1].syntheticFlag), "SYNTHETIC");
+    assert.equal(evidenceClass(rows2[2].classification, rows2[2].syntheticFlag), "SYNTHETIC");
+    assert.equal(evidenceClass(rows2[0].classification, seriesIsSynthetic({ dataset_version_id: "both" }, ds, false)), "CONFLICT");
+  }
+  // The API caps a dataset page at 100: no terminal page may request more (a 422 hides every dataset's provenance).
+  for (const file of ["chart/page.tsx", "dashboard/page.tsx"]) {
+    const src = readFileSync(new URL(`../app/(protected)/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /getHistoricalDatasets\([^)]*limit:\s*(?:[2-9]\d\d|1\d\d\d)/, file);
+    assert.match(src, /getAllHistoricalDatasets/, file);
+  }
   assert.deepEqual(overview.parseWatchlist("not json"), []);
   assert.deepEqual(overview.parseWatchlist('["a","a","b c",5,"b"]'), ["a", "b"]);
   assert.deepEqual(overview.toggleWatch(["a"], "b"), ["a", "b"]);

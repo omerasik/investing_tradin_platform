@@ -375,6 +375,18 @@ class HistoricalAcquisitionPostgresTests(unittest.TestCase):
             dataset_versions = {str(row[0]) for row in cursor.fetchall()}
         self.assertEqual(dataset_versions, {str(dataset_version_id)})
 
+        # ---- canonical provenance proves the acquired dataset REAL ---------------
+        from trade_platform.real_market_data_provenance_v1 import (
+            PostgresRealMarketDataProvenanceAuthorityV1,
+        )
+
+        verdict = PostgresRealMarketDataProvenanceAuthorityV1(database).prove(
+            dataset_version_id
+        )
+        self.assertEqual(verdict.reasons, (), verdict.reasons)
+        self.assertTrue(verdict.is_proven_real())
+        self.assertEqual(verdict.member_count, 96)
+
         # ---- funding was never acquired for this source ------------------------
         with database.transaction() as connection, connection.cursor() as cursor:
             cursor.execute(

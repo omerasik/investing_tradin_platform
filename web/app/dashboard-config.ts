@@ -134,15 +134,6 @@ export function isPhase1BArchiveReplay(): boolean {
   return env.TRADE_PLATFORM_LITE === "1" && env.TRADE_PLATFORM_PHASE1B_REPLAY === "1";
 }
 
-/**
- * The synthetic fixture flag describes the T2 research windows the environment was seeded with. A
- * catalogued OHLCV frame is exported from a sealed historical dataset, whose own provenance
- * (evidence class from the backend) decides what it is; the page-wide flag never relabels it.
- */
-export function isSyntheticSeries(item: { frame_kind: string }): boolean {
-  return isSyntheticTerminalFixture() && item.frame_kind !== "OHLCV";
-}
-
 /** A real sealed dataset is published to this environment (operator-declared label; display only). */
 export function realSealedDatasetLabel(): string | undefined {
   const value = env.TRADE_PLATFORM_REAL_SEALED_DATASET?.trim();

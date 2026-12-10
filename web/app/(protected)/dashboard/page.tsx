@@ -2,7 +2,7 @@ import Link from "next/link";
 import {
   getAllDashboardEvidence,
   getChartSeriesCatalog,
-  getHistoricalDatasets,
+  getAllHistoricalDatasets,
   stateText,
   utc,
 } from "../../lib/data-access";
@@ -13,7 +13,8 @@ import { EVIDENCE_CLASS_LABEL, evidenceClass } from "../../lib/evidence-class";
 import { PageHeader } from "../../components/page-header";
 import { MarketOverview } from "../../components/market-overview";
 import { overviewRows } from "../../lib/terminal-overview";
-import { isSyntheticSeries } from "../../dashboard-config";
+import { isSyntheticTerminalFixture } from "../../dashboard-config";
+import { syntheticSeriesPredicate } from "../../lib/series-evidence";
 
 export const dynamic = "force-dynamic";
 
@@ -21,13 +22,15 @@ export default async function DashboardPage() {
   const data = await getAllDashboardEvidence();
   const [overviewCatalog, overviewDatasets] = await Promise.all([
     getChartSeriesCatalog(data.ctx),
-    getHistoricalDatasets(data.ctx, { limit: 200, offset: 0 }),
+    getAllHistoricalDatasets(data.ctx),
   ]);
   const overview = overviewRows(
     overviewCatalog.state === "AVAILABLE" ? overviewCatalog.value.items : [],
     overviewDatasets.state === "AVAILABLE" ? overviewDatasets.value.items : [],
     data.ctx.evidenceTime,
-    isSyntheticSeries,
+    syntheticSeriesPredicate(
+      overviewDatasets.state === "AVAILABLE" ? overviewDatasets.value.items : [], isSyntheticTerminalFixture(),
+    ),
   );
   const {
     command,

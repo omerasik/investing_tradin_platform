@@ -530,6 +530,24 @@ export async function getHistoricalDatasets(
   );
 }
 
+/** The API caps one page at 100; walk bounded pages so an exact dataset id is never lost to a 422. */
+export async function getAllHistoricalDatasets(
+  ctx: WorkspaceContext,
+): Promise<EvidenceResult<HistoricalDatasetPage>> {
+  const limit = 100;
+  let first: EvidenceResult<HistoricalDatasetPage> | undefined;
+  const items: HistoricalDatasetPage["items"] = [];
+  for (let offset = 0; offset < 1000; offset += limit) {
+    const result = await getHistoricalDatasets(ctx, { limit, offset });
+    if (result.state !== "AVAILABLE") return result;
+    first ??= result;
+    items.push(...result.value.items);
+    if (!result.value.page.has_more) break;
+  }
+  if (!first || first.state !== "AVAILABLE") return getHistoricalDatasets(ctx, { limit, offset: 0 });
+  return { ...first, value: { ...first.value, items } };
+}
+
 export async function getEvidenceCatalog(ctx: WorkspaceContext): Promise<EvidenceResult<EvidenceCatalog>> {
   return readEvidence<EvidenceCatalog>(
     authorityUrl(ctx.origin, "/operator-dashboard/evidence-catalog"),
