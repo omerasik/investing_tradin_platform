@@ -16,7 +16,7 @@ delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
 
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
-  1B_bounded_real_data_replay: Bybit V5 REST reachable from Cloud Run (probe PROVIDER_VERIFIED 2026-12-10); acquisition runner prepared, execution awaits explicit owner authorization
+  1B_bounded_real_data_replay: acquisition ACCEPTED 2026-12-10 (Bybit V5 REST, BTCUSDT 2026-08-01 UTC, 4,608 sealed members, ACQUISITION_VERIFIED, manifest VERIFIED); sealed-dataset exporter + hosted terminal series prepared (deploy/cloudrun/export_phase1b.py), awaiting owner run
   2A_credible_research_pipeline: NOT_STARTED in cloud; needs 1B data + OR-6 costs
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm

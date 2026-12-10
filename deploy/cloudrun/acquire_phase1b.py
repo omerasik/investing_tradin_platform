@@ -158,9 +158,12 @@ class DirectoryStore:
         self._directory = directory
 
     def create(self, name: str, data: bytes) -> bool:
-        self._directory.mkdir(parents=True, exist_ok=True)
+        if name.startswith("/") or ".." in Path(name).parts:
+            raise SystemExit("invalid_object_name")
+        path = self._directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with (self._directory / name).open("xb") as handle:
+            with path.open("xb") as handle:
                 handle.write(data)
         except FileExistsError:
             return False
@@ -205,7 +208,10 @@ class GcsObjectStore:
         )
         request = urllib.request.Request(
             url, data=data, method="POST",
-            headers={"Authorization": f"Bearer {self._token()}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {self._token()}",
+                "Content-Type": "application/json" if name.endswith(".json") else "application/octet-stream",
+            },
         )
         try:
             with self._open(request, timeout=30):

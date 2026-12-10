@@ -171,8 +171,61 @@ gcloud run jobs delete phase1b-acquire --region=$REGION --quiet
 gcloud iam service-accounts delete $A --quiet
 ```
 Also rotate the Neon owner password in the Neon console. The bucket keeps the manifests (read-only for 30 days).
-The sealed dataset lives in Neon; bridging it into the Lite terminal's evidence format is the next step
-and is not part of this run.
+Run this only after section 10 (it reuses the same job account and secret).
+
+## 10. Publish the sealed dataset to the terminal (read-only exporter; no provider call)
+The sealed dataset lives in Neon. `export_phase1b.py` publishes it through the existing R2B research data
+plane (no new format): the sealed members become three content-addressed Parquet frames (OHLCV, mark/index
+`REFERENCE_PRICE`, `OPEN_INTEREST`; 1,440 / 2,880 / 288 rows). Each frame is reconciled against PostgreSQL by an
+independent digest and fully re-hashed, then objects and manifests are created in the evidence bucket
+(create-only, `ifGenerationMatch=0`; an existing object must be byte-identical), and only then are immutable
+`research_frame_manifests` rows written, which the terminal's SELECT-only account reads. Market knowledge stays
+NULL and the source's granted tier (T1, retrospective) is recorded as is: the chart shows a claim ceiling, never a
+performance claim. The acquisition acceptance (sealed, complete, holdout-excluded, manifest VERIFIED) is re-checked first.
+
+**10a. Grant the job account create/read on the evidence bucket, create the job (plan mode).**
+```bash
+A=trade-acquirer@$PROJECT_ID.iam.gserviceaccount.com
+gcloud storage buckets add-iam-policy-binding gs://$PROJECT_ID-evidence --member=serviceAccount:$A --role=roles/storage.objectCreator
+gcloud storage buckets add-iam-policy-binding gs://$PROJECT_ID-evidence --member=serviceAccount:$A --role=roles/storage.objectViewer
+gcloud run jobs deploy phase1b-export --image=$IMAGE --region=$REGION --service-account=$A --max-retries=0 \
+  --task-timeout=600s --memory=1Gi --command=python --args=/app/deploy/cloudrun/export_phase1b.py \
+  --set-secrets=OWNER_DSN=owner-dsn:latest \
+  --set-env-vars=ACQUISITION_BUCKET=$PROJECT_ID-acquisition,EVIDENCE_BUCKET=$PROJECT_ID-evidence
+gcloud run jobs execute phase1b-export --region=$REGION --wait
+gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-export' --limit=6 --format='value(textPayload)'
+```
+Expect `EXPORT_STATE acquisition_accepted=True catalogued_frames={} published_manifests=0 ... database_writes=NONE`.
+
+**10b. Publish (writes Parquet objects to the evidence bucket and catalogue rows to Neon; one-off, not persisted).**
+```bash
+gcloud run jobs execute phase1b-export --region=$REGION --wait --args=/app/deploy/cloudrun/export_phase1b.py,--execute
+gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-export' --limit=12 --format='value(textPayload)'
+```
+Expect `PROGRESS stage=exported`, `stage=reconciled`, `stage=published`, then `EXPORT_COMPLETE {...}`. Safe to repeat.
+
+**10c. Verify from the published bytes (read-only).**
+```bash
+gcloud run jobs execute phase1b-export --region=$REGION --wait --args=/app/deploy/cloudrun/export_phase1b.py,--verify
+gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=phase1b-export' --limit=3 --format='value(textPayload)'
+```
+Expect `EXPORT_VERIFIED frames={...} rows={'OHLCV': 1440, 'REFERENCE_PRICE': 2880, 'OPEN_INTEREST': 288} reconciled=true ...`.
+
+**10d. Show it in the hosted terminal** (new image with the per-series provenance labels, plus the display label).
+```bash
+gcloud run services update trade-terminal --region=$REGION --image=$IMAGE \
+  --update-env-vars=TRADE_PLATFORM_REAL_SEALED_DATASET=bybit-v5-linear-btcusdt-phase1b-20260801
+SMOKE_BASE_URL=$(gcloud run services describe trade-terminal --region=$REGION --format='value(status.url)') \
+SMOKE_EXPECT_REAL_DATASET=bybit-v5-linear-btcusdt-phase1b-20260801 SMOKE_VIEW_TOKEN=$(gcloud secrets versions access latest --secret=view-token | tr -d '\n') \
+python3 deploy/cloudrun/smoke.py
+```
+Expect `SMOKE_PASS`. The fixture T2 windows stay labelled SYNTHETIC; the real series is a separate, verified-provenance series
+(open `/chart`, pick the series named `bybit-v5-linear-btcusdt-phase1b-20260801 (OHLCV)`). The hosted terminal still has no
+studies or performance for it. When done, remove the evidence-bucket write access with 9e (deleting the account) or:
+```bash
+for r in objectCreator objectViewer; do gcloud storage buckets remove-iam-policy-binding gs://$PROJECT_ID-evidence --member=serviceAccount:$A --role=roles/storage.$r; done
+gcloud run jobs delete phase1b-export --region=$REGION --quiet
+```
 
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |

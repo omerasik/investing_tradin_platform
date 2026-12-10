@@ -22,7 +22,7 @@ import { MarketOverview } from "../../components/market-overview";
 import { ageText, overviewRows } from "../../lib/terminal-overview";
 import { decimalText } from "../../lib/decimal-text";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
-import { isPhase1BArchiveReplay, isSyntheticTerminalFixture } from "../../dashboard-config";
+import { isPhase1BArchiveReplay, isSyntheticSeries, isSyntheticTerminalFixture } from "../../dashboard-config";
 import { researchChart, researchChartHref, strategyLabHref, terminalContext, terminalQuery } from "../terminal/compare-section";
 import { terminalSymbol } from "../terminal/symbol-navigation";
 
@@ -89,7 +89,8 @@ export default async function ChartPage({
   const selectedDataset = selected && datasetsResult.state === "AVAILABLE"
     ? datasetsResult.value.items.find((d) => d.dataset_version_id === selected.dataset_version_id) : undefined;
   // Unmatched dataset -> unverified; the synthetic fixture flag always wins.
-  const selectedClass = evidenceClass(selectedDataset?.evidence_classification, synthetic || selectedDataset?.synthetic_demo === true);
+  const selectedSynthetic = selected ? isSyntheticSeries(selected) : synthetic;
+  const selectedClass = evidenceClass(selectedDataset?.evidence_classification, selectedSynthetic || selectedDataset?.synthetic_demo === true);
   const timeframes = selected?.timeframes ?? [];
   const timeframe = timeframes.includes(params?.tf ?? "") ? params!.tf! : timeframes.includes(DEFAULT_TIMEFRAME) ? DEFAULT_TIMEFRAME : timeframes[0];
 
@@ -123,7 +124,7 @@ export default async function ChartPage({
     <div className="workspace-container">
       <WorkspaceToolbar
         title="Market Chart"
-        subtitle={synthetic ? "Generated research bars from one exact catalogued fixture. No market prices."
+        subtitle={synthetic && catalog.every(isSyntheticSeries) ? "Generated research bars from one exact catalogued fixture. No market prices."
           : "Historical research bars from one exact catalogued frame, with the claim those bars can support. Never live prices."}
         status={selected ? "AVAILABLE" : catalogResult.state === "AVAILABLE" ? "UNAVAILABLE" : catalogResult.state}
         statusLabel={selected ? `CLAIM CEILING: ${selected.tier_ceiling}` : undefined}
@@ -190,7 +191,7 @@ export default async function ChartPage({
         )}
         {selected && (
           <p className="chart-historical-notice" role="note">
-            <strong>{synthetic ? "SYNTHETIC RESEARCH BARS" : "HISTORICAL RESEARCH BARS: NOT LIVE PRICES."}</strong>{" "}
+            <strong>{selectedSynthetic ? "SYNTHETIC RESEARCH BARS" : "HISTORICAL RESEARCH BARS: NOT LIVE PRICES."}</strong>{" "}
             {lastBar.at
               ? <>Last bar {lastBar.verb} <time dateTime={lastBar.at}>{utc(lastBar.at)}</time>, {ageText(lastBar.at, ctx.evidenceTime)} before this page was rendered. The chart never updates on its own.</>
               : "No bar is available for this series."}
@@ -201,7 +202,7 @@ export default async function ChartPage({
           : CEILING_MEANING[selected.tier_ceiling] ?? "Unrecognised ceiling: treat as no timing authority."}</p>}
         {selected && (
           <ul className="context-links" aria-label="Related research">
-            <li>Data: <strong data-frame-source={selected.frame_kind}>{frameSource(selected, synthetic)}</strong></li>
+            <li>Data: <strong data-frame-source={selected.frame_kind}>{frameSource(selected, selectedSynthetic)}</strong></li>
             {selected.window && selected.instrument ? (
               <li>
                 <Link href={strategyLabHref(selection.paperStudy, selection.paperTrial, selection)}>
@@ -241,7 +242,7 @@ export default async function ChartPage({
             <MarketChart
               points={points}
               stepSeconds={timeframe ? STEP_SECONDS[timeframe] : null}
-              title={`${instrument} ${timeframe ?? "bucketed"} candlestick chart, ${synthetic ? "synthetic fixture" : selected.label}, ${points.length} candles, times in UTC`}
+              title={`${instrument} ${timeframe ?? "bucketed"} candlestick chart, ${selectedSynthetic ? "synthetic fixture" : selected.label}, ${points.length} candles, times in UTC`}
             />
             {candles && (
               <nav aria-label="Chart history" className="chart-paging">
@@ -317,7 +318,7 @@ export default async function ChartPage({
 
         {selected && (
           <ProvenancePanel
-            source={synthetic ? "instrument_chart_v1: generated synthetic fixture" : selected.window
+            source={selectedSynthetic ? "instrument_chart_v1: generated synthetic fixture" : selected.window
               ? `instrument_chart_v1: T2 research window ${selected.window.first_utc_day}..${selected.window.last_utc_day} (Bybit public trade archive, ${selected.window.files} daily files)`
               : `instrument_chart_v1: ${selected.frame_kind} frame`}
             recordId={selected.dataset_version_id}
@@ -351,8 +352,8 @@ export default async function ChartPage({
                   href={chartHref(item.manifest_hash)}
                   aria-current={item.manifest_hash === selected?.manifest_hash ? "page" : undefined}
                 >
-                  {synthetic && item.window ? `${item.instrument} ${item.window.first_utc_day}..${item.window.last_utc_day} (1m bars)` : item.label}
-                  {" "}&middot; {frameSource(item, synthetic)} &middot; <code>CLAIM CEILING: {item.tier_ceiling}</code>
+                  {isSyntheticSeries(item) && item.window ? `${item.instrument} ${item.window.first_utc_day}..${item.window.last_utc_day} (1m bars)` : item.label}
+                  {" "}&middot; {frameSource(item, isSyntheticSeries(item))} &middot; <code>CLAIM CEILING: {item.tier_ceiling}</code>
                 </Link>
               </li>
             ))}
@@ -363,7 +364,7 @@ export default async function ChartPage({
           </p>
         )}
         {catalog.length > 0 && (
-          <MarketOverview rows={overviewRows(catalog, datasetsResult.state === "AVAILABLE" ? datasetsResult.value.items : [], ctx.evidenceTime, synthetic)} />
+          <MarketOverview rows={overviewRows(catalog, datasetsResult.state === "AVAILABLE" ? datasetsResult.value.items : [], ctx.evidenceTime, isSyntheticSeries)} />
         )}
       </article>
     </div>

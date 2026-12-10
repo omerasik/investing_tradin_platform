@@ -11,6 +11,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import re
 import secrets
 import sys
 import urllib.error
@@ -99,6 +100,20 @@ def main() -> int:
               and headers.get("X-Frame-Options") == "DENY" and TOKEN not in body)
     if os.environ.get("SMOKE_EXPECT_SYNTHETIC", "1") == "1":
         check("synthetic_label_visible", "SYNTHETIC DATA" in call("/terminal", opener=opener)[2])
+    real_label = os.environ.get("SMOKE_EXPECT_REAL_DATASET", "").strip()
+    if real_label:
+        check("mixed_evidence_banner", "REAL sealed dataset" in call("/terminal", opener=opener)[2])
+        html = call("/chart", opener=opener)[2]
+        series = next((m.group(1) for m in re.finditer(r'href="/chart\?series=([0-9a-f]{64})', html)
+                       if real_label in html[m.end():m.end() + 400]), None)
+        check("real_series_listed", series is not None)
+        if series is not None:
+            status, _, page = call(f"/chart?series={series}", opener=opener)
+            check("real_series_page", status == 200 and "1,440" in page)
+            check("real_series_verified_provenance", "REAL DATA (VERIFIED PROVENANCE)" in page)
+            check("real_series_not_labelled_synthetic", "SYNTHETIC RESEARCH BARS" not in page
+                  and "SYNTHETIC - NOT MARKET DATA" not in page)
+            check("real_series_declares_ceiling", "CLAIM CEILING" in page and "NOT LIVE PRICES" in page)
     status, _, payload = call(TARGET, opener=opener)
     try:
         authorities_ok = status == 200 and "total" in json.loads(payload)

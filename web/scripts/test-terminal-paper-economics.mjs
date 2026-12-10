@@ -135,6 +135,11 @@ console.log("terminal paper economics and risk: ok");
   assert.equal(evidenceClass(rows[2].classification, rows[2].syntheticFlag), "UNVERIFIED");
   const fixture = overview.overviewRows([series("a", "d1")], [dataset("d1", "REAL_DATA_RESEARCH_EVIDENCE", false)], now, true);
   assert.equal(evidenceClass(fixture[0].classification, fixture[0].syntheticFlag), "CONFLICT");
+  // Per-series predicate: a catalogued OHLCV frame is not relabelled by the page-wide fixture flag.
+  const mixed = overview.overviewRows([series("a", "d1"), { ...series("r", "d1"), frame_kind: "OHLCV", window: null }],
+    [dataset("d1", "REAL_DATA_RESEARCH_EVIDENCE", false)], now, (item) => item.frame_kind !== "OHLCV");
+  assert.equal(evidenceClass(mixed[0].classification, mixed[0].syntheticFlag), "CONFLICT");
+  assert.equal(evidenceClass(mixed[1].classification, mixed[1].syntheticFlag), "REAL");
   assert.deepEqual(overview.parseWatchlist("not json"), []);
   assert.deepEqual(overview.parseWatchlist('["a","a","b c",5,"b"]'), ["a", "b"]);
   assert.deepEqual(overview.toggleWatch(["a"], "b"), ["a", "b"]);
