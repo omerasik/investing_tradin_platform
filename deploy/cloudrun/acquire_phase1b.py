@@ -4,7 +4,11 @@ One operator-invoked run of the existing ``HistoricalAcquisitionService`` (no ne
 pagination, normalization or sealing logic). Two modes:
 
 * ``--plan`` (default): validates the window, holdout bound, request fingerprint and the
-  database identity, prints the plan and exits. No provider call, no database write.
+  database identity, reports whether the source is onboarded and the dataset already sealed,
+  and exits. No provider call, no database write.
+* ``--verify``: read-only proof of an existing sealed dataset (exact per-kind completeness and
+  member multiplicity, identity, every event strictly before the untouched holdout, and the
+  manifest hash when present). No provider call, no database write.
 * ``--execute --accept-provider-terms``: onboards the canonical BTCUSDT instrument and source
   from the frozen, hash-checked capture (idempotent), runs the acquisition, seals one dataset
   and writes an immutable provenance manifest. ``--accept-provider-terms`` is the explicit
@@ -102,9 +106,16 @@ def check_database(database: Any) -> None:
         raise SystemExit("schema_revision_mismatch")
 
 
-def write_manifest(out_dir: Path, request: Any, result: Any, *, accepted_at: datetime) -> Path:
-    """Immutable provenance record; an existing file is never overwritten."""
-    manifest = {
+_STABLE_FIELDS = (
+    "schema", "provider", "instrument_id", "provider_symbol", "window_start", "window_end",
+    "observation_kinds", "normalization_version", "dataset_version", "idempotency_key",
+    "status", "dataset_content_hash", "raw_counts", "normalized_counts", "rejected_count",
+    "untouched_holdout_excluded",
+)
+
+
+def manifest_body(request: Any, result: Any, *, accepted_at: datetime) -> dict[str, Any]:
+    return {
         "schema": "phase1b_acquisition_manifest_v1",
         "provider": "bybit_v5_public_rest",
         "instrument_id": request.instrument_id,
@@ -127,19 +138,87 @@ def write_manifest(out_dir: Path, request: Any, result: Any, *, accepted_at: dat
         "untouched_holdout_excluded": True,
         "runner_git_sha": os.environ.get("SOURCE_GIT_SHA", "unknown"),
     }
+
+
+def write_manifest(out_dir: Path, request: Any, result: Any, *, accepted_at: datetime) -> Path:
+    """Immutable provenance record: never overwritten, never silently replaced.
+
+    A sealed result has exactly one manifest per request fingerprint. A rerun that replays the
+    same sealed dataset finds it and succeeds only when every identity, count and hash field is
+    identical; any difference is an error. Failed attempts get their own timestamped file so
+    evidence of an attempt is never lost.
+    """
+    body = manifest_body(request, result, accepted_at=accepted_at)
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"manifest-{request.idempotency_key[:16]}-{result.status.value.lower()}.json"
-    with path.open("x", encoding="utf-8") as handle:  # "x": fail if it already exists
-        json.dump(manifest, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+    succeeded = result.status.value == "SUCCEEDED"
+    suffix = "sealed" if succeeded else f"{result.status.value.lower()}-{accepted_at:%Y%m%dT%H%M%SZ}"
+    path = out_dir / f"manifest-{request.idempotency_key[:16]}-{suffix}.json"
+    try:
+        with path.open("x", encoding="utf-8") as handle:  # "x": fail if it already exists
+            json.dump(body, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+    except FileExistsError:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        if any(existing.get(key) != body.get(key) for key in _STABLE_FIELDS):
+            raise SystemExit("existing_manifest_conflicts_with_this_result") from None
     return path
+
+
+def _evidence(database: Any) -> Any:
+    from trade_platform.historical_acquisition import PostgresCanonicalAcquisitionEvidence
+
+    return PostgresCanonicalAcquisitionEvidence(database)
+
+
+def planned_source_id() -> Any:
+    from trade_platform.bybit_instrument_onboarding import (
+        bybit_authorized_historical_source,
+        captured_btcusdt_snapshot_v1,
+    )
+
+    return bybit_authorized_historical_source(captured_btcusdt_snapshot_v1(), datetime.now(UTC)).source_id
+
+
+def verify_sealed_dataset(database: Any, out_dir: Path) -> str:
+    """Read-only proof of the sealed dataset; raises SystemExit with a reason on any defect."""
+    from trade_platform.historical_acquisition import (
+        expected_event_ats,
+        sealed_dataset_matches_request,
+    )
+    from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
+
+    request = build_request(planned_source_id())
+    sealed = _evidence(database).existing_sealed_dataset(request.source_id, request.dataset_version)
+    if sealed is None:
+        raise SystemExit("no_sealed_dataset_for_this_request")
+    if not sealed_dataset_matches_request(sealed, request):
+        raise SystemExit("sealed_dataset_does_not_match_request_completeness_or_identity")
+    latest = max(max(events) for events in sealed.event_ats_by_kind.values())
+    if latest >= UNTOUCHED_HOLDOUT_BOUNDARY_V1 or sealed.valid_until > request.end:
+        raise SystemExit("sealed_dataset_reaches_untouched_holdout")
+    for kind in request.ordered_kinds():
+        if sealed.member_count_by_kind.get(kind, 0) != len(expected_event_ats(kind, request.start, request.end)):
+            raise SystemExit("member_count_mismatch")
+    manifest = out_dir / f"manifest-{request.idempotency_key[:16]}-sealed.json"
+    provenance = "manifest=ABSENT"
+    if manifest.exists():
+        recorded = json.loads(manifest.read_text(encoding="utf-8")).get("dataset_content_hash")
+        if recorded != sealed.content_hash:
+            raise SystemExit("manifest_hash_differs_from_sealed_dataset")
+        provenance = "manifest=MATCHES"
+    counts = {kind.value: sealed.member_count_by_kind[kind] for kind in request.ordered_kinds()}
+    return (f"VERIFIED sealed=true content_hash={sealed.content_hash} members={counts} "
+            f"last_event={latest.isoformat()} holdout_excluded=true {provenance}")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--verify", action="store_true")
     parser.add_argument("--accept-provider-terms", action="store_true")
     args = parser.parse_args(argv)
+    if args.verify and args.execute:
+        raise SystemExit("verify_and_execute_are_exclusive")
     if args.accept_provider_terms and not args.execute:
         raise SystemExit("accept_provider_terms_only_with_execute")
     if args.execute and not args.accept_provider_terms:
@@ -161,13 +240,22 @@ def main(argv: list[str] | None = None) -> int:
     database = PostgresDatabase(dsn)
     try:
         check_database(database)
+        out_dir = Path(os.environ.get("ACQUISITION_OUT_DIR", "/out"))
+        if args.verify:
+            print(verify_sealed_dataset(database, out_dir))
+            return 0
         if not args.execute:
-            request = build_request(None)
+            request = build_request(planned_source_id())
+            evidence = _evidence(database)
+            onboarded = evidence.source_profile(request.source_id) is not None
+            sealed = evidence.existing_sealed_dataset(request.source_id, request.dataset_version) is not None
+            print(f"STATE source_onboarded={onboarded} dataset_already_sealed={sealed}")
             print(f"PLAN window={request.start.isoformat()}..{request.end.isoformat()} "
                   f"kinds={','.join(sorted(k.value for k in request.observation_kinds))} "
                   f"dataset_version={request.dataset_version} pages<={request.maximum_pages_per_kind}/kind "
                   "provider_calls=NONE database_writes=NONE")
-            print("To acquire: --execute --accept-provider-terms (explicit owner authorization).")
+            print("To acquire: --execute --accept-provider-terms (explicit owner authorization). "
+                  "To prove an existing result: --verify.")
             return 0
         now = datetime.now(UTC)
         onboarding = onboard_bybit_btcusdt_perpetual_v1(database, captured_btcusdt_snapshot_v1(), now)
@@ -179,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
             minimum_request_interval=MINIMUM_REQUEST_INTERVAL,
         )
         result = HistoricalAcquisitionService.for_postgres(database).acquire(request, configuration)
-        path = write_manifest(Path(os.environ.get("ACQUISITION_OUT_DIR", "/out")), request, result, accepted_at=now)
+        path = write_manifest(out_dir, request, result, accepted_at=now)
         print(f"acquisition status={result.status.value} already_completed={result.already_completed} "
               f"raw={ {k.value: v for k, v in result.raw_counts.items()} } "
               f"rejected={result.rejected_count} failure_code={result.failure_code} "
