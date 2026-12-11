@@ -110,9 +110,15 @@ def main() -> int:
         if series is not None:
             status, _, page = call(f"/chart?series={series}", opener=opener)
             check("real_series_page", status == 200 and "1,440" in page)
-            check("real_series_verified_provenance", "REAL DATA (VERIFIED PROVENANCE)" in page)
-            check("real_series_not_labelled_synthetic", "SYNTHETIC RESEARCH BARS" not in page
-                  and "SYNTHETIC - NOT MARKET DATA" not in page)
+            tag = re.search(r'<p\b[^>]*aria-label="Dataset evidence class"[^>]*>', page)
+            attrs = dict(re.findall(r'data-([a-z-]+)="([^"]*)"', tag.group(0))) if tag else {}
+            check("real_series_identity", attrs.get("manifest-hash") == series
+                  and attrs.get("dataset-version") == real_label
+                  and re.fullmatch(r"[0-9a-f-]{36}", attrs.get("dataset-version-id", "")) is not None)
+            check("real_series_verified_provenance", attrs.get("evidence-class") == "REAL"
+                  and "REAL DATA (VERIFIED PROVENANCE)" in page[tag.end():tag.end() + 300] if tag else False)
+            check("real_series_not_labelled_synthetic", attrs.get("series-synthetic") == "false"
+                  and "SYNTHETIC RESEARCH BARS" not in page[tag.end():tag.end() + 900] if tag else False)
             check("real_series_declares_ceiling", "CLAIM CEILING" in page and "NOT LIVE PRICES" in page)
     status, _, payload = call(TARGET, opener=opener)
     try:

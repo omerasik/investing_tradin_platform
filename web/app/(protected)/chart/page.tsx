@@ -5,7 +5,7 @@ import {
   getChartCandles,
   getChartSeries,
   getChartSeriesCatalog,
-  getHistoricalDatasets,
+  getAllHistoricalDatasets,
   getWorkspaceContext,
   stateText,
   utc,
@@ -22,7 +22,8 @@ import { MarketOverview } from "../../components/market-overview";
 import { ageText, overviewRows } from "../../lib/terminal-overview";
 import { decimalText } from "../../lib/decimal-text";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
-import { isPhase1BArchiveReplay, isSyntheticSeries, isSyntheticTerminalFixture } from "../../dashboard-config";
+import { isPhase1BArchiveReplay, isSyntheticTerminalFixture } from "../../dashboard-config";
+import { syntheticSeriesPredicate } from "../../lib/series-evidence";
 import { researchChart, researchChartHref, strategyLabHref, terminalContext, terminalQuery } from "../terminal/compare-section";
 import { terminalSymbol } from "../terminal/symbol-navigation";
 
@@ -63,7 +64,7 @@ export default async function ChartPage({
   const ctx = await getWorkspaceContext();
   const [catalogResult, datasetsResult] = await Promise.all([
     getChartSeriesCatalog(ctx),
-    getHistoricalDatasets(ctx, { limit: 200, offset: 0 }),
+    getAllHistoricalDatasets(ctx),
   ]);
   const catalog = catalogResult.state === "AVAILABLE" ? catalogResult.value.items : [];
   const windows = catalog.filter((item) => item.window);
@@ -89,6 +90,8 @@ export default async function ChartPage({
   const selectedDataset = selected && datasetsResult.state === "AVAILABLE"
     ? datasetsResult.value.items.find((d) => d.dataset_version_id === selected.dataset_version_id) : undefined;
   // Unmatched dataset -> unverified; the synthetic fixture flag always wins.
+  const datasetItems = datasetsResult.state === "AVAILABLE" ? datasetsResult.value.items : [];
+  const isSyntheticSeries = syntheticSeriesPredicate(datasetItems, synthetic);
   const selectedSynthetic = selected ? isSyntheticSeries(selected) : synthetic;
   const selectedClass = evidenceClass(selectedDataset?.evidence_classification, selectedSynthetic || selectedDataset?.synthetic_demo === true);
   const timeframes = selected?.timeframes ?? [];
@@ -183,7 +186,15 @@ export default async function ChartPage({
         )}
 
         {selected && (
-          <p role="note" aria-label="Dataset evidence class">
+          <p
+            role="note"
+            aria-label="Dataset evidence class"
+            data-evidence-class={selectedClass}
+            data-series-synthetic={String(selectedSynthetic)}
+            data-manifest-hash={selected.manifest_hash}
+            data-dataset-version-id={selected.dataset_version_id}
+            data-dataset-version={selectedDataset?.version ?? ""}
+          >
             Evidence class: <span className={EVIDENCE_CLASS_BADGE[selectedClass]}>{EVIDENCE_CLASS_LABEL[selectedClass]}</span>
             {selectedDataset ? null : " (no sealed dataset record matched this series)"}
             {" "}&middot; Coverage limited to {selected.window ? `${selected.window.first_utc_day}..${selected.window.last_utc_day}` : "the catalogued frame"}; nothing outside it is shown.
@@ -364,7 +375,7 @@ export default async function ChartPage({
           </p>
         )}
         {catalog.length > 0 && (
-          <MarketOverview rows={overviewRows(catalog, datasetsResult.state === "AVAILABLE" ? datasetsResult.value.items : [], ctx.evidenceTime, isSyntheticSeries)} />
+          <MarketOverview rows={overviewRows(catalog, datasetItems, ctx.evidenceTime, isSyntheticSeries)} />
         )}
       </article>
     </div>
