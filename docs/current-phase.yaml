@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-08
+updated: 2026-12-12
 
 # Phase naming. The delivery order is the "Consolidated delivery plan
 # (2026-12-03)" section of MASTER_ROADMAP.md: phases 1A, 1B, 2A, 2B, 3A, 3B, 4.
@@ -16,7 +16,7 @@ delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
 
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
-  1B_bounded_real_data_replay: acquisition ACCEPTED 2026-12-10 (Bybit V5 REST, BTCUSDT 2026-08-01 UTC, 4,608 sealed members, ACQUISITION_VERIFIED, manifest VERIFIED); sealed-dataset exporter + hosted terminal series prepared (deploy/cloudrun/export_phase1b.py), awaiting owner run
+  1B_bounded_real_data_replay: ACCEPTED hosted 2026-12-12 (main 111cb5a, PR #339; Cloud Build SUCCESS; revision trade-terminal-00010-5mf at 100% traffic; hosted smoke 25/25 SMOKE_PASS; Bybit V5 REST BTCUSDT 2026-08-01 UTC dataset bybit-v5-linear-btcusdt-phase1b-20260801, 4,608 sealed observations, acquisition manifest VERIFIED, holdout excluded; T1_RETROSPECTIVE, descriptive only)
   2A_credible_research_pipeline: NOT_STARTED in cloud; needs 1B data + OR-6 costs
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
@@ -48,12 +48,15 @@ active_task:
     owner commands: deploy/cloudrun/README.md (Dockerfile.cloudrun, smoke, provider probe).
     The OCI VM is gone; the OCI runbooks are historical.
   status: >-
-    Image builds and passes the black-box smoke locally against a TLS PostgreSQL 16. Serves the
-    SYNTHETIC T0 fixture only. Not deployed until the owner runs the Cloud Shell steps.
+    Deployed and accepted 2026-12-12 (see status.1B). Serves the synthetic T0 fixture plus the
+    real T1 series, which is labelled separately with a claim ceiling. Owner confirmation
+    PENDING for (a) final export verification and (b) temporary credential cleanup (Neon owner
+    password rotation, owner-dsn secret, phase1b-acquire/phase1b-export jobs, trade-acquirer
+    service account). Neither is complete until the owner confirms. Architecture (Cloud Run,
+    Neon, Cloud Storage, dedicated Cloud Build account) is unchanged.
   operational: login, terminal/strategy-lab/evidence pages, synthetic charts, read-only API, refusal of mutations.
   blocked: >-
-    Real market data (1B) until the owner authorizes deploy/cloudrun/acquire_phase1b.py --execute
-    (BTCUSDT, 2026-08-01 UTC, Bybit V5 public REST) and its sealed dataset is bridged into the terminal.
+    Phase 2A coverage beyond the single accepted day needs separate owner authorization.
     public.bybit.com archive rights stay unresolved; no other provider is used.
   freeze: >-
     No new dashboard pages or review surfaces until real data is displayed. Bug, security and
