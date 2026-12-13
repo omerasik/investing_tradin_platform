@@ -1,0 +1,94 @@
+name: cloudrun-audit
+
+# Manual, read-only evidence retrieval for the hosted terminal. Keyless Workload Identity
+# Federation to a custom read-only role (deploy/cloudrun/README.md section 8): get/list/describe,
+# log reads and IAM-policy reads only. It cannot execute jobs, deploy, write, or read secret
+# values. The repository and these logs are PUBLIC: output is limited to allowlisted marker
+# fields (deploy/cloudrun/audit_tools.py) and resource names without the project id. A cloud API
+# or authorization failure fails the run; it is never reported as an empty result.
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: What to read
+        required: true
+        type: choice
+        options: [status, cleanup, job-logs]
+      job:
+        description: Job for job-logs (ignored otherwise)
+        required: false
+        type: choice
+        default: phase1b-acquire
+        options: [phase1b-acquire, phase1b-export]
+      execution:
+        description: Exact execution name for job-logs (empty = the latest execution of the job)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloudrun-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudrun-audit
+    steps:
+      - name: Refuse anything but main
+        run: test "$GITHUB_REF" = "refs/heads/main"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_AUDIT_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Read
+        env:
+          CHECK: ${{ inputs.check }}
+          JOB: ${{ inputs.job }}
+          EXECUTION: ${{ inputs.execution }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          REGION=europe-west1
+          W="$RUNNER_TEMP/audit"; mkdir -p "$W"
+          echo "### cloudrun-audit: $CHECK (UTC $(date -u +%FT%TZ))" >> "$GITHUB_STEP_SUMMARY"
+          case "$CHECK" in
+            status)
+              gcloud run services describe trade-terminal --project="$PROJECT_ID" --region=$REGION \
+                --format='value(status.latestReadyRevisionName,status.traffic)' > "$W/out.txt"
+              gcloud run jobs list --project="$PROJECT_ID" --region=$REGION --format='value(name)' >> "$W/out.txt"
+              ;;
+            cleanup)
+              gcloud iam service-accounts list --project="$PROJECT_ID" --format=json > "$W/sa.json"
+              gcloud secrets list --project="$PROJECT_ID" --format=json > "$W/secrets.json"
+              gcloud run jobs list --project="$PROJECT_ID" --region=$REGION --format=json > "$W/jobs.json"
+              gcloud storage buckets get-iam-policy "gs://$PROJECT_ID-acquisition" --format=json > "$W/acq.json"
+              gcloud storage buckets get-iam-policy "gs://$PROJECT_ID-evidence" --format=json > "$W/evid.json"
+              gcloud projects get-iam-policy "$PROJECT_ID" --format=json > "$W/project.json"
+              python3 -I deploy/cloudrun/audit_tools.py cleanup "$W/sa.json" "$W/secrets.json" "$W/jobs.json" \
+                "$W/acq.json" "$W/evid.json" "$W/project.json" "$PROJECT_ID" > "$W/out.txt" || { cat "$W/out.txt" >> "$GITHUB_STEP_SUMMARY"; cat "$W/out.txt"; exit 1; }
+              ;;
+            job-logs)
+              case "$JOB" in phase1b-acquire|phase1b-export) ;; *) echo "refused job"; exit 1;; esac
+              if [ -z "$EXECUTION" ]; then
+                EXECUTION="$(gcloud run jobs executions list --job="$JOB" --project="$PROJECT_ID" --region=$REGION --limit=1 --format='value(name)')"
+              fi
+              printf '%s' "$EXECUTION" | grep -Eq "^$JOB-[a-z0-9]{3,40}$" || { echo "refused execution name"; exit 1; }
+              gcloud run jobs executions describe "$EXECUTION" --project="$PROJECT_ID" --region=$REGION \
+                --format='value(name,status.completionTime,status.succeededCount,status.failedCount)' | sed "s/$PROJECT_ID/PROJECT/g" > "$W/out.txt"
+              gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$JOB\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXECUTION\"" \
+                --project="$PROJECT_ID" --freshness=30d --limit=200 --order=asc --format='value(textPayload)' > "$W/raw.txt"
+              python3 -I deploy/cloudrun/audit_tools.py markers < "$W/raw.txt" >> "$W/out.txt"
+              ;;
+            *) echo "refused check"; exit 1;;
+          esac
+          cat "$W/out.txt"
+          cat "$W/out.txt" >> "$GITHUB_STEP_SUMMARY"
