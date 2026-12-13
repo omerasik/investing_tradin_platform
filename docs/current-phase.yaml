@@ -31,8 +31,10 @@ status:
     succeeded, 4,608 sealed members, zero rejected, independent verify succeeded, manifest VERIFIED,
     holdout excluded; MEASURED elapsed 184.8 s, database growth 7,012,352 bytes; EXPORT_MEASURED
     catalogue growth 32,768 bytes; export verification passed, reconciled=true, OHLCV 1440,
-    REFERENCE_PRICE 2880, OPEN_INTEREST 288, T1_RETROSPECTIVE, market_knowledge_at NULL. PENDING, do not
-    treat as done: Neon console storage reading, temporary writer cleanup, Neon owner-password rotation,
+    REFERENCE_PRICE 2880, OPEN_INTEREST 288, T1_RETROSPECTIVE, market_knowledge_at NULL. Neon console showed
+    project storage 51.77 MB after the pilot (owner-supplied; a displayed reading that may be
+    delayed, not proof of zero growth or of expansion capacity). PENDING, do not treat as done:
+    temporary writer cleanup, Neon owner-password rotation,
     independent bucket IAM verification. Further days (2026-08-03..08-18 only; 08-19 is refused, it is
     the holdout boundary) need separate owner terms acceptance and authorization.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
