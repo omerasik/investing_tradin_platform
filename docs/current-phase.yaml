@@ -62,10 +62,12 @@ active_task:
   status: >-
     Deployed and accepted 2026-12-12 (see status.1B). Serves the synthetic T0 fixture plus the
     real T1 series, which is labelled separately with a claim ceiling. Final export verification is
-    CONFIRMED by the owner (2026-12-13). Temporary credential cleanup is PENDING OWNER CONFIRMATION
-    (Neon owner password reset, owner-dsn secret, phase1b-acquire/phase1b-export jobs,
-    trade-acquirer and trade-exporter service accounts; keep trade-builder, trade-terminal-run,
-    lite_reader; commands in deploy/cloudrun/README.md section 12). Architecture (Cloud Run,
+    CONFIRMED by the owner (2026-12-13). Temporary credential cleanup CONFIRMED by the
+    owner (2026-12-13) for: trade-acquirer and trade-exporter deleted, owner-dsn deleted, phase1b-acquire
+    and phase1b-export deleted; trade-builder, trade-terminal-run, provider-probe and the four runtime
+    secrets intact. NOT yet done or verified: Neon owner password rotation (deferred until the next pilot
+    is completed) and independent verification of the bucket IAM bindings (deploy/cloudrun/README.md
+    section 12 verification commands). Architecture (Cloud Run,
     Neon, Cloud Storage, dedicated Cloud Build account) is unchanged.
   operational: login, terminal/strategy-lab/evidence pages, synthetic charts, read-only API, refusal of mutations.
   blocked: >-

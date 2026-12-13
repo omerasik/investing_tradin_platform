@@ -248,11 +248,13 @@ run. If measured size passes the limit the run stops. `MEASURED` (acquisition) a
 print real growth. Before going beyond the pilot, compare the Neon console project storage (it can exceed
 `pg_database_size`) with the budget and set the estimate from the measured values.
 
-**Build the image with the dedicated Cloud Build account** (the repo keeps no copy of your earlier `trade-builder`
-invocation; adapt the flags if yours differs). Check out the exact commit that contains this change first.
+**Build the image from the exact main commit with the dedicated Cloud Build account** (source via `git archive`, so only
+tracked files are uploaded). The repo keeps no copy of your earlier `trade-builder` invocation; use yours if it differs.
 ```bash
 export PROJECT_ID=<your-project-id> REGION=europe-west1
-IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/trade/terminal:$(git rev-parse --short HEAD)
+git fetch origin main && git checkout --detach origin/main      # the merged commit that contains this change
+SHA=$(git rev-parse --short HEAD); IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/trade/terminal:$SHA
+git archive --format=tar.gz -o /tmp/src-$SHA.tgz HEAD
 cat > /tmp/cloudbuild.yaml <<EOF
 steps:
 - name: gcr.io/cloud-builders/docker
@@ -260,14 +262,21 @@ steps:
 images: [$IMAGE]
 options: {logging: CLOUD_LOGGING_ONLY}
 EOF
-gcloud builds submit --config=/tmp/cloudbuild.yaml --region=$REGION \
-  --service-account=projects/$PROJECT_ID/serviceAccounts/trade-builder@$PROJECT_ID.iam.gserviceaccount.com .
+gcloud builds submit /tmp/src-$SHA.tgz --config=/tmp/cloudbuild.yaml --region=$REGION \
+  --service-account=projects/$PROJECT_ID/serviceAccounts/trade-builder@$PROJECT_ID.iam.gserviceaccount.com
 ```
 
-**Temporary write access** (removed again afterwards): recreate the credential and job account as in 9a and 10a
-(new Neon owner password -> `owner-dsn`, `trade-acquirer`, bucket roles; one account serves both jobs), then:
+**Temporary write access** (recreated for the pilot, removed again by section 12). The Neon owner password was not
+rotated after Phase 1B (deferred until this pilot is done), so the current owner connection string is used and rotated
+afterwards. Paste it at the prompt; it is not echoed.
 ```bash
+read -rs OWNER_DSN; printf %s "$OWNER_DSN" | gcloud secrets create owner-dsn --data-file=-; unset OWNER_DSN
+gcloud iam service-accounts create trade-acquirer
 A=trade-acquirer@$PROJECT_ID.iam.gserviceaccount.com
+gcloud secrets add-iam-policy-binding owner-dsn --member=serviceAccount:$A --role=roles/secretmanager.secretAccessor
+for B in $PROJECT_ID-acquisition $PROJECT_ID-evidence; do for R in objectCreator objectViewer; do
+  gcloud storage buckets add-iam-policy-binding gs://$B --member=serviceAccount:$A --role=roles/storage.$R >/dev/null
+done; done
 gcloud run jobs deploy phase1b-acquire --image=$IMAGE --region=$REGION --service-account=$A --max-retries=0 \
   --task-timeout=900s --memory=768Mi --command=python --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02 \
   --set-secrets=OWNER_DSN=owner-dsn:latest \
