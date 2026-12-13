@@ -211,11 +211,15 @@ def main(argv: list[str] | None = None) -> int:
             if args.verify:
                 print(verify_export(database, acquisition_store, evidence_store, Path(scratch), day))
             elif args.execute:
+                size_before = acquisition.database_size_bytes(database)
                 summary = export_and_register(
                     database, acquisition_store, evidence_store, Path(scratch),
                     progress=lambda message: print(message, flush=True), day=day,
                 )
                 print(f"EXPORT_COMPLETE {json.dumps(summary, sort_keys=True)}")
+                size_after = acquisition.database_size_bytes(database)  # includes catalogue rows
+                print(f"EXPORT_MEASURED database_bytes_before={size_before} database_bytes_after={size_after} "
+                      f"growth_bytes={size_after - size_before}")
             else:
                 print(plan_line(database, acquisition_store, evidence_store, day))
                 print("PLAN publish_frames=OHLCV,REFERENCE_PRICE,OPEN_INTEREST provider_calls=NONE "

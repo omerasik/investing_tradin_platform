@@ -145,9 +145,19 @@ def database_size_bytes(database: Any) -> int:
         return int(cursor.fetchone()[0])
 
 
-def check_storage_guard(size_bytes: int) -> None:
-    """Fail closed before any provider call or write when one more day could pass the limit."""
-    if size_bytes + estimate_bytes_per_day() > storage_limit_bytes():
+MIB = 1024 * 1024
+PILOT_DAY = date(2026, 8, 2)
+
+
+def check_storage_guard(size_bytes: int, measured_growth_bytes: int = 0, reported_project_mb: int | None = None) -> None:
+    """Fail closed before any provider call or write when one more day could pass the limit.
+
+    The 12 MiB estimate is provisional, so the larger of it and the growth already measured in this run is
+    used. ``reported_project_mb`` is the owner's reading of Neon project storage (console), which can exceed
+    ``pg_database_size``; the larger of the two is checked.
+    """
+    effective = max(size_bytes, (reported_project_mb or 0) * MIB)
+    if effective + max(estimate_bytes_per_day(), measured_growth_bytes) > storage_limit_bytes():
         raise SystemExit("storage_guard_refused_database_size_plus_daily_estimate_exceeds_limit")
 
 
@@ -463,18 +473,32 @@ def selected_days(first: str | None, through: str | None, max_days: int) -> list
     return [start + timedelta(days=offset) for offset in range(min(span, max_days))]
 
 
+RESUMABLE_REASONS = frozenset({"no_sealed_dataset_for_this_request", "manifest_missing"})
+
+
 def already_verified(database: Any, store: ManifestStore, day: date | None) -> str | None:
-    """The verified-proof line when the day's sealed dataset and manifest already hold, else ``None``."""
+    """Proof line when sealed dataset and manifest verify; ``None`` when absent or resumable.
+
+    ``manifest_missing`` (sealed dataset intact) and an absent dataset are ordinary resumable states. Any
+    other refusal (identity or completeness mismatch, holdout reach, member count, manifest field conflict)
+    is an integrity conflict and fails closed; it is never treated as a retry.
+    """
     try:
         return verify_sealed_dataset(database, store, day)
-    except SystemExit:
-        return None
+    except SystemExit as refusal:
+        reason = str(refusal.code)
+        if reason in RESUMABLE_REASONS:
+            return None
+        raise SystemExit(f"integrity_conflict:{reason}") from None
 
 
 def acquire_days(
-    database: Any, store: ManifestStore, days: list[date | None], source_id: Any, acquire: Any, now: datetime
+    database: Any, store: ManifestStore, days: list[date | None], source_id: Any, acquire: Any, now: datetime,
+    reported_project_mb: int | None = None,
 ) -> int:
-    """Oldest first; a verified day is skipped without a provider call; stop at the first failed day."""
+    """Oldest first; verified days skip (no guard, no provider call); each acquired day is independently
+    re-verified before advancing; stop at the first failure or once measured storage passes the budget."""
+    last_growth = 0
     for day in days:
         request = build_request(source_id, day)
         proof = already_verified(database, store, day)
@@ -482,12 +506,13 @@ def acquire_days(
             print(f"SKIP_VERIFIED day={request.start:%Y-%m-%d} provider_calls=NONE {proof}")
             continue
         size_before = database_size_bytes(database)
-        check_storage_guard(size_before)
+        check_storage_guard(size_before, last_growth, reported_project_mb)
         started = time.monotonic()
         result = acquire(request)
         name = write_manifest(store, request, result, accepted_at=now)
         elapsed = time.monotonic() - started
         size_after = database_size_bytes(database)
+        last_growth = max(size_after - size_before, 0)
         print(f"acquisition day={request.start:%Y-%m-%d} status={result.status.value} "
               f"already_completed={result.already_completed} "
               f"raw={ {k.value: v for k, v in result.raw_counts.items()} } "
@@ -498,6 +523,16 @@ def acquire_days(
               f"growth_bytes={size_after - size_before}")
         if not result.succeeded:
             return 1  # never acquire past a failed day
+        try:
+            print(f"POST_ACQUISITION_VERIFIED day={request.start:%Y-%m-%d} "
+                  f"{verify_sealed_dataset(database, store, day)}")
+        except SystemExit as refusal:
+            print(f"POST_ACQUISITION_VERIFICATION_FAILED day={request.start:%Y-%m-%d} reason={refusal.code}")
+            return 1  # sealed dataset or manifest does not independently verify: do not advance
+        if size_after > storage_limit_bytes():
+            print(f"STORAGE_BUDGET_EXCEEDED database_bytes={size_after} limit_bytes={storage_limit_bytes()}; "
+                  "no further acquisition. Check Neon project storage before continuing.")
+            return 1
     return 0
 
 
@@ -509,6 +544,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--day", help="UTC day YYYY-MM-DD within 2026-08-01..2026-08-18 (default: 2026-08-01)")
     parser.add_argument("--through", help="last day of a consecutive run (with --day)")
     parser.add_argument("--max-days", type=int, default=1, help="days processed per invocation (default 1)")
+    parser.add_argument("--neon-project-storage-mb", type=int,
+                        help="Neon console project storage reading (MiB); required to execute anything beyond the pilot day")
     args = parser.parse_args(argv)
     if args.verify and args.execute:
         raise SystemExit("verify_and_execute_are_exclusive")
@@ -517,6 +554,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.execute and not args.accept_provider_terms:
         raise SystemExit("provider_terms_acceptance_required")
     days = selected_days(args.day, args.through, args.max_days)
+    if args.execute and (days != [PILOT_DAY] and args.neon_project_storage_mb is None):
+        raise SystemExit("beyond_pilot_requires_neon_project_storage_mb_reading")
 
     dsn = os.environ.get("OWNER_DSN", "").strip()
     if not dsn:
@@ -544,7 +583,7 @@ def main(argv: list[str] | None = None) -> int:
             evidence = _evidence(database)
             size = database_size_bytes(database)
             try:
-                check_storage_guard(size)
+                check_storage_guard(size, 0, args.neon_project_storage_mb)
                 guard = "OK"
             except SystemExit as refusal:
                 guard = f"REFUSED:{refusal}"
@@ -565,7 +604,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if store is None:
             raise SystemExit("manifest_store_required")
-        check_storage_guard(database_size_bytes(database))  # before the first write (onboarding)
+        source = planned_source_id()
+        pending = [day for day in days if already_verified(database, store, day) is None]  # integrity conflict raises
+        if not pending:
+            return acquire_days(database, store, days, source, lambda _request: None, datetime.now(UTC))  # skips only
+        check_storage_guard(database_size_bytes(database), 0, args.neon_project_storage_mb)  # before onboarding
         now = datetime.now(UTC)
         onboarding = onboard_bybit_btcusdt_perpetual_v1(database, captured_btcusdt_snapshot_v1(), now)
         print(f"onboarding already_onboarded={onboarding.already_onboarded}")
@@ -579,7 +622,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return acquire_days(
             database, store, days, onboarding.source_id,
-            lambda request: service.acquire(request, configuration), now,
+            lambda request: service.acquire(request, configuration), now, args.neon_project_storage_mb,
         )
     finally:
         database.close()

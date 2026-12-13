@@ -231,32 +231,98 @@ for r in objectCreator objectViewer; do gcloud storage buckets remove-iam-policy
 gcloud run jobs delete phase1b-export --region=$REGION --quiet
 ```
 
-## 11. Phase 2A-0 pilot: one additional day (BTCUSDT 2026-08-02), then bounded extension
-Same utilities, one new day per run; nothing here runs without your explicit go-ahead and Bybit-terms acceptance.
+## 11. Phase 2A-0 pilot: BTCUSDT 2026-08-02 UTC only (prepared, not executed)
+Same utilities, one new day per run. Nothing here runs without your explicit go-ahead and Bybit-terms acceptance.
+The only authorized operational run is **BTCUSDT 2026-08-02**; any other day or more than one day makes `--execute`
+require `--neon-project-storage-mb <console reading>`, which you must read from the Neon console first.
 Admissible days are 2026-08-01 .. **2026-08-18**. 2026-08-19 is refused: mark/index events are bar *closes*, so its
-last event is 2026-08-20T00:00Z, exactly the untouched-holdout boundary (not weakened). A verified day is skipped with no
-provider call; a failed day stops the run; days are processed oldest first (`--day D --through E --max-days N`, default N=1).
-`ACQUISITION_STORAGE_LIMIT_MB` (default 400, below Neon Free 512) and `ACQUISITION_ESTIMATE_MB_PER_DAY` (default 12, a
-placeholder until measured) gate each day: it is refused when current database size plus the estimate passes the limit.
-The `MEASURED` line prints elapsed seconds and database growth; use it to set the estimate before any further day.
+last event is 2026-08-20T00:00Z, exactly the untouched-holdout boundary (not weakened).
 
-**Prerequisite:** the temporary write access from §9 was removed. Recreate it (new Neon owner password -> `owner-dsn`,
-`trade-acquirer`, jobs, bucket roles as in §9a/§10a), and remove it again afterwards (§9e).
+Behaviour: an absent dataset, or a sealed dataset whose manifest is only missing, is resumable. Every other mismatch
+(identity, completeness, holdout reach, member counts, any manifest field) is an `integrity_conflict:*` and fails closed.
+A verified day is skipped with no provider call and no storage check. Each acquired day is re-verified (sealed dataset and
+manifest) before the run advances; a failed day stops the run. `ACQUISITION_STORAGE_LIMIT_MB` (default 400, below Neon Free
+512 MiB) gates each day against the larger of the database size and your Neon reading, plus the larger of
+`ACQUISITION_ESTIMATE_MB_PER_DAY` (default 12, **provisional, not an upper bound**) and the growth measured earlier in the
+run. If measured size passes the limit the run stops. `MEASURED` (acquisition) and `EXPORT_MEASURED` (export catalogue rows)
+print real growth. Before going beyond the pilot, compare the Neon console project storage (it can exceed
+`pg_database_size`) with the budget and set the estimate from the measured values.
 
+**Build the image with the dedicated Cloud Build account** (the repo keeps no copy of your earlier `trade-builder`
+invocation; adapt the flags if yours differs). Check out the exact commit that contains this change first.
 ```bash
-# plan (read-only, shows STORAGE and PLAN lines)
-gcloud run jobs execute phase1b-acquire --region=$REGION --wait --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02
-# execute (provider calls; only after you accept the Bybit terms)
+export PROJECT_ID=<your-project-id> REGION=europe-west1
+IMAGE=$REGION-docker.pkg.dev/$PROJECT_ID/trade/terminal:$(git rev-parse --short HEAD)
+cat > /tmp/cloudbuild.yaml <<EOF
+steps:
+- name: gcr.io/cloud-builders/docker
+  args: [build, -f, Dockerfile.cloudrun, -t, $IMAGE, .]
+images: [$IMAGE]
+options: {logging: CLOUD_LOGGING_ONLY}
+EOF
+gcloud builds submit --config=/tmp/cloudbuild.yaml --region=$REGION \
+  --service-account=projects/$PROJECT_ID/serviceAccounts/trade-builder@$PROJECT_ID.iam.gserviceaccount.com .
+```
+
+**Temporary write access** (removed again afterwards): recreate the credential and job account as in 9a and 10a
+(new Neon owner password -> `owner-dsn`, `trade-acquirer`, bucket roles; one account serves both jobs), then:
+```bash
+A=trade-acquirer@$PROJECT_ID.iam.gserviceaccount.com
+gcloud run jobs deploy phase1b-acquire --image=$IMAGE --region=$REGION --service-account=$A --max-retries=0 \
+  --task-timeout=900s --memory=768Mi --command=python --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02 \
+  --set-secrets=OWNER_DSN=owner-dsn:latest \
+  --set-env-vars=ACQUISITION_BUCKET=$PROJECT_ID-acquisition,SOURCE_GIT_SHA=$(git rev-parse HEAD)
+gcloud run jobs deploy phase1b-export --image=$IMAGE --region=$REGION --service-account=$A --max-retries=0 \
+  --task-timeout=600s --memory=1Gi --command=python --args=/app/deploy/cloudrun/export_phase1b.py,--day,2026-08-02 \
+  --set-secrets=OWNER_DSN=owner-dsn:latest \
+  --set-env-vars=ACQUISITION_BUCKET=$PROJECT_ID-acquisition,EVIDENCE_BUCKET=$PROJECT_ID-evidence
+J=resource.type=cloud_run_job
+# 1. plan (read-only; prints STORAGE and PLAN lines)
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait
+gcloud logging read "$J AND resource.labels.job_name=phase1b-acquire" --limit=8 --format='value(textPayload)'
+# 2. execute: provider calls. ONLY after you accept the Bybit public-REST terms and authorize this run.
 gcloud run jobs execute phase1b-acquire --region=$REGION --wait \
   --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02,--execute,--accept-provider-terms
-# verify, then publish and verify the export for that day
+gcloud logging read "$J AND resource.labels.job_name=phase1b-acquire" --limit=14 --format='value(textPayload)'
+# expect SUCCEEDED, POST_ACQUISITION_VERIFIED, MEASURED growth_bytes=...; report the MEASURED line, no secrets
+# 3. independent verify, export, export verify
 gcloud run jobs execute phase1b-acquire --region=$REGION --wait --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02,--verify
 gcloud run jobs execute phase1b-export --region=$REGION --wait --args=/app/deploy/cloudrun/export_phase1b.py,--day,2026-08-02,--execute
 gcloud run jobs execute phase1b-export --region=$REGION --wait --args=/app/deploy/cloudrun/export_phase1b.py,--day,2026-08-02,--verify
-gcloud logging read 'resource.type=cloud_run_job' --limit=12 --format='value(textPayload)'
+gcloud logging read "$J AND resource.labels.job_name=phase1b-export" --limit=6 --format='value(textPayload)'
 ```
-Hosted display stays on the single 2026-08-01 series (`TRADE_PLATFORM_REAL_SEALED_DATASET`); extra days are research inputs.
-Retrospective T1 data is descriptive evidence only.
+Then read the Neon console project storage, report it with the `MEASURED` / `EXPORT_MEASURED` lines, and run section 12
+again. The hosted display stays on the single 2026-08-01 series (`TRADE_PLATFORM_REAL_SEALED_DATASET`). Retrospective T1
+data is descriptive evidence only.
+
+## 12. Credential cleanup (keeps trade-builder, trade-terminal-run and the lite_reader role)
+Run only after export verification is confirmed. It deletes only the temporary write path. It does not touch
+`trade-builder`, `trade-terminal-run`, the secrets `lite-reader-dsn`, `operator-token`, `view-token` and `session-secret`,
+the `trade-terminal` service, the evidence objects or the acquisition manifests.
+```bash
+export PROJECT_ID=<your-project-id> REGION=europe-west1
+gcloud run jobs list --region=$REGION --format='value(name)'
+gcloud run jobs delete phase1b-acquire --region=$REGION --quiet
+gcloud run jobs delete phase1b-export --region=$REGION --quiet
+gcloud secrets delete owner-dsn --quiet
+for SA in trade-acquirer trade-exporter; do
+  E=$SA@$PROJECT_ID.iam.gserviceaccount.com
+  for B in $PROJECT_ID-acquisition $PROJECT_ID-evidence; do for R in objectCreator objectViewer; do
+    gcloud storage buckets remove-iam-policy-binding gs://$B --member=serviceAccount:$E --role=roles/storage.$R >/dev/null 2>&1 || true
+  done; done
+  gcloud iam service-accounts delete $E --quiet || true
+done
+history -c   # the Neon connection string was typed in this shell
+```
+Then, in the Neon console, reset the **owner** role password (not `lite_reader`). Do not recreate `owner-dsn` until a
+pilot is authorized. Verify:
+```bash
+gcloud iam service-accounts list --format='value(email)'      # expect trade-builder@ and trade-terminal-run@ (and trade-deployer@ if created)
+gcloud secrets list --format='value(name)'                     # expect no owner-dsn
+gcloud run jobs list --region=$REGION --format='value(name)'  # expect no phase1b-* job
+for B in $PROJECT_ID-acquisition $PROJECT_ID-evidence; do gcloud storage buckets get-iam-policy gs://$B --format='value(bindings.members)'; done
+gcloud projects get-iam-policy $PROJECT_ID --format='value(bindings.members)' | tr ';' '\n' | grep -E 'trade-(acquirer|exporter)' || echo "no project-level binding"
+```
 
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |

@@ -16,7 +16,15 @@ delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
 
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
-  1B_bounded_real_data_replay: ACCEPTED hosted 2026-12-12 (main 111cb5a, PR #339; Cloud Build SUCCESS; revision trade-terminal-00010-5mf at 100% traffic; hosted smoke 25/25 SMOKE_PASS; Bybit V5 REST BTCUSDT 2026-08-01 UTC dataset bybit-v5-linear-btcusdt-phase1b-20260801, 4,608 sealed observations, acquisition manifest VERIFIED, holdout excluded; T1_RETROSPECTIVE, descriptive only)
+  1B_bounded_real_data_replay: >-
+    ACCEPTED hosted 2026-12-12 (main 111cb5a, PR #339; Cloud Build SUCCESS; revision trade-
+    terminal-00010-5mf at 100% traffic; hosted smoke 25/25 SMOKE_PASS; owner export verification
+    PASSED twice 2026-12-13 (EXPORT_VERIFIED OHLCV 1440, REFERENCE_PRICE 2880, OPEN_INTEREST 288,
+    reconciled=true,
+    dataset_content_hash=4196aae04a1f635038bc0c3ba027b82398c21a0d1ebe8d6b6c8337b486e2efed, tier
+    T1_RETROSPECTIVE, market_knowledge_at NULL); Bybit V5 REST BTCUSDT 2026-08-01 UTC dataset
+    bybit-v5-linear-btcusdt-phase1b-20260801, 4,608 sealed observations, acquisition manifest
+    VERIFIED, holdout excluded; T1_RETROSPECTIVE, descriptive only)
   2A_credible_research_pipeline: >-
     NOT_STARTED in cloud; needs 1B data + OR-6 costs. 2A-0 PREPARED, NOT EXECUTED
     (deploy/cloudrun/README.md section 11; acquire/export --day, 2026-08-02..08-18 only; 08-19 is
@@ -53,10 +61,11 @@ active_task:
     The OCI VM is gone; the OCI runbooks are historical.
   status: >-
     Deployed and accepted 2026-12-12 (see status.1B). Serves the synthetic T0 fixture plus the
-    real T1 series, which is labelled separately with a claim ceiling. Owner confirmation
-    PENDING for (a) final export verification and (b) temporary credential cleanup (Neon owner
-    password rotation, owner-dsn secret, phase1b-acquire/phase1b-export jobs, trade-acquirer
-    service account). Neither is complete until the owner confirms. Architecture (Cloud Run,
+    real T1 series, which is labelled separately with a claim ceiling. Final export verification is
+    CONFIRMED by the owner (2026-12-13). Temporary credential cleanup is PENDING OWNER CONFIRMATION
+    (Neon owner password reset, owner-dsn secret, phase1b-acquire/phase1b-export jobs,
+    trade-acquirer and trade-exporter service accounts; keep trade-builder, trade-terminal-run,
+    lite_reader; commands in deploy/cloudrun/README.md section 12). Architecture (Cloud Run,
     Neon, Cloud Storage, dedicated Cloud Build account) is unchanged.
   operational: login, terminal/strategy-lab/evidence pages, synthetic charts, read-only API, refusal of mutations.
   blocked: >-
