@@ -1,0 +1,56 @@
+name: cloudrun-job-run
+
+# Manual execution of ONE pre-created, fixed-argument Cloud Run job (deploy/cloudrun/README.md
+# section 8). The owner creates each job in the Console with its arguments baked in (day, mode,
+# and for p2a0-acquire the explicit provider-terms flag), so running it is the authorization the
+# owner approves on the protected `cloudrun-jobs` environment. This workflow passes no args, no
+# env overrides and no image: its identity holds roles/run.invoker on those jobs only, never
+# roles/run.jobsExecutorWithOverrides. It starts the execution and returns; results are read with
+# cloudrun-audit. It never builds, deploys, reads secrets or contacts a provider itself.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Fixed job to execute
+        required: true
+        type: choice
+        options: [p2a0-plan, p2a0-acquire, p2a0-verify, p2a0-export, p2a0-export-verify]
+      source_sha:
+        description: Exact main SHA this run is authorized against
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloudrun-job-run
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudrun-jobs
+    steps:
+      - name: Refuse anything but the exact main commit and an allowlisted job
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          JOB: ${{ inputs.job }}
+        run: |
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          case "$JOB" in p2a0-plan|p2a0-acquire|p2a0-verify|p2a0-export|p2a0-export-verify) ;; *) exit 1;; esac
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_JOB_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Execute the job exactly as stored
+        env:
+          JOB: ${{ inputs.job }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          gcloud run jobs execute "$JOB" --project="$PROJECT_ID" --region=europe-west1 --async
+          echo "Started $JOB at $(date -u +%FT%TZ) on $GITHUB_SHA. Read the result with cloudrun-audit (job-logs)." >> "$GITHUB_STEP_SUMMARY"

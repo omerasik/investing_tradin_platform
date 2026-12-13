@@ -1,0 +1,89 @@
+name: cloudrun-audit
+
+# Manual, read-only evidence retrieval for the hosted terminal. Keyless Workload Identity
+# Federation to a custom read-only role (deploy/cloudrun/README.md section 8): list/get/describe,
+# log reads and IAM-policy reads only. It cannot execute jobs, deploy, write, or read secret
+# values. Output is limited to fixed marker lines and service-account identities; raw log text,
+# connection strings and market data are never printed. No arbitrary command or argument input.
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: What to read
+        required: true
+        type: choice
+        options: [status, cleanup, job-logs]
+      job:
+        description: Job for job-logs (ignored otherwise)
+        required: false
+        type: choice
+        default: p2a0-acquire
+        options: [p2a0-plan, p2a0-acquire, p2a0-verify, p2a0-export, p2a0-export-verify]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloudrun-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudrun-audit
+    steps:
+      - name: Refuse anything but main
+        run: test "$GITHUB_REF" = "refs/heads/main"
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_AUDIT_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Read
+        env:
+          CHECK: ${{ inputs.check }}
+          JOB: ${{ inputs.job }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          REGION=europe-west1
+          {
+            echo "### cloudrun-audit: $CHECK (UTC $(date -u +%FT%TZ))"
+            case "$CHECK" in
+              status)
+                gcloud run services describe trade-terminal --project="$PROJECT_ID" --region=$REGION \
+                  --format='value(status.latestReadyRevisionName,status.traffic)'
+                gcloud run jobs list --project="$PROJECT_ID" --region=$REGION --format='value(name)'
+                ;;
+              cleanup)
+                echo "service accounts:"; gcloud iam service-accounts list --project="$PROJECT_ID" --format='value(email)'
+                echo "secrets:"; gcloud secrets list --project="$PROJECT_ID" --format='value(name)'
+                echo "jobs:"; gcloud run jobs list --project="$PROJECT_ID" --region=$REGION --format='value(name)'
+                for B in "$PROJECT_ID-acquisition" "$PROJECT_ID-evidence"; do
+                  echo "bucket $B service-account bindings:"
+                  gcloud storage buckets get-iam-policy "gs://$B" --format=json \
+                    | python3 -I -c 'import json,sys
+for b in json.load(sys.stdin).get("bindings",[]):
+    for m in b.get("members",[]):
+        if m.startswith("serviceAccount:"): print(b["role"], m)'
+                done
+                echo "project-level service-account bindings:"
+                gcloud projects get-iam-policy "$PROJECT_ID" --format=json \
+                  | python3 -I -c 'import json,sys
+for b in json.load(sys.stdin).get("bindings",[]):
+    for m in b.get("members",[]):
+        if m.startswith("serviceAccount:"): print(b["role"], m)'
+                ;;
+              job-logs)
+                case "$JOB" in p2a0-plan|p2a0-acquire|p2a0-verify|p2a0-export|p2a0-export-verify) ;; *) echo "refused job"; exit 1;; esac
+                gcloud run jobs executions list --job="$JOB" --project="$PROJECT_ID" --region=$REGION --limit=3 \
+                  --format='value(name,status.completionTime,status.succeededCount,status.failedCount)'
+                gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=\"$JOB\"" \
+                  --project="$PROJECT_ID" --freshness=3d --limit=80 --order=asc --format='value(textPayload)' \
+                  | grep -E '^(SUCCEEDED|FAILED|STORAGE |STATE |PLAN |MEASURED|EXPORT_MEASURED|EXPORT_COMPLETE|POST_ACQUISITION_|SKIP_VERIFIED|STORAGE_BUDGET_EXCEEDED|ACQUISITION_VERIFIED|EXPORT_VERIFIED|acquisition day=|integrity_conflict)' || echo "no marker lines"
+                ;;
+              *) echo "refused check"; exit 1;;
+            esac
+          } | tee -a "$GITHUB_STEP_SUMMARY"

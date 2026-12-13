@@ -28,9 +28,11 @@ jobs:
     environment: cloudrun
     steps:
       - name: Refuse anything but the exact main commit
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           test "$GITHUB_REF" = "refs/heads/main"
-          test "$GITHUB_SHA" = "${{ inputs.source_sha }}"
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
       - uses: actions/checkout@v5
       - uses: google-github-actions/auth@v3
         with:
@@ -38,9 +40,11 @@ jobs:
           service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
       - name: Build and push
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
           REGION=europe-west1
-          IMAGE="$REGION-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/trade/terminal:${GITHUB_SHA::12}"
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/trade/terminal:${GITHUB_SHA::12}"
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
           DOCKER_BUILDKIT=1 docker build -f Dockerfile.cloudrun -t "$IMAGE" .
           docker push "$IMAGE"

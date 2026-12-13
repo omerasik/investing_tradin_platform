@@ -364,24 +364,78 @@ for n in lite-reader-dsn operator-token view-token session-secret; do gcloud sec
 The image is portable to any Docker host with the same six environment settings (see
 `entrypoint.sh`); pick the next free host before the date.
 
-## 8. Optional: deploy from GitHub Actions (keyless; after the first manual deploy; not yet exercised)
-```bash
-NUM=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
-gcloud iam workload-identity-pools create github --location=global
-gcloud iam workload-identity-pools providers create-oidc repo --location=global --workload-identity-pool=github \
-  --issuer-uri=https://token.actions.githubusercontent.com \
-  --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository \
-  --attribute-condition="assertion.repository=='omerasik/investing_tradin_platform'"
-gcloud iam service-accounts create trade-deployer
-D=trade-deployer@$PROJECT_ID.iam.gserviceaccount.com; R=trade-terminal-run@$PROJECT_ID.iam.gserviceaccount.com
-gcloud iam service-accounts add-iam-policy-binding $D --role=roles/iam.workloadIdentityUser \
-  --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/omerasik/investing_tradin_platform"
-gcloud iam service-accounts add-iam-policy-binding $R --member=serviceAccount:$D --role=roles/iam.serviceAccountUser
-gcloud artifacts repositories add-iam-policy-binding trade --location=$REGION --member=serviceAccount:$D --role=roles/artifactregistry.writer
-gcloud run services add-iam-policy-binding trade-terminal --region=$REGION --member=serviceAccount:$D --role=roles/run.developer
-echo "GCP_WORKLOAD_IDENTITY_PROVIDER=projects/$NUM/locations/global/workloadIdentityPools/github/providers/repo"
-echo "GCP_DEPLOY_SERVICE_ACCOUNT=$D"
-```
-In GitHub: environment `cloudrun`; variables `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`,
-`GCP_DEPLOY_SERVICE_ACCOUNT`; secret `TERMINAL_VIEW_TOKEN` (the `view-token` value, entered in the
-GitHub UI). Then run the workflow with the exact main SHA.
+## 8. GitHub automation (keyless, browser-first; owner approval on every privileged step)
+Three workflows, three identities, three protected GitHub environments. None stores a key; each run gets a
+short-lived token. Nothing here is active until you complete this section; none of it needs Cloud Shell, enables
+a new API, or costs anything (Workload Identity Federation, IAM and Actions on a public repository are free;
+Cloud Build is not used). Stay on the Free Trial; never click Activate/Upgrade.
+
+| Workflow | Identity (service account) | Environment | Can do |
+| :--- | :--- | :--- | :--- |
+| `deploy-cloudrun` | `trade-deployer` | `cloudrun` | build on the GitHub runner, push to Artifact Registry, roll `trade-terminal`, smoke |
+| `cloudrun-audit` | `trade-auditor` | `cloudrun-audit` | read-only: service/job status, cleanup evidence (service-account lists and bindings only), marker lines from job logs |
+| `cloudrun-job-run` | `trade-job-runner` | `cloudrun-jobs` | start one of five fixed jobs, `--async`, no arguments |
+
+Safety properties: manual dispatch only, `main` only, `deploy` and `job-run` require the exact main SHA, no stored
+credentials, no pass-through of args/env/image, audit prints only fixed marker lines, and the job runner holds
+`roles/run.invoker` on five named jobs, never `roles/run.jobsExecutorWithOverrides`. The acquisition job is the only one
+that contacts the provider, and only because **you** baked `--execute --accept-provider-terms` into it after accepting
+Bybit's terms; approving the `cloudrun-jobs` run is your authorization for that day. Contract test:
+`tests/test_cloudrun_workflows_contract.py`.
+
+### 8a. One-time owner setup (Google Cloud console, https://console.cloud.google.com, project selected)
+1. **Service accounts** (IAM & Admin -> Service accounts -> Create): `trade-deployer`, `trade-auditor`, `trade-job-runner`.
+   Grant nothing at creation.
+2. **Workload Identity Federation** (IAM & Admin -> Workload Identity Federation -> Create pool): pool ID `github`.
+   Add provider: OIDC, ID `repo`, issuer `https://token.actions.githubusercontent.com`, default audience.
+   Attribute mappings: `google.subject=assertion.sub`, `attribute.repository=assertion.repository`,
+   `attribute.job_workflow_ref=assertion.job_workflow_ref`, `attribute.ref=assertion.ref`.
+   Attribute condition (immutable identity, not the renameable name):
+   `assertion.repository_id=='1329936202' && assertion.repository_owner_id=='183083267' && assertion.ref=='refs/heads/main'`
+3. **Let each workflow impersonate only its own account** (Workload Identity Federation -> pool -> Grant access ->
+   select the service account -> "Only identities matching the subject/attribute": attribute `job_workflow_ref`,
+   value exactly):
+   - `trade-deployer`: `omerasik/investing_tradin_platform/.github/workflows/deploy-cloudrun.yml@refs/heads/main`
+   - `trade-auditor`: `.../cloudrun-audit.yml@refs/heads/main`
+   - `trade-job-runner`: `.../cloudrun-job-run.yml@refs/heads/main`
+4. **Roles** (never at project level unless stated; no Owner/Editor/Admin, no billing, no `jobsExecutorWithOverrides`):
+   - `trade-deployer`: `Artifact Registry Writer` on repository `trade`; `Cloud Run Developer` on service `trade-terminal`;
+     `Service Account User` on `trade-terminal-run` (service account -> Principals with access).
+   - `trade-auditor`: create a **custom role** `tradeAuditReadOnly` (IAM & Admin -> Roles) with only:
+     `run.services.get`, `run.services.list`, `run.jobs.get`, `run.jobs.list`, `run.executions.get`, `run.executions.list`,
+     `run.revisions.get`, `run.revisions.list`, `logging.logEntries.list`, `storage.buckets.get`,
+     `storage.buckets.getIamPolicy`, `iam.serviceAccounts.list`, `secretmanager.secrets.list`,
+     `resourcemanager.projects.getIamPolicy`. If the console rejects a name, drop it; that audit check then fails
+     visibly, it never widens. Grant it at project level (it lists metadata and policies, no secret values, no data).
+   - `trade-job-runner`: no project role. After each pilot job exists (8c), open the job -> Permissions ->
+     grant `Cloud Run Invoker` to `trade-job-runner` on that job only.
+5. **Billing** (Billing -> Budgets): confirm the EUR 5 alert-only budget exists; confirm the account still reads
+   "Free trial" with remaining credit. If not verifiable, stop.
+
+### 8b. GitHub settings (https://github.com/omerasik/investing_tradin_platform/settings)
+1. **Environments** -> New: `cloudrun`, `cloudrun-jobs`, `cloudrun-audit`. For `cloudrun` and `cloudrun-jobs`: Required
+   reviewers = yourself; Deployment branches = `main` only. For `cloudrun-audit`: Deployment branches = `main` only.
+2. Variables (Settings -> Secrets and variables -> Actions -> Variables; values are not secret):
+   `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`
+   (`projects/<number>/locations/global/workloadIdentityPools/github/providers/repo`), `GCP_DEPLOY_SERVICE_ACCOUNT`,
+   `GCP_AUDIT_SERVICE_ACCOUNT`, `GCP_JOB_SERVICE_ACCOUNT` (full service-account emails).
+   Secret `TERMINAL_VIEW_TOKEN` only on environment `cloudrun`.
+3. Actions -> General: Workflow permissions "Read repository contents"; keep fork-PR approval on; branch protection on
+   `main` stays required. Do not create a Personal Access Token or service-account key for any of this.
+4. Run `cloudrun-audit` with `status`, then `cleanup`: this also gives the independent bucket IAM verification that is
+   still pending.
+
+### 8c. Pilot jobs (console, only when you authorize a pilot day)
+Cloud Run -> Jobs -> Create, per name `p2a0-plan`, `p2a0-acquire`, `p2a0-verify`, `p2a0-export`, `p2a0-export-verify`:
+image = the pinned `trade/terminal:<sha>`, region `europe-west1`, retries 0, same memory/timeout as section 11, container
+command `python`, arguments as in section 11 (`--day,2026-08-02` plus `--execute,--accept-provider-terms` for acquire,
+`--verify` for verify, `--execute` for export, `--verify` for export-verify; plan has none), secret reference `OWNER_DSN`
+to `owner-dsn`, runtime account `trade-acquirer`. Creating `owner-dsn` needs the Neon owner string typed in the console
+(Secret Manager -> Create secret), exactly as in section 11. A different day means a new job version made by you, never an
+input of the workflow. After the pilot, delete the jobs, `owner-dsn` and `trade-acquirer` (section 12) and rotate the Neon
+owner password. Automating a scoped writer instead of the owner DSN is **not** done: it needs a reviewed Neon role and
+permission model (open blocker; owner-only manual action stays).
+
+### 8d. Deploying
+Actions -> `deploy-cloudrun` -> Run workflow on `main` with the exact merged SHA, then approve the `cloudrun` environment.
+Status of a run: `cloudrun-audit`. The deploy path has not been exercised yet; the first run is the test.

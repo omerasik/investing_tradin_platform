@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-12
+updated: 2026-12-13
 
 # Phase naming. The delivery order is the "Consolidated delivery plan
 # (2026-12-03)" section of MASTER_ROADMAP.md: phases 1A, 1B, 2A, 2B, 3A, 3B, 4.
@@ -26,10 +26,15 @@ status:
     bybit-v5-linear-btcusdt-phase1b-20260801, 4,608 sealed observations, acquisition manifest
     VERIFIED, holdout excluded; T1_RETROSPECTIVE, descriptive only)
   2A_credible_research_pipeline: >-
-    NOT_STARTED in cloud; needs 1B data + OR-6 costs. 2A-0 PREPARED, NOT EXECUTED
-    (deploy/cloudrun/README.md section 11; acquire/export --day, 2026-08-02..08-18 only; 08-19 is
-    refused because its final mark/index close event is the holdout boundary). The first pilot day
-    needs explicit owner terms acceptance and execution authorization.
+    NOT_STARTED in cloud; needs 1B data + OR-6 costs. 2A-0 pilot BTCUSDT 2026-08-02 UTC EXECUTED
+    by the owner (owner-reported in issue #341, 2026-12-13; not re-measured here): acquisition
+    succeeded, 4,608 sealed members, zero rejected, independent verify succeeded, manifest VERIFIED,
+    holdout excluded; MEASURED elapsed 184.8 s, database growth 7,012,352 bytes; EXPORT_MEASURED
+    catalogue growth 32,768 bytes; export verification passed, reconciled=true, OHLCV 1440,
+    REFERENCE_PRICE 2880, OPEN_INTEREST 288, T1_RETROSPECTIVE, market_knowledge_at NULL. PENDING, do not
+    treat as done: Neon console storage reading, temporary writer cleanup, Neon owner-password rotation,
+    independent bucket IAM verification. Further days (2026-08-03..08-18 only; 08-19 is refused, it is
+    the holdout boundary) need separate owner terms acceptance and authorization.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
   3B_paper_forward_observation: INFRA EXISTS (paper_incubation_v1); no admitted strategy, holdout unopened
