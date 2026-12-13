@@ -14,7 +14,13 @@ pagination, normalization or sealing logic). Two modes:
   and writes an immutable provenance manifest. ``--accept-provider-terms`` is the explicit
   operator acceptance recorded in the manifest; the service refuses to run without it.
 
-Window: 2026-08-01T00:00Z .. 2026-08-02T00:00Z, strictly before the untouched holdout.
+Window: one UTC day, default 2026-08-01T00:00Z .. 2026-08-02T00:00Z. ``--day YYYY-MM-DD`` selects another
+day in 2026-08-01 .. 2026-08-18 (Phase 2A-0 pilot); ``--max-days N`` (default 1) with ``--through`` walks
+consecutive days, oldest first, skipping days whose sealed dataset and manifest already verify (no provider
+call) and stopping at the first failure. Every EVENT of every requested kind must be strictly before the
+untouched holdout: mark/index events are bar CLOSES, so 2026-08-19 (last event 2026-08-20T00:00Z) is refused,
+never admitted by relaxing the boundary. Before any write, ``--execute`` refuses when the database size plus
+the per-day estimate would pass ``ACQUISITION_STORAGE_LIMIT_MB`` (default 400 MiB, below Neon Free 512 MiB).
 Kinds: OHLCV, MARK_PRICE, INDEX_PRICE, OPEN_INTEREST (funding excluded). No feature
 materialization. The database login must be the owner/writer role, never ``lite_reader``.
 
@@ -29,11 +35,12 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -41,6 +48,11 @@ WINDOW_START = datetime(2026, 8, 1, tzinfo=UTC)
 WINDOW_END = datetime(2026, 8, 2, tzinfo=UTC)
 NORMALIZATION_VERSION = "bybit-v5-md-phase3b1"
 DATASET_VERSION = "bybit-v5-linear-btcusdt-phase1b-20260801"
+DATASET_VERSION_PREFIX = "bybit-v5-linear-btcusdt-phase1b-"
+FIRST_DAY = date(2026, 8, 1)
+LAST_ADMISSIBLE_DAY = date(2026, 8, 18)  # 2026-08-19 mark/index close events sit exactly on the holdout
+DEFAULT_STORAGE_LIMIT_MB = 400
+DEFAULT_ESTIMATE_MB_PER_DAY = 12  # conservative placeholder until the pilot measures real growth
 MAXIMUM_PAGES_PER_KIND = 8
 PROVIDER_BASE_URL = "https://api.bybit.com"
 MINIMUM_REQUEST_INTERVAL = timedelta(milliseconds=500)
@@ -54,7 +66,22 @@ TERMS_STATEMENT = (
 )
 
 
-def build_request(source_id: Any) -> Any:
+def parse_day(text: str) -> date:
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        raise SystemExit("day_invalid") from None
+    if not FIRST_DAY <= day <= LAST_ADMISSIBLE_DAY:
+        raise SystemExit("day_outside_admissible_range_2026-08-01_to_2026-08-18")
+    return day
+
+
+def day_window(day: date) -> tuple[datetime, datetime]:
+    start = datetime(day.year, day.month, day.day, tzinfo=UTC)
+    return start, start + timedelta(days=1)
+
+
+def build_request(source_id: Any, day: date | None = None) -> Any:
     from trade_platform.bybit_instrument_onboarding import (
         BYBIT_BTCUSDT_PERPETUAL_INSTRUMENT_ID,
         BYBIT_BTCUSDT_SYMBOL,
@@ -62,30 +89,76 @@ def build_request(source_id: Any) -> Any:
     from trade_platform.historical_acquisition import (
         HistoricalAcquisitionRequest,
         acquisition_fingerprint,
+        expected_event_ats,
     )
     from trade_platform.historical_market_data import ObservationKind
     from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
 
-    if WINDOW_END > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
+    if day is None:
+        start, end, version = WINDOW_START, WINDOW_END, DATASET_VERSION
+    else:
+        start, end = day_window(day)
+        version = f"{DATASET_VERSION_PREFIX}{day:%Y%m%d}"
+    if end > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
         raise SystemExit("window_reaches_untouched_holdout")
+    kinds = frozenset({
+        ObservationKind.OHLCV, ObservationKind.MARK_PRICE,
+        ObservationKind.INDEX_PRICE, ObservationKind.OPEN_INTEREST,
+    })
+    # Event times, not the window end: mark/index events are bar closes (start, end].
+    if any(max(expected_event_ats(kind, start, end)) >= UNTOUCHED_HOLDOUT_BOUNDARY_V1 for kind in kinds):
+        raise SystemExit("window_event_reaches_untouched_holdout")
     request = HistoricalAcquisitionRequest(
         source_id=source_id,
         instrument_id=BYBIT_BTCUSDT_PERPETUAL_INSTRUMENT_ID,
         provider="bybit",
         provider_symbol=BYBIT_BTCUSDT_SYMBOL,
-        start=WINDOW_START,
-        end=WINDOW_END,
-        observation_kinds=frozenset({
-            ObservationKind.OHLCV, ObservationKind.MARK_PRICE,
-            ObservationKind.INDEX_PRICE, ObservationKind.OPEN_INTEREST,
-        }),
+        start=start,
+        end=end,
+        observation_kinds=kinds,
         normalization_version=NORMALIZATION_VERSION,
-        dataset_version=DATASET_VERSION,
+        dataset_version=version,
         maximum_pages_per_kind=MAXIMUM_PAGES_PER_KIND,
         materialize_features=False,
         idempotency_key="",
     )
     return replace(request, idempotency_key=acquisition_fingerprint(request))
+
+
+def storage_limit_bytes() -> int:
+    raw = os.environ.get("ACQUISITION_STORAGE_LIMIT_MB", str(DEFAULT_STORAGE_LIMIT_MB))
+    if not raw.isdigit() or not 1 <= int(raw) <= 450:
+        raise SystemExit("storage_limit_invalid_must_be_1_to_450_mb")
+    return int(raw) * 1024 * 1024
+
+
+def estimate_bytes_per_day() -> int:
+    raw = os.environ.get("ACQUISITION_ESTIMATE_MB_PER_DAY", str(DEFAULT_ESTIMATE_MB_PER_DAY))
+    if not raw.isdigit() or not 1 <= int(raw) <= 100:
+        raise SystemExit("estimate_per_day_invalid")
+    return int(raw) * 1024 * 1024
+
+
+def database_size_bytes(database: Any) -> int:
+    with database.transaction() as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT pg_database_size(current_database())")
+        return int(cursor.fetchone()[0])
+
+
+MIB = 1024 * 1024
+PILOT_DAY = date(2026, 8, 2)
+
+
+def check_storage_guard(size_bytes: int, measured_growth_bytes: int = 0, reported_project_mb: int | None = None) -> None:
+    """Fail closed before any provider call or write when one more day could pass the limit.
+
+    The 12 MiB estimate is provisional, so the larger of it and the growth already measured in this run is
+    used. ``reported_project_mb`` is the owner's reading of Neon project storage (console), which can exceed
+    ``pg_database_size``; the larger of the two is checked.
+    """
+    effective = max(size_bytes, (reported_project_mb or 0) * MIB)
+    if effective + max(estimate_bytes_per_day(), measured_growth_bytes) > storage_limit_bytes():
+        raise SystemExit("storage_guard_refused_database_size_plus_daily_estimate_exceeds_limit")
 
 
 def check_owner_dsn(dsn: str) -> None:
@@ -356,7 +429,7 @@ def verify_manifest(store: ManifestStore, request: Any, sealed: Any, expected_co
         raise SystemExit("manifest_mismatch:provider_terms_acceptance")
 
 
-def verify_sealed_dataset(database: Any, store: ManifestStore) -> str:
+def verify_sealed_dataset(database: Any, store: ManifestStore, day: date | None = None) -> str:
     """Read-only proof of the sealed dataset and its manifest; SystemExit with a reason on any defect."""
     from trade_platform.historical_acquisition import (
         expected_event_ats,
@@ -364,7 +437,7 @@ def verify_sealed_dataset(database: Any, store: ManifestStore) -> str:
     )
     from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
 
-    request = build_request(planned_source_id())
+    request = build_request(planned_source_id(), day)
     sealed = _evidence(database).existing_sealed_dataset(request.source_id, request.dataset_version)
     if sealed is None:
         raise SystemExit("no_sealed_dataset_for_this_request")
@@ -384,11 +457,95 @@ def verify_sealed_dataset(database: Any, store: ManifestStore) -> str:
             f"last_event={latest.isoformat()} holdout_excluded=true manifest=VERIFIED")
 
 
+def selected_days(first: str | None, through: str | None, max_days: int) -> list[date | None]:
+    """``[None]`` is the original single-day default; otherwise consecutive days, oldest first."""
+    if first is None:
+        if through is not None:
+            raise SystemExit("through_requires_day")
+        return [None]
+    if not 1 <= max_days <= 17:
+        raise SystemExit("max_days_invalid")
+    start = parse_day(first)
+    end = parse_day(through) if through else start
+    if end < start:
+        raise SystemExit("through_before_day")
+    span = (end - start).days + 1
+    return [start + timedelta(days=offset) for offset in range(min(span, max_days))]
+
+
+RESUMABLE_REASONS = frozenset({"no_sealed_dataset_for_this_request", "manifest_missing"})
+
+
+def already_verified(database: Any, store: ManifestStore, day: date | None) -> str | None:
+    """Proof line when sealed dataset and manifest verify; ``None`` when absent or resumable.
+
+    ``manifest_missing`` (sealed dataset intact) and an absent dataset are ordinary resumable states. Any
+    other refusal (identity or completeness mismatch, holdout reach, member count, manifest field conflict)
+    is an integrity conflict and fails closed; it is never treated as a retry.
+    """
+    try:
+        return verify_sealed_dataset(database, store, day)
+    except SystemExit as refusal:
+        reason = str(refusal.code)
+        if reason in RESUMABLE_REASONS:
+            return None
+        raise SystemExit(f"integrity_conflict:{reason}") from None
+
+
+def acquire_days(
+    database: Any, store: ManifestStore, days: list[date | None], source_id: Any, acquire: Any, now: datetime,
+    reported_project_mb: int | None = None,
+) -> int:
+    """Oldest first; verified days skip (no guard, no provider call); each acquired day is independently
+    re-verified before advancing; stop at the first failure or once measured storage passes the budget."""
+    last_growth = 0
+    for day in days:
+        request = build_request(source_id, day)
+        proof = already_verified(database, store, day)
+        if proof is not None:
+            print(f"SKIP_VERIFIED day={request.start:%Y-%m-%d} provider_calls=NONE {proof}")
+            continue
+        size_before = database_size_bytes(database)
+        check_storage_guard(size_before, last_growth, reported_project_mb)
+        started = time.monotonic()
+        result = acquire(request)
+        name = write_manifest(store, request, result, accepted_at=now)
+        elapsed = time.monotonic() - started
+        size_after = database_size_bytes(database)
+        last_growth = max(size_after - size_before, 0)
+        print(f"acquisition day={request.start:%Y-%m-%d} status={result.status.value} "
+              f"already_completed={result.already_completed} "
+              f"raw={ {k.value: v for k, v in result.raw_counts.items()} } "
+              f"rejected={result.rejected_count} failure_code={result.failure_code} "
+              f"dataset_content_hash={result.dataset_content_hash} manifest={name}")
+        print(f"MEASURED day={request.start:%Y-%m-%d} elapsed_seconds={elapsed:.1f} "
+              f"database_bytes_before={size_before} database_bytes_after={size_after} "
+              f"growth_bytes={size_after - size_before}")
+        if not result.succeeded:
+            return 1  # never acquire past a failed day
+        try:
+            print(f"POST_ACQUISITION_VERIFIED day={request.start:%Y-%m-%d} "
+                  f"{verify_sealed_dataset(database, store, day)}")
+        except SystemExit as refusal:
+            print(f"POST_ACQUISITION_VERIFICATION_FAILED day={request.start:%Y-%m-%d} reason={refusal.code}")
+            return 1  # sealed dataset or manifest does not independently verify: do not advance
+        if size_after > storage_limit_bytes():
+            print(f"STORAGE_BUDGET_EXCEEDED database_bytes={size_after} limit_bytes={storage_limit_bytes()}; "
+                  "no further acquisition. Check Neon project storage before continuing.")
+            return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--verify", action="store_true")
     parser.add_argument("--accept-provider-terms", action="store_true")
+    parser.add_argument("--day", help="UTC day YYYY-MM-DD within 2026-08-01..2026-08-18 (default: 2026-08-01)")
+    parser.add_argument("--through", help="last day of a consecutive run (with --day)")
+    parser.add_argument("--max-days", type=int, default=1, help="days processed per invocation (default 1)")
+    parser.add_argument("--neon-project-storage-mb", type=int,
+                        help="Neon console project storage reading (MiB); required to execute anything beyond the pilot day")
     args = parser.parse_args(argv)
     if args.verify and args.execute:
         raise SystemExit("verify_and_execute_are_exclusive")
@@ -396,6 +553,9 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("accept_provider_terms_only_with_execute")
     if args.execute and not args.accept_provider_terms:
         raise SystemExit("provider_terms_acceptance_required")
+    days = selected_days(args.day, args.through, args.max_days)
+    if args.execute and (days != [PILOT_DAY] and args.neon_project_storage_mb is None):
+        raise SystemExit("beyond_pilot_requires_neon_project_storage_mb_reading")
 
     dsn = os.environ.get("OWNER_DSN", "").strip()
     if not dsn:
@@ -414,43 +574,56 @@ def main(argv: list[str] | None = None) -> int:
     try:
         check_database(database)
         if args.verify:
-            print(verify_sealed_dataset(database, store_from_environment()))
+            store = store_from_environment()
+            for day in days:
+                print(verify_sealed_dataset(database, store, day))
             return 0
         store = store_from_environment() if args.execute else None  # fail before any provider call
         if not args.execute:
-            request = build_request(planned_source_id())
             evidence = _evidence(database)
-            onboarded = evidence.source_profile(request.source_id) is not None
-            sealed = evidence.existing_sealed_dataset(request.source_id, request.dataset_version) is not None
-            print(f"STATE source_onboarded={onboarded} dataset_already_sealed={sealed}")
-            print(persisted_counts_line(database, request.source_id))
-            print(f"PLAN window={request.start.isoformat()}..{request.end.isoformat()} "
-                  f"kinds={','.join(sorted(k.value for k in request.observation_kinds))} "
-                  f"dataset_version={request.dataset_version} pages<={request.maximum_pages_per_kind}/kind "
-                  "provider_calls=NONE database_writes=NONE")
+            size = database_size_bytes(database)
+            try:
+                check_storage_guard(size, 0, args.neon_project_storage_mb)
+                guard = "OK"
+            except SystemExit as refusal:
+                guard = f"REFUSED:{refusal}"
+            print(f"STORAGE database_bytes={size} limit_bytes={storage_limit_bytes()} "
+                  f"estimate_bytes_per_day={estimate_bytes_per_day()} guard={guard}")
+            for day in days:
+                request = build_request(planned_source_id(), day)
+                onboarded = evidence.source_profile(request.source_id) is not None
+                sealed = evidence.existing_sealed_dataset(request.source_id, request.dataset_version) is not None
+                print(f"STATE day={request.start:%Y-%m-%d} source_onboarded={onboarded} dataset_already_sealed={sealed}")
+                print(persisted_counts_line(database, request.source_id))
+                print(f"PLAN window={request.start.isoformat()}..{request.end.isoformat()} "
+                      f"kinds={','.join(sorted(k.value for k in request.observation_kinds))} "
+                      f"dataset_version={request.dataset_version} pages<={request.maximum_pages_per_kind}/kind "
+                      "provider_calls=NONE database_writes=NONE")
             print("To acquire: --execute --accept-provider-terms (explicit owner authorization). "
                   "To prove an existing result: --verify.")
             return 0
+        if store is None:
+            raise SystemExit("manifest_store_required")
+        source = planned_source_id()
+        pending = [day for day in days if already_verified(database, store, day) is None]  # integrity conflict raises
+        if not pending:
+            return acquire_days(database, store, days, source, lambda _request: None, datetime.now(UTC))  # skips only
+        check_storage_guard(database_size_bytes(database), 0, args.neon_project_storage_mb)  # before onboarding
         now = datetime.now(UTC)
         onboarding = onboard_bybit_btcusdt_perpetual_v1(database, captured_btcusdt_snapshot_v1(), now)
         print(f"onboarding already_onboarded={onboarding.already_onboarded}")
-        request = build_request(onboarding.source_id)
         configuration = ProviderConfiguration(
             provider="bybit", base_url=PROVIDER_BASE_URL, terms_accepted=True, secret_reference=None,
             request_timeout_seconds=REQUEST_TIMEOUT_SECONDS,
             minimum_request_interval=MINIMUM_REQUEST_INTERVAL,
         )
-        result = HistoricalAcquisitionService.for_postgres(
+        service = HistoricalAcquisitionService.for_postgres(
             database, normalize_workers=normalize_workers_from_environment(), progress=_progress
-        ).acquire(request, configuration)
-        if store is None:
-            raise SystemExit("manifest_store_required")
-        name = write_manifest(store, request, result, accepted_at=now)
-        print(f"acquisition status={result.status.value} already_completed={result.already_completed} "
-              f"raw={ {k.value: v for k, v in result.raw_counts.items()} } "
-              f"rejected={result.rejected_count} failure_code={result.failure_code} "
-              f"dataset_content_hash={result.dataset_content_hash} manifest={name}")
-        return 0 if result.succeeded else 1
+        )
+        return acquire_days(
+            database, store, days, onboarding.source_id,
+            lambda request: service.acquire(request, configuration), now, args.neon_project_storage_mb,
+        )
     finally:
         database.close()
 

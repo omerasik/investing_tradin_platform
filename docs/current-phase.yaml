@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-08
+updated: 2026-12-12
 
 # Phase naming. The delivery order is the "Consolidated delivery plan
 # (2026-12-03)" section of MASTER_ROADMAP.md: phases 1A, 1B, 2A, 2B, 3A, 3B, 4.
@@ -16,8 +16,20 @@ delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
 
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
-  1B_bounded_real_data_replay: acquisition ACCEPTED 2026-12-10 (Bybit V5 REST, BTCUSDT 2026-08-01 UTC, 4,608 sealed members, ACQUISITION_VERIFIED, manifest VERIFIED); sealed-dataset exporter + hosted terminal series prepared (deploy/cloudrun/export_phase1b.py), awaiting owner run
-  2A_credible_research_pipeline: NOT_STARTED in cloud; needs 1B data + OR-6 costs
+  1B_bounded_real_data_replay: >-
+    ACCEPTED hosted 2026-12-12 (main 111cb5a, PR #339; Cloud Build SUCCESS; revision trade-
+    terminal-00010-5mf at 100% traffic; hosted smoke 25/25 SMOKE_PASS; owner export verification
+    PASSED twice 2026-12-13 (EXPORT_VERIFIED OHLCV 1440, REFERENCE_PRICE 2880, OPEN_INTEREST 288,
+    reconciled=true,
+    dataset_content_hash=4196aae04a1f635038bc0c3ba027b82398c21a0d1ebe8d6b6c8337b486e2efed, tier
+    T1_RETROSPECTIVE, market_knowledge_at NULL); Bybit V5 REST BTCUSDT 2026-08-01 UTC dataset
+    bybit-v5-linear-btcusdt-phase1b-20260801, 4,608 sealed observations, acquisition manifest
+    VERIFIED, holdout excluded; T1_RETROSPECTIVE, descriptive only)
+  2A_credible_research_pipeline: >-
+    NOT_STARTED in cloud; needs 1B data + OR-6 costs. 2A-0 PREPARED, NOT EXECUTED
+    (deploy/cloudrun/README.md section 11; acquire/export --day, 2026-08-02..08-18 only; 08-19 is
+    refused because its final mark/index close event is the holdout boundary). The first pilot day
+    needs explicit owner terms acceptance and execution authorization.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
   3B_paper_forward_observation: INFRA EXISTS (paper_incubation_v1); no admitted strategy, holdout unopened
@@ -48,12 +60,18 @@ active_task:
     owner commands: deploy/cloudrun/README.md (Dockerfile.cloudrun, smoke, provider probe).
     The OCI VM is gone; the OCI runbooks are historical.
   status: >-
-    Image builds and passes the black-box smoke locally against a TLS PostgreSQL 16. Serves the
-    SYNTHETIC T0 fixture only. Not deployed until the owner runs the Cloud Shell steps.
+    Deployed and accepted 2026-12-12 (see status.1B). Serves the synthetic T0 fixture plus the
+    real T1 series, which is labelled separately with a claim ceiling. Final export verification is
+    CONFIRMED by the owner (2026-12-13). Temporary credential cleanup CONFIRMED by the
+    owner (2026-12-13) for: trade-acquirer and trade-exporter deleted, owner-dsn deleted, phase1b-acquire
+    and phase1b-export deleted; trade-builder, trade-terminal-run, provider-probe and the four runtime
+    secrets intact. NOT yet done or verified: Neon owner password rotation (deferred until the next pilot
+    is completed) and independent verification of the bucket IAM bindings (deploy/cloudrun/README.md
+    section 12 verification commands). Architecture (Cloud Run,
+    Neon, Cloud Storage, dedicated Cloud Build account) is unchanged.
   operational: login, terminal/strategy-lab/evidence pages, synthetic charts, read-only API, refusal of mutations.
   blocked: >-
-    Real market data (1B) until the owner authorizes deploy/cloudrun/acquire_phase1b.py --execute
-    (BTCUSDT, 2026-08-01 UTC, Bybit V5 public REST) and its sealed dataset is bridged into the terminal.
+    Phase 2A coverage beyond the single accepted day needs separate owner authorization.
     public.bybit.com archive rights stay unresolved; no other provider is used.
   freeze: >-
     No new dashboard pages or review surfaces until real data is displayed. Bug, security and

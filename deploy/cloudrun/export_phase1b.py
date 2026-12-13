@@ -49,10 +49,10 @@ def evidence_store_from_environment() -> Any:
     raise SystemExit("evidence_store_not_configured")
 
 
-def _sealed(database: Any, acquisition_store: Any) -> tuple[Any, str]:
+def _sealed(database: Any, acquisition_store: Any, day: Any = None) -> tuple[Any, str]:
     """The acquisition acceptance, unchanged: sealed, complete, holdout-excluded, manifest VERIFIED."""
-    verified = acquisition.verify_sealed_dataset(database, acquisition_store)
-    request = acquisition.build_request(acquisition.planned_source_id())
+    verified = acquisition.verify_sealed_dataset(database, acquisition_store, day)
+    request = acquisition.build_request(acquisition.planned_source_id(), day)
     sealed = acquisition._evidence(database).existing_sealed_dataset(request.source_id, request.dataset_version)
     if sealed is None:  # verify_sealed_dataset already refused this; defence in depth
         raise SystemExit("no_sealed_dataset_for_this_request")
@@ -75,7 +75,8 @@ def _publish(evidence_store: Any, name: str, data: bytes) -> str:
 
 
 def export_and_register(
-    database: Any, acquisition_store: Any, evidence_store: Any, scratch: Path, progress: Any = print
+    database: Any, acquisition_store: Any, evidence_store: Any, scratch: Path, progress: Any = print,
+    day: Any = None,
 ) -> dict[str, Any]:
     from trade_platform.research_data_export_v1 import (
         PostgresResearchFrameCatalogV1,
@@ -84,7 +85,7 @@ def export_and_register(
     )
     from trade_platform.research_data_plane_v1 import ResearchFrameStoreV1
 
-    sealed, _ = _sealed(database, acquisition_store)
+    sealed, _ = _sealed(database, acquisition_store, day)
     catalog = PostgresResearchFrameCatalogV1(database)
     registered = {row["frame_kind"]: row for row in catalog.manifests_for_dataset(sealed.dataset_version_id)}
     store = ResearchFrameStoreV1(scratch)
@@ -119,7 +120,9 @@ def export_and_register(
     }
 
 
-def verify_export(database: Any, acquisition_store: Any, evidence_store: Any, scratch: Path) -> str:
+def verify_export(
+    database: Any, acquisition_store: Any, evidence_store: Any, scratch: Path, day: Any = None
+) -> str:
     """Re-prove the catalogue and the published bytes without trusting the export run."""
     from trade_platform.research_data_export_v1 import (
         PostgresResearchFrameCatalogV1,
@@ -127,7 +130,7 @@ def verify_export(database: Any, acquisition_store: Any, evidence_store: Any, sc
     )
     from trade_platform.research_data_plane_v1 import FrameManifestV1, ResearchFrameStoreV1
 
-    sealed, _ = _sealed(database, acquisition_store)
+    sealed, _ = _sealed(database, acquisition_store, day)
     rows = PostgresResearchFrameCatalogV1(database).manifests_for_dataset(sealed.dataset_version_id)
     # Only the three exported source frames are asserted; a later derived frame (for example a feature
     # frame built from them) may also be catalogued for the dataset and is not this export's concern.
@@ -170,11 +173,11 @@ def verify_export(database: Any, acquisition_store: Any, evidence_store: Any, sc
             f"dataset_content_hash={sealed.content_hash} tier=T1_RETROSPECTIVE market_knowledge_at=NULL")
 
 
-def plan_line(database: Any, acquisition_store: Any, evidence_store: Any) -> str:
+def plan_line(database: Any, acquisition_store: Any, evidence_store: Any, day: Any = None) -> str:
     from trade_platform.research_data_export_v1 import PostgresResearchFrameCatalogV1
 
     try:
-        sealed, _ = _sealed(database, acquisition_store)
+        sealed, _ = _sealed(database, acquisition_store, day)
     except SystemExit as refusal:
         return f"EXPORT_STATE acquisition_accepted=False reason={refusal} database_writes=NONE"
     rows = PostgresResearchFrameCatalogV1(database).manifests_for_dataset(sealed.dataset_version_id)
@@ -187,9 +190,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--execute", action="store_true", help="publish frames and register the catalogue (writes)")
     parser.add_argument("--verify", action="store_true", help="read-only re-proof of the catalogue and published bytes")
+    parser.add_argument("--day", help="UTC day YYYY-MM-DD (2026-08-01..2026-08-18); default 2026-08-01")
     args = parser.parse_args(argv)
     if args.execute and args.verify:
         raise SystemExit("verify_and_execute_are_exclusive")
+    day = acquisition.parse_day(args.day) if args.day else None
     dsn = os.environ.get("OWNER_DSN", "").strip()
     if not dsn:
         raise SystemExit("OWNER_DSN_required")
@@ -204,15 +209,19 @@ def main(argv: list[str] | None = None) -> int:
         acquisition.check_database(database)
         with tempfile.TemporaryDirectory(prefix="phase1b-export-") as scratch:
             if args.verify:
-                print(verify_export(database, acquisition_store, evidence_store, Path(scratch)))
+                print(verify_export(database, acquisition_store, evidence_store, Path(scratch), day))
             elif args.execute:
+                size_before = acquisition.database_size_bytes(database)
                 summary = export_and_register(
                     database, acquisition_store, evidence_store, Path(scratch),
-                    progress=lambda message: print(message, flush=True),
+                    progress=lambda message: print(message, flush=True), day=day,
                 )
                 print(f"EXPORT_COMPLETE {json.dumps(summary, sort_keys=True)}")
+                size_after = acquisition.database_size_bytes(database)  # includes catalogue rows
+                print(f"EXPORT_MEASURED database_bytes_before={size_before} database_bytes_after={size_after} "
+                      f"growth_bytes={size_after - size_before}")
             else:
-                print(plan_line(database, acquisition_store, evidence_store))
+                print(plan_line(database, acquisition_store, evidence_store, day))
                 print("PLAN publish_frames=OHLCV,REFERENCE_PRICE,OPEN_INTEREST provider_calls=NONE "
                       "database_writes=NONE (plan mode). To publish: --execute. To prove: --verify.")
         return 0

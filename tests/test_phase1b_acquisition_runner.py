@@ -57,6 +57,189 @@ class Phase1BRequestTests(unittest.TestCase):
             runner.build_request(uuid4())
 
 
+class Phase2A0DailyWindowTests(unittest.TestCase):
+    def test_day_selects_one_utc_day_with_its_own_identity(self) -> None:
+        source = uuid4()
+        first = runner.build_request(source)
+        day = runner.build_request(source, runner.parse_day("2026-08-02"))
+        self.assertEqual(day.start, datetime(2026, 8, 2, tzinfo=UTC))
+        self.assertEqual(day.end, datetime(2026, 8, 3, tzinfo=UTC))
+        self.assertEqual(day.dataset_version, "bybit-v5-linear-btcusdt-phase1b-20260802")
+        self.assertNotEqual(day.idempotency_key, first.idempotency_key)
+        # the accepted day keeps its identity whether selected by default or explicitly
+        explicit = runner.build_request(source, runner.parse_day("2026-08-01"))
+        self.assertEqual(explicit.dataset_version, first.dataset_version)
+        self.assertEqual(explicit.idempotency_key, first.idempotency_key)
+
+    def test_last_admissible_day_has_every_event_before_the_holdout(self) -> None:
+        request = runner.build_request(uuid4(), runner.parse_day("2026-08-18"))
+        for kind in request.observation_kinds:
+            self.assertLess(max(expected_event_ats(kind, request.start, request.end)), UNTOUCHED_HOLDOUT_BOUNDARY_V1)
+
+    def test_2026_08_19_is_refused_because_its_final_close_event_is_on_the_holdout(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            runner.parse_day("2026-08-19")
+        self.assertIn("outside_admissible_range", str(raised.exception))
+        # even bypassing the day range, the event-time check refuses the window (boundary not relaxed)
+        with mock.patch.object(runner, "LAST_ADMISSIBLE_DAY", runner.date(2026, 8, 19)), \
+                self.assertRaises(SystemExit) as raised:
+            runner.build_request(uuid4(), runner.parse_day("2026-08-19"))
+        self.assertEqual(str(raised.exception), "window_event_reaches_untouched_holdout")
+
+    def test_days_outside_the_range_or_malformed_are_refused(self) -> None:
+        for bad in ("2026-07-31", "2026-08-20", "2026-8-x", ""):
+            with self.assertRaises(SystemExit):
+                runner.parse_day(bad)
+
+    def test_selection_is_oldest_first_bounded_and_defaults_to_the_original_day(self) -> None:
+        self.assertEqual(runner.selected_days(None, None, 1), [None])
+        self.assertEqual([d.day for d in runner.selected_days("2026-08-02", None, 1)], [2])
+        self.assertEqual([d.day for d in runner.selected_days("2026-08-02", "2026-08-18", 3)], [2, 3, 4])
+        self.assertEqual([d.day for d in runner.selected_days("2026-08-17", "2026-08-18", 5)], [17, 18])
+        for args in (("2026-08-05", "2026-08-02", 1), (None, "2026-08-02", 1), ("2026-08-02", None, 0),
+                     ("2026-08-02", None, 18)):
+            with self.assertRaises(SystemExit):
+                runner.selected_days(*args)
+
+
+class Phase2A0StorageGuardTests(unittest.TestCase):
+    def test_guard_refuses_when_size_plus_daily_estimate_passes_the_limit(self) -> None:
+        mib = 1024 * 1024
+        with mock.patch.dict(os.environ, {"ACQUISITION_STORAGE_LIMIT_MB": "100", "ACQUISITION_ESTIMATE_MB_PER_DAY": "10"}):
+            runner.check_storage_guard(90 * mib)  # exactly at the limit is allowed
+            with self.assertRaises(SystemExit) as raised:
+                runner.check_storage_guard(90 * mib + 1)
+            self.assertIn("storage_guard_refused", str(raised.exception))
+
+    def test_default_limit_is_below_the_free_tier_and_settings_are_bounded(self) -> None:
+        self.assertEqual(runner.storage_limit_bytes(), 400 * 1024 * 1024)
+        self.assertLess(runner.storage_limit_bytes(), 512 * 1024 * 1024)
+        for value in ("512", "x", "0"):
+            with mock.patch.dict(os.environ, {"ACQUISITION_STORAGE_LIMIT_MB": value}), self.assertRaises(SystemExit):
+                runner.storage_limit_bytes()
+        with mock.patch.dict(os.environ, {"ACQUISITION_ESTIMATE_MB_PER_DAY": "0"}), self.assertRaises(SystemExit):
+            runner.estimate_bytes_per_day()
+
+
+class Phase2A0ResumeTests(unittest.TestCase):
+    def _result(self, status: AcquisitionStatus) -> SimpleNamespace:
+        return SimpleNamespace(
+            status=status, already_completed=False, dataset_version_id=uuid4(), dataset_content_hash="ab" * 32,
+            raw_counts={}, normalized_counts={}, rejected_count=0, failure_code=None,
+            succeeded=status is AcquisitionStatus.SUCCEEDED,
+        )
+
+    def _run(self, days, verified, sizes, results, *, post_verify="OK", reported=None):
+        calls: list[str] = []
+
+        def acquire(request):
+            calls.append(request.dataset_version[-8:])
+            return results[len(calls) - 1]
+
+        def post(_db, _store, _day=None):
+            if post_verify != "OK":
+                raise SystemExit(post_verify)
+            return "VERIFIED"
+
+        sizes_iter = iter(sizes)
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(runner, "already_verified",
+                                  side_effect=lambda _db, _store, day: "OK" if day in verified else None), \
+                mock.patch.object(runner, "verify_sealed_dataset", side_effect=post), \
+                mock.patch.object(runner, "database_size_bytes", side_effect=lambda _db: next(sizes_iter)):
+            code = runner.acquire_days(
+                None, runner.DirectoryStore(Path(directory)), days, uuid4(), acquire,
+                datetime(2026, 12, 13, tzinfo=UTC), reported,
+            )
+        return code, calls
+
+    def test_verified_days_are_skipped_without_a_provider_call(self) -> None:
+        d2, d3 = runner.parse_day("2026-08-02"), runner.parse_day("2026-08-03")
+        ok = self._result(AcquisitionStatus.SUCCEEDED)
+        code, calls = self._run([d2, d3], {d2}, [1, 2], [ok])
+        self.assertEqual((code, calls), (0, ["20260803"]))
+
+    def test_verified_day_skips_even_when_the_storage_guard_would_refuse_another_acquisition(self) -> None:
+        d2 = runner.parse_day("2026-08-02")
+        with mock.patch.dict(os.environ, {"ACQUISITION_STORAGE_LIMIT_MB": "1", "ACQUISITION_ESTIMATE_MB_PER_DAY": "100"}):
+            self.assertEqual(self._run([d2], {d2}, [], []), (0, []))  # database size is never even read
+
+    def test_a_failed_day_stops_the_run_and_later_days_are_not_attempted(self) -> None:
+        d2, d3 = runner.parse_day("2026-08-02"), runner.parse_day("2026-08-03")
+        failed = self._result(AcquisitionStatus.COVERAGE_FAILED)
+        code, calls = self._run([d2, d3], set(), [1, 2], [failed])
+        self.assertEqual((code, calls), (1, ["20260802"]))
+
+    def test_each_acquired_day_must_independently_verify_before_advancing(self) -> None:
+        d2, d3 = runner.parse_day("2026-08-02"), runner.parse_day("2026-08-03")
+        ok = self._result(AcquisitionStatus.SUCCEEDED)
+        code, calls = self._run([d2, d3], set(), [1, 2, 3, 4], [ok, ok], post_verify="manifest_mismatch:dataset_content_hash")
+        self.assertEqual((code, calls), (1, ["20260802"]))
+
+    def test_measured_storage_over_the_budget_stops_further_acquisition(self) -> None:
+        mib = 1024 * 1024
+        d2, d3 = runner.parse_day("2026-08-02"), runner.parse_day("2026-08-03")
+        ok = self._result(AcquisitionStatus.SUCCEEDED)
+        with mock.patch.dict(os.environ, {"ACQUISITION_STORAGE_LIMIT_MB": "100", "ACQUISITION_ESTIMATE_MB_PER_DAY": "5"}):
+            code, calls = self._run([d2, d3], set(), [80 * mib, 101 * mib], [ok, ok])  # grew 21 MiB, not the 5 estimated
+        self.assertEqual((code, calls), (1, ["20260802"]))
+
+    def test_measured_growth_replaces_a_too_small_estimate_for_the_next_day(self) -> None:
+        mib = 1024 * 1024
+        d2, d3 = runner.parse_day("2026-08-02"), runner.parse_day("2026-08-03")
+        ok = self._result(AcquisitionStatus.SUCCEEDED)
+        with mock.patch.dict(os.environ, {"ACQUISITION_STORAGE_LIMIT_MB": "100", "ACQUISITION_ESTIMATE_MB_PER_DAY": "5"}), \
+                self.assertRaises(SystemExit) as raised:
+            self._run([d2, d3], set(), [50 * mib, 70 * mib, 81 * mib], [ok, ok])  # day 1 grew 20; 81 + 20 > 100
+        self.assertIn("storage_guard_refused", str(raised.exception))
+
+    def test_reported_neon_project_storage_can_only_tighten_the_guard(self) -> None:
+        mib = 1024 * 1024
+        with mock.patch.dict(os.environ, {"ACQUISITION_STORAGE_LIMIT_MB": "100", "ACQUISITION_ESTIMATE_MB_PER_DAY": "5"}):
+            runner.check_storage_guard(10 * mib, 0, 95)
+            with self.assertRaises(SystemExit):
+                runner.check_storage_guard(10 * mib, 0, 96)
+            runner.check_storage_guard(95 * mib, 0, 1)
+
+    def test_storage_guard_blocks_the_day_before_any_provider_call(self) -> None:
+        d2 = runner.parse_day("2026-08-02")
+        with mock.patch.dict(os.environ, {"ACQUISITION_STORAGE_LIMIT_MB": "10", "ACQUISITION_ESTIMATE_MB_PER_DAY": "5"}), \
+                self.assertRaises(SystemExit):
+            self._run([d2], set(), [9 * 1024 * 1024], [])
+
+
+class Phase2A0IntegrityTests(unittest.TestCase):
+    def _probe(self, reason: str):
+        with mock.patch.object(runner, "verify_sealed_dataset", side_effect=SystemExit(reason)):
+            try:
+                return runner.already_verified(None, None, None)
+            except SystemExit as refusal:
+                return str(refusal.code)
+
+    def test_absent_dataset_and_missing_manifest_are_resumable(self) -> None:
+        self.assertIsNone(self._probe("no_sealed_dataset_for_this_request"))
+        self.assertIsNone(self._probe("manifest_missing"))
+
+    def test_every_other_refusal_is_an_integrity_conflict_that_fails_closed(self) -> None:
+        for reason in ("sealed_dataset_does_not_match_request_completeness_or_identity", "member_count_mismatch",
+                       "sealed_dataset_reaches_untouched_holdout", "manifest_mismatch:dataset_content_hash"):
+            self.assertEqual(self._probe(reason), f"integrity_conflict:{reason}")
+
+    def test_verified_dataset_returns_the_proof(self) -> None:
+        with mock.patch.object(runner, "verify_sealed_dataset", return_value="ACQUISITION_VERIFIED ..."):
+            self.assertEqual(runner.already_verified(None, None, None), "ACQUISITION_VERIFIED ...")
+
+    def test_execution_beyond_the_pilot_day_needs_the_neon_storage_reading(self) -> None:
+        dsn = "postgresql://owner@h/trade_terminal_lite?sslmode=require"
+        for argv in (["--execute", "--accept-provider-terms", "--day", "2026-08-03"],
+                     ["--execute", "--accept-provider-terms", "--day", "2026-08-02", "--through", "2026-08-03",
+                      "--max-days", "2"],
+                     ["--execute", "--accept-provider-terms"]):
+            with mock.patch.dict(os.environ, {"OWNER_DSN": dsn}), self.assertRaises(SystemExit) as raised:
+                runner.main(argv)
+            self.assertEqual(str(raised.exception), "beyond_pilot_requires_neon_project_storage_mb_reading")
+
+
 class Phase1BGatingTests(unittest.TestCase):
     def _run(self, argv: list[str], dsn: str = "postgresql://owner@h/trade_terminal_lite?sslmode=require") -> str:
         with mock.patch.dict(os.environ, {"OWNER_DSN": dsn}), self.assertRaises(SystemExit) as raised:
