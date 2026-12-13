@@ -339,15 +339,19 @@ Safe to run now and again later. Deletes only the temporary write path; keeps `t
 `provider-probe`, the service and the four runtime secrets.
 1. Cloud Run -> Jobs: delete every job named `phase1b-*` or `p2a0-*` (keep `provider-probe`).
 2. Security -> Secret Manager: delete `owner-dsn` (keep `lite-reader-dsn`, `operator-token`, `view-token`, `session-secret`).
-3. Cloud Storage -> buckets `<project>-acquisition` and `<project>-evidence` -> Permissions: remove any principal named
-   `trade-acquirer` or `trade-exporter`, and any entry shown as "deleted" service account.
-4. IAM & Admin -> IAM: remove any row for `trade-acquirer`, `trade-exporter` or a "deleted" service account.
+3. Cloud Storage -> buckets `<project>-acquisition` and `<project>-evidence` -> Permissions: remove only principals for the exact
+   temporary accounts `trade-acquirer`, `trade-exporter` or `trade-job-runner`, including their "deleted" form
+   (`deleted:serviceAccount:trade-acquirer@...`). Leave everything else, including deleted accounts you do not recognize.
+4. IAM & Admin -> IAM: the same, only rows for those exact names. Never remove Google-managed service agents (for example the
+   Cloud Run, Cloud Build or Google APIs service agents) or any other account.
 5. IAM & Admin -> Service accounts: delete `trade-acquirer` and `trade-exporter`.
 6. Neon console -> project -> Roles & Databases -> reset the password of the **owner** role (not `lite_reader`). Do not paste
    the new value anywhere; no secret currently uses it. Re-read Neon project storage afterwards and note it as a displayed
    reading only.
-7. Evidence: once section 8 is set up, run `cloudrun-audit` `cleanup`. It prints `CLEANUP_VERIFIED` only if no residual
-   job, secret, account or binding (deleted accounts included) remains; until then cleanup is **not** independently verified.
+7. Evidence: once section 8 is set up, run `cloudrun-audit` `cleanup`. It prints `CLEANUP_VERIFIED_SCOPED` only if none of the exact
+   temporary identities (live or deleted form), `owner-dsn` or `phase1b-*`/`p2a0-*` jobs remain in the listed resources and
+   policies; unrelated entries are only counted. It does not verify the Neon password rotation or inherited policy, so those
+   stay your own confirmation.
 
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |
@@ -408,16 +412,17 @@ existing allowances. The EUR 5 budget is an alert only, not a spending cap; keep
 1. **Service accounts** (IAM & Admin -> Service accounts -> Create): `trade-deployer`, `trade-auditor`. Grant nothing at creation.
 2. **Workload Identity Federation** (IAM & Admin -> Workload Identity Federation -> Create pool): pool ID `github`; add an
    OIDC provider `repo`, issuer `https://token.actions.githubusercontent.com`. Attribute mappings:
-   `google.subject=assertion.sub`, `attribute.workflow_ref=assertion.workflow_ref`, `attribute.environment=assertion.environment`,
-   `attribute.event_name=assertion.event_name`. Attribute condition (immutable repository and owner IDs, not the renameable name):
-   `assertion.repository_id=='1329936202' && assertion.repository_owner_id=='183083267' && assertion.ref=='refs/heads/main' && assertion.event_name=='workflow_dispatch' && assertion.environment in ['cloudrun','cloudrun-audit']`
+   `google.subject=assertion.sub`, `attribute.workflow_ref=assertion.workflow_ref`, `attribute.environment=assertion.environment`.
+   Attribute condition (immutable repository and owner IDs, not the renameable name; the exact workflow/environment pairs):
+   `assertion.repository_id=='1329936202' && assertion.repository_owner_id=='183083267' && assertion.ref=='refs/heads/main' && assertion.event_name=='workflow_dispatch' && ((assertion.workflow_ref=='omerasik/investing_tradin_platform/.github/workflows/deploy-cloudrun.yml@refs/heads/main' && assertion.environment=='cloudrun') || (assertion.workflow_ref=='omerasik/investing_tradin_platform/.github/workflows/cloudrun-audit.yml@refs/heads/main' && assertion.environment=='cloudrun-audit'))`
    (`workflow_ref`, not `job_workflow_ref`: GitHub documents the latter for reusable workflows.)
 3. **Per-account impersonation** (pool -> Grant access -> select the service account -> "Only identities matching": attribute
    `workflow_ref`, value exactly; this is the `roles/iam.workloadIdentityUser` grant on that account):
    - `trade-deployer`: `omerasik/investing_tradin_platform/.github/workflows/deploy-cloudrun.yml@refs/heads/main`
    - `trade-auditor`: `omerasik/investing_tradin_platform/.github/workflows/cloudrun-audit.yml@refs/heads/main`
-   The environment is enforced by the provider condition (only the two names) and by each workflow file's fixed `environment:`
-   on `main`; to pin it per account, also bind that account on `attribute.environment` in a second grant.
+   Exactly one workflow-specific grant per account. Do **not** add an environment-only or any second grant: IAM allow grants
+   are additive (OR), so it would widen impersonation. The pairing deploy -> `cloudrun`, audit -> `cloudrun-audit` is enforced
+   by the provider condition above; a token for any other pair is rejected before a grant is evaluated.
 4. **Roles** (no Owner/Editor/Admin, no billing, no `jobsExecutorWithOverrides` anywhere):
    - `trade-deployer`: Artifact Registry Writer on repository `trade`; Cloud Run Developer on service `trade-terminal`;
      Service Account User on `trade-terminal-run`.

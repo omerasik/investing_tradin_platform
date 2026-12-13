@@ -74,7 +74,7 @@ jobs:
               gcloud storage buckets get-iam-policy "gs://$PROJECT_ID-evidence" --format=json > "$W/evid.json"
               gcloud projects get-iam-policy "$PROJECT_ID" --format=json > "$W/project.json"
               python3 -I deploy/cloudrun/audit_tools.py cleanup "$W/sa.json" "$W/secrets.json" "$W/jobs.json" \
-                "$W/acq.json" "$W/evid.json" "$W/project.json" > "$W/out.txt" || { cat "$W/out.txt" >> "$GITHUB_STEP_SUMMARY"; cat "$W/out.txt"; exit 1; }
+                "$W/acq.json" "$W/evid.json" "$W/project.json" "$PROJECT_ID" > "$W/out.txt" || { cat "$W/out.txt" >> "$GITHUB_STEP_SUMMARY"; cat "$W/out.txt"; exit 1; }
               ;;
             job-logs)
               case "$JOB" in phase1b-acquire|phase1b-export) ;; *) echo "refused job"; exit 1;; esac

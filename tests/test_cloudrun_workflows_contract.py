@@ -99,6 +99,35 @@ class CloudRunWorkflowContractTests(unittest.TestCase):
         self.assertIn("SMOKE_EXPECT_REAL_DATASET: bybit-v5-linear-btcusdt-phase1b-20260801", raw)
 
 
+class DocumentedWifPairTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.readme = (ROOT / "deploy" / "cloudrun" / "README.md").read_text(encoding="utf-8")
+        start = self.readme.index("## 8. GitHub automation")
+        self.section = self.readme[start:]
+
+    def test_provider_condition_pins_each_workflow_to_its_environment(self) -> None:
+        for workflow, environment in (("deploy-cloudrun", "cloudrun"), ("cloudrun-audit", "cloudrun-audit")):
+            _, doc = load(workflow)
+            self.assertEqual(next(iter(doc["jobs"].values()))["environment"], environment)
+            pair = (f"assertion.workflow_ref=='omerasik/investing_tradin_platform/.github/workflows/{workflow}.yml@refs/heads/main'"
+                    f" && assertion.environment=='{environment}'")
+            self.assertIn(pair, self.section)
+        self.assertNotIn("assertion.environment in [", self.section)
+        self.assertNotIn("job_workflow_ref=assertion", self.section)
+
+    def test_no_second_or_environment_only_grant_is_instructed(self) -> None:
+        self.assertNotIn("second grant", self.section.replace("any second grant", ""))
+        self.assertNotRegex(self.section, r"also bind that account on `attribute\.environment`")
+        self.assertIn("Do **not** add an environment-only or any second grant", self.section)
+        self.assertEqual(len(re.findall(r"- `trade-(?:deployer|auditor)`: `omerasik/investing_tradin_platform/\.github/workflows/", self.section)), 2)
+
+    def test_cleanup_instructions_never_say_delete_any_deleted_account(self) -> None:
+        section = self.readme[self.readme.index("## 12a."):self.readme.index("## Cost and limits")]
+        self.assertNotRegex(section, r"(?i)remove any (row|principal|entry)")
+        self.assertIn("Never remove Google-managed service agents", section)
+        self.assertIn("CLEANUP_VERIFIED_SCOPED", section)
+
+
 class AuditToolsTests(unittest.TestCase):
     def test_markers_emit_only_allowlisted_fields(self) -> None:
         text = "\n".join([
@@ -115,21 +144,37 @@ class AuditToolsTests(unittest.TestCase):
         self.assertEqual(out[2], "EXPORT_COMPLETE")
         self.assertEqual(len(out), 4)
 
-    def test_cleanup_flags_residual_and_deleted_accounts(self) -> None:
-        sa = [{"email": "trade-builder@p.iam.gserviceaccount.com"}, {"email": "123-compute@developer.gserviceaccount.com"}]
+    def test_cleanup_matches_exact_temporary_identities_only(self) -> None:
+        project = "proj-1"
+        agents = {"bindings": [
+            {"role": "roles/run.serviceAgent", "members": ["serviceAccount:service-1@serverless-robot-prod.iam.gserviceaccount.com"]},
+            {"role": "roles/editor", "members": ["serviceAccount:1@cloudservices.gserviceaccount.com",
+                                                 "deleted:serviceAccount:other-thing@proj-1.iam.gserviceaccount.com?uid=9"]},
+            {"role": "roles/storage.objectViewer", "members": ["serviceAccount:trade-terminal-run@proj-1.iam.gserviceaccount.com"]}]}
+        sa = [{"email": "trade-builder@proj-1.iam.gserviceaccount.com"}, {"email": "1-compute@developer.gserviceaccount.com"}]
         secrets = [{"name": "projects/1/secrets/view-token"}]
-        clean = {"bindings": [{"role": "roles/storage.objectViewer",
-                               "members": ["serviceAccount:trade-terminal-run@p.iam.gserviceaccount.com"]}]}
-        ok, lines = audit_tools.cleanup_report(sa, secrets, [], {"project": clean})
+        jobs = [{"metadata": {"name": "provider-probe"}}]
+        ok, lines = audit_tools.cleanup_report(project, sa, secrets, jobs, {"project": agents})
         self.assertTrue(ok, lines)
-        dirty = {"bindings": [{"role": "roles/storage.objectCreator",
-                               "members": ["deleted:serviceAccount:trade-acquirer@p.iam.gserviceaccount.com?uid=1"]}]}
-        ok, lines = audit_tools.cleanup_report(sa, [*secrets, {"name": "projects/1/secrets/owner-dsn"}],
-                                               [{"metadata": {"name": "phase1b-acquire"}}], {"bucket": dirty})
+        self.assertEqual(lines[-1], "CLEANUP_VERIFIED_SCOPED")
+        self.assertIn("not Neon password rotation", lines[0])
+        self.assertNotIn("RESIDUE", "\n".join(lines))
+        dirty = {"bindings": [
+            {"role": "roles/storage.objectCreator",
+             "members": ["deleted:serviceAccount:trade-acquirer@proj-1.iam.gserviceaccount.com?uid=1"]},
+            {"role": "roles/storage.objectViewer", "members": ["serviceAccount:trade-exporter@proj-1.iam.gserviceaccount.com"]}]}
+        ok, lines = audit_tools.cleanup_report(
+            project, [*sa, {"email": "trade-acquirer@proj-1.iam.gserviceaccount.com"}],
+            [*secrets, {"name": "projects/1/secrets/owner-dsn"}],
+            [*jobs, {"metadata": {"name": "phase1b-acquire"}}, {"metadata": {"name": "p2a0-plan"}}],
+            {"bucket": dirty, "project": agents})
         self.assertFalse(ok)
-        self.assertEqual(lines[-1], "CLEANUP_NOT_VERIFIED residual_or_unexpected=3")
-        self.assertTrue(any("DELETED_ACCOUNT" in line for line in lines))
-        self.assertNotIn("@p.iam", "\n".join(lines))
+        self.assertEqual(lines[-1], "CLEANUP_NOT_VERIFIED residue=6")
+        self.assertIn("RESIDUE binding bucket objectCreator trade-acquirer (deleted form)", lines)
+        self.assertNotIn("proj-1", "\n".join(lines))
+        # a same-named account in another project is not the temporary identity
+        ok, _ = audit_tools.cleanup_report(project, [{"email": "trade-acquirer@other.iam.gserviceaccount.com"}], [], [], {})
+        self.assertTrue(ok)
 
 
 if __name__ == "__main__":

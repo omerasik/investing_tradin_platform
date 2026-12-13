@@ -5,10 +5,11 @@ allowlisted ``key=value`` fields whose values are short and charset-restricted. 
 (free text, dicts, JSON bodies, tracebacks) is dropped, because the repository and its Actions
 logs are public.
 
-``cleanup``: reads gcloud JSON listings and prints CLEANUP_VERIFIED only when no residual
-temporary resource or binding (deleted service accounts included) is present; otherwise
-CLEANUP_NOT_VERIFIED and exit status 1. Resource and account names are printed without the project
-id. Inherited (folder/organization) policy is outside what this check reads.
+``cleanup``: reads gcloud JSON listings and prints CLEANUP_VERIFIED_SCOPED only when none of the
+exact known temporary identities (live or deleted form), the temporary secret or pilot jobs remain;
+otherwise CLEANUP_NOT_VERIFIED and exit status 1. Unrelated entries (Google-managed service agents,
+kept accounts) are only counted. The scope is the listed resources and policies: not Neon password
+rotation and not inherited folder/organization policy. The project id is never printed.
 """
 
 from __future__ import annotations
@@ -33,13 +34,9 @@ SAFE_KEYS = frozenset({
 SAFE_VALUE = re.compile(r"[A-Za-z0-9_.:+\-]{1,80}")
 FIELD = re.compile(r"\b([a-z_]+)=(\S+)")
 
-ALLOWED_SERVICE_ACCOUNTS = frozenset({
-    "trade-builder", "trade-terminal-run", "provider-probe", "trade-deployer", "trade-auditor",
-})
-ALLOWED_SECRETS = frozenset({"lite-reader-dsn", "operator-token", "view-token", "session-secret"})
-ALLOWED_JOBS = frozenset({"provider-probe"})
-FORBIDDEN_ACCOUNTS = frozenset({"trade-acquirer", "trade-exporter", "trade-job-runner"})
-DEFAULT_COMPUTE = re.compile(r"\d+-compute")
+TEMPORARY_ACCOUNTS = frozenset({"trade-acquirer", "trade-exporter", "trade-job-runner"})
+TEMPORARY_SECRETS = frozenset({"owner-dsn"})
+TEMPORARY_JOB = re.compile(r"(phase1b|p2a0)-[a-z0-9-]+")
 
 
 def safe_marker_lines(text: str) -> list[str]:
@@ -54,48 +51,54 @@ def safe_marker_lines(text: str) -> list[str]:
     return out
 
 
-def _account_name(member: str) -> tuple[str, bool]:
-    deleted = member.startswith("deleted:")
-    email = member.split("serviceAccount:", 1)[1].split("?", 1)[0]
-    return email.split("@", 1)[0], deleted
-
-
-def _service_account_bindings(policy: dict) -> list[tuple[str, str, bool]]:
+def _service_account_members(policy: dict) -> list[tuple[str, str, bool]]:
+    """(role, exact email, deleted) for every service-account member of a policy."""
     found = []
     for binding in policy.get("bindings", []):
         for member in binding.get("members", []):
             if "serviceAccount:" in member:
-                name, deleted = _account_name(member)
-                found.append((binding.get("role", "?").rsplit("/", 1)[-1], name, deleted))
+                email = member.split("serviceAccount:", 1)[1].split("?", 1)[0]
+                found.append((binding.get("role", "?").rsplit("/", 1)[-1], email, member.startswith("deleted:")))
     return found
 
 
-def cleanup_report(service_accounts: list, secrets: list, jobs: list, policies: dict[str, dict]) -> tuple[bool, list[str]]:
-    lines, bad = [], 0
+def cleanup_report(project_id: str, service_accounts: list, secrets: list, jobs: list,
+                   policies: dict[str, dict]) -> tuple[bool, list[str]]:
+    """Residue = exactly the known temporary identities (in live or deleted form), the temporary
+    secret and pilot jobs. Anything else (Google-managed service agents, the default compute
+    account, kept accounts) is counted as unrelated and never reported as residue or deletable."""
+    temporary_emails = {f"{name}@{project_id}.iam.gserviceaccount.com" for name in TEMPORARY_ACCOUNTS}
+    residue: list[str] = []
+    other = 0
     for item in service_accounts:
-        name = item["email"].split("@", 1)[0]
-        ok = name in ALLOWED_SERVICE_ACCOUNTS or DEFAULT_COMPUTE.fullmatch(name) is not None
-        bad += not ok
-        lines.append(f"service_account {'default-compute' if DEFAULT_COMPUTE.fullmatch(name) else name} {'ok' if ok else 'RESIDUAL_OR_UNEXPECTED'}")
+        if item["email"] in temporary_emails:
+            residue.append(f"service_account {item['email'].split('@', 1)[0]}")
+        else:
+            other += 1
     for item in secrets:
         name = item["name"].rsplit("/", 1)[-1]
-        ok = name in ALLOWED_SECRETS
-        bad += not ok
-        lines.append(f"secret {name} {'ok' if ok else 'RESIDUAL_OR_UNEXPECTED'}")
+        if name in TEMPORARY_SECRETS:
+            residue.append(f"secret {name}")
+        else:
+            other += 1
     for item in jobs:
         name = item["metadata"]["name"]
-        ok = name in ALLOWED_JOBS
-        bad += not ok
-        lines.append(f"job {name} {'ok' if ok else 'RESIDUAL_OR_UNEXPECTED'}")
+        if TEMPORARY_JOB.fullmatch(name):
+            residue.append(f"job {name}")
+        else:
+            other += 1
     for scope, policy in sorted(policies.items()):
-        for role, name, deleted in sorted(_service_account_bindings(policy)):
-            ok = not deleted and name not in FORBIDDEN_ACCOUNTS and (
-                name in ALLOWED_SERVICE_ACCOUNTS or DEFAULT_COMPUTE.fullmatch(name) is not None)
-            bad += not ok
-            label = "default-compute" if DEFAULT_COMPUTE.fullmatch(name) else name
-            lines.append(f"binding {scope} {role} {label}{' DELETED_ACCOUNT' if deleted else ''} {'ok' if ok else 'RESIDUAL'}")
-    lines.append("CLEANUP_VERIFIED" if bad == 0 else f"CLEANUP_NOT_VERIFIED residual_or_unexpected={bad}")
-    return bad == 0, lines
+        for role, email, deleted in sorted(_service_account_members(policy)):
+            if email in temporary_emails:
+                residue.append(f"binding {scope} {role} {email.split('@', 1)[0]}{' (deleted form)' if deleted else ''}")
+            else:
+                other += 1
+    lines = [("scope: listed service accounts, secrets, region jobs and the three IAM policies only; "
+              "not Neon password rotation, not inherited folder/organization policy")]
+    lines += [f"RESIDUE {item}" for item in residue]
+    lines.append(f"unrelated_entries_not_pilot_residue={other} (never delete these on this check's account)")
+    lines.append("CLEANUP_VERIFIED_SCOPED" if not residue else f"CLEANUP_NOT_VERIFIED residue={len(residue)}")
+    return not residue, lines
 
 
 def main(argv: list[str]) -> int:
@@ -103,13 +106,13 @@ def main(argv: list[str]) -> int:
         lines = safe_marker_lines(sys.stdin.read())
         print("\n".join(lines) if lines else "NO_MARKER_LINES_FOR_THIS_EXECUTION")
         return 0
-    if argv[:1] == ["cleanup"] and len(argv) == 7:
+    if argv[:1] == ["cleanup"] and len(argv) == 8:
         load = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))
-        ok, lines = cleanup_report(load(argv[1]), load(argv[2]), load(argv[3]),
+        ok, lines = cleanup_report(argv[7], load(argv[1]), load(argv[2]), load(argv[3]),
                                    {"bucket-acquisition": load(argv[4]), "bucket-evidence": load(argv[5]), "project": load(argv[6])})
         print("\n".join(lines))
         return 0 if ok else 1
-    print("usage: audit_tools.py markers | cleanup SA SECRETS JOBS ACQ_POLICY EVID_POLICY PROJECT_POLICY", file=sys.stderr)
+    print("usage: audit_tools.py markers | cleanup SA SECRETS JOBS ACQ_POLICY EVID_POLICY PROJECT_POLICY PROJECT_ID", file=sys.stderr)
     return 2
 
 
