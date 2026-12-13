@@ -170,7 +170,7 @@ class AuditToolsTests(unittest.TestCase):
             {"bucket": dirty, "project": agents})
         self.assertFalse(ok)
         self.assertEqual(lines[-1], "CLEANUP_NOT_VERIFIED residue=6")
-        self.assertIn("RESIDUE binding bucket objectCreator trade-acquirer (deleted form)", lines)
+        self.assertIn("RESIDUE binding bucket storage.objectCreator trade-acquirer (deleted form)", lines)
         self.assertNotIn("proj-1", "\n".join(lines))
         # a same-named account in another project is not the temporary identity
         ok, _ = audit_tools.cleanup_report(project, [{"email": "trade-acquirer@other.iam.gserviceaccount.com"}], [], [], {})
