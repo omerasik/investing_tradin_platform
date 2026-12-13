@@ -55,6 +55,20 @@ class ExportConfigurationTests(unittest.TestCase):
             line = exporter.plan_line(object(), object(), object())
         self.assertIn("acquisition_accepted=False reason=manifest_missing database_writes=NONE", line)
 
+    def test_day_is_threaded_to_the_acquisition_acceptance_and_the_holdout_day_is_refused(self) -> None:
+        for day in ("2026-08-19", "2026-08-20", "bad"):
+            with mock.patch.dict(os.environ, {"OWNER_DSN": "x"}), self.assertRaises(SystemExit) as raised:
+                exporter.main(["--day", day])
+            self.assertTrue(str(raised.exception).startswith("day_"), str(raised.exception))
+        seen: list[object] = []
+        day = exporter.acquisition.parse_day("2026-08-02")
+        with mock.patch.object(exporter.acquisition, "verify_sealed_dataset",
+                               side_effect=lambda _db, _store, d=None: seen.append(d) or "OK"), \
+                mock.patch.object(exporter.acquisition, "build_request", side_effect=SystemExit("stop")), \
+                self.assertRaises(SystemExit):
+            exporter._sealed(object(), object(), day)
+        self.assertEqual(seen, [day])
+
     def test_execute_and_verify_are_exclusive(self) -> None:
         with mock.patch.dict(os.environ, {"OWNER_DSN": "x"}), self.assertRaises(SystemExit) as raised:
             exporter.main(["--execute", "--verify"])

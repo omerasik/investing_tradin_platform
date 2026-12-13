@@ -169,6 +169,10 @@ Expect `ACQUISITION_VERIFIED sealed=true content_hash=... members={OHLCV:1440,MA
 gcloud secrets delete owner-dsn --quiet
 gcloud run jobs delete phase1b-acquire --region=$REGION --quiet
 gcloud iam service-accounts delete $A --quiet
+gcloud run jobs delete phase1b-export --region=$REGION --quiet
+gcloud iam service-accounts delete trade-exporter@$PROJECT_ID.iam.gserviceaccount.com --quiet   # if an exporter account was created separately
+# Keep trade-builder (the dedicated Cloud Build account). Check what remains:
+gcloud iam service-accounts list --format='value(email)'; gcloud secrets list --format='value(name)'; gcloud run jobs list --region=$REGION --format='value(name)'
 ```
 Also rotate the Neon owner password in the Neon console. The bucket keeps the manifests (read-only for 30 days).
 Run this only after section 10 (it reuses the same job account and secret).
@@ -226,6 +230,33 @@ studies or performance for it. When done, remove the evidence-bucket write acces
 for r in objectCreator objectViewer; do gcloud storage buckets remove-iam-policy-binding gs://$PROJECT_ID-evidence --member=serviceAccount:$A --role=roles/storage.$r; done
 gcloud run jobs delete phase1b-export --region=$REGION --quiet
 ```
+
+## 11. Phase 2A-0 pilot: one additional day (BTCUSDT 2026-08-02), then bounded extension
+Same utilities, one new day per run; nothing here runs without your explicit go-ahead and Bybit-terms acceptance.
+Admissible days are 2026-08-01 .. **2026-08-18**. 2026-08-19 is refused: mark/index events are bar *closes*, so its
+last event is 2026-08-20T00:00Z, exactly the untouched-holdout boundary (not weakened). A verified day is skipped with no
+provider call; a failed day stops the run; days are processed oldest first (`--day D --through E --max-days N`, default N=1).
+`ACQUISITION_STORAGE_LIMIT_MB` (default 400, below Neon Free 512) and `ACQUISITION_ESTIMATE_MB_PER_DAY` (default 12, a
+placeholder until measured) gate each day: it is refused when current database size plus the estimate passes the limit.
+The `MEASURED` line prints elapsed seconds and database growth; use it to set the estimate before any further day.
+
+**Prerequisite:** the temporary write access from §9 was removed. Recreate it (new Neon owner password -> `owner-dsn`,
+`trade-acquirer`, jobs, bucket roles as in §9a/§10a), and remove it again afterwards (§9e).
+
+```bash
+# plan (read-only, shows STORAGE and PLAN lines)
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02
+# execute (provider calls; only after you accept the Bybit terms)
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait \
+  --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02,--execute,--accept-provider-terms
+# verify, then publish and verify the export for that day
+gcloud run jobs execute phase1b-acquire --region=$REGION --wait --args=/app/deploy/cloudrun/acquire_phase1b.py,--day,2026-08-02,--verify
+gcloud run jobs execute phase1b-export --region=$REGION --wait --args=/app/deploy/cloudrun/export_phase1b.py,--day,2026-08-02,--execute
+gcloud run jobs execute phase1b-export --region=$REGION --wait --args=/app/deploy/cloudrun/export_phase1b.py,--day,2026-08-02,--verify
+gcloud logging read 'resource.type=cloud_run_job' --limit=12 --format='value(textPayload)'
+```
+Hosted display stays on the single 2026-08-01 series (`TRADE_PLATFORM_REAL_SEALED_DATASET`); extra days are research inputs.
+Retrospective T1 data is descriptive evidence only.
 
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |

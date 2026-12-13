@@ -17,7 +17,11 @@ delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
   1B_bounded_real_data_replay: ACCEPTED hosted 2026-12-12 (main 111cb5a, PR #339; Cloud Build SUCCESS; revision trade-terminal-00010-5mf at 100% traffic; hosted smoke 25/25 SMOKE_PASS; Bybit V5 REST BTCUSDT 2026-08-01 UTC dataset bybit-v5-linear-btcusdt-phase1b-20260801, 4,608 sealed observations, acquisition manifest VERIFIED, holdout excluded; T1_RETROSPECTIVE, descriptive only)
-  2A_credible_research_pipeline: NOT_STARTED in cloud; needs 1B data + OR-6 costs
+  2A_credible_research_pipeline: >-
+    NOT_STARTED in cloud; needs 1B data + OR-6 costs. 2A-0 PREPARED, NOT EXECUTED
+    (deploy/cloudrun/README.md section 11; acquire/export --day, 2026-08-02..08-18 only; 08-19 is
+    refused because its final mark/index close event is the holdout boundary). The first pilot day
+    needs explicit owner terms acceptance and execution authorization.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
   3B_paper_forward_observation: INFRA EXISTS (paper_incubation_v1); no admitted strategy, holdout unopened
