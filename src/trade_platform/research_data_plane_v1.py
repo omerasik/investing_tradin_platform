@@ -333,12 +333,35 @@ T2_ARCHIVE_OHLCV_1M_FRAME: Final = FrameSchemaV1(
 )
 
 
+# Phase 2A-2 native provider daily klines (T1 retrospective). Provider-published
+# OHLC kept verbatim; never presented as an aggregate of verified 1-minute data.
+# ``market_knowledge_at`` is always NULL: T1 has no defensible knowledge time.
+T1_NATIVE_DAILY_OHLCV_FRAME: Final = FrameSchemaV1(
+    "T1_NATIVE_DAILY_OHLCV", "1",
+    pa.schema([pa.field("symbol", pa.string(), nullable=False),
+               pa.field("utc_day", pa.string(), nullable=False),
+               pa.field("bar_open_at", _TS, nullable=False),
+               pa.field("bar_close_at", _TS, nullable=False),
+               pa.field("market_knowledge_at", _TS, nullable=True),
+               pa.field("retrieved_at", _TS, nullable=False),
+               pa.field("open", _DECIMAL, nullable=False),
+               pa.field("high", _DECIMAL, nullable=False),
+               pa.field("low", _DECIMAL, nullable=False),
+               pa.field("close", _DECIMAL, nullable=False),
+               pa.field("provider_volume", _DECIMAL, nullable=False),
+               pa.field("provider_turnover", _DECIMAL, nullable=False),
+               pa.field("source_contract", pa.string(), nullable=False),
+               pa.field("raw_page_sha256", pa.string(), nullable=False)]),
+    ("symbol", "bar_open_at"),
+)
+
+
 FRAME_SCHEMAS: Final = {
     frame.kind: frame for frame in (REFERENCE_PRICE_FRAME, OHLCV_FRAME, OPEN_INTEREST_FRAME,
                                     FEATURE_FRAME, T4_REFERENCE_PRICE_FRAME, T4_BASIS_FRAME,
                                     T4_TRADE_FRAME, T4_OHLCV_1M_FRAME, T4_TOP_OF_BOOK_FRAME,
                                     T4_FUNDING_FRAME, T2_ARCHIVE_TRADE_FRAME,
-                                    T2_ARCHIVE_OHLCV_1M_FRAME)
+                                    T2_ARCHIVE_OHLCV_1M_FRAME, T1_NATIVE_DAILY_OHLCV_FRAME)
 }
 
 

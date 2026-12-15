@@ -48,13 +48,14 @@ status:
     result bound to the campaign period; ETH/SOL archive coverage is not publisher-stated. The
     consolidated owner decision packet (recommendation, provenance, alternatives per item) is
     owner_decisions_v1. Acquisition runner design in deploy/cloudrun/README.md 8c; not built.
-  2A_next_slice_proposal: >-
-    PROPOSAL, not owner approval (architect review on PR #343, 2026-12-15): evaluate native Bybit
-    daily UTC klines (GET /v5/market/kline interval D; 240 only if justified) under a distinct source
-    contract, T1, no performance claims; separately evaluate archive-derived T2 and forward capture.
-    Reuse Parquet/DuckDB frames and manifests; PostgreSQL for catalogue and results only. Compare a
-    conservative storage/compute estimate with a measured fixture size. No external calls before
-    per-scope terms acceptance and owner approval; no holdout data; no new cloud resources.
+  2A_native_daily_bars: >-
+    PHASE-2A-2 (owner-approved 2026-12-15, offline). bybit_native_daily_bars_v1: source contract
+    bybit-v5-rest-native-daily-kline-v1 (GET /v5/market/kline, linear, interval D), strict parser
+    (complete closed UTC days, holdout refused), T1_NATIVE_DAILY_OHLCV Parquet frames read through
+    DuckDB, and the exact bounded acquisition scope (BTCUSDT first, 2025-06-26..2026-08-18, one
+    request, 419 rows), built NOT_AUTHORIZED. No provider call made. Neon catalogue registration of
+    the new frame kind needs a later migration (research_frame_manifests CHECK) plus terminal schema
+    pin bump; deferred, not infrastructure for this slice.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
   3B_paper_forward_observation: INFRA EXISTS (paper_incubation_v1); no admitted strategy, holdout unopened
@@ -78,7 +79,7 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: PHASE-2A-1
+  id: PHASE-2A-2
   goal: >-
     First credible daily/swing research campaign for BTC/ETH/SOL at EUR 0, reusing Strategy Lab,
     the research engine, robustness evaluator and evidence contracts. Blocker inventory and decision
