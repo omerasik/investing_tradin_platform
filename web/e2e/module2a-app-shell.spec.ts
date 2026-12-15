@@ -1,123 +1,142 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const viewToken = process.env.TRADE_PLATFORM_DASHBOARD_VIEW_TOKEN ?? "module1b-view-token";
 const dashboardUrl = process.env.DASHBOARD_URL ?? "http://127.0.0.1:3000";
 
-test.describe("Module 2A App Shell & Navigation Foundation", () => {
-  test("complete app shell lifecycle: authentication, sidebar navigation, topbar, safety badges, active route highlighting, and sign out", async ({
-    browser,
-  }) => {
+// UX-1 information architecture: eight workspaces, each route listed exactly once.
+const WORKSPACES = [
+  ["Overview", "/dashboard"],
+  ["Markets", "/chart"],
+  ["Research", "/terminal"],
+  ["Opportunities", "/opportunities"],
+  ["Investing", "/investments"],
+  ["Portfolio & Risk", "/portfolio"],
+  ["Paper Trading", "/paper"],
+  ["Data & System", "/evidence"],
+] as const;
+
+async function axeClean(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+}
+
+test.describe("UX-1 application shell and navigation", () => {
+  test("workspaces, tabs, palette, theme, rail, mobile drawer, safety status and sign out", async ({ browser }) => {
     const consoleErrors: string[] = [];
-    const context = await browser.newContext({
-      baseURL: dashboardUrl,
-      extraHTTPHeaders: {},
-    });
+    const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });
     const page = await context.newPage();
+    page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
 
-    page.on("console", (msg) => {
-      if (msg.type() === "error") {
-        consoleErrors.push(msg.text());
-      }
-    });
-
-    // 1. Unauthenticated visit to / redirects to /login
+    // 1. Unauthenticated visit redirects to /login; sign in.
     await page.goto("/");
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByRole("heading", { name: "Trade Investing Panel", level: 1 })).toBeVisible();
-
-    // 2. Perform authenticated login
+    await expect(page.getByText("LIVE TRADING: DISABLED")).toBeVisible();
     await page.getByLabel("Operator Access Credential").fill(viewToken);
     await page.getByRole("button", { name: "Sign In" }).click();
-
-    // 3. Lands on /dashboard
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
 
-    // 4. Verify App Shell layout components
-    const sidebar = page.locator(".app-sidebar");
+    // 2. Sidebar: brand, research-only status and exactly the eight workspaces, Overview current.
+    const sidebar = page.getByRole("complementary", { name: "Sidebar" });
     await expect(sidebar).toBeVisible();
     await expect(sidebar.getByText("Trade Investing Panel")).toBeVisible();
-    await expect(sidebar.getByText("Operator Workstation")).toBeVisible();
-
-    // Verify Sidebar navigation groups
-    for (const group of ["Research Workflow", "Overview", "Data & Evidence", "Research", "Portfolio & Risk", "Investing", "Paper Trading", "System"]) {
-      await expect(sidebar.locator(".nav-group-title").filter({ hasText: new RegExp(`^${group}$`) })).toBeVisible();
+    await expect(sidebar.getByText("Research & paper only")).toBeVisible();
+    const workspaces = sidebar.getByRole("navigation", { name: "Workspaces" });
+    await expect(workspaces.getByRole("link")).toHaveCount(WORKSPACES.length);
+    for (const [label, href] of WORKSPACES) {
+      await expect(workspaces.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", href);
     }
-    // B.1.3a: the research workflow is one ordered group; its pages are not repeated elsewhere.
-    for (const [index, step] of ["Research Terminal", "Market Chart", "Strategy Lab", "Validation & Paper"].entries()) {
-      await expect(sidebar.getByRole("link", { name: new RegExp(`^${index + 1}\\. ${step}`) })).toBeVisible();
-    }
+    await expect(workspaces.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
 
-    // Verify Dashboard link is marked active
-    const dashboardLink = sidebar.getByRole("link", { name: "Dashboard" });
-    await expect(dashboardLink).toBeVisible();
-    await expect(dashboardLink).toHaveClass(/active/);
-    await expect(dashboardLink).toHaveAttribute("aria-current", "page");
-
-    // Verify TopBar elements
-    const topbar = page.locator(".app-topbar");
-    await expect(topbar).toBeVisible();
-    await expect(topbar.getByText("LIVE TRADING: DISABLED")).toBeVisible();
+    // 3. Top bar: live trading disabled, environment from server config, sign out.
+    const topbar = page.getByRole("banner", { name: "Application top bar" });
+    await expect(topbar.getByText("LIVE TRADING: DISABLED", { exact: true })).toBeVisible();
+    await expect(topbar.locator("[data-environment]")).toBeVisible();
+    await expect(topbar.locator("[data-environment]")).toHaveAttribute("data-environment", /^(HOSTED|STAGING|PAPER|CI|LOCAL|UNKNOWN)$/);
     await expect(topbar.getByRole("button", { name: "Sign Out" })).toBeVisible();
 
-    // Verify Command Center overview cards and panels
-    await expect(page.locator(".cards")).toBeVisible();
-    await expect(page.locator("#command")).toBeVisible();
-    await expect(page.locator("#features")).toBeVisible();
-    await expect(page.locator("#risk")).toBeVisible();
-    await expect(page.locator("#operations")).toBeVisible();
+    // 4. Command Center: capability summary plus the domain evidence panels.
+    await expect(page.getByRole("region", { name: "Authoritative command summary" })).toBeVisible();
+    for (const id of ["#command", "#features", "#risk", "#operations"]) await expect(page.locator(id)).toBeVisible();
 
-    // 5. Navigate to /features via Sidebar
-    await sidebar.getByRole("link", { name: "Features" }).click();
+    // 5. Workspace → tabs: Data & System opens Evidence; its tabs reach Features and Operations.
+    await workspaces.getByRole("link", { name: "Data & System", exact: true }).click();
+    await expect(page).toHaveURL(/\/evidence/);
+    const dataTabs = page.getByRole("navigation", { name: "Data & System pages" });
+    await dataTabs.getByRole("link", { name: "Features", exact: true }).click();
     await expect(page).toHaveURL(/\/features/);
     await expect(page.getByRole("heading", { name: /Feature/, level: 1 })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Features" })).toHaveClass(/active/);
-    await expect(topbar.getByText("Features")).toBeVisible();
+    await expect(dataTabs.getByRole("link", { name: "Features", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(workspaces.getByRole("link", { name: "Data & System", exact: true })).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Features");
 
-    // 6. Navigate to /risk via Sidebar
-    await sidebar.getByRole("link", { name: "Risk" }).click();
+    await workspaces.getByRole("link", { name: "Portfolio & Risk", exact: true }).click();
+    await page.getByRole("navigation", { name: "Portfolio & Risk pages" }).getByRole("link", { name: "Risk", exact: true }).click();
     await expect(page).toHaveURL(/\/risk/);
     await expect(page.getByRole("heading", { name: "Risk Workspace", level: 1 })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Risk" })).toHaveClass(/active/);
     await expect(page.getByText("NO RISK OVERRIDE")).toBeVisible();
 
-    // 7. Navigate to /operations via Sidebar
-    await sidebar.getByRole("link", { name: "Operations" }).click();
+    await workspaces.getByRole("link", { name: "Data & System", exact: true }).click();
+    await page.getByRole("navigation", { name: "Data & System pages" }).getByRole("link", { name: "Operations", exact: true }).click();
     await expect(page).toHaveURL(/\/operations/);
     await expect(page.getByRole("heading", { name: "Operations & SRE", level: 1 })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Operations" })).toHaveClass(/active/);
     await expect(page.getByText("TARGET and MEASURED are distinct")).toBeVisible();
 
-    // 8. Return to /dashboard
-    await sidebar.getByRole("link", { name: "Dashboard" }).click();
-    await expect(page).toHaveURL(/\/dashboard/);
+    // 6. Command palette: Ctrl+K, filter, Enter navigates; Escape closes.
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette).toBeVisible();
+    await palette.getByRole("combobox", { name: "Search pages and market series" }).fill("strategy lab");
+    await expect(palette.getByRole("option").first()).toContainText("Strategy Lab");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/strategy-lab/);
+    await expect(palette).toBeHidden();
+    await page.keyboard.press("Control+k");
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+
+    // 7. Back to the Command Center; accessibility in the dark (default) theme.
+    await workspaces.getByRole("link", { name: "Overview", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await axeClean(page);
 
-    // 9. Accessibility scan on App Shell (/dashboard)
-    const a11yResults = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-    expect(a11yResults.violations).toEqual([]);
+    // 8. Light theme: applied at once, remembered server-side across a reload, accessible.
+    await topbar.getByRole("button", { name: "Switch to light theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await axeClean(page);
+    await topbar.getByRole("button", { name: "Switch to dark theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
-    // 10. Verify no browser console runtime errors
-    expect(consoleErrors).toEqual([]);
+    // 9. Collapsible rail: labels stay available to assistive technology.
+    await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(sidebar).toHaveAttribute("data-rail", "true");
+    await expect(workspaces.getByRole("link", { name: "Markets", exact: true })).toBeVisible();
+    await sidebar.getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(sidebar).toHaveAttribute("data-rail", "false");
 
-    // 10b. Mobile: the workflow stays visible, the other workspaces fold behind one toggle.
+    // 10. Mobile: the sidebar folds into a drawer that closes after navigating.
     await page.setViewportSize({ width: 375, height: 812 });
-    const moreToggle = sidebar.getByRole("button", { name: "Show all workspaces" });
-    await expect(moreToggle).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: /^2\. Market Chart/ })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Features" })).toBeHidden();
-    await moreToggle.click();
-    await expect(sidebar.getByRole("link", { name: "Features" })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: "Hide other workspaces" })).toHaveAttribute("aria-expanded", "true");
+    await expect(sidebar).toBeHidden();
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("navigation", { name: "Workspaces" }).getByRole("link")).toHaveCount(WORKSPACES.length);
+    await drawer.getByRole("link", { name: "Markets", exact: true }).click();
+    await expect(page).toHaveURL(/\/chart/);
+    await expect(drawer).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    // 11. Sign Out
+    // 11. No runtime errors, then sign out.
+    expect(consoleErrors).toEqual([]);
     await topbar.getByRole("button", { name: "Sign Out" }).click();
     await expect(page).toHaveURL(/\/login/);
-
     await context.close();
   });
 });

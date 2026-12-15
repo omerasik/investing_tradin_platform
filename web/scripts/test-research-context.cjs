@@ -148,5 +148,48 @@ const assertContext=query=>{
   assert.deepEqual(terminalContext('x'.repeat(4097)).studies,[]);
   const roundtrip=new URL(candidateHref(id(1),id(3),terminalContext(new URL(strategyLabHref(id(1),id(3),selection),'http://fixture').searchParams.get('terminal_context'))),'http://fixture');
   assertContext(roundtrip.searchParams);
+  // UX-1: with no request the chart opens on the one verified-real dataset, never a synthetic fixture,
+  // and keeps the hosted smoke contract (deploy/cloudrun/smoke.py) for that series.
+  const realLabel='bybit-v5-linear-btcusdt-phase1b-20260801';
+  const realSeries={...original[0],manifest_hash:'9'.repeat(64),dataset_version_id:id(90),label:realLabel,window:null};
+  const realDataset=(n)=>({dataset_version_id:id(n),version:realLabel,evidence_classification:'REAL_DATA_RESEARCH_EVIDENCE',synthetic_demo:false});
+  const evidenceTag=(html)=>{const tag=/<p\b[^>]*aria-label="Dataset evidence class"[^>]*>/.exec(html);
+    return tag&&{attrs:Object.fromEntries([...tag[0].matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]])),after:html.slice(tag.index+tag[0].length)};};
+  catalogue=[...original,realSeries];calls.length=0;
+  data.getAllHistoricalDatasets=async()=>({state:'AVAILABLE',value:{state:'AVAILABLE',items:[realDataset(90)],page:{limit:100,offset:0,returned:1,has_more:false}}});
+  const byDefault=await render(Chart,{});
+  const tag=evidenceTag(byDefault);
+  assert.ok(tag,'the default chart names its evidence class');
+  assert.equal(tag.attrs['manifest-hash'],realSeries.manifest_hash);
+  assert.equal(tag.attrs['evidence-class'],'REAL');
+  assert.equal(tag.attrs['series-synthetic'],'false');
+  assert.equal(tag.attrs['dataset-version'],realLabel);
+  assert.ok(tag.after.slice(0,300).includes('REAL DATA (VERIFIED PROVENANCE)'));
+  assert.ok(!tag.after.slice(0,900).includes('SYNTHETIC RESEARCH BARS'));
+  assert.ok([...byDefault.matchAll(/href="\/chart\?series=([0-9a-f]{64})/g)].some(m=>m[1]===realSeries.manifest_hash
+    &&byDefault.slice(m.index+m[0].length,m.index+m[0].length+400).includes(realLabel)),'real series listed with its label');
+  assert.ok(byDefault.includes('CLAIM CEILING')&&byDefault.includes('NOT LIVE PRICES'));
+  // An explicit request is never replaced by the real default.
+  assert.equal(evidenceTag(await render(Chart,{series:original[0].manifest_hash})).attrs['manifest-hash'],original[0].manifest_hash);
+  // Two verified-real datasets: the page asks instead of choosing.
+  catalogue=[...original,realSeries,{...realSeries,manifest_hash:'8'.repeat(64),dataset_version_id:id(91)}];
+  data.getAllHistoricalDatasets=async()=>({state:'AVAILABLE',value:{state:'AVAILABLE',items:[realDataset(90),realDataset(91)],page:{limit:100,offset:0,returned:2,has_more:false}}});
+  const ambiguous=await render(Chart,{});
+  assert.match(ambiguous,/2 verified real datasets are catalogued; the chart does not choose between them/);
+  assert.equal(evidenceTag(ambiguous),null,'no series is charted by default when the choice is ambiguous');
+  assert.match(ambiguous,/data-selection-state="SELECTION_NEEDED"/);
+  assert.match(ambiguous,/Data is available/);
+  for (const hash of ['9'.repeat(64),'8'.repeat(64)]) assert.ok(ambiguous.includes(`href="/chart?series=${hash}`),'each real candidate is offered');
+  assert.doesNotMatch(ambiguous,/No data:/,'a needed choice is not presented as missing data');
+  assert.match(ambiguous,/SELECTION REQUIRED/,'the page header asks for a choice');
+  assert.match(ambiguous,/Choose a dataset below/,'the workflow step asks for a choice');
+  const ambiguousHeader=ambiguous.slice(0,ambiguous.indexOf('</nav>',ambiguous.indexOf('aria-label="Research workflow"')));
+  assert.doesNotMatch(ambiguousHeader,/Unavailable for this selection|>UNAVAILABLE</,'header and workflow do not call a needed choice unavailable');
+  // No catalogued series at all: missing data, never a selection prompt.
+  catalogue=[];
+  const none=await render(Chart,{});
+  assert.match(none,/data-selection-state="NO_DATA"/);
+  assert.doesNotMatch(none,/SELECTION_NEEDED|Data is available/);
+  catalogue=original;data.getAllHistoricalDatasets=async()=>absent;
   console.log('Research context: BTC/ETH/SOL exact chart handoffs, refusal without fallback, catalogue identity mismatch, candidate/validation return links, paging and comparison context passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

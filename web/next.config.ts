@@ -13,6 +13,13 @@ const dashboardSecurityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Tailwind CSS v4 compiles at build time into the static stylesheet; nothing runs in the
+  // browser, so the nonce-only style-src policy is unaffected.
+  turbopack: {
+    rules: {
+      "*.css": { loaders: ["@tailwindcss/turbopack"] },
+    },
+  },
   async headers() {
     return [
       { source: "/:path*", headers: dashboardSecurityHeaders },

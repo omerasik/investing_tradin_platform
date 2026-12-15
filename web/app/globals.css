@@ -1,0 +1,333 @@
+/*
+ * UX-1 design foundation. One stylesheet entry point, ordered by cascade layer:
+ *
+ *   theme      Tailwind's design-token variables
+ *   base       element defaults (this file)
+ *   legacy     the pre-UX-1 page stylesheet, kept until UX-2..UX-4 move each page over
+ *   components shared component classes (this file)
+ *   utilities  Tailwind utilities, which therefore always win over legacy rules
+ *
+ * Tailwind's preflight reset is deliberately not imported: pages still on the legacy styles rely
+ * on browser defaults (lists, headings), and the base layer below sets only what the product needs.
+ * Everything compiles to one static stylesheet served from 'self'; no runtime style injection, so
+ * the nonce-only style-src policy holds.
+ */
+@layer theme, base, legacy, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "./styles.css" layer(legacy);
+@import "./evidence-tables.css" layer(legacy);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* ------------------------------------------------------------------------------------------ */
+/* Semantic tokens. Dark is the default; [data-theme="light"] is set server-side from a cookie.  */
+/* Contrast (WCAG 2.2 AA), computed by scripts/test-ux1-shell.cjs on --bg, --surface and --surface-2:  */
+/* text token: fg >= 12:1, fg-muted >= 6:1, fg-subtle and each *-fg tone >= 4.5:1, also on *-soft.  */
+/* ------------------------------------------------------------------------------------------ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1017;
+  --surface: #111821;
+  --surface-2: #17212d;
+  --surface-3: #1d2936;
+  --surface-inset: #0d131b;
+  --line: #263342;
+  --line-subtle: #1c2733;
+  --line-strong: #34465a;
+  --fg: #e6edf5;
+  --fg-muted: #a3b1c2;
+  --fg-subtle: #8394a8;
+  --accent: #4f8ef7;
+  --accent-fg: #7aa9f9;
+  --accent-solid: #2f6fe0;
+  --accent-solid-hover: #2563eb;
+  --accent-soft: rgba(79, 142, 247, 0.14);
+  --focus: #7aa9f9;
+
+  --positive: #22c55e;
+  --positive-fg: #4ade80;
+  --positive-soft: rgba(34, 197, 94, 0.13);
+  --negative: #ef4444;
+  --negative-fg: #f87171;
+  --negative-soft: rgba(239, 68, 68, 0.14);
+  --warning: #f59e0b;
+  --warning-fg: #fbbf24;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --blocked: #a78bfa;
+  --blocked-fg: #c4b5fd;
+  --blocked-soft: rgba(167, 139, 250, 0.14);
+  --neutral-fg: #b4c0cf;
+  --neutral-soft: rgba(148, 163, 184, 0.13);
+
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
+  --scrim: rgba(3, 6, 10, 0.62);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #f1f4f8;
+  --surface-3: #e7ecf2;
+  --surface-inset: #f7f9fb;
+  --line: #d6dde6;
+  --line-subtle: #e4e9ef;
+  --line-strong: #b9c4d1;
+  --fg: #0e1621;
+  --fg-muted: #445263;
+  --fg-subtle: #5b6878;
+  --accent: #2563eb;
+  --accent-fg: #1d4fd8;
+  --accent-solid: #2563eb;
+  --accent-solid-hover: #1d4fd8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --focus: #2563eb;
+
+  --positive: #16a34a;
+  --positive-fg: #166534;
+  --positive-soft: rgba(22, 163, 74, 0.1);
+  --negative: #dc2626;
+  --negative-fg: #b91c1c;
+  --negative-soft: rgba(220, 38, 38, 0.09);
+  --warning: #d97706;
+  --warning-fg: #92400e;
+  --warning-soft: rgba(217, 119, 6, 0.12);
+  --blocked: #7c3aed;
+  --blocked-fg: #6d28d9;
+  --blocked-soft: rgba(124, 58, 237, 0.09);
+  --neutral-fg: #475569;
+  --neutral-soft: rgba(71, 85, 105, 0.09);
+
+  --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--line);
+  --scrim: rgba(15, 23, 42, 0.38);
+}
+
+/* Tailwind names for the semantic tokens: bg-surface, text-fg-muted, border-line, ... */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-inset: var(--surface-inset);
+  --color-line: var(--line);
+  --color-line-subtle: var(--line-subtle);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-positive: var(--positive);
+  --color-positive-fg: var(--positive-fg);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-fg: var(--negative-fg);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning: var(--warning);
+  --color-warning-fg: var(--warning-fg);
+  --color-warning-soft: var(--warning-soft);
+  --color-blocked: var(--blocked);
+  --color-blocked-fg: var(--blocked-fg);
+  --color-blocked-soft: var(--blocked-soft);
+  --color-neutral-fg: var(--neutral-fg);
+  --color-neutral-soft: var(--neutral-soft);
+
+  /* Density-first type scale: 11 / 12 / 13 / 14 / 16 / 20. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+
+  --shadow-pop: var(--shadow-pop);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html {
+    background: var(--bg);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  a {
+    color: var(--accent-fg);
+  }
+  /* Workstation links carry their own affordance (hover underline, icon or row); prose links keep the underline. */
+  a.ui {
+    text-decoration: none;
+  }
+  code,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+  dialog {
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: var(--scrim);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Shared component classes: things utilities cannot express cleanly.                          */
+/* ------------------------------------------------------------------------------------------ */
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  /* Thin, theme-aware scrollbars for dense panes. */
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  /* A contained horizontal scroller for wide financial tables; the page itself never scrolls sideways. */
+  .table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  /* Workstation table: dense, tabular numerals, sticky header. */
+  .wt {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 0;
+    font-size: var(--text-xs);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .wt thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface-2);
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: left;
+    white-space: nowrap;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .wt td,
+  .wt tbody th {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line-subtle);
+    vertical-align: middle;
+    color: var(--fg);
+    overflow-wrap: normal;
+    line-height: 1.35;
+    background: transparent;
+  }
+  .wt tbody th {
+    text-align: left;
+    font-weight: 600;
+  }
+  .wt tr:last-child td,
+  .wt tr:last-child th {
+    border-bottom: 0;
+  }
+  .wt tbody tr:hover td,
+  .wt tbody tr:hover th {
+    background: var(--surface-2);
+  }
+  .wt .r {
+    text-align: right;
+  }
+
+  /* Disclosure with a rotating chevron, for technical detail panels. */
+  .disclosure > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .disclosure > summary .chev {
+    transition: transform 120ms ease;
+  }
+  .disclosure[open] > summary .chev {
+    transform: rotate(90deg);
+  }
+
+  /* Native dialog used for the command palette and the mobile navigation drawer. */
+  .palette[open] {
+    animation: palette-in 120ms ease-out;
+  }
+  .drawer[open] {
+    animation: drawer-in 160ms ease-out;
+  }
+  @keyframes palette-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.99);
+    }
+  }
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-16px);
+      opacity: 0;
+    }
+  }
+}

@@ -1,4 +1,19 @@
-import "./styles.css";
-import "./evidence-tables.css";
-export const metadata = { title: "Trade Investing Panel", description: "Paper-only operator dashboard" };
-export default function Layout({ children }: Readonly<{children: React.ReactNode}>) { return <html lang="en"><body><a className="skip-link" href="#main-content">Skip to operator evidence</a>{children}</body></html>; }
+import "@fontsource-variable/inter";
+import "./globals.css";
+import { cookies } from "next/headers";
+import { THEME_COOKIE, parseTheme } from "./lib/preferences";
+
+export const metadata = { title: "Trade Investing Panel", description: "Research and paper-trading workstation" };
+
+export default async function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // The theme is a display preference read server-side, so the first paint already uses it.
+  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  return (
+    <html lang="en" data-theme={theme}>
+      <body>
+        <a className="skip-link" href="#main-content">Skip to main content</a>
+        {children}
+      </body>
+    </html>
+  );
+}
