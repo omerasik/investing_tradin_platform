@@ -51,7 +51,7 @@ TECH, DERIV, FUND, MACRO = (EvidenceFamilyV1.TECHNICAL, EvidenceFamilyV1.DERIVAT
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _obs(evidence_id: str, metric: str, value: str, *, tier: EvidenceTierV1 = T1, unit: str = "USDT",
+def _obs(evidence_id: str, metric: str, value: str, *, tier: EvidenceTierV1 = T0, unit: str = "USDT",
          knowledge_at: datetime = AS_OF - timedelta(minutes=30),
          effective_at: datetime = AS_OF - timedelta(days=1, hours=1), source_ref: str = "fixture:t0") -> ObservationV1:
     return ObservationV1(evidence_id, metric, Decimal(value), unit, tier, knowledge_at, effective_at, source_ref)
@@ -68,8 +68,8 @@ def _macro_section(**overrides: object) -> EvidenceSectionV1:
 
 def _btc_sections(**technical: object) -> list[EvidenceSectionV1]:
     close = dataclasses.replace(_obs("btc-d1-close-20260809", "close", "60000.50",
-                                     source_ref="dataset:fixture-bybit-btcusdt-daily"), **technical)  # type: ignore[arg-type]
-    high = _obs("btc-d1-high20-20260809", "trailing_20d_high", "61000", source_ref="dataset:fixture-bybit-btcusdt-daily")
+                                     source_ref="fixture:t0:daily-bar-shape:btcusdt"), **technical)  # type: ignore[arg-type]
+    high = _obs("btc-d1-high20-20260809", "trailing_20d_high", "61000", source_ref="fixture:t0:daily-bar-shape:btcusdt")
     return [EvidenceSectionV1(TECH, M, (close, high)),
             EvidenceSectionV1(DERIV, U, reason="DERIVATIVES_SOURCE_NOT_ADMITTED"),
             EvidenceSectionV1(FUND, NA),
@@ -281,7 +281,12 @@ class ClaimCeilingTest(unittest.TestCase):
         card = _btc()
         self.assertEqual(T0, card.tier_ceiling)  # type: ignore[attr-defined]
         self.assertEqual("ENGINEERING_FIXTURE_NO_ECONOMIC_CLAIM", card.payload()["claim_scope"])  # type: ignore[attr-defined]
-        t1_only = _btc(sections=[*_btc_sections()[:3], EvidenceSectionV1(MACRO, U, reason="ALFRED_NOT_ADMITTED")],
+        # Tier-mapping check only: the T0 fixture values are relabelled to exercise the T1 ceiling branch.
+        sections = _btc_sections()
+        relabelled = EvidenceSectionV1(TECH, M, tuple(dataclasses.replace(item, tier=T1)
+                                                      for item in sections[0].observations))
+        t1_only = _btc(sections=[relabelled, *sections[1:3],
+                                 EvidenceSectionV1(MACRO, U, reason="ALFRED_NOT_ADMITTED")],
                        thesis=_btc_thesis(counterpoints=()))
         self.assertEqual(T1, t1_only.tier_ceiling)  # type: ignore[attr-defined]
         self.assertEqual("DESCRIPTIVE_ONLY_NO_PERFORMANCE_CLAIM", t1_only.payload()["claim_scope"])  # type: ignore[attr-defined]
@@ -411,6 +416,14 @@ class CostRiskTest(unittest.TestCase):
 
 
 class FixtureCardsTest(unittest.TestCase):
+    def test_every_fixture_observation_is_t0(self) -> None:
+        for card in (_btc(), _equity()):
+            tiers = {observation["tier"] for section in card.payload()["sections"]  # type: ignore[attr-defined]
+                     for observation in section["observations"]}
+            self.assertEqual({"T0_SYNTHETIC"}, tiers)
+            self.assertEqual("ENGINEERING_FIXTURE_NO_ECONOMIC_CLAIM",
+                             card.payload()["claim_scope"])  # type: ignore[attr-defined]
+
     def test_crypto_card(self) -> None:
         confidence = _btc().payload()["confidence"]  # type: ignore[attr-defined]
         self.assertEqual(["MACRO", "TECHNICAL"], confidence["measured_families"])
