@@ -2,10 +2,49 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { env } from "node:process";
 
-export type AppEnvironment = "LOCAL" | "CI" | "PAPER" | "STAGING";
+/**
+ * The deployment the dashboard is running in. ``HOSTED`` is established from the platform itself
+ * (Cloud Run's reserved ``K_SERVICE``/``K_REVISION`` variables, which a deployer cannot set), never
+ * from a hostname or a guess. When nothing establishes it the answer is ``UNKNOWN``, not ``LOCAL``.
+ */
+export type AppEnvironment = "LOCAL" | "CI" | "PAPER" | "STAGING" | "HOSTED" | "UNKNOWN";
+
+export type EnvironmentInfo = {
+  environment: AppEnvironment;
+  /** Where the value came from, for the technical detail of the environment indicator. */
+  source: string;
+  /** Platform detail (service and revision) when the platform reported it. */
+  detail?: string;
+};
+
+const DECLARED = new Set(["LOCAL", "CI", "PAPER", "STAGING"]);
+const PLATFORM_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+export function resolveEnvironmentInfo(rawEnv: unknown, processEnv: Record<string, string | undefined> = env): EnvironmentInfo {
+  const fromProcess = processEnv.TRADE_PLATFORM_ENVIRONMENT;
+  if (fromProcess && DECLARED.has(fromProcess)) {
+    return { environment: fromProcess as AppEnvironment, source: "TRADE_PLATFORM_ENVIRONMENT" };
+  }
+  if (processEnv.CI === "true" || processEnv.GITHUB_ACTIONS === "true") {
+    return { environment: "CI", source: "CI runner" };
+  }
+  if (typeof rawEnv === "string" && DECLARED.has(rawEnv.toUpperCase())) {
+    return { environment: rawEnv.toUpperCase() as AppEnvironment, source: "dashboard config" };
+  }
+  const service = processEnv.K_SERVICE;
+  const revision = processEnv.K_REVISION;
+  if (service && revision && PLATFORM_NAME.test(service) && PLATFORM_NAME.test(revision)) {
+    return { environment: "HOSTED", source: "Cloud Run runtime", detail: `Cloud Run service ${service}, revision ${revision}` };
+  }
+  if (processEnv.NODE_ENV === "development") {
+    return { environment: "LOCAL", source: "development server" };
+  }
+  return { environment: "UNKNOWN", source: "not established" };
+}
 
 export type DashboardConfig = {
   environment: AppEnvironment;
+  environmentInfo: EnvironmentInfo;
   apiBaseUrl?: string;
   operatorTokenEnv?: string;
   operatorTokenFile?: string;
@@ -29,23 +68,6 @@ export type DashboardConfig = {
   sreServiceVersionId?: string;
   dashboardOrigin: string;
 };
-
-function resolveEnvironment(rawEnv: unknown): AppEnvironment {
-  const fromProcess = env.TRADE_PLATFORM_ENVIRONMENT;
-  if (fromProcess === "LOCAL" || fromProcess === "CI" || fromProcess === "PAPER" || fromProcess === "STAGING") {
-    return fromProcess;
-  }
-  if (env.CI === "true" || env.GITHUB_ACTIONS === "true") {
-    return "CI";
-  }
-  if (typeof rawEnv === "string") {
-    const upper = rawEnv.toUpperCase();
-    if (upper === "LOCAL" || upper === "CI" || upper === "PAPER" || upper === "STAGING") {
-      return upper;
-    }
-  }
-  return "LOCAL";
-}
 
 function optionalText(value: unknown, field: string): string | undefined {
   if (value === undefined) return undefined;
@@ -96,8 +118,10 @@ export function loadDashboardConfig(): DashboardConfig {
   const operatorTokenFile = validateSecretFile(optionalText(raw.operator_token_file, "operator_token_file"));
   const operatorTokenEnv = validateEnvReference(optionalText(raw.operator_token_env ?? (operatorTokenFile ? undefined : "TRADE_PLATFORM_OPERATOR_TOKEN"), "operator_token_env"));
   if (operatorTokenFile && operatorTokenEnv) throw new Error("invalid_dashboard_config_operator_token_reference");
+  const environmentInfo = resolveEnvironmentInfo(raw.environment);
   return {
-    environment: resolveEnvironment(raw.environment),
+    environment: environmentInfo.environment,
+    environmentInfo,
     apiBaseUrl: validateUrl(optionalText(raw.api_base_url ?? env.TRADE_PLATFORM_API_BASE_URL, "api_base_url"), "api_base_url"),
     operatorTokenEnv,
     operatorTokenFile,

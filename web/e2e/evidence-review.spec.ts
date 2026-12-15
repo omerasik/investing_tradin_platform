@@ -149,12 +149,18 @@ test.describe("evidence-review states", () => {
 test.describe("navigation", () => {
   test("sidebar and cross-links reach every evidence-review screen", async ({ page }) => {
     await signIn(page, "populated");
-    const sidebar = page.getByRole("navigation", { name: "Operator workspaces" });
-    for (const [label, href] of [
-      ["PIT Coverage", "/pit-coverage"], ["Campaign Summary", "/campaign-summary"],
-      ["Opportunity Review", "/opportunities"], ["Watch List (OR-9)", "/watchlist"],
+    // UX-1: each screen is one tab of one workspace; the sidebar marks the workspace, the tabs the page.
+    const workspaces = page.getByRole("navigation", { name: "Workspaces" });
+    await expect(workspaces.getByRole("link", { name: "Opportunities", exact: true })).toHaveAttribute("href", "/opportunities");
+    for (const [href, workspace, tab] of [
+      ["/pit-coverage", "Data & System", "PIT coverage"], ["/campaign-summary", "Research", "Campaign summary"],
+      ["/opportunities", "Opportunities", "Review queue"], ["/watchlist", "Opportunities", "Watch list"],
     ] as const) {
-      await expect(sidebar.getByRole("link", { name: label })).toHaveAttribute("href", href);
+      await page.goto(href);
+      await expect(workspaces.getByRole("link", { name: workspace, exact: true })).toHaveAttribute("aria-current", /^(page|true)$/);
+      const tabs = page.getByRole("navigation", { name: `${workspace} pages` });
+      await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("href", href);
+      await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
     }
     await page.goto("/opportunities");
     const review = page.getByRole("navigation", { name: "Evidence review" });

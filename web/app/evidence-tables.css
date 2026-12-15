@@ -1,8 +1,8 @@
-article {
+article:not(.ui) {
   overflow-x: auto;
 }
 
-table {
+table:not(.ui) {
   width: 100%;
   border-collapse: collapse;
   margin: 12px 0;
@@ -13,7 +13,7 @@ table {
   border: 1px solid var(--border-subtle, #17243c);
 }
 
-caption {
+caption:not(.ui) {
   text-align: left;
   color: var(--text-accent, #8fb4ff);
   font-size: 12px;
@@ -22,8 +22,8 @@ caption {
   caption-side: top;
 }
 
-th,
-td {
+:where(table:not(.ui)) th,
+:where(table:not(.ui)) td {
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--border-subtle, #17243c);
@@ -32,7 +32,7 @@ td {
   line-height: 1.4;
 }
 
-th {
+:where(table:not(.ui)) th {
   background-color: var(--bg-surface-panel, #15233e);
   color: var(--text-primary, #e8edf6);
   font-size: 11px;
@@ -42,15 +42,15 @@ th {
   border-bottom: 1px solid var(--border-default, #223656);
 }
 
-tr:last-child td {
+:where(table:not(.ui)) tr:last-child td {
   border-bottom: none;
 }
 
-tr:hover td {
+:where(table:not(.ui)) tr:hover td {
   background-color: var(--bg-surface-hover, #1b2d4f);
 }
 
-h3 {
+h3:not(.ui) {
   margin-top: 20px;
   margin-bottom: 8px;
   color: var(--text-primary, #e8edf6);
