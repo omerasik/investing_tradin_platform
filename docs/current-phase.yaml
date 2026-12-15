@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-13
+updated: 2026-12-14
 
 # Phase naming. The delivery order is the "Consolidated delivery plan
 # (2026-12-03)" section of MASTER_ROADMAP.md: phases 1A, 1B, 2A, 2B, 3A, 3B, 4.
@@ -25,18 +25,25 @@ status:
     T1_RETROSPECTIVE, market_knowledge_at NULL); Bybit V5 REST BTCUSDT 2026-08-01 UTC dataset
     bybit-v5-linear-btcusdt-phase1b-20260801, 4,608 sealed observations, acquisition manifest
     VERIFIED, holdout excluded; T1_RETROSPECTIVE, descriptive only)
+  2A_0_pilot: >-
+    CLOSED 2026-12-14. BTCUSDT 2026-08-02 UTC (owner-reported, issue #341): 4,608 sealed members, zero
+    rejected, independent verify succeeded, manifest VERIFIED, holdout excluded; 184.8 s; database
+    growth 7,012,352 bytes; export catalogue growth 32,768 bytes; export reconciled=true (OHLCV 1440,
+    REFERENCE_PRICE 2880, OPEN_INTEREST 288), T1_RETROSPECTIVE. Not reacquired. Temporary writer
+    cleanup VERIFIED by the scoped audit (cloudrun-audit run 49348550208, CLEANUP_VERIFIED_SCOPED
+    2026-12-14 17:30 UTC; scope: listed accounts, secrets, regional jobs, the two bucket policies,
+    project IAM; inherited IAM not verified). Neon owner-password reset owner-reported only. Neon
+    console 51.77 MB is a displayed reading, not proof of growth or capacity.
   2A_credible_research_pipeline: >-
-    NOT_STARTED in cloud; needs 1B data + OR-6 costs. 2A-0 pilot BTCUSDT 2026-08-02 UTC EXECUTED
-    by the owner (owner-reported in issue #341, 2026-12-13; not re-measured here): acquisition
-    succeeded, 4,608 sealed members, zero rejected, independent verify succeeded, manifest VERIFIED,
-    holdout excluded; MEASURED elapsed 184.8 s, database growth 7,012,352 bytes; EXPORT_MEASURED
-    catalogue growth 32,768 bytes; export verification passed, reconciled=true, OHLCV 1440,
-    REFERENCE_PRICE 2880, OPEN_INTEREST 288, T1_RETROSPECTIVE, market_knowledge_at NULL. Neon console showed
-    project storage 51.77 MB after the pilot (owner-supplied; a displayed reading that may be
-    delayed, not proof of zero growth or of expansion capacity). PENDING, do not treat as done:
-    temporary writer cleanup, Neon owner-password rotation,
-    independent bucket IAM verification. Further days (2026-08-03..08-18 only; 08-19 is refused, it is
-    the holdout boundary) need separate owner terms acceptance and authorization.
+    STARTED 2026-12-14 (owner-directed). First slice: phase2a_campaign_readiness_v1 (pure, offline)
+    defines campaign p2a-c1-daily-swing-breakout-v1 (BTC/ETH/SOL Bybit linear perpetuals, daily/swing,
+    breakout family, buy-and-hold baseline and zero-exposure null control, purged walk-forward on
+    2025-08-20..2026-08-18, holdout untouched) and derives its blockers; ready=False. Key findings: the
+    REST 1-minute database path needs ~7.7 GB for the dev span (52 symbol-days fit the 400 MiB ceiling);
+    daily lookbacks exceed the SDK exact window on 1-minute bars (max 5 days), so a daily-bar authority
+    is required; ETH/SOL archive coverage is not publisher-stated; fees (OR-6), slippage, funding,
+    OR-5 lag, archive rights and every preregistration field are owner decisions. Acquisition runner
+    designed (deploy/cloudrun/README.md 8c), not built.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
   3B_paper_forward_observation: INFRA EXISTS (paper_incubation_v1); no admitted strategy, holdout unopened
@@ -60,29 +67,35 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: CLOUD-TERMINAL-1
+  id: PHASE-2A-1
   goal: >-
-    First hosted terminal on Cloud Run (europe-west1) + Neon PostgreSQL 16 + Cloud Storage
-    evidence volume, GCP free trial (ends 2027-03-11), scale to zero. Assets and the exact
-    owner commands: deploy/cloudrun/README.md (Dockerfile.cloudrun, smoke, provider probe).
-    The OCI VM is gone; the OCI runbooks are historical.
+    First credible daily/swing research campaign for BTC/ETH/SOL at EUR 0, reusing Strategy Lab,
+    the research engine, robustness evaluator and evidence contracts. Readiness and blockers:
+    src/trade_platform/phase2a_campaign_readiness_v1.py.
   status: >-
-    Deployed and accepted 2026-12-12 (see status.1B). Serves the synthetic T0 fixture plus the
-    real T1 series, which is labelled separately with a claim ceiling. Final export verification is
-    CONFIRMED by the owner (2026-12-13). Temporary credential cleanup CONFIRMED by the
-    owner (2026-12-13) for: trade-acquirer and trade-exporter deleted, owner-dsn deleted, phase1b-acquire
-    and phase1b-export deleted; trade-builder, trade-terminal-run, provider-probe and the four runtime
-    secrets intact. NOT yet done or verified: Neon owner password rotation (deferred until the next pilot
-    is completed) and independent verification of the bucket IAM bindings (deploy/cloudrun/README.md
-    section 12 verification commands). Architecture (Cloud Run,
-    Neon, Cloud Storage, dedicated Cloud Build account) is unchanged.
-  operational: login, terminal/strategy-lab/evidence pages, synthetic charts, read-only API, refusal of mutations.
+    Campaign defined and blocked on owner decisions (RIGHTS-ARCHIVE, OR-5, TIMING-CONTRACT,
+    DAILY-BARS, OR-6 fees and slippage, FUNDING, PREREGISTRATION, FORWARD-CAPTURE, SCOPED-WRITER).
+    No provider data acquired, holdout unopened, no strategy admitted.
   blocked: >-
-    Phase 2A coverage beyond the single accepted day needs separate owner authorization.
-    public.bybit.com archive rights stay unresolved; no other provider is used.
+    New acquisition needs per-scope owner authorization and terms acceptance. public.bybit.com
+    archive rights stay unresolved; no other provider is used.
   freeze: >-
-    No new dashboard pages or review surfaces until real data is displayed. Bug, security and
-    CI fixes stay allowed.
+    Research evidence never becomes execution authority. Bug, security and CI fixes stay allowed.
+
+hosted_terminal: >-
+  Cloud Run trade-terminal (europe-west1) + Neon PostgreSQL 16 + Cloud Storage, Free Trial (ends
+  2027-03-11), scale to zero. Keyless deploy and read-only audit workflows operational (WIF provider
+  github-actions). First automated deploy VERIFIED 2026-12-14 23:28 UTC (run 49366832849, source main
+  9d7cd8c, image digest sha256:4582fc25dfde23157ded62904b8aaf6df8625fcd196eeb802f90fa7a2e1781b2,
+  revision trade-terminal-00011-4p6 at 100% traffic, SMOKE_PASS 26 checks). Serves the synthetic T0
+  fixture and the real T1 series with its claim ceiling.
+
+frontend_track: >-
+  UX-1 design foundation and primary experience (owner-directed 2026-12-14; web/ only: design tokens,
+  theme, app shell and navigation, command palette, login, Command Center, Market Chart, Research
+  Terminal; no backend, schema, data or deploy change). One PR, stops at owner review; UX-2
+  research/market pages, UX-3 investing/portfolio/risk/paper, UX-4 data/operations/final consistency
+  follow only after owner acceptance.
 
 blockers:
   data_source: see active_task.blocked.

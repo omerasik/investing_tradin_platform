@@ -387,7 +387,7 @@ The image is portable to any Docker host with the same six environment settings 
 ## 8. GitHub automation (keyless, browser-first; deploy and read-only audit only)
 Status: designed, NOT activated and NOT exercised. Nothing here is approved until you do it. Do the section 12a cleanup first.
 Two workflows, two service accounts, two protected GitHub environments. No key is stored; each run gets a short-lived token.
-Deferred on purpose (separate blocked capability): a job-starting workflow and a scoped Neon writer. Pilot acquisition,
+Deferred on purpose (separate blocked capability; design in 8c): a job-starting workflow and a scoped Neon writer. Pilot acquisition,
 export and verification stay owner-only manual actions (section 11). Before such a runner can exist it needs: a scoped
 writer role instead of the owner DSN, job creation by a trusted reviewed workflow (not five hand-made jobs per day),
 authorization bound to the exact image digest, day and mode, and a replay/overlap guard that covers the whole execution
@@ -443,3 +443,34 @@ existing allowances. The EUR 5 budget is an alert only, not a spending cap; keep
 3. Actions -> General: workflow permissions read-only; fork-PR approval stays on; `main` branch protection stays required. No
    Personal Access Token or key file is created for this.
 4. First runs: `cloudrun-audit` `status`, then `cleanup`. Deploy only with the exact merged main SHA after review.
+
+### 8c. Phase 2A acquisition runner (design only; not built, not activated)
+Answers the prerequisites listed at the top of section 8. Nothing here is approved; building it is a separate PR, and running
+it still needs per-scope owner authorization and provider-terms acceptance.
+
+1. **Scoped writer instead of the owner DSN.** A Neon login `acq_writer`, created by you in the Neon console, with `SELECT` on
+   the schema and `INSERT` only on the eight tables an acquisition writes: `historical_raw_observations`,
+   `historical_normalized_observations`, `historical_ingestion_checkpoints`, `historical_dataset_versions`,
+   `historical_dataset_members`, `historical_ohlcv_volume_semantics`, `crypto_reference_price_observations`,
+   `open_interest_observations`, plus `research_frame_manifests` for the export. No `UPDATE`, `DELETE`, `TRUNCATE` or DDL, no
+   onboarding or feature tables. Basis: a local fixture acquisition (onboarding plus feature materialization) wrote 20 tables
+   with zero updates and zero deletes; without onboarding and features (the pilot's mode) the eight above remain. None of them
+   owns a sequence. Onboarding a new instrument (ETH, SOL) stays an owner-run step. Its DSN lives only in Secret Manager
+   (`acq-writer-dsn`), readable only by the job's own account; the owner password never enters Google Cloud again.
+2. **Authorization is reviewed code, bound to an image digest.** A committed allowlist (one entry per admitted scope: symbol,
+   UTC day, mode, the terms statement, `authorized_by`, `authorized_on`, and your dated Neon storage reading) is baked into the
+   image at the exact main SHA. Adding a scope is a PR you review and merge; nothing else can admit one.
+3. **One fixed-argument job per mode** (`p2a-acquire`, `p2a-export`). Stored args never change; the job processes the oldest
+   admitted scope that is not yet verified, re-verifies it, and stops. The runner identity gets `roles/run.invoker` on those two
+   jobs only (execution without overrides), never `jobsExecutorWithOverrides`. The deploy identity updates the jobs' image
+   through a job-level binding on those two resources only, so it still cannot modify `trade-terminal`.
+4. **Replay and overlap.** Sealed-dataset identity already makes a repeat a no-op; the runner additionally takes the per-window
+   PostgreSQL advisory lock of `scheduled_historical_acquisition_v1`, so two executions can never acquire the same window.
+   Jobs run with one task, `--max-retries=0`, and the existing storage guard and post-acquisition verification.
+5. **Results** come back through the existing `cloudrun-audit` execution read, with the `MEASURED`, `POST_ACQUISITION_VERIFIED`
+   and `EXPORT_*` markers added to its allowlist. No raw data, DSN or private log leaves the project.
+6. **Cost.** Manual dispatch only (no Cloud Scheduler), minutes per run inside the Cloud Run job allowance; check Billing before
+   enabling. Not built until this design is approved.
+
+Implementation items when approved: runner refuses to onboard (owner-only), reads scopes from the baked allowlist, takes the
+advisory lock, and the audit allowlist gains the markers above.
