@@ -231,7 +231,7 @@ for r in objectCreator objectViewer; do gcloud storage buckets remove-iam-policy
 gcloud run jobs delete phase1b-export --region=$REGION --quiet
 ```
 
-## 11. Phase 2A-0 pilot: BTCUSDT 2026-08-02 UTC only (prepared, not executed)
+## 11. Phase 2A-0 pilot: BTCUSDT 2026-08-02 UTC only (executed by the owner 2026-12-13; closed, see issue #341)
 Same utilities, one new day per run. Nothing here runs without your explicit go-ahead and Bybit-terms acceptance.
 The only authorized operational run is **BTCUSDT 2026-08-02**; any other day or more than one day makes `--execute`
 require `--neon-project-storage-mb <console reading>`, which you must read from the Neon console first.
@@ -385,10 +385,13 @@ The image is portable to any Docker host with the same six environment settings 
 `entrypoint.sh`); pick the next free host before the date.
 
 ## 8. GitHub automation (keyless, browser-first; deploy and read-only audit only)
-Status: designed, NOT activated and NOT exercised. Nothing here is approved until you do it. Do the section 12a cleanup first.
+Status: ACTIVE (issue #341). Audit: status run 49345385012 and scoped cleanup run 49348550208 (`CLEANUP_VERIFIED_SCOPED`,
+2026-12-14). Deploy: run 49366832849 (2026-12-14 23:28 UTC), source `9d7cd8c`, revision `trade-terminal-00011-4p6`,
+`SMOKE_PASS` 26/26, approval gate exercised. The actual WIF provider ID is `github-actions` (not `repo` as written in 8a/8b).
+Not activated: any job-starting workflow, scoped Neon writer, Routine or Cloud Scheduler.
 Two workflows, two service accounts, two protected GitHub environments. No key is stored; each run gets a short-lived token.
-Deferred on purpose (separate blocked capability): a job-starting workflow and a scoped Neon writer. Pilot acquisition,
-export and verification stay owner-only manual actions (section 11). Before such a runner can exist it needs: a scoped
+Deferred on purpose (separate blocked capability; design in 8c): a job-starting workflow and a scoped Neon writer. Any authorized
+acquisition, export and verification stays an owner-only manual action (section 11). Before such a runner can exist it needs: a scoped
 writer role instead of the owner DSN, job creation by a trusted reviewed workflow (not five hand-made jobs per day),
 authorization bound to the exact image digest, day and mode, and a replay/overlap guard that covers the whole execution
 (an `--async` start releases workflow concurrency immediately).
@@ -443,3 +446,40 @@ existing allowances. The EUR 5 budget is an alert only, not a spending cap; keep
 3. Actions -> General: workflow permissions read-only; fork-PR approval stays on; `main` branch protection stays required. No
    Personal Access Token or key file is created for this.
 4. First runs: `cloudrun-audit` `status`, then `cleanup`. Deploy only with the exact merged main SHA after review.
+
+### 8c. Phase 2A acquisition runner (design only; not built, not activated)
+Answers the prerequisites listed at the top of section 8. Nothing here is approved or built in PR #343; building it is a
+separate PR, and running it still needs per-scope owner authorization and provider-terms acceptance.
+
+1. **Scoped writer, sized from measured paths.** A Neon login `acq_writer` created by you in the Neon console: `NOINHERIT`, not a
+   member of `neon_superuser` or any owner-like role, owns no object, no `CREATEDB`/`CREATEROLE`. Its grants are the exact
+   tables and columns the runtime actually touches, not a schema-wide `SELECT`: the implementation PR must record them from a
+   real run of acquisition, export, a resumed run after an interrupted checkpoint, and an integrity-conflict refusal (statement
+   logging on a disposable database), then prove each path passes under that role and fails without each grant. Starting point
+   only, from a local fixture run: inserts land in `historical_raw_observations`, `historical_normalized_observations`,
+   `historical_ingestion_checkpoints`, `historical_dataset_versions`, `historical_dataset_members`,
+   `historical_ohlcv_volume_semantics`, `crypto_reference_price_observations`, `open_interest_observations`, and
+   `research_frame_manifests` for the export; zero updates, zero deletes, no owned sequences. No `UPDATE`, `DELETE`, `TRUNCATE`
+   or DDL; onboarding and feature tables are out (onboarding a new instrument stays owner-run). Its DSN lives only in Secret
+   Manager (`acq-writer-dsn`), readable only by the job's runtime account. No owner DSN or owner password in any job.
+2. **Separate identities.** A new job-image updater (for example `trade-acq-updater`) with `roles/run.developer` on the two
+   acquisition jobs only and Service Account User on the job runtime account only. The existing `trade-deployer` keeps exactly
+   its `trade-terminal` rights and gains nothing; the terminal deployer never touches acquisition jobs and vice versa. The
+   runner identity gets `roles/run.invoker` on the two jobs only, never `jobsExecutorWithOverrides`.
+3. **Authorization is reviewed code, bound to an image digest.** A committed, append-only allowlist, one immutable entry per
+   admitted scope (symbol, UTC day, source contract, mode, terms statement, `authorized_by`, `authorized_on`), baked into an image
+   built from the exact main SHA. The job refuses to run unless its own image digest equals the digest the reviewed deploy
+   recorded for that SHA. Changing a scope is a new entry, never an edit.
+4. **One fixed-argument job per mode** (`p2a-acquire`, `p2a-export`). Stored args never change; the job processes the oldest
+   admitted scope that is not yet verified, re-verifies it, and stops.
+5. **Overlap, capacity and replay.** A single global advisory lock across all symbols (one acquisition at a time) in addition to
+   the per-window lock of `scheduled_historical_acquisition_v1`. Before each scope the job reads actual database size
+   (`pg_database_size`) and refuses if the measured growth budget would pass the 400 MiB ceiling; it also requires a fresh dated
+   Neon console reading in the allowlist entry, and stops when either is missing or stale. Replays are no-ops through sealed
+   dataset identity and the checkpoint resume; an integrity conflict fails closed. One task, `--max-retries=0`; at most one
+   owner-dispatched re-run per scope after a reported failure.
+6. **Results** come back through the existing `cloudrun-audit` execution read, with the `MEASURED`, `POST_ACQUISITION_VERIFIED`
+   and `EXPORT_*` markers added to its allowlist. No raw data, DSN or private log leaves the project.
+7. **Cost.** Manual dispatch only (no Cloud Scheduler, no Routine), minutes per run inside the Cloud Run job allowance; check
+   Billing before enabling. Cloud Storage in europe-west1 is not an Always Free region, so any frame storage there draws on the
+   trial credit and must be measured and bounded first.
