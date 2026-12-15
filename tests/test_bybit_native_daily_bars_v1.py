@@ -14,6 +14,7 @@ from trade_platform import bybit_native_daily_bars_v1 as daily
 from trade_platform.research_data_plane_v1 import (
     NATIVE_DAILY_OHLCV_FRAME,
     FrameSchemaV1,
+    ResearchDataPlaneError,
     ResearchFrameStoreV1,
 )
 from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
@@ -116,8 +117,14 @@ class ContractTests(unittest.TestCase):
             "ohlc_bounds_inconsistent": [[good[0][0], good[0][1], "1", *good[0][3:]]],
             "unparseable_turnover": [[*good[0][:6], "NaNx"]],
         }
-        for reason, rows in mutations.items():
-            with self.subTest(reason), self.assertRaisesRegex(daily.NativeDailyBarError, reason):
+        for index, text in enumerate((" 60000.5", "60_000.5", "6E+4", "NaN", "Infinity", "60000.", ".5", "+1",
+                                      "\u0666\u0660\u0660\u0660\u0660")):
+            mutations[f"unparseable_open#{index}"] = [[good[0][0], text, *good[0][2:]]]
+        for index, text in enumerate(("\u00b2", "\u0661\u0667\u0665\u0660")):
+            mutations[f"unparseable_start_time#{index}"] = [[text, *good[0][1:]]]
+        for label, rows in mutations.items():
+            reason = label.split("#")[0]
+            with self.subTest(label), self.assertRaisesRegex(daily.NativeDailyBarError, reason):
                 _parse(_body(rows))
 
     def test_unclosed_bar_and_naive_retrieval_are_refused(self) -> None:
@@ -130,6 +137,19 @@ class ContractTests(unittest.TestCase):
 
 
 class ScopeTests(unittest.TestCase):
+    def test_mutating_a_built_scope_cannot_change_the_canonical_scope(self) -> None:
+        reference = _scope()
+        mutated = _scope()
+        mutated["host_eligibility"]["public_terms_reviewed_2026_12_15"].append("forged acceptance")
+        mutated["host_eligibility"]["status"] = "RESOLVED"
+        mutated["execution_rules"]["retain"].clear()
+        mutated["requests"][0]["params"]["symbol"] = "ETHUSDT"
+        self.assertEqual(_scope(), reference)
+        self.assertEqual(daily.HOST_ELIGIBILITY_V1["status"], "UNRESOLVED")
+        self.assertEqual(len(daily.HOST_ELIGIBILITY_V1["public_terms_reviewed_2026_12_15"]), 4)
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "scope_not_canonical_or_tampered"):
+            daily.verify_acquisition_scope_v1(_rehash(mutated))
+
     def test_btc_first_scope_is_one_exact_bounded_request_and_not_authorized(self) -> None:
         scope = _scope()
         self.assertEqual(scope["symbols"], ["BTCUSDT"])
@@ -228,6 +248,24 @@ class FramePathTests(unittest.TestCase):
         self.assertEqual(queried[0][1], "2025-08-20")
         expected = [(row[0], row[1], row[6], row[7], row[8], row[9], row[13]) for row in rows if row[1] >= "2025-08-20"]
         self.assertEqual(queried, expected)
+
+    def test_realistic_turnover_magnitude_is_stored_exactly_and_overflow_is_refused(self) -> None:
+        # A BTCUSDT daily turnover above 1e10 USDT needs more than the default 28-digit decimal
+        # context at scale 18; the frame column holds up to 20 integer digits.
+        rows = _rows(START, START + timedelta(days=3))
+        rows[0][6] = "25000000000.123456789012345678"
+        manifest = daily.write_daily_bar_frame_v1(self.store, [_response(SMALL_REQUEST, _body(rows))],
+                                                  scope=SMALL, symbol="BTCUSDT", origin=FIXTURE)
+        stored = next(iter(self.store.iter_rows(manifest)))
+        self.assertEqual(stored[11], Decimal("25000000000.123456789012345678"))
+        rows[0][6] = "123456789012345678901.5"
+        with self.assertRaisesRegex(ResearchDataPlaneError, "provider_turnover_exceeds_frame_precision"):
+            daily.write_daily_bar_frame_v1(self.store, [_response(SMALL_REQUEST, _body(rows))],
+                                           scope=SMALL, symbol="BTCUSDT", origin=FIXTURE)
+        rows[0][6] = "1.1234567890123456789"
+        with self.assertRaisesRegex(ResearchDataPlaneError, "provider_turnover_exceeds_frame_scale"):
+            daily.write_daily_bar_frame_v1(self.store, [_response(SMALL_REQUEST, _body(rows))],
+                                           scope=SMALL, symbol="BTCUSDT", origin=FIXTURE)
 
     def test_rewriting_identical_responses_gives_the_identical_frame(self) -> None:
         first = self._write([_response(self.request)])

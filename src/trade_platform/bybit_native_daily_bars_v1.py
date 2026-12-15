@@ -62,7 +62,8 @@ different scope with a new identity and a new owner acceptance.
 Fail-closed rules
 -----------------
 A response is refused on: a non-zero ``retCode``; a category or symbol other than requested;
-a row that is not exactly seven non-empty strings; a non-integer or unaligned ``startTime``;
+a row that is not exactly seven non-empty strings; a ``startTime`` that is not ASCII digits or
+not aligned; a price or amount that is not a plain ASCII decimal;
 a duplicate day; a day outside the request window; a bar not closed by the retrieval
 instant; a bar closing at or after the untouched holdout boundary; any non-finite,
 non-positive price or negative volume/turnover; ``low``/``high`` that do not bound ``open``
@@ -72,8 +73,10 @@ scope window is present exactly once.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -281,7 +284,7 @@ def build_acquisition_scope_v1(
             "new_privileges": "none",
             "holdout_last_admissible_day": LAST_ADMISSIBLE_DAY_V1.isoformat(),
         },
-        "host_eligibility": dict(HOST_ELIGIBILITY_V1),
+        "host_eligibility": copy.deepcopy(HOST_ELIGIBILITY_V1),
         "excluded": list(EXCLUDED_FROM_SCOPE_V1),
         "storage": {
             "frames": "content-addressed Parquet (research_data_plane_v1), one frame per symbol scope",
@@ -317,22 +320,30 @@ def verify_acquisition_scope_v1(scope: Mapping[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _price(text: str, name: str) -> Decimal:
+#: A plain ASCII decimal as Bybit publishes it. ``Decimal()`` alone would also accept
+#: surrounding whitespace, digit-group underscores, exponents, NaN and Infinity.
+_PLAIN_DECIMAL_V1: Final = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+
+
+def _decimal(text: str, name: str) -> Decimal:
+    if not _PLAIN_DECIMAL_V1.fullmatch(text):
+        raise NativeDailyBarError(f"unparseable_{name}")
     try:
-        value = Decimal(text)
-    except InvalidOperation as error:
+        return Decimal(text)
+    except InvalidOperation as error:  # pragma: no cover - the pattern admits only valid decimals
         raise NativeDailyBarError(f"unparseable_{name}") from error
-    if not value.is_finite() or value <= 0:
+
+
+def _price(text: str, name: str) -> Decimal:
+    value = _decimal(text, name)
+    if value <= 0:
         raise NativeDailyBarError(f"non_positive_or_non_finite_{name}")
     return value
 
 
 def _amount(text: str, name: str) -> Decimal:
-    try:
-        value = Decimal(text)
-    except InvalidOperation as error:
-        raise NativeDailyBarError(f"unparseable_{name}") from error
-    if not value.is_finite() or value < 0:
+    value = _decimal(text, name)
+    if value < 0:
         raise NativeDailyBarError(f"negative_or_non_finite_{name}")
     return value
 
@@ -372,7 +383,7 @@ def parse_daily_kline_page_v1(
         if (not isinstance(row, list) or len(row) != ROW_FIELDS_V1
                 or not all(isinstance(cell, str) and cell.strip() for cell in row)):
             raise NativeDailyBarError("unexpected_kline_row_shape")
-        if not row[0].isdigit():
+        if not (row[0].isascii() and row[0].isdigit()):
             raise NativeDailyBarError("unparseable_start_time")
         start_ms = int(row[0])
         if start_ms % DAY_MILLIS:
