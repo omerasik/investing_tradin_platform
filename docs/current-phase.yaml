@@ -35,15 +35,26 @@ status:
     project IAM; inherited IAM not verified). Neon owner-password reset owner-reported only. Neon
     console 51.77 MB is a displayed reading, not proof of growth or capacity.
   2A_credible_research_pipeline: >-
-    STARTED 2026-12-14 (owner-directed). First slice: phase2a_campaign_readiness_v1 (pure, offline)
-    defines campaign p2a-c1-daily-swing-breakout-v1 (BTC/ETH/SOL Bybit linear perpetuals, daily/swing,
-    breakout family, buy-and-hold baseline and zero-exposure null control, purged walk-forward on
-    2025-08-20..2026-08-18, holdout untouched) and derives its blockers; ready=False. Key findings: the
-    REST 1-minute database path needs ~7.7 GB for the dev span (52 symbol-days fit the 400 MiB ceiling);
-    daily lookbacks exceed the SDK exact window on 1-minute bars (max 5 days), so a daily-bar authority
-    is required; ETH/SOL archive coverage is not publisher-stated; fees (OR-6), slippage, funding,
-    OR-5 lag, archive rights and every preregistration field are owner decisions. Acquisition runner
-    designed (deploy/cloudrun/README.md 8c), not built.
+    STARTED 2026-12-14 (owner-directed). First slice: phase2a_campaign_readiness_v1 (pure, offline
+    blocker inventory, not an execution gate; no ready flag) defines campaign
+    p2a-c1-daily-swing-breakout-v1 (BTC/ETH/SOL Bybit linear perpetuals, daily/swing, breakout family,
+    buy-and-hold baseline and zero-exposure null control, purged walk-forward on 2025-08-20..2026-08-18,
+    holdout untouched) and lists its blockers per stage (each stage requires the previous one). Key
+    findings: the REST 1-minute database path needs about 2.56 GB per symbol and 7.69 GB for the three
+    symbols over the 364-day span, far beyond the 400 MiB ceiling (52 symbol-days is illustrative only:
+    the 51.77 MB console reading is displayed, possibly delayed, not verified capacity); daily
+    lookbacks exceed the SDK exact window on 1-minute bars (max 5 days), so a daily-bar source contract
+    is structurally required; fees clear only through a canonical VERIFIED assess_account_fees_v1
+    result bound to the campaign period; ETH/SOL archive coverage is not publisher-stated. The
+    consolidated owner decision packet (recommendation, provenance, alternatives per item) is
+    owner_decisions_v1. Acquisition runner design in deploy/cloudrun/README.md 8c; not built.
+  2A_next_slice_proposal: >-
+    PROPOSAL, not owner approval (architect review on PR #343, 2026-12-15): evaluate native Bybit
+    daily UTC klines (GET /v5/market/kline interval D; 240 only if justified) under a distinct source
+    contract, T1, no performance claims; separately evaluate archive-derived T2 and forward capture.
+    Reuse Parquet/DuckDB frames and manifests; PostgreSQL for catalogue and results only. Compare a
+    conservative storage/compute estimate with a measured fixture size. No external calls before
+    per-scope terms acceptance and owner approval; no holdout data; no new cloud resources.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
   3B_paper_forward_observation: INFRA EXISTS (paper_incubation_v1); no admitted strategy, holdout unopened
@@ -70,11 +81,12 @@ active_task:
   id: PHASE-2A-1
   goal: >-
     First credible daily/swing research campaign for BTC/ETH/SOL at EUR 0, reusing Strategy Lab,
-    the research engine, robustness evaluator and evidence contracts. Readiness and blockers:
-    src/trade_platform/phase2a_campaign_readiness_v1.py.
+    the research engine, robustness evaluator and evidence contracts. Blocker inventory and decision
+    packet: src/trade_platform/phase2a_campaign_readiness_v1.py.
   status: >-
-    Campaign defined and blocked on owner decisions (RIGHTS-ARCHIVE, OR-5, TIMING-CONTRACT,
-    DAILY-BARS, OR-6 fees and slippage, FUNDING, PREREGISTRATION, FORWARD-CAPTURE, SCOPED-WRITER).
+    Campaign defined and blocked. Decisions before the next slice: DAILY-BARS, PUBLIC-REST-SCOPE,
+    DAILY-EXECUTION-TIMING, OR-6 fees and slippage, FUNDING, PREREGISTRATION. Deferred until evidence
+    or verified cost: OR-5, RIGHTS-ARCHIVE, TIMING-CONTRACT, FORWARD-CAPTURE, SCOPED-WRITER.
     No provider data acquired, holdout unopened, no strategy admitted.
   blocked: >-
     New acquisition needs per-scope owner authorization and terms acceptance. public.bybit.com
