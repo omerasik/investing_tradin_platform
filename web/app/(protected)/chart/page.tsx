@@ -153,8 +153,11 @@ export default async function ChartPage({
         title="Market Chart"
         subtitle={synthetic && catalog.every(isSyntheticSeries) ? "Generated research bars from one exact catalogued fixture. No market prices."
           : "Historical research bars from one exact catalogued frame, with the claim those bars can support. Never live prices."}
-        status={selected ? "AVAILABLE" : catalogResult.state === "AVAILABLE" ? "UNAVAILABLE" : catalogResult.state}
-        statusLabel={selected ? "Series available" : undefined}
+        // Page state only: authority states are unchanged. Several verified real datasets need the
+        // operator's choice, which is not the same as nothing being available.
+        status={selected ? "AVAILABLE" : emptyState === "SELECTION_NEEDED" ? "SELECTION_REQUIRED"
+          : catalogResult.state === "AVAILABLE" ? "UNAVAILABLE" : catalogResult.state}
+        statusLabel={selected ? "Series available" : emptyState === "SELECTION_NEEDED" ? "SELECTION REQUIRED" : undefined}
         meta={selected ? <Badge mono title="The strongest claim these bars can support">CLAIM CEILING: {selected.tier_ceiling}</Badge> : undefined}
         asOf={ctx.evidenceTime}
       />
@@ -162,7 +165,8 @@ export default async function ChartPage({
       <ResearchWorkflowNav current="chart" hrefs={{terminal: `/terminal?${terminalQuery(selection)}`,
         chart: selected ? chartHref(selected.manifest_hash, timeframe, params?.end) : null,
         "strategy-lab": strategyLabHref(selection.paperStudy, selection.paperTrial, selection),
-        validation: `/terminal?${terminalQuery(selection)}#validation`}} />
+        validation: `/terminal?${terminalQuery(selection)}#validation`}}
+        notes={emptyState === "SELECTION_NEEDED" ? {chart: "Choose a dataset below"} : undefined} />
 
       <article className="ui mb-4 min-w-0 overflow-hidden rounded-lg border border-line bg-surface" aria-label="Market Chart">
         {/* Toolbar: what is charted, and the controls that change it. */}

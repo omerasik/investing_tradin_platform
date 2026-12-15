@@ -3,8 +3,10 @@ import { RESEARCH_WORKFLOW, type ResearchWorkflowStep } from "./research-workflo
 import { cn } from "../lib/cn";
 
 /** The workflow stepper at the top of each research screen: where you are and where to go next. */
-export function ResearchWorkflowNav({ current, hrefs = {} }: { current: ResearchWorkflowStep["id"];
-  hrefs?: Partial<Record<ResearchWorkflowStep["id"], string | null>> }) {
+export function ResearchWorkflowNav({ current, hrefs = {}, notes = {} }: { current: ResearchWorkflowStep["id"];
+  hrefs?: Partial<Record<ResearchWorkflowStep["id"], string | null>>;
+  /** Why a step without a link has none, when that is more precise than "unavailable". */
+  notes?: Partial<Record<ResearchWorkflowStep["id"], string>> }) {
   const currentIndex = RESEARCH_WORKFLOW.findIndex((step) => step.id === current);
   return (
     <nav aria-label="Research workflow" className="research-workflow mb-4">
@@ -22,7 +24,7 @@ export function ResearchWorkflowNav({ current, hrefs = {} }: { current: Research
                 <span className="research-workflow-label truncate text-xs font-semibold">{index + 1}. {step.label}</span>
               </span>
               <span className="research-workflow-kind mt-0.5 block truncate pl-7 text-2xs text-fg-subtle">
-                {href === null ? "Unavailable for this selection" : step.kind}
+                {href === null ? notes[step.id] ?? "Unavailable for this selection" : step.kind}
               </span>
             </>
           );
