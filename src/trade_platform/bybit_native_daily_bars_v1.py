@@ -130,6 +130,23 @@ HOST_ELIGIBILITY_V1: Final = {
                 "supports 'Connect to Third-Party Applications' for API broker users)."),
     "source": "https://bybit-exchange.github.io/docs/v5/guide",
     "retrieved_on": "2026-12-14",
+    "public_terms_reviewed_2026_12_15": [
+        (
+            "announcements.bybit.com notice of 2026-06-29: access to certain Bybit Global services is progressively "
+            "limited for residents of 28 EEA countries (not Malta), who are directed to Bybit EU; API and market "
+            "data are not addressed"
+        ),
+        (
+            "bybit.com Service-Restricted-Countries: EEA and Belgium are not listed; the page does not say whether "
+            "it covers website or API access"
+        ),
+        "bybit.com API Terms (legal/service-specific-terms/API-Terms): text not machine-readable here; unread",
+        (
+            "a bybit.com Terms and Conditions PDF effective 2026-10-16 (entity naming unclear) forbids automated "
+            "harvesting and scraping of Site content, limits use to own account or internal business purposes, "
+            "and forbids further distribution without consent; applicability to an EEA resident not established"
+        ),
+    ],
     "question": ("May an EEA (Belgium) resident owner use unauthenticated public market data from "
                  "api.bybit.com for private research? Successful HTTP is not permission."),
     "rule": "no silent host or source switch; a different host or source is a new scope and acceptance",
@@ -471,3 +488,32 @@ def query_daily_bars_v1(
     finally:
         connection.close()
     return [(str(r[0]), str(r[1]), r[2], r[3], r[4], r[5], str(r[6])) for r in rows]
+
+
+AUTHORIZATION_SCHEMA_VERSION_V1: Final = "bybit-native-daily-authorization-request-v1"
+
+
+def build_authorization_request_v1(scope: Mapping[str, Any]) -> dict[str, Any]:
+    """The owner authorization record for one verified scope, with every owner field unfilled.
+
+    It grants nothing: it lists what the owner must state before any request may run.
+    """
+    canonical = verify_acquisition_scope_v1(scope)
+    body = {
+        "schema_version": AUTHORIZATION_SCHEMA_VERSION_V1,
+        "scope_sha256": canonical["scope_sha256"],
+        "requests": [{"request_sha256": item["request_sha256"], "method": item["method"], "host": item["host"],
+                      "path": item["path"], "params": item["params"], "expected_rows": item["expected_rows"],
+                      "max_response_bytes": item["max_response_bytes"]} for item in canonical["requests"]],
+        "claim_if_executed": {"evidence_tier": PROVIDER_EVIDENCE_TIER_V1, "claim_ceiling": PROVIDER_CLAIM_CEILING_V1},
+        "owner_must_state": {
+            "host_eligibility_determination": "REQUIRED (permitted for an EEA resident, with its source)",
+            "terms_reviewed": "REQUIRED (document, version or effective date, read on)",
+            "terms_accepted_for_exactly_this_scope": "REQUIRED",
+            "authorized_by": "REQUIRED",
+            "authorized_on": "REQUIRED",
+        },
+        "still_required_after_owner_statement": ["a reviewed runner meeting the scope's execution_rules (not built)"],
+        "status": "AWAITING_OWNER_NOT_AUTHORIZED",
+    }
+    return {**body, "authorization_request_sha256": _sha(body)}

@@ -292,5 +292,24 @@ class FramePathTests(unittest.TestCase):
             daily.query_daily_bars_v1(self.store, other, start_day=START, end_day=END)
 
 
+class AuthorizationRequestTests(unittest.TestCase):
+    def test_request_binds_the_verified_scope_and_leaves_every_owner_field_unfilled(self) -> None:
+        scope = _scope()
+        record = daily.build_authorization_request_v1(scope)
+        self.assertEqual(record["scope_sha256"], scope["scope_sha256"])
+        self.assertEqual([item["request_sha256"] for item in record["requests"]],
+                         [item["request_sha256"] for item in scope["requests"]])
+        self.assertEqual(record["status"], "AWAITING_OWNER_NOT_AUTHORIZED")
+        self.assertTrue(all(value.startswith("REQUIRED") for value in record["owner_must_state"].values()))
+        self.assertIn("host_eligibility_determination", record["owner_must_state"])
+        self.assertEqual(record, daily.build_authorization_request_v1(scope))
+        self.assertEqual(scope["host_eligibility"]["status"], "UNRESOLVED")
+        self.assertEqual(len(scope["host_eligibility"]["public_terms_reviewed_2026_12_15"]), 4)
+
+    def test_tampered_scope_gets_no_authorization_request(self) -> None:
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "scope_not_canonical_or_tampered"):
+            daily.build_authorization_request_v1({**_scope(), "authorization": "AUTHORIZED"})
+
+
 if __name__ == "__main__":
     unittest.main()
