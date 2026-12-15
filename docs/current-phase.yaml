@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-14
+updated: 2026-12-15
 
 # Phase naming. The delivery order is the "Consolidated delivery plan
 # (2026-12-03)" section of MASTER_ROADMAP.md: phases 1A, 1B, 2A, 2B, 3A, 3B, 4.
@@ -58,7 +58,13 @@ status:
     provider responses (T1 at most) need a reviewed, authorized runner that does not exist. Host
     eligibility UNRESOLVED: Bybit's V5 guide directs EEA users to api.bybit.eu; public terms read
     2026-12-15 do not establish EEA eligibility. build_authorization_request_v1 emits the hashed
-    owner authorization packet (AWAITING_OWNER_NOT_AUTHORIZED). No provider call made. Neon catalogue registration of the new frame kind needs a later migration
+    owner authorization packet (AWAITING_OWNER_NOT_AUTHORIZED). No provider call made. Owner
+    2026-12-15: Bybit Global stays unauthorized; Binance Vision is the preferred alternative.
+    binance_vision_um_daily_bars_v1 is a distinct offline contract (binance-vision-um-daily-kline-v1,
+    USD-M 1d archive files with publisher CHECKSUM; 36 files / 72 GETs for BTC, no file reaches the
+    holdout month) with the Dataset Terms v1.0 rights record OWNER_CONFIRMATION_REQUIRED (clause 4.1
+    personal non-production research fit; EEA eligibility under the Binance Terms of Use). T0
+    fixtures only; no download, no substitution. Neon catalogue registration of the new frame kind needs a later migration
     (research_frame_manifests CHECK) plus a terminal schema pin bump; deferred.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
