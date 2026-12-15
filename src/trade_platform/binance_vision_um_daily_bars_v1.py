@@ -128,7 +128,7 @@ RIGHTS_V1: Final = {
     "terms_version": "1.0",
     "terms_last_updated": "2026-08-26",
     "terms_read_on": "2026-12-15",
-    "terms_text_sha256": "99c4921dbe023cd68c1a447775707d621453cc78aec6ac0bfe2e6c06a5114ee0",
+    "terms_text_sha256": "99c4921dbe023cd68c1a447775707d621453cc78aec6ac0bfe2e6c06a5114ee0",  # pragma: allowlist secret
     "provider_entity": "NEST EXCHANGE LIMITED (ADGM, FSRA), clause 1.3",
     "licence": "CC BY-NC-SA 4.0 (clause 3.1); bound on downloading, caching, querying or utilizing (3.2)",
     "permitted_use_clause_4_1": "algorithmic historical backtesting for purely personal non-production research",
