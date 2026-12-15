@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import tempfile
 import unittest
@@ -10,11 +11,16 @@ from decimal import Decimal
 from pathlib import Path
 
 from trade_platform import bybit_native_daily_bars_v1 as daily
-from trade_platform.research_data_plane_v1 import T1_NATIVE_DAILY_OHLCV_FRAME, ResearchFrameStoreV1
+from trade_platform.research_data_plane_v1 import (
+    NATIVE_DAILY_OHLCV_FRAME,
+    FrameSchemaV1,
+    ResearchFrameStoreV1,
+)
 from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
 
 RETRIEVED = datetime(2026, 12, 1, 12, tzinfo=UTC)
 START, END = date(2025, 6, 26), date(2026, 8, 18)
+FIXTURE = daily.ORIGIN_SYNTHETIC_FIXTURE
 
 
 def _millis(day: date) -> str:
@@ -38,8 +44,28 @@ def _body(rows, *, symbol="BTCUSDT", category="linear", ret_code=0) -> bytes:
     return json.dumps(payload, separators=(",", ":")).encode()
 
 
-def _parse(body: bytes, *, start=START, end=END, retrieved=RETRIEVED, symbol="BTCUSDT"):
-    return daily.parse_daily_kline_page_v1(body, symbol=symbol, start_day=start, end_day=end, retrieved_at=retrieved)
+def _scope(**kwargs):
+    return daily.build_acquisition_scope_v1(**kwargs)
+
+
+def _response(request, body=None, retrieved=RETRIEVED):
+    if body is None:
+        body = _body(_rows(date.fromisoformat(request["first_day"]), date.fromisoformat(request["last_day"])),
+                     symbol=request["params"]["symbol"])
+    return daily.RecordedResponseV1(request["request_sha256"], retrieved, body)
+
+
+def _rehash(scope):
+    body = {key: value for key, value in scope.items() if key != "scope_sha256"}
+    return {**body, "scope_sha256": daily._sha(body)}
+
+
+SMALL = _scope(start_day=START, end_day=START + timedelta(days=3))
+SMALL_REQUEST = SMALL["requests"][0]
+
+
+def _parse(body: bytes, *, request=SMALL_REQUEST, retrieved=RETRIEVED):
+    return daily.parse_daily_kline_page_v1(body, request=request, retrieved_at=retrieved)
 
 
 class ContractTests(unittest.TestCase):
@@ -50,14 +76,14 @@ class ContractTests(unittest.TestCase):
         self.assertEqual((daily.PROPOSED_END_DAY_V1 - daily.PROPOSED_START_DAY_V1).days + 1, 419)
 
     def test_a_valid_reverse_sorted_page_parses_to_ascending_closed_days(self) -> None:
+        request = _scope()["requests"][0]
         body = _body(_rows(START, END))
-        page = _parse(body)
+        page = _parse(body, request=request)
         self.assertEqual(len(page.bars), 419)
         self.assertEqual([bar.utc_day for bar in page.bars][:2], [START, START + timedelta(days=1)])
         self.assertEqual(page.bars[0].open, Decimal("60000.5"))
         self.assertEqual(page.bars[-1].bar_close_at, datetime(2026, 8, 19, tzinfo=UTC))
-        self.assertEqual(page.raw_page_bytes, len(body))
-        self.assertEqual(len(page.raw_page_sha256), 64)
+        self.assertEqual((page.raw_page_bytes, page.request_sha256), (len(body), request["request_sha256"]))
 
     def test_page_level_refusals(self) -> None:
         rows = _rows(START, START + timedelta(days=3))
@@ -66,13 +92,15 @@ class ContractTests(unittest.TestCase):
             "category_or_symbol_mismatch": _body(rows, symbol="ETHUSDT"),
             "response_not_json": b"<html>",
             "response_exceeds_byte_bound": b" " * (daily.MAX_RESPONSE_BYTES_V1 + 1),
+            "unexpected_result_shape": json.dumps({"retCode": 0, "result": {}}).encode(),
         }
-        cases["unexpected_result_shape"] = json.dumps({"retCode": 0, "result": {}}).encode()
         for reason, body in cases.items():
             with self.subTest(reason), self.assertRaisesRegex(daily.NativeDailyBarError, reason):
                 _parse(body)
         with self.assertRaisesRegex(daily.NativeDailyBarError, "category_or_symbol_mismatch"):
             _parse(_body(rows, category="inverse"))
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "request_malformed"):
+            _parse(_body(rows), request={"params": {}})
 
     def test_row_level_refusals(self) -> None:
         good = _rows(START, START + timedelta(days=2))
@@ -92,124 +120,176 @@ class ContractTests(unittest.TestCase):
             with self.subTest(reason), self.assertRaisesRegex(daily.NativeDailyBarError, reason):
                 _parse(_body(rows))
 
-    def test_unclosed_bar_is_refused(self) -> None:
-        last = START + timedelta(days=2)
+    def test_unclosed_bar_and_naive_retrieval_are_refused(self) -> None:
+        last = START + timedelta(days=3)
         retrieved = datetime.combine(last, datetime.min.time(), tzinfo=UTC) + timedelta(hours=5)
         with self.assertRaisesRegex(daily.NativeDailyBarError, "bar_not_closed_at_retrieval"):
-            _parse(_body(_rows(START, last)), end=last, retrieved=retrieved)
-
-    def test_windows_reaching_the_holdout_and_foreign_symbols_are_refused(self) -> None:
-        with self.assertRaisesRegex(daily.NativeDailyBarError, "window_reaches_untouched_holdout"):
-            _parse(_body([]), end=date(2026, 8, 19))
-        with self.assertRaisesRegex(daily.NativeDailyBarError, "symbol_outside_closed_universe"):
-            _parse(_body([], symbol="DOGEUSDT"), symbol="DOGEUSDT")
+            _parse(_body(_rows(START, last)), retrieved=retrieved)
         with self.assertRaisesRegex(daily.NativeDailyBarError, "retrieved_at_requires_timezone"):
             _parse(_body([]), retrieved=RETRIEVED.replace(tzinfo=None))
+
+
+class ScopeTests(unittest.TestCase):
+    def test_btc_first_scope_is_one_exact_bounded_request_and_not_authorized(self) -> None:
+        scope = _scope()
+        self.assertEqual(scope["symbols"], ["BTCUSDT"])
+        self.assertEqual(scope["request_count"], 1)
+        request = scope["requests"][0]
+        self.assertEqual((request["method"], request["host"], request["path"]), ("GET", "api.bybit.com", "/v5/market/kline"))
+        self.assertEqual(request["params"], {"category": "linear", "symbol": "BTCUSDT", "interval": "D",
+                                             "start": "1750896000000", "end": "1787097599999", "limit": "1000"})
+        self.assertEqual(request["expected_rows"], 419)
+        self.assertEqual(request["request_sha256"],
+                         daily._sha({key: value for key, value in request.items() if key != "request_sha256"}))
+        self.assertEqual(scope["max_total_response_bytes"], 262_144)
+        self.assertEqual(scope["authorization"], "NOT_AUTHORIZED")
+        self.assertIn("/v5/market/mark-price-kline", scope["excluded"])
+        self.assertIn("/v5/market/funding/history", scope["excluded"])
+        self.assertEqual(scope, _scope())
+        self.assertEqual(daily.verify_acquisition_scope_v1(scope), scope)
+
+    def test_runner_rules_and_unresolved_eea_eligibility_are_part_of_the_scope(self) -> None:
+        scope = _scope()
+        rules = scope["execution_rules"]
+        self.assertEqual((rules["automatic_retries"], rules["follow_redirects"], rules["accept_status"]), (0, False, 200))
+        self.assertEqual(rules["streamed_byte_cap"], daily.MAX_RESPONSE_BYTES_V1)
+        self.assertIn("raw response bytes", rules["retain"])
+        self.assertIn("403", rules["refuse"])
+        self.assertEqual(scope["host_eligibility"]["status"], "UNRESOLVED")
+        self.assertIn("api.bybit.eu", scope["host_eligibility"]["finding"])
+        self.assertTrue(any("host eligibility" in item for item in scope["requires"]))
+
+    def test_expansion_follows_btc_eth_sol_priority(self) -> None:
+        scope = _scope(symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"))
+        self.assertEqual([item["params"]["symbol"] for item in scope["requests"]], ["BTCUSDT", "ETHUSDT", "SOLUSDT"])
+        self.assertEqual(scope["expected_rows_total"], 3 * 419)
+        self.assertNotEqual(scope["scope_sha256"], _scope()["scope_sha256"])
+        for symbols, reason in ((("ETHUSDT", "BTCUSDT"), "priority"), ((), "empty"),
+                                (("BTCUSDT", "BTCUSDT"), "duplicated"), (("DOGEUSDT",), "priority")):
+            with self.subTest(symbols), self.assertRaisesRegex(daily.NativeDailyBarError, reason):
+                _scope(symbols=symbols)
+
+    def test_long_windows_split_into_bounded_pages_and_the_holdout_is_refused(self) -> None:
+        scope = _scope(start_day=date(2023, 1, 1))
+        self.assertEqual(scope["request_count"], 2)
+        self.assertEqual([item["expected_rows"] for item in scope["requests"]], [1000, scope["days_per_symbol"] - 1000])
+        self.assertEqual(scope["requests"][1]["first_day"], "2025-09-27")
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "window_reaches_untouched_holdout"):
+            _scope(end_day=date(2026, 8, 19))
+
+    def test_forged_or_tampered_scopes_are_refused_even_with_recomputed_hashes(self) -> None:
+        scope = _scope()
+        eu_host = copy.deepcopy(scope)
+        eu_host["requests"][0]["host"] = "api.bybit.eu"
+        request = {key: value for key, value in eu_host["requests"][0].items() if key != "request_sha256"}
+        eu_host["requests"][0]["request_sha256"] = daily._sha(request)
+        widened = copy.deepcopy(scope)
+        widened["requests"][0]["params"]["interval"] = "1"
+        authorized = {**scope, "authorization": "AUTHORIZED"}
+        eligible = {**scope, "host_eligibility": {**scope["host_eligibility"], "status": "RESOLVED"}}
+        for name, forged in (("host", _rehash(eu_host)), ("interval", _rehash(widened)),
+                             ("authorization", _rehash(authorized)), ("eligibility", _rehash(eligible)),
+                             ("hash", {**scope, "scope_sha256": "0" * 64})):
+            with self.subTest(name), self.assertRaisesRegex(daily.NativeDailyBarError, "scope_not_canonical_or_tampered"):
+                daily.verify_acquisition_scope_v1(forged)
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "scope_malformed"):
+            daily.verify_acquisition_scope_v1({"symbols": ["BTCUSDT"]})
 
 
 class FramePathTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.store = ResearchFrameStoreV1(Path(self._tmp.name))
-        self.scope = daily.build_acquisition_scope_v1()
+        self.scope = _scope()
+        self.request = self.scope["requests"][0]
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _write(self, pages, start=START, end=END):
-        return daily.write_daily_bar_frame_v1(self.store, pages, symbol="BTCUSDT", start_day=start, end_day=end,
-                                              scope_sha256=self.scope["scope_sha256"])
+    def _write(self, responses, *, scope=None, symbol="BTCUSDT", origin=FIXTURE):
+        return daily.write_daily_bar_frame_v1(self.store, responses, scope=scope or self.scope, symbol=symbol,
+                                              origin=origin)
 
-    def test_complete_scope_writes_a_verified_t1_frame_readable_through_duckdb(self) -> None:
-        page = _parse(_body(_rows(START, END)))
-        manifest = self._write([page])
+    def test_complete_fixture_scope_writes_a_verified_t0_frame_readable_through_duckdb(self) -> None:
+        manifest = self._write([_response(self.request)])
         self.store.verify(manifest)
-        self.assertEqual(manifest.frame_kind, T1_NATIVE_DAILY_OHLCV_FRAME.kind)
+        self.assertEqual(manifest.frame_kind, NATIVE_DAILY_OHLCV_FRAME.kind)
         self.assertEqual(manifest.row_count, 419)
-        self.assertEqual(manifest.lineage["evidence_tier"], "T1_RETROSPECTIVE")
-        self.assertEqual(manifest.lineage["claim_ceiling"], "DESCRIPTIVE_ONLY_NO_PERFORMANCE_CLAIM")
+        self.assertEqual(manifest.lineage["data_origin"], "SYNTHETIC_FIXTURE")
+        self.assertEqual(manifest.lineage["evidence_tier"], "T0_SYNTHETIC")
+        self.assertEqual(manifest.lineage["claim_ceiling"], "SYNTHETIC_FIXTURE_NO_MARKET_CLAIM")
         self.assertEqual(manifest.lineage["acquisition_scope_sha256"], self.scope["scope_sha256"])
+        self.assertEqual([page["request_sha256"] for page in manifest.lineage["pages"]], [self.request["request_sha256"]])
         rows = list(self.store.iter_rows(manifest))
-        self.assertTrue(all(row[4] is None for row in rows))  # market_knowledge_at
+        self.assertTrue(all(row[4] is None and row[13] == "SYNTHETIC_FIXTURE" for row in rows))
+        self.assertTrue(all(row[14] == self.request["request_sha256"] for row in rows))
         queried = daily.query_daily_bars_v1(self.store, manifest, start_day=date(2025, 8, 20), end_day=END)
         self.assertEqual(len(queried), 364)
         self.assertEqual(queried[0][1], "2025-08-20")
-        expected = [(row[0], row[1], row[6], row[7], row[8], row[9]) for row in rows if row[1] >= "2025-08-20"]
+        expected = [(row[0], row[1], row[6], row[7], row[8], row[9], row[13]) for row in rows if row[1] >= "2025-08-20"]
         self.assertEqual(queried, expected)
 
-    def test_rewriting_identical_pages_gives_the_identical_frame(self) -> None:
-        body = _body(_rows(START, END))
-        first, second = self._write([_parse(body)]), self._write([_parse(body)])
-        self.assertEqual(first.manifest_hash, second.manifest_hash)
-        self.assertEqual(first.logical_content_hash, second.logical_content_hash)
+    def test_rewriting_identical_responses_gives_the_identical_frame(self) -> None:
+        first = self._write([_response(self.request)])
+        second = self._write([_response(self.request)])
+        self.assertEqual((first.manifest_hash, first.logical_content_hash),
+                         (second.manifest_hash, second.logical_content_hash))
 
     def test_measured_fixture_frame_is_small(self) -> None:
-        manifest = self._write([_parse(_body(_rows(START, END)))])
+        manifest = self._write([_response(self.request)])
         self.assertLess(manifest.total_bytes, 64 * 1024)  # 419 symbol-days, measured well under 64 KiB
 
-    def test_incomplete_duplicated_or_foreign_pages_are_refused(self) -> None:
+    def test_multi_request_scope_needs_exactly_its_own_pages(self) -> None:
+        scope = _scope(start_day=date(2023, 1, 1))
+        first, second = (_response(request) for request in scope["requests"])
+        manifest = self._write([second, first], scope=scope)
+        self.assertEqual(manifest.row_count, scope["days_per_symbol"])
+        for responses in ([first], [first, first, second], [first, second, _response(self.request)]):
+            with self.subTest(len(responses)), self.assertRaisesRegex(
+                    daily.NativeDailyBarError, "responses_do_not_match_scope_requests_exactly"):
+                self._write(responses, scope=scope)
+
+    def test_responses_bound_to_another_scope_or_window_are_refused(self) -> None:
+        other_window = _scope(start_day=date(2025, 7, 1))["requests"][0]
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "responses_do_not_match_scope_requests_exactly"):
+            self._write([_response(other_window)])
+        forged = daily.RecordedResponseV1("f" * 64, RETRIEVED, _body(_rows(START, END)))
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "responses_do_not_match_scope_requests_exactly"):
+            self._write([forged])
+
+    def test_body_is_re_parsed_against_its_request_at_the_writer(self) -> None:
+        eth_body = _body(_rows(START, END), symbol="ETHUSDT")
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "category_or_symbol_mismatch"):
+            self._write([_response(self.request, body=eth_body)])
         gap = [row for index, row in enumerate(_rows(START, END)) if index != 10]
         with self.assertRaisesRegex(daily.NativeDailyBarError, "scope_incomplete_missing_utc_days"):
-            self._write([_parse(_body(gap))])
-        self.assertEqual(daily.missing_days_v1([_parse(_body(gap))], start_day=START, end_day=END),
-                         [START + timedelta(days=10)])
-        half = START + timedelta(days=200)
-        first = _parse(_body(_rows(START, half)), end=half)
-        overlap = _parse(_body(_rows(half, END)), start=half)
-        with self.assertRaisesRegex(daily.NativeDailyBarError, "duplicate_utc_day_across_pages"):
-            self._write([first, overlap])
-        eth = _parse(_body(_rows(START, END), symbol="ETHUSDT"), symbol="ETHUSDT")
-        with self.assertRaisesRegex(daily.NativeDailyBarError, "pages_missing_or_for_another_symbol"):
-            self._write([eth])
-        with self.assertRaisesRegex(daily.NativeDailyBarError, "pages_missing_or_for_another_symbol"):
-            self._write([])
+            self._write([_response(self.request, body=_body(gap))])
+
+    def test_symbol_scope_and_origin_are_enforced(self) -> None:
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "symbol_not_in_scope"):
+            self._write([_response(self.request)], symbol="ETHUSDT")
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "scope_not_canonical_or_tampered"):
+            self._write([_response(self.request)], scope={**self.scope, "authorization": "AUTHORIZED"})
+        for origin in (daily.ORIGIN_RECORDED_PROVIDER_RESPONSE, "anything"):
+            with self.subTest(origin), self.assertRaisesRegex(
+                    daily.NativeDailyBarError, "provider_origin_requires_reviewed_authorized_runner_not_built"):
+                self._write([_response(self.request)], origin=origin)
+        three = _scope(symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"))
+        eth_request = three["requests"][1]
+        manifest = self._write([_response(eth_request)], scope=three, symbol="ETHUSDT")
+        self.assertEqual(manifest.lineage["symbol"], "ETHUSDT")
+        with self.assertRaisesRegex(daily.NativeDailyBarError, "responses_do_not_match_scope_requests_exactly"):
+            self._write([_response(eth_request)], scope=three, symbol="BTCUSDT")
 
     def test_query_refuses_the_holdout_and_other_frame_kinds(self) -> None:
-        manifest = self._write([_parse(_body(_rows(START, END)))])
+        manifest = self._write([_response(self.request)])
         with self.assertRaisesRegex(daily.NativeDailyBarError, "query_window_invalid_or_reaches_holdout"):
             daily.query_daily_bars_v1(self.store, manifest, start_day=START, end_day=date(2026, 8, 19))
         other = self.store.write_frame(
-            T1_NATIVE_DAILY_OHLCV_FRAME.__class__("OTHER", "1", T1_NATIVE_DAILY_OHLCV_FRAME.schema,
-                                                  T1_NATIVE_DAILY_OHLCV_FRAME.sort_key), [], lineage={})
+            FrameSchemaV1("OTHER", "1", NATIVE_DAILY_OHLCV_FRAME.schema, NATIVE_DAILY_OHLCV_FRAME.sort_key), [],
+            lineage={})
         with self.assertRaisesRegex(daily.NativeDailyBarError, "manifest_is_not_a_native_daily_frame"):
             daily.query_daily_bars_v1(self.store, other, start_day=START, end_day=END)
-
-
-class AcquisitionScopeTests(unittest.TestCase):
-    def test_btc_first_scope_is_one_exact_bounded_request_and_not_authorized(self) -> None:
-        scope = daily.build_acquisition_scope_v1()
-        self.assertEqual(scope["symbols"], ["BTCUSDT"])
-        self.assertEqual(scope["request_count"], 1)
-        request = scope["requests"][0]
-        self.assertEqual((request["method"], request["host"], request["path"]), ("GET", "api.bybit.com", "/v5/market/kline"))
-        self.assertEqual(request["params"], {
-            "category": "linear", "symbol": "BTCUSDT", "interval": "D",
-            "start": "1750896000000", "end": "1787097599999", "limit": "1000"})
-        self.assertEqual(request["expected_rows"], 419)
-        self.assertEqual(scope["max_total_response_bytes"], 262_144)
-        self.assertEqual(scope["authorization"], "NOT_AUTHORIZED")
-        self.assertEqual(scope["execution_rules"]["automatic_retries"], 0)
-        self.assertIn("/v5/market/mark-price-kline", scope["excluded"])
-        self.assertIn("/v5/market/funding/history", scope["excluded"])
-        self.assertEqual(scope, daily.build_acquisition_scope_v1())
-
-    def test_expansion_follows_btc_eth_sol_priority(self) -> None:
-        scope = daily.build_acquisition_scope_v1(symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"))
-        self.assertEqual([item["params"]["symbol"] for item in scope["requests"]], ["BTCUSDT", "ETHUSDT", "SOLUSDT"])
-        self.assertEqual(scope["expected_rows_total"], 3 * 419)
-        self.assertNotEqual(scope["scope_sha256"], daily.build_acquisition_scope_v1()["scope_sha256"])
-        for symbols, reason in ((("ETHUSDT", "BTCUSDT"), "priority"), ((), "empty"),
-                                (("BTCUSDT", "BTCUSDT"), "duplicated"), (("DOGEUSDT",), "priority")):
-            with self.subTest(symbols), self.assertRaisesRegex(daily.NativeDailyBarError, reason):
-                daily.build_acquisition_scope_v1(symbols=symbols)
-
-    def test_long_windows_split_into_bounded_pages_and_the_holdout_is_refused(self) -> None:
-        scope = daily.build_acquisition_scope_v1(start_day=date(2023, 1, 1))
-        self.assertEqual(scope["request_count"], 2)
-        self.assertEqual([item["expected_rows"] for item in scope["requests"]], [1000, scope["days_per_symbol"] - 1000])
-        self.assertEqual(scope["requests"][1]["first_day"], "2025-09-27")
-        with self.assertRaisesRegex(daily.NativeDailyBarError, "window_reaches_untouched_holdout"):
-            daily.build_acquisition_scope_v1(end_day=date(2026, 8, 19))
 
 
 if __name__ == "__main__":

@@ -333,11 +333,12 @@ T2_ARCHIVE_OHLCV_1M_FRAME: Final = FrameSchemaV1(
 )
 
 
-# Phase 2A-2 native provider daily klines (T1 retrospective). Provider-published
-# OHLC kept verbatim; never presented as an aggregate of verified 1-minute data.
-# ``market_knowledge_at`` is always NULL: T1 has no defensible knowledge time.
-T1_NATIVE_DAILY_OHLCV_FRAME: Final = FrameSchemaV1(
-    "T1_NATIVE_DAILY_OHLCV", "1",
+# Phase 2A-2 native provider daily klines. Provider-published OHLC kept verbatim;
+# never presented as an aggregate of verified 1-minute data. ``data_origin`` says
+# whether a row came from a synthetic fixture (T0) or a recorded provider response
+# (T1 at most); ``market_knowledge_at`` is always NULL (no defensible knowledge time).
+NATIVE_DAILY_OHLCV_FRAME: Final = FrameSchemaV1(
+    "NATIVE_DAILY_OHLCV", "1",
     pa.schema([pa.field("symbol", pa.string(), nullable=False),
                pa.field("utc_day", pa.string(), nullable=False),
                pa.field("bar_open_at", _TS, nullable=False),
@@ -351,6 +352,8 @@ T1_NATIVE_DAILY_OHLCV_FRAME: Final = FrameSchemaV1(
                pa.field("provider_volume", _DECIMAL, nullable=False),
                pa.field("provider_turnover", _DECIMAL, nullable=False),
                pa.field("source_contract", pa.string(), nullable=False),
+               pa.field("data_origin", pa.string(), nullable=False),
+               pa.field("request_sha256", pa.string(), nullable=False),
                pa.field("raw_page_sha256", pa.string(), nullable=False)]),
     ("symbol", "bar_open_at"),
 )
@@ -361,7 +364,7 @@ FRAME_SCHEMAS: Final = {
                                     FEATURE_FRAME, T4_REFERENCE_PRICE_FRAME, T4_BASIS_FRAME,
                                     T4_TRADE_FRAME, T4_OHLCV_1M_FRAME, T4_TOP_OF_BOOK_FRAME,
                                     T4_FUNDING_FRAME, T2_ARCHIVE_TRADE_FRAME,
-                                    T2_ARCHIVE_OHLCV_1M_FRAME, T1_NATIVE_DAILY_OHLCV_FRAME)
+                                    T2_ARCHIVE_OHLCV_1M_FRAME, NATIVE_DAILY_OHLCV_FRAME)
 }
 
 

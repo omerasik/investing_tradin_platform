@@ -50,12 +50,15 @@ status:
     owner_decisions_v1. Acquisition runner design in deploy/cloudrun/README.md 8c; not built.
   2A_native_daily_bars: >-
     PHASE-2A-2 (owner-approved 2026-12-15, offline). bybit_native_daily_bars_v1: source contract
-    bybit-v5-rest-native-daily-kline-v1 (GET /v5/market/kline, linear, interval D), strict parser
-    (complete closed UTC days, holdout refused), T1_NATIVE_DAILY_OHLCV Parquet frames read through
-    DuckDB, and the exact bounded acquisition scope (BTCUSDT first, 2025-06-26..2026-08-18, one
-    request, 419 rows), built NOT_AUTHORIZED. No provider call made. Neon catalogue registration of
-    the new frame kind needs a later migration (research_frame_manifests CHECK) plus terminal schema
-    pin bump; deferred, not infrastructure for this slice.
+    bybit-v5-rest-native-daily-kline-v1 (GET /v5/market/kline, linear, interval D), canonical
+    acquisition scope with per-request identities (BTCUSDT first, 2025-06-26..2026-08-18, one
+    request, 419 rows) built NOT_AUTHORIZED, strict parser, and NATIVE_DAILY_OHLCV Parquet frames
+    written only from responses matching a verified scope exactly (raw bodies re-parsed at the
+    writer) and read through DuckDB. Only SYNTHETIC_FIXTURE origin (T0) is accepted; recorded
+    provider responses (T1 at most) need a reviewed, authorized runner that does not exist. Host
+    eligibility UNRESOLVED: Bybit's V5 guide directs EEA users to api.bybit.eu. No provider call
+    made. Neon catalogue registration of the new frame kind needs a later migration
+    (research_frame_manifests CHECK) plus a terminal schema pin bump; deferred.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm
   3B_paper_forward_observation: INFRA EXISTS (paper_incubation_v1); no admitted strategy, holdout unopened
