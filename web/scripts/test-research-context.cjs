@@ -177,6 +177,15 @@ const assertContext=query=>{
   const ambiguous=await render(Chart,{});
   assert.match(ambiguous,/2 verified real datasets are catalogued; the chart does not choose between them/);
   assert.equal(evidenceTag(ambiguous),null,'no series is charted by default when the choice is ambiguous');
+  assert.match(ambiguous,/data-selection-state="SELECTION_NEEDED"/);
+  assert.match(ambiguous,/Data is available/);
+  for (const hash of ['9'.repeat(64),'8'.repeat(64)]) assert.ok(ambiguous.includes(`href="/chart?series=${hash}`),'each real candidate is offered');
+  assert.doesNotMatch(ambiguous,/No data:/,'a needed choice is not presented as missing data');
+  // No catalogued series at all: missing data, never a selection prompt.
+  catalogue=[];
+  const none=await render(Chart,{});
+  assert.match(none,/data-selection-state="NO_DATA"/);
+  assert.doesNotMatch(none,/SELECTION_NEEDED|Data is available/);
   catalogue=original;data.getAllHistoricalDatasets=async()=>absent;
   console.log('Research context: BTC/ETH/SOL exact chart handoffs, refusal without fallback, catalogue identity mismatch, candidate/validation return links, paging and comparison context passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

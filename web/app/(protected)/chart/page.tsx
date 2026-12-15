@@ -20,7 +20,7 @@ import { MarketChart, type MarketChartPoint } from "../../components/market-char
 import { defaultChartSeries } from "../../lib/chart-selection";
 import { cn } from "../../lib/cn";
 import { Badge } from "../../components/ui/badge";
-import { ChevronDown, Clock, Database, FlaskConical, Info, TriangleAlert } from "lucide-react";
+import { ChevronDown, Clock, Database, FlaskConical, Info, ListChecks, TriangleAlert } from "lucide-react";
 import { EVIDENCE_CLASS_BADGE, EVIDENCE_CLASS_LABEL, evidenceClass } from "../../lib/evidence-class";
 import { MarketOverview } from "../../components/market-overview";
 import { ageText, overviewRows } from "../../lib/terminal-overview";
@@ -84,9 +84,13 @@ export default async function ChartPage({
     ? matches.length === 1 ? matches[0] : undefined : "series" in preferred ? preferred.series : undefined;
   const selectionReason = params?.symbol !== undefined ? association.reason : params?.series !== undefined && !selected
     ? "Requested chart identity is unavailable or ambiguous in the catalogue."
-    : preferred.kind === "AMBIGUOUS_REAL" && !selected
-      ? `${preferred.candidates.length} verified real datasets are catalogued; the chart does not choose between them for you.`
-      : undefined;
+    : undefined;
+  // Why nothing is charted, kept apart: data exists but needs a choice, versus no data at all.
+  const emptyState = selected ? null
+    : params?.series !== undefined || params?.symbol !== undefined ? "REQUEST_UNAVAILABLE"
+    : catalogResult.state !== "AVAILABLE" ? "CATALOGUE_UNAVAILABLE"
+    : preferred.kind === "AMBIGUOUS_REAL" ? "SELECTION_NEEDED"
+    : catalog.length === 0 ? "NO_DATA" : "NOT_SELECTED";
   const classOf = (item: ChartSeriesRef) => {
     const dataset = datasetItems.find((d) => d.dataset_version_id === item.dataset_version_id);
     return evidenceClass(dataset?.evidence_classification, isSyntheticSeries(item) || dataset?.synthetic_demo === true);
@@ -290,11 +294,42 @@ export default async function ChartPage({
                     ? "UNAVAILABLE: no bar of this frame may be charted (see limitations below)."
                     : "UNAVAILABLE"}
               </p>
+            ) : emptyState === "SELECTION_NEEDED" && preferred.kind === "AMBIGUOUS_REAL" ? (
+              <section aria-label="Choose a dataset" data-selection-state="SELECTION_NEEDED"
+                className="ui rounded-md border border-accent/35 bg-accent-soft p-4">
+                <h3 className="ui m-0 flex items-center gap-2 text-sm font-semibold text-fg">
+                  <ListChecks aria-hidden="true" className="size-4 text-accent-fg" />Choose a dataset to chart
+                </h3>
+                <p className="ui m-0 mt-1 text-xs text-fg-muted">
+                  Data is available: {preferred.candidates.length} verified real datasets are catalogued; the chart does not choose between them for you.
+                </p>
+                <ul className="ui m-0 mt-3 grid list-none gap-1.5 p-0 sm:grid-cols-2">
+                  {preferred.candidates.map((item) => (
+                    <li key={item.manifest_hash}>
+                      <Link href={chartHref(item.manifest_hash)}
+                        className="ui flex flex-col rounded-md border border-line bg-surface px-3 py-2 text-xs hover:border-accent">
+                        <span className="font-semibold text-fg">{item.instrument ?? "Instrument not declared"} &middot; {item.label}</span>
+                        <span className="text-2xs text-fg-subtle">{frameSource(item, isSyntheticSeries(item))} &middot; CLAIM CEILING: {item.tier_ceiling}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : (
-              <div className="ui flex min-h-60 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-surface-inset p-6 text-center">
+              <div data-selection-state={emptyState ?? undefined}
+                className="ui flex min-h-60 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-surface-inset p-6 text-center">
                 <Database aria-hidden="true" className="size-5 text-fg-subtle" />
-                <p className="ui m-0 text-sm font-medium text-fg">No series selected</p>
-                <p className="ui m-0 text-xs text-fg-subtle">Pick a dataset from the list below or the dataset menu above.</p>
+                <p className="ui m-0 text-sm font-medium text-fg">
+                  {emptyState === "NO_DATA" ? "No data: nothing chartable is catalogued"
+                    : emptyState === "CATALOGUE_UNAVAILABLE" ? "No data: the series catalogue is unavailable"
+                    : emptyState === "REQUEST_UNAVAILABLE" ? "The requested series is not charted"
+                    : "No series selected"}
+                </p>
+                <p className="ui m-0 text-xs text-fg-subtle">
+                  {emptyState === "NO_DATA" ? "No chartable bar frame is catalogued. Nothing is shown in its place."
+                    : emptyState === "CATALOGUE_UNAVAILABLE" ? stateText(catalogResult)
+                    : "Pick a dataset from the list below or the dataset menu above."}
+                </p>
               </div>
             )}
 

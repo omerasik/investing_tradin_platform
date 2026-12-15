@@ -14,6 +14,7 @@ const { resolveEnvironmentInfo } = require(path.join(app, "dashboard-config.ts")
 const { defaultChartSeries } = require(path.join(app, "lib/chart-selection.ts"));
 const { statusMeaning, needsAttention } = require(path.join(app, "lib/status-language.ts"));
 const { parseTheme, parseRail, preferenceCookie } = require(path.join(app, "lib/preferences.ts"));
+const { readAllDatasets, paletteEntries, loadPaletteSeries } = require(path.join(app, "lib/palette-series.ts"));
 
 // --- Navigation: eight workspaces; every protected route exactly once; nothing points nowhere. ---
 assert.deepEqual(WORKSPACES.map((w) => w.label),
@@ -92,6 +93,54 @@ assert.equal(parseRail("rail"), true);
 assert.equal(parseRail("full"), false);
 assert.equal(preferenceCookie("tip-theme", "light", true), "tip-theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
 assert.ok(!preferenceCookie("tip-theme", "light", false).includes("Secure"));
+
+// --- Command palette: full dataset list (bounded like the server), incompleteness reported, fail closed. ---
+(async () => {
+  const pages = (count, last) => async (offset) => {
+    const index = offset / 100;
+    if (index >= count) return null;
+    return { items: [{ dataset_version_id: `d${index}` }], page: { has_more: !(last && index === count - 1) } };
+  };
+  let read = await readAllDatasets(pages(3, true));
+  assert.deepEqual(read, { datasets: [{ dataset_version_id: "d0" }, { dataset_version_id: "d1" }, { dataset_version_id: "d2" }], complete: true });
+  read = await readAllDatasets(pages(2, false));
+  assert.equal(read.complete, false, "a failed page is incomplete, never complete");
+  let requests = 0;
+  read = await readAllDatasets(async () => { requests += 1; return { items: [], page: { has_more: true } }; });
+  assert.equal(read.complete, false, "hitting the 1000-row bound with more remaining is incomplete");
+  assert.equal(requests, 10, "bounded like getAllHistoricalDatasets: 10 pages of 100");
+  const catalog = [{ manifest_hash: "a".repeat(64), label: "L", dataset_version_id: "real-on-page-2", instrument: "BTCUSDT", tier_ceiling: "T", frame_kind: "F" }];
+  assert.equal(paletteEntries(catalog, [], false)[0].evidence, "UNVERIFIED", "an unread dataset is unverified");
+  assert.equal(paletteEntries(catalog, [{ dataset_version_id: "real-on-page-2", evidence_classification: "REAL_DATA_RESEARCH_EVIDENCE", synthetic_demo: false }], false)[0].evidence, "REAL");
+  // The real dataset sits on page 2: the palette must still find it.
+  const responses = {
+    "/operator-dashboard/chart-series": { items: catalog },
+    "/operator-dashboard/historical-datasets?limit=100&offset=0": { items: [], page: { has_more: true } },
+    "/operator-dashboard/historical-datasets?limit=100&offset=100": { items: [{ dataset_version_id: "real-on-page-2", evidence_classification: "REAL_DATA_RESEARCH_EVIDENCE", synthetic_demo: false }], page: { has_more: false } },
+  };
+  const urls = [];
+  const fetcher = async (url, init) => {
+    urls.push(url);
+    assert.equal(init.cache, "no-store");
+    assert.ok(!init.method || init.method === "GET", "read only");
+    const body = responses[decodeURIComponent(url.split("target=")[1])];
+    return { ok: Boolean(body), json: async () => body };
+  };
+  const loaded = await loadPaletteSeries(false, fetcher);
+  assert.equal(loaded.lineageComplete, true);
+  assert.equal(loaded.entries[0].evidence, "REAL");
+  assert.ok(urls.every((url) => url.startsWith("/api/authorities?target=")), "only the GET authority proxy");
+  delete responses["/operator-dashboard/historical-datasets?limit=100&offset=100"];
+  const partial = await loadPaletteSeries(false, fetcher);
+  assert.equal(partial.lineageComplete, false);
+  assert.equal(partial.entries[0].evidence, "UNVERIFIED");
+  delete responses["/operator-dashboard/chart-series"];
+  assert.equal(await loadPaletteSeries(false, fetcher), "UNAVAILABLE");
+  // Refresh on reopen, never on a timer.
+  const palette = fs.readFileSync(path.join(app, "components/shell/command-palette.tsx"), "utf8");
+  assert.ok(!/setInterval|setTimeout/.test(palette), "the palette never polls");
+  console.log("ux1 command palette catalogue: ok");
+})().catch((error) => { console.error(error); process.exitCode = 1; });
 
 // --- Theme tokens: WCAG AA text contrast in both themes, computed from globals.css. ---
 const css = fs.readFileSync(path.join(app, "globals.css"), "utf8");

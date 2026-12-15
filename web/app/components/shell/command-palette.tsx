@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChartCandlestick, CornerDownLeft, Moon, Search } from "lucide-react";
 import { allPages, pageMatches } from "../../lib/navigation";
-import { EVIDENCE_CLASS_LABEL, evidenceClass, type EvidenceClass } from "../../lib/evidence-class";
-import { seriesIsSynthetic } from "../../lib/series-evidence";
+import { EVIDENCE_CLASS_LABEL, type EvidenceClass } from "../../lib/evidence-class";
+import { loadPaletteSeries, type PaletteSeries } from "../../lib/palette-series";
 import { TONE_CLASS } from "../ui/badge";
 import { Kbd } from "../ui/panel";
 import { cn } from "../../lib/cn";
@@ -14,7 +14,6 @@ import { applyTheme } from "./theme-toggle";
 
 export const OPEN_PALETTE_EVENT = "tip:open-palette";
 
-type SeriesEntry = { href: string; title: string; detail: string; evidence: EvidenceClass };
 type Item =
   | { kind: "page"; id: string; href: string; title: string; detail: string; icon: React.ReactNode }
   | { kind: "series"; id: string; href: string; title: string; detail: string; evidence: EvidenceClass }
@@ -24,38 +23,6 @@ const EVIDENCE_TONE: Record<EvidenceClass, keyof typeof TONE_CLASS> = {
   REAL: "positive", SYNTHETIC: "warning", RECOVERED: "blocked", CONFLICT: "negative", UNVERIFIED: "neutral",
 };
 
-type CatalogItem = { manifest_hash: string; label: string; dataset_version_id: string; instrument: string | null; tier_ceiling: string; frame_kind: string };
-type DatasetItem = { dataset_version_id: string; evidence_classification?: string | null; synthetic_demo?: boolean | null };
-
-/**
- * Series are read once, on first open, through the same GET-only authority proxy the pages use.
- * Evidence class is decided exactly as on the chart page; anything that cannot be joined to a
- * sealed dataset stays "provenance unverified" (fail closed).
- */
-async function loadSeries(fixtureFlag: boolean): Promise<SeriesEntry[] | "UNAVAILABLE"> {
-  try {
-    const [catalogResponse, datasetResponse] = await Promise.all([
-      fetch("/api/authorities?target=" + encodeURIComponent("/operator-dashboard/chart-series"), { cache: "no-store" }),
-      fetch("/api/authorities?target=" + encodeURIComponent("/operator-dashboard/historical-datasets?limit=100&offset=0"), { cache: "no-store" }),
-    ]);
-    if (!catalogResponse.ok) return "UNAVAILABLE";
-    const catalog = (await catalogResponse.json()) as { items?: CatalogItem[] };
-    const datasets = datasetResponse.ok ? (((await datasetResponse.json()) as { items?: DatasetItem[] }).items ?? []) : [];
-    return (catalog.items ?? []).map((item) => {
-      const dataset = datasets.find((entry) => entry.dataset_version_id === item.dataset_version_id);
-      const synthetic = seriesIsSynthetic(item, datasets as Parameters<typeof seriesIsSynthetic>[1], fixtureFlag);
-      return {
-        href: `/chart?series=${encodeURIComponent(item.manifest_hash)}`,
-        title: item.instrument ? `${item.instrument} · ${item.label}` : item.label,
-        detail: `${item.frame_kind} · ceiling ${item.tier_ceiling}`,
-        evidence: evidenceClass(dataset?.evidence_classification, synthetic || dataset?.synthetic_demo === true),
-      };
-    });
-  } catch {
-    return "UNAVAILABLE";
-  }
-}
-
 /** Ctrl/Cmd+K: jump to any page or catalogued market series. A native modal dialog, keyboard first. */
 export function CommandPalette({ fixtureFlag }: { fixtureFlag: boolean }) {
   const router = useRouter();
@@ -64,20 +31,24 @@ export function CommandPalette({ fixtureFlag }: { fixtureFlag: boolean }) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [series, setSeries] = useState<SeriesEntry[] | "UNAVAILABLE" | "LOADING" | null>(null);
+  const [series, setSeries] = useState<PaletteSeries | "UNAVAILABLE" | null>(null);
+  const [loading, setLoading] = useState(false);
+  const request = useRef(0);
 
+  // The catalogue is read again on every open (never on a timer), so a reopened palette is not
+  // stale; the previous list stays visible until the new read answers.
   const open = useCallback(() => {
     if (!dialog.current || dialog.current.open) return;
     setQuery("");
     setActive(0);
     dialog.current.showModal();
     input.current?.focus();
-    setSeries((current) => {
-      if (current === null || current === "UNAVAILABLE") {
-        loadSeries(fixtureFlag).then(setSeries);
-        return "LOADING";
-      }
-      return current;
+    const id = ++request.current;
+    setLoading(true);
+    loadPaletteSeries(fixtureFlag).then((result) => {
+      if (id !== request.current) return;
+      setSeries(result);
+      setLoading(false);
     });
   }, [fixtureFlag]);
 
@@ -102,8 +73,8 @@ export function CommandPalette({ fixtureFlag }: { fixtureFlag: boolean }) {
       };
     });
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const seriesItems: Item[] = Array.isArray(series)
-      ? series.filter((entry) => words.every((word) => `${entry.title} ${entry.detail} ${EVIDENCE_CLASS_LABEL[entry.evidence]} chart`.toLowerCase().includes(word)))
+    const seriesItems: Item[] = series && series !== "UNAVAILABLE"
+      ? series.entries.filter((entry) => words.every((word) => `${entry.title} ${entry.detail} ${EVIDENCE_CLASS_LABEL[entry.evidence]} chart`.toLowerCase().includes(word)))
         .map((entry) => ({ kind: "series", id: `series:${entry.href}`, ...entry }))
       : [];
     const actions: Item[] = [{
@@ -167,8 +138,10 @@ export function CommandPalette({ fixtureFlag }: { fixtureFlag: boolean }) {
       <div id={listId} role="listbox" aria-label="Results" className="scroll-thin max-h-[min(60vh,440px)] overflow-y-auto p-1.5">
         {groups.map(([heading, kind]) => {
           const groupItems = items.filter((item) => item.kind === kind);
-          const loadingNote = kind === "series" && (series === "LOADING" || series === "UNAVAILABLE")
-            ? (series === "LOADING" ? "Loading catalogued series…" : "Market series are unavailable right now.") : null;
+          const loadingNote = kind !== "series" ? null
+            : series === null ? (loading ? "Loading catalogued series…" : null)
+            : series === "UNAVAILABLE" ? (loading ? "Loading catalogued series…" : "Market series are unavailable right now.")
+            : loading ? "Refreshing catalogued series…" : null;
           if (!groupItems.length && !loadingNote) return null;
           return (
             <div key={kind} role="group" aria-label={heading} className="mb-1">
@@ -210,10 +183,18 @@ export function CommandPalette({ fixtureFlag }: { fixtureFlag: boolean }) {
             </div>
           );
         })}
-        {items.length === 0 && series !== "LOADING" ? (
+        {items.length === 0 && !loading ? (
           <div className="px-3 py-6 text-center text-xs text-fg-subtle" role="status">No page or series matches “{query}”.</div>
         ) : null}
       </div>
+      {series && series !== "UNAVAILABLE" && !series.lineageComplete ? (
+        <p role="status" className="ui m-0 border-t border-line-subtle bg-warning-soft px-3.5 py-2 text-2xs text-warning-fg">
+          The sealed-dataset list could not be read in full, so some series show &ldquo;provenance unverified&rdquo;.{" "}
+          <a href="/markets" className="ui font-semibold text-warning-fg underline" onClick={() => dialog.current?.close()}>
+            Open Market data for the full catalogue
+          </a>
+        </p>
+      ) : null}
       <div className="flex items-center gap-3 border-t border-line-subtle px-3.5 py-2 text-2xs text-fg-subtle">
         <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
         <span className="flex items-center gap-1"><Kbd>Enter</Kbd> open</span>
