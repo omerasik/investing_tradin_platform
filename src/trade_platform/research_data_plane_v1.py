@@ -58,7 +58,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any, Final
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -333,12 +333,38 @@ T2_ARCHIVE_OHLCV_1M_FRAME: Final = FrameSchemaV1(
 )
 
 
+# Phase 2A-2 native provider daily klines. Provider-published OHLC kept verbatim;
+# never presented as an aggregate of verified 1-minute data. ``data_origin`` says
+# whether a row came from a synthetic fixture (T0) or a recorded provider response
+# (T1 at most); ``market_knowledge_at`` is always NULL (no defensible knowledge time).
+NATIVE_DAILY_OHLCV_FRAME: Final = FrameSchemaV1(
+    "NATIVE_DAILY_OHLCV", "1",
+    pa.schema([pa.field("symbol", pa.string(), nullable=False),
+               pa.field("utc_day", pa.string(), nullable=False),
+               pa.field("bar_open_at", _TS, nullable=False),
+               pa.field("bar_close_at", _TS, nullable=False),
+               pa.field("market_knowledge_at", _TS, nullable=True),
+               pa.field("retrieved_at", _TS, nullable=False),
+               pa.field("open", _DECIMAL, nullable=False),
+               pa.field("high", _DECIMAL, nullable=False),
+               pa.field("low", _DECIMAL, nullable=False),
+               pa.field("close", _DECIMAL, nullable=False),
+               pa.field("provider_volume", _DECIMAL, nullable=False),
+               pa.field("provider_turnover", _DECIMAL, nullable=False),
+               pa.field("source_contract", pa.string(), nullable=False),
+               pa.field("data_origin", pa.string(), nullable=False),
+               pa.field("request_sha256", pa.string(), nullable=False),
+               pa.field("raw_page_sha256", pa.string(), nullable=False)]),
+    ("symbol", "bar_open_at"),
+)
+
+
 FRAME_SCHEMAS: Final = {
     frame.kind: frame for frame in (REFERENCE_PRICE_FRAME, OHLCV_FRAME, OPEN_INTEREST_FRAME,
                                     FEATURE_FRAME, T4_REFERENCE_PRICE_FRAME, T4_BASIS_FRAME,
                                     T4_TRADE_FRAME, T4_OHLCV_1M_FRAME, T4_TOP_OF_BOOK_FRAME,
                                     T4_FUNDING_FRAME, T2_ARCHIVE_TRADE_FRAME,
-                                    T2_ARCHIVE_OHLCV_1M_FRAME)
+                                    T2_ARCHIVE_OHLCV_1M_FRAME, NATIVE_DAILY_OHLCV_FRAME)
 }
 
 
@@ -398,11 +424,20 @@ def logical_content_hash_v1(frame: FrameSchemaV1, rows: Iterable[Sequence[object
     return digest.hexdigest(), count
 
 
-def _quantize_exact(value: Decimal, scale: int, name: str) -> Decimal:
-    """Quantize to the column scale, refusing any change of value (never round)."""
+def _quantize_exact(value: Decimal, precision: int, scale: int, name: str) -> Decimal:
+    """Quantize to the column's precision and scale, refusing any change of value (never round).
+
+    The quantization runs at the column precision, not the default 28-digit context: a
+    ``decimal128(38,18)`` cell holds up to 20 integer digits, which would otherwise raise.
+    """
     if not value.is_finite():
         raise ResearchDataPlaneError(f"non_finite_{name}")
-    quantized = value.quantize(Decimal(1).scaleb(-scale))
+    with localcontext() as context:
+        context.prec = precision
+        try:
+            quantized = value.quantize(Decimal(1).scaleb(-scale))
+        except InvalidOperation as error:
+            raise ResearchDataPlaneError(f"{name}_exceeds_frame_precision") from error
     if quantized != value:
         raise ResearchDataPlaneError(f"{name}_exceeds_frame_scale")
     return quantized
@@ -419,7 +454,7 @@ def _prepare_row(frame: FrameSchemaV1, row: Sequence[object]) -> tuple[object, .
             prepared.append(None)
         elif pa.types.is_decimal(field.type):
             prepared.append(
-                _quantize_exact(Decimal(str(cell)), field.type.scale, field.name)
+                _quantize_exact(Decimal(str(cell)), field.type.precision, field.type.scale, field.name)
             )
         else:
             prepared.append(cell)
