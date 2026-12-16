@@ -31,6 +31,8 @@ import { CandidateLifecycleSection, WalkForwardSection } from "./candidate-lifec
 import { AccountRiskSection, CandidateJourney, candidateHref, terminalQuery, compareSelection, researchChart, researchChartHref, strategyLabHref, COMPARE_MAX_STUDIES, ComparisonSection, PaperEvidenceSection, type CompareSelection } from "./compare-section";
 import { StudyPagination, studyOffset, STUDY_PAGE_LIMIT, MAX_STUDY_OFFSET } from "./study-pagination";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { Badge } from "../../components/ui/badge";
+import { statusMeaning } from "../../lib/status-language";
 import { QualityStateBadge } from "../../components/quality-state-badge";
 import { DataTable } from "../../components/data-table";
 import { ResearchWorkflowNav } from "../../components/research-workflow-nav";
@@ -73,15 +75,23 @@ function TrialLink({ studyId, trialId, selection }: { studyId: string; trialId: 
   return <a href={strategyLabHref(studyId, trialId, selection)}><code title={trialId}>{trialId.slice(0, 8)}…</code></a>;
 }
 
+/** A recorded claim, verbatim. Known state codes get their tone; any other claim stays neutral. */
 function Claim({ label }: { label: string }) {
-  return <span className="badge" data-claim={label}>{label}</span>;
+  const meaning = statusMeaning(label);
+  return <Badge tone={meaning.kind === "unknown" ? "neutral" : meaning.tone} mono wrap data-claim={label}>{label}</Badge>;
 }
 
 function Step({ id, title, claim, children }: { id: string; title: string; claim?: string; children: React.ReactNode }) {
+  const number = STEPS.findIndex(([stepId]) => stepId === id) + 1;
   return (
-    <article className="panel margin-bottom-24" id={id} aria-label={title}>
+    <article className="panel terminal-step mb-4 scroll-mt-16" id={id} aria-label={title}>
       <h2>
-        <span>{title}</span>
+        <span className="inline-flex items-center gap-2">
+          {number > 0 ? (
+            <span aria-hidden="true" className="num inline-grid size-5 place-items-center rounded-full border border-line text-2xs font-semibold text-fg-subtle">{number}</span>
+          ) : null}
+          {title}
+        </span>
         {claim ? <Claim label={claim} /> : null}
       </h2>
       {children}
@@ -287,13 +297,19 @@ export default async function ResearchTerminalPage({ searchParams }: { searchPar
         chart: chartLink ?? (symbol || selection.series ? null : "/chart"), "strategy-lab": strategyLabHref(selection.paperStudy, selection.paperTrial, selection),
         validation: `/terminal?${terminalQuery(selection)}#validation`}} />
 
-      <nav aria-label="Research workflow steps" className="margin-bottom-24">
-        <ol className="workflow-steps">
+      <div className="ui xl:grid xl:grid-cols-[200px_minmax(0,1fr)] xl:items-start xl:gap-6">
+      <nav aria-label="Research workflow steps" className="ui mb-4 xl:sticky xl:top-16 xl:mb-0">
+        <ol className="ui m-0 flex list-none flex-wrap gap-1 p-0 xl:flex-col xl:gap-0.5 xl:border-l xl:border-line-subtle">
           {STEPS.map(([id, label], index) => (
-            <li key={id}><a href={`#${id}`}>{index + 1}. {label}</a></li>
+            <li key={id}>
+              <a href={`#${id}`} className="ui flex items-baseline gap-1.5 rounded-md border border-line-subtle px-2 py-1 text-xs text-fg-muted hover:border-line hover:text-fg xl:-ml-px xl:rounded-none xl:rounded-r-md xl:border-0 xl:border-l-2 xl:border-transparent xl:hover:border-line xl:hover:bg-surface-2">
+                <span className="num text-2xs text-fg-subtle">{index + 1}.</span> {label}
+              </a>
+            </li>
           ))}
         </ol>
       </nav>
+      <div className="min-w-0">
 
       <Step id="command-center" title="Command Center">
         {activation ? <ActivationPanel readiness={activation} /> : <p className="empty-notice">{stateText(activationResult)}</p>}
@@ -557,6 +573,8 @@ export default async function ResearchTerminalPage({ searchParams }: { searchPar
         </ul>
         <QualityStateBadge status={overview ? "AVAILABLE" : overviewResult.state} />
       </Step>
+      </div>
+      </div>
     </div>
   );
 }

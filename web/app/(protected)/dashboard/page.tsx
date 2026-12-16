@@ -1,3 +1,4 @@
+import React from "react";
 import Link from "next/link";
 import {
   getAllDashboardEvidence,
@@ -15,6 +16,23 @@ import { MarketOverview } from "../../components/market-overview";
 import { overviewRows } from "../../lib/terminal-overview";
 import { isSyntheticTerminalFixture } from "../../dashboard-config";
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
+import { Metric, Panel, StateNotice } from "../../components/ui/panel";
+import { StatusPill } from "../../components/ui/badge";
+import { needsAttention, statusMeaning } from "../../lib/status-language";
+
+const QUICK_LINKS = [
+  { href: "/chart", label: "Market Chart", hint: "Historical bars and coverage" },
+  { href: "/terminal", label: "Research Terminal", hint: "Evidence and readiness" },
+  { href: "/strategy-lab", label: "Strategy Lab", hint: "Studies and reruns" },
+  { href: "/evidence", label: "Evidence & data", hint: "Datasets and provenance" },
+] as const;
+
+const DOMAIN_SECTIONS: readonly (readonly [string, string])[] = [
+  ["command", "Command"], ["data-sources", "Sources"], ["data-health", "Data health"], ["instrument", "Instruments"],
+  ["features", "Features"], ["signals", "Signals"], ["strategy", "Strategies"], ["backtest", "Backtests"],
+  ["risk", "Risk"], ["scorecard", "Scorecard"], ["regime", "Regimes"], ["portfolio", "Construction"],
+  ["investment", "Investments"], ["news", "News"], ["paper-oms", "Paper OMS"], ["operations", "Operations"], ["audit", "Audit"],
+];
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +107,37 @@ export default async function DashboardPage() {
   const investmentPortfolioRows = investmentPortfolios.state === "AVAILABLE" ? investmentPortfolios.value.items : [];
   const paperOrderRows = paperOrders.state === "AVAILABLE" ? paperOrders.value.items : [];
 
+  const commandStatus = (id: string) => commandEvidence?.states.find((item) => item.id === id)?.status;
+  const capabilityRows: { area: string; state: string; value?: string; detail: React.ReactNode; href: string; linkText: string }[] = [
+    { area: "Platform", state: commandEvidence ? "AVAILABLE" : command.state, value: commandEvidence?.platform_mode,
+      detail: "Live trading: DISABLED", href: "#command", linkText: "View platform evidence" },
+    { area: "Data", state: commandStatus("features") ?? (health ? (health.healthy ? "AVAILABLE" : "BLOCKED") : dataHealth.state),
+      detail: "Provider, Data Health, dataset and feature state", href: "/features", linkText: "View feature evidence" },
+    { area: "Research", state: commandStatus("scorecard") ?? scorecard.state,
+      detail: scorecardEvidence ? <ResearchStatusBadge classification={scorecardEvidence.evidence_classification} /> : "Eligibility evidence unavailable",
+      href: "/scorecards", linkText: "View scorecard evidence" },
+    { area: "Portfolio", state: commandStatus("portfolio-construction") ?? construction.state,
+      detail: constructionEvidence
+        ? `${constructionEvidence.sleeves.filter((item) => item.rejected).length} rejected; ${
+            constructionEvidence.sleeves.filter((item) => item.adjustment_reasons.length).length} reduced`
+        : "Construction review unavailable",
+      href: "/portfolio", linkText: "View construction evidence" },
+    { area: "Investment", state: investment?.thesis.status ?? thesis.state,
+      detail: alertRows ? `${alertRows.length} pending operator alerts` : "Alert evidence unavailable",
+      href: "/investments", linkText: "View investment evidence" },
+    { area: "News", state: commandStatus("news") ?? newsEvidence?.provider_state ?? news.state,
+      detail: "Provider authorization and latest persisted event", href: "/news", linkText: "View event evidence" },
+    { area: "Operations", state: commandStatus("operations") ?? sre.state,
+      detail: "PostgreSQL, reconciliation, recovery, incidents and kill switches", href: "/operations", linkText: "View SRE evidence" },
+  ];
+  const kinds = capabilityRows.map((row) => statusMeaning(row.state).kind);
+  const tally = {
+    ok: kinds.filter((kind) => kind === "ok").length,
+    blocked: kinds.filter((kind) => kind === "blocked").length,
+    unavailable: kinds.filter((kind) => kind === "unavailable" || kind === "empty").length,
+  };
+  const attention = capabilityRows.filter((row) => needsAttention(row.state));
+
   return (
     <>
       <PageHeader
@@ -97,84 +146,84 @@ export default async function DashboardPage() {
         asOfTime={data.ctx.evidenceTime}
       />
 
-      {/* Top High-Density Summary Cards */}
-      <section className="cards" aria-label="Authoritative command summary">
-        <article className="card">
-          <p>PLATFORM</p>
-          <strong>{commandEvidence?.platform_mode ?? stateText(command)}</strong>
-          <small>Live trading: DISABLED</small>
-          <Link href="#command">View platform evidence &rarr;</Link>
-        </article>
+      {/* Capability status: one row per area, the canonical state beside its reader meaning. */}
+      <div className="ui mb-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <Panel
+          aria-label="Authoritative command summary"
+          title="Capability status"
+          description="Each area's recorded state from the command evidence. Missing evidence stays unavailable; nothing here is inferred."
+          bodyClassName="p-0"
+        >
+          <div className="table-scroll scroll-thin">
+            <table className="wt ui">
+              <thead>
+                <tr><th scope="col">Area</th><th scope="col">State</th><th scope="col">What it covers</th><th scope="col"><span className="sr-only">Evidence</span></th></tr>
+              </thead>
+              <tbody>
+                {capabilityRows.map((row) => (
+                  <tr key={row.area} data-area={row.area}>
+                    <th scope="row" className="whitespace-nowrap font-semibold text-fg">{row.area}</th>
+                    <td><StatusPill status={row.state} />{row.value ? <code className="num ml-2 text-2xs text-fg-muted">{row.value}</code> : null}</td>
+                    <td className="min-w-[220px] text-fg-muted">{row.detail}</td>
+                    <td className="whitespace-nowrap text-right"><Link href={row.href} className="ui text-xs font-medium text-accent-fg hover:underline">{row.linkText} &rarr;</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
 
-        <article className="card">
-          <p>DATA</p>
-          <strong>
-            {commandEvidence?.states.find((item) => item.id === "features")?.status ??
-              (health ? (health.healthy ? "AVAILABLE" : "BLOCKED") : dataHealth.state)}
-          </strong>
-          <small>Provider, Data Health, dataset and feature state</small>
-          <Link href="/features">View feature evidence &rarr;</Link>
-        </article>
+        <div className="ui flex min-w-0 flex-col gap-4">
+          <Panel title="At a glance" aria-label="Capability summary" bodyClassName="grid grid-cols-3 gap-3 p-4">
+            <Metric label="Available" value={`${tally.ok} of ${capabilityRows.length}`} />
+            <Metric label="Awaiting auth." value={tally.blocked} hint="External authorization" />
+            <Metric label="Unavailable" value={tally.unavailable} hint="No evidence recorded" />
+            {attention.length ? (
+              <div className="col-span-3">
+                <StateNotice tone="warning" title="Needs attention" role="note">
+                  {attention.map((row) => `${row.area}: ${statusMeaning(row.state).label}`).join(" · ")}
+                </StateNotice>
+              </div>
+            ) : null}
+          </Panel>
+          <Panel title="Start research" aria-label="Start research" bodyClassName="p-2">
+            <ul className="ui m-0 list-none space-y-0.5 p-0">
+              {QUICK_LINKS.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="ui flex items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-xs hover:bg-surface-2">
+                    <span className="font-medium text-fg">{item.label}</span>
+                    <span className="truncate text-2xs text-fg-subtle">{item.hint}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      </div>
 
-        <article className="card">
-          <p>RESEARCH</p>
-          <strong>
-            {commandEvidence?.states.find((item) => item.id === "scorecard")?.status ?? scorecard.state}
-          </strong>
-          {scorecardEvidence ? <ResearchStatusBadge classification={scorecardEvidence.evidence_classification} /> : <small>Eligibility evidence unavailable</small>}
-          <Link href="/scorecards">View scorecard evidence &rarr;</Link>
-        </article>
-
-        <article className="card">
-          <p>PORTFOLIO</p>
-          <strong>
-            {commandEvidence?.states.find((item) => item.id === "portfolio-construction")?.status ??
-              construction.state}
-          </strong>
-          <small>
-            {constructionEvidence
-              ? `${constructionEvidence.sleeves.filter((item) => item.rejected).length} rejected; ${
-                  constructionEvidence.sleeves.filter((item) => item.adjustment_reasons.length).length
-                } reduced`
-              : "Construction review unavailable"}
-          </small>
-          <Link href="/portfolio">View construction evidence &rarr;</Link>
-        </article>
-
-        <article className="card">
-          <p>INVESTMENT</p>
-          <strong>{investment?.thesis.status ?? thesis.state}</strong>
-          <small>{alertRows ? `${alertRows.length} pending operator alerts` : "Alert evidence unavailable"}</small>
-          <Link href="/investments">View investment evidence &rarr;</Link>
-        </article>
-
-        <article className="card">
-          <p>NEWS</p>
-          <strong>
-            {commandEvidence?.states.find((item) => item.id === "news")?.status ??
-              newsEvidence?.provider_state ??
-              news.state}
-          </strong>
-          <small>Provider authorization and latest persisted event</small>
-          <Link href="/news">View event evidence &rarr;</Link>
-        </article>
-
-        <article className="card">
-          <p>OPERATIONS</p>
-          <strong>{commandEvidence?.states.find((item) => item.id === "operations")?.status ?? sre.state}</strong>
-          <small>PostgreSQL, reconciliation, recovery, incidents and kill switches</small>
-          <Link href="/operations">View SRE evidence &rarr;</Link>
-        </article>
-      </section>
-
-      <section className="panel margin-bottom-24" aria-label="Market overview panel">
-        <h2><span>Market Overview</span></h2>
-        <p>Historical research datasets only: no live quotes and no invented prices. Evidence class comes from each sealed dataset; a dataset that cannot be matched stays unverified.</p>
+      <Panel
+        className="mb-6"
+        aria-label="Market overview panel"
+        title="Market Overview"
+        description="Historical research datasets only: no live quotes and no invented prices. Evidence class comes from each sealed dataset; a dataset that cannot be matched stays unverified."
+        bodyClassName="p-0"
+      >
         <MarketOverview rows={overview} unavailableText={overviewCatalog.state === "AVAILABLE" ? undefined : stateText(overviewCatalog)} />
-      </section>
+      </Panel>
+
+      <div className="ui mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+        <h2 className="ui m-0 text-sm font-semibold text-fg">Domain evidence</h2>
+        <nav aria-label="Domain evidence sections" className="ui">
+          <ul className="ui m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-2xs">
+            {DOMAIN_SECTIONS.map(([id, label]) => (
+              <li key={id}><a href={`#${id}`} className="ui text-fg-subtle hover:text-fg hover:underline">{label}</a></li>
+            ))}
+          </ul>
+        </nav>
+      </div>
 
       {/* Grid of Domain Workstations / Evidence Sections */}
-      <section className="grid">
+      <section className="evidence-grid" aria-label="Domain evidence">
         {/* Command Center Evidence */}
         <article id="command" className="panel">
           <h2>

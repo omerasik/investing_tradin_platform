@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
 import { RESEARCH_WORKFLOW, currentWorkflowStep } from "../app/components/research-workflow.ts";
+import { allPages } from "../app/lib/navigation.ts";
 
 // Stage B.1.3a: the primary workflow, in order, every step reachable without typing a URL.
 assert.deepEqual(RESEARCH_WORKFLOW.map((step) => step.label), ["Research Terminal", "Market Chart", "Strategy Lab", "Validation & Paper"]);
@@ -26,11 +27,11 @@ assert.equal(currentWorkflowStep("/charting"), undefined);
 assert.equal(currentWorkflowStep("/dashboard"), undefined);
 assert.ok(!RESEARCH_WORKFLOW.some((step) => step.id === currentWorkflowStep("/terminal") && step.href.includes("#")));
 
-// The sidebar lists workflow pages once, in the workflow group, not again under another group.
-const sidebar = readFileSync(new URL("../app/components/sidebar.tsx", import.meta.url), "utf8");
-const groups = sidebar.slice(sidebar.indexOf("const NAVIGATION_GROUPS"), sidebar.indexOf("export function Sidebar"));
+// UX-1: every workflow page is one destination in the workspace navigation, listed once.
+const pages = allPages().map((page) => page.href);
 for (const step of RESEARCH_WORKFLOW) {
-  assert.ok(!groups.includes(`href: "${step.href}"`), `${step.href} is repeated outside the workflow group`);
+  const [path] = step.href.split("#");
+  assert.equal(pages.filter((href) => href === path).length, 1, `${path} must be listed exactly once`);
 }
 
 console.log("research workflow navigation: ok");

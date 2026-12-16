@@ -27,6 +27,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # CI recovery (2026-12-10): util-linux 2.38.1-5+deb12u3 (CVE-2026-53613, fixed in
 # deb12u4) and glibc 2.36-9+deb12u14 (CVE-2026-136270, fixed in deb12u15). Same
 # exact-pin rule; the scan threshold is unchanged.
+# CI recovery (2026-12-16): shadow 1:4.13+dfsg1-1+deb12u2 (login, passwd;
+# CVE-2026-150246) is fixed in 1:4.13.1+dfsg1-0+deb12u1. Same exact-pin rule; the
+# scan threshold is unchanged.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         libpcre2-8-0=10.42-1+deb12u2 \
@@ -51,6 +54,8 @@ RUN apt-get update \
         util-linux-extra=2.38.1-5+deb12u4 \
         libc-bin=2.36-9+deb12u15 \
         libc6=2.36-9+deb12u15 \
+        login=1:4.13.1+dfsg1-0+deb12u1 \
+        passwd=1:4.13.1+dfsg1-0+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10001 tradeplatform \

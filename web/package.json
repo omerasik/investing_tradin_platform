@@ -7,7 +7,7 @@
     "lint": "eslint .",
     "test:session": "node --experimental-strip-types scripts/test-session.mjs && node --experimental-strip-types scripts/test-cookie-security.mjs",
     "test:terminal": "node scripts/test-terminal-candidate-journey.cjs && node scripts/test-terminal-study-pagination.cjs && node scripts/test-research-context.cjs",
-    "test:workspace": "node --experimental-strip-types scripts/test-dashboard-workspace.mjs && node --experimental-strip-types scripts/test-authority-targets.mjs && node --experimental-strip-types scripts/test-research-workflow.mjs && node --experimental-strip-types scripts/test-terminal-paper-economics.mjs && node --experimental-strip-types scripts/test-opportunity-review.mjs && node --experimental-strip-types scripts/test-pit-evidence-coverage.mjs && node --experimental-strip-types scripts/test-campaign-summary.mjs && node --experimental-strip-types scripts/test-watchlist-gate.mjs",
+    "test:workspace": "node --experimental-strip-types scripts/test-dashboard-workspace.mjs && node --experimental-strip-types scripts/test-authority-targets.mjs && node --experimental-strip-types scripts/test-research-workflow.mjs && node --experimental-strip-types scripts/test-terminal-paper-economics.mjs && node --experimental-strip-types scripts/test-opportunity-review.mjs && node --experimental-strip-types scripts/test-pit-evidence-coverage.mjs && node --experimental-strip-types scripts/test-campaign-summary.mjs && node --experimental-strip-types scripts/test-watchlist-gate.mjs && node scripts/test-ux1-shell.cjs",
     "verify:dashboard": "node scripts/verify-dashboard.mjs",
     "test:e2e": "playwright test e2e/cycle208.spec.ts e2e/auth-flow.spec.ts e2e/unconfigured.spec.ts",
     "test:e2e:review": "playwright test -c playwright.review.config.ts",
@@ -20,19 +20,26 @@
     "test:e2e:module2b5": "playwright test e2e/module2b5-paper-operations-audit.spec.ts"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "lightweight-charts": "5.2.1",
+    "lucide-react": "1.87.0",
     "next": "16.5.0",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.62.1",
+    "@tailwindcss/turbopack": "4.3.5",
     "@types/node": "24.10.1",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.2",
     "eslint-config-next": "16.3.1",
+    "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }
 }
