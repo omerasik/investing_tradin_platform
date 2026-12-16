@@ -221,6 +221,20 @@ class SectionStateTest(unittest.TestCase):
         with self.assertRaisesRegex(OpportunityCardError, "card_without_measured_evidence"):
             _btc(sections=sections, thesis=_btc_thesis(counterpoints=()), invalidation_rules=())
 
+    def test_empty_evidence_refusal_is_a_stable_card_error_for_every_asset_class(self) -> None:
+        """Regression (architect review on bba883f): never a raw ValueError from min() over no tiers."""
+        for asset_class, instrument in ((AssetClassV1.CRYPTO_PERPETUAL, "BYBIT:BTCUSDT"),
+                                        (AssetClassV1.US_EQUITY, "XNAS:FIXTURECO")):
+            not_applicable = {FUND} if asset_class is AssetClassV1.CRYPTO_PERPETUAL else {DERIV}
+            sections = [EvidenceSectionV1(family, NA) if family in not_applicable
+                        else EvidenceSectionV1(family, U, reason="NO_EVIDENCE_LOADED") for family in EvidenceFamilyV1]
+            thesis = ThesisV1("empty-evidence-v1", "No evidence.", 5, (ThesisClaimV1("none", ("absent-1",)),))
+            with self.subTest(asset_class=asset_class), self.assertRaises(OpportunityCardError) as caught:
+                build_opportunity_card_v1(instrument_id=instrument, asset_class=asset_class, as_of=AS_OF,
+                                          expires_at=EXPIRES, thesis=thesis, sections=sections)
+            self.assertIs(OpportunityCardError, type(caught.exception))
+            self.assertEqual("card_without_measured_evidence", str(caught.exception))
+
     def test_duplicate_evidence_ids_are_refused(self) -> None:
         sections = _btc_sections()
         duplicate = EvidenceSectionV1(MACRO, M, (_obs("btc-d1-close-20260809", "policy_rate", "4", tier=T0),))

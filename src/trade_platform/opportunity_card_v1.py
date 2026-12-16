@@ -443,11 +443,16 @@ class OpportunityCardV1:
         if not isinstance(self.thesis, ThesisV1) or not isinstance(self.cost_risk, CostRiskInputV1):
             raise OpportunityCardError("thesis_or_cost_risk_type")
         observations = self._check_sections(as_of)
+        if not observations:  # direct empty-evidence refusal, before any citation, rule or ceiling step
+            raise OpportunityCardError("card_without_measured_evidence")
         self._check_citations(observations)
         breached = self._evaluate_rules(observations)
         if self.supporting_data is not None:
             self._check_supporting_data(as_of)
-        ceiling = min((item.tier for item in observations.values()), key=TIER_ORDER_V1.index)
+        # Defensive: min() over no tiers must never surface as a raw ValueError.
+        ceiling = min((item.tier for item in observations.values()), key=TIER_ORDER_V1.index, default=None)
+        if ceiling is None:
+            raise OpportunityCardError("card_without_measured_evidence")
         object.__setattr__(self, "tier_ceiling", ceiling)
         object.__setattr__(self, "breached_rules", breached)
         object.__setattr__(self, "status", CardStatusV1.INVALIDATED if breached else CardStatusV1.REVIEW_REQUIRED)
@@ -474,8 +479,6 @@ class OpportunityCardV1:
                 if _utc(item.knowledge_at, "knowledge_at") > as_of:
                     raise OpportunityCardError("evidence_knowledge_after_as_of")
                 observations[item.evidence_id] = item
-        if not observations:
-            raise OpportunityCardError("card_without_measured_evidence")
         return observations
 
     def _check_citations(self, observations: Mapping[str, ObservationV1]) -> None:
