@@ -112,7 +112,11 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(rights["status"], "OWNER_CONFIRMATION_REQUIRED")
         self.assertEqual((rights["terms_version"], rights["terms_last_updated"]), ("1.0", "2026-08-26"))
         self.assertIn("purely personal non-production research", rights["permitted_use_clause_4_1"])
-        self.assertEqual(len(rights["owner_must_confirm"]), 2)
+        self.assertEqual(len(rights["owner_must_confirm"]), 3)
+        self.assertTrue(rights["cloud_processing"].startswith("NOT_DETERMINED"))
+        self.assertTrue(rights["retention"].startswith("NOT_DETERMINED"))
+        self.assertIn("not a legal eligibility finding", rights["purpose_note"])
+        self.assertEqual(SCOPE["actual_bytes"], "unknown until an authorized retrieval; the bound is not an estimate")
         rules = SCOPE["execution_rules"]
         self.assertEqual((rules["automatic_retries"], rules["follow_redirects"], rules["concurrency"]), (0, False, 1))
 
@@ -141,7 +145,7 @@ class ScopeTests(unittest.TestCase):
         mutated["rights"]["owner_must_confirm"].clear()
         mutated["rights"]["excluded_uses"].append("forged")
         self.assertEqual(bv.build_acquisition_scope_v1(), SCOPE)
-        self.assertEqual(len(bv.RIGHTS_V1["owner_must_confirm"]), 2)
+        self.assertEqual(len(bv.RIGHTS_V1["owner_must_confirm"]), 3)
 
     def test_authorization_request_lists_owner_statements_unfilled(self) -> None:
         request = bv.build_authorization_request_v1(SCOPE)

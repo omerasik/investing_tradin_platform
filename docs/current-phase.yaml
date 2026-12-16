@@ -63,8 +63,10 @@ status:
     binance_vision_um_daily_bars_v1 is a distinct offline contract (binance-vision-um-daily-kline-v1,
     USD-M 1d archive files with publisher CHECKSUM; 36 files / 72 GETs for BTC, no file reaches the
     holdout month) with the Dataset Terms v1.0 rights record OWNER_CONFIRMATION_REQUIRED (clause 4.1
-    personal non-production research fit; EEA eligibility under the Binance Terms of Use). T0
-    fixtures only; no download, no substitution. Neon catalogue registration of the new frame kind needs a later migration
+    personal non-production research fit; EEA eligibility under the Binance Terms of Use; private
+    cloud processing/hosting/retention NOT_DETERMINED and not deemed permitted, needing a documented
+    determination or written provider confirmation). Byte figures are refusal bounds, not size
+    estimates. T0 fixtures only; no download, no substitution. Neon catalogue registration of the new frame kind needs a later migration
     (research_frame_manifests CHECK) plus a terminal schema pin bump; deferred.
   2B_review_only_opportunities: SCAFFOLD ONLY (review queue, watchlist alert rules v1 inert, fixtures)
   3A_portfolio_and_prop_firm_rules: NOT_STARTED; needs OR-11 owner risk inputs and a named prop firm

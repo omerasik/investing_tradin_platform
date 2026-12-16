@@ -55,9 +55,12 @@ Rights (owner confirmation required; this is a recorded reading, not legal advic
 personal non-production research" (4.1); live proprietary trading execution, commercial
 order generation and paid signals are excluded (4.2), as are licensing, selling,
 hosting or commercial exploitation (4.3) and commercial integration (4.4). Whether this
-platform's use fits 4.1, and whether the Binance Terms of Use (which the dataset terms
-are subject to, clause 1.2, and whose prohibited-countries list was not machine-readable)
-admit an EEA (Belgium) resident, are owner determinations. A file's SHA-256 proves its
+platform's use fits 4.1 (a purpose description, not a legal eligibility finding), whether
+the Binance Terms of Use (which the dataset terms are subject to, clause 1.2, and whose
+prohibited-countries list was not machine-readable) admit an EEA (Belgium) resident, and
+whether private cloud processing and indefinite retention are permitted given clause 4.3
+("host") and the incorporated Terms of Use, are owner determinations that need current
+documentation or written provider confirmation. None is deemed permitted here. A file's SHA-256 proves its
 bytes, not market origin; the publisher's ``.CHECKSUM`` proves transport integrity
 against the same publisher, nothing more.
 
@@ -115,8 +118,8 @@ MARKET_PATH_V1: Final = "/data/futures/um"
 INTERVAL_V1: Final = "1d"
 CSV_FIELDS_V1: Final = 12
 DAY_MILLIS: Final = 86_400_000
-#: Bounds per file (operational, not economic). A monthly ``1d`` file has at most 31
-#: short rows; anything larger is refused rather than read.
+#: Refusal bounds per file (operational, not economic). They cap what a runner may read; they
+#: are not an estimate or guarantee of the actual compressed size of any published file.
 MAX_ZIP_BYTES_V1: Final = 65_536
 MAX_CSV_BYTES_V1: Final = 65_536
 MAX_CHECKSUM_BYTES_V1: Final = 512
@@ -140,13 +143,13 @@ RIGHTS_V1: Final = {
         "9.2 de-anonymization of transaction identifiers",
     ],
     "cloud_processing": (
-        "platform reading: private processing in the owner's own storage and services is use, not "
-        "distribution; raw files and derived frames stay private, are never publicly hosted, served "
-        "to third parties or committed to the repository (clause 4.3 'host')"
+        "NOT_DETERMINED: the terms do not affirmatively permit private cloud processing; clause 4.3 "
+        "forbids 'host' and clause 1.2 incorporates the general Terms of Use. A current, documented "
+        "determination or written provider confirmation is required before any download or cloud processing"
     ),
     "retention": (
-        "clause 1.4: amendments apply prospectively and do not affect rights to datasets already "
-        "downloaded; each retrieval retains the terms version and text hash in force"
+        "NOT_DETERMINED: clause 1.4 addresses amendments only and does not by itself permit indefinite "
+        "retention; a documented determination or written provider confirmation is required"
     ),
     "redistribution": (
         "none planned; clause 4.5 requires attribution to Binance Vision and CC BY-NC-SA 4.0 for any "
@@ -159,9 +162,14 @@ RIGHTS_V1: Final = {
         "were not read; EEA (Belgium) eligibility is an owner determination"
     ),
     "governing_law": "clause 12 incorporates the Terms of Use arbitration and governing-law clauses (not read)",
+    "purpose_note": (
+        "'personal non-production research' describes the platform's purpose; it is not a legal "
+        "eligibility finding"
+    ),
     "owner_must_confirm": [
         "this platform's use is 'purely personal non-production research' (clause 4.1)",
         "an EEA (Belgium) resident may use the Datasets under the Binance Terms of Use",
+        "a documented hosting, cloud-processing and retention determination, or written provider confirmation",
     ],
 }
 
@@ -287,7 +295,8 @@ def build_acquisition_scope_v1(
         "requests": requests,
         "file_count": len(requests),
         "http_get_count": 2 * len(requests),
-        "max_total_bytes": len(requests) * (MAX_ZIP_BYTES_V1 + MAX_CHECKSUM_BYTES_V1),
+        "max_total_bytes_refusal_bound": len(requests) * (MAX_ZIP_BYTES_V1 + MAX_CHECKSUM_BYTES_V1),
+        "actual_bytes": "unknown until an authorized retrieval; the bound is not an estimate",
         "execution_rules": {
             "concurrency": 1,
             "automatic_retries": 0,
@@ -301,7 +310,7 @@ def build_acquisition_scope_v1(
                        "HTTP status", "terms version and text hash", "frame manifest identity"],
             "unauthenticated_public_files_only": True,
             "new_privileges": "none",
-            "storage": "private only; never publicly hosted, served to third parties or committed",
+            "storage": "no download or cloud processing until the rights record is determined; then private only",
             "holdout_last_admissible_day": LAST_ADMISSIBLE_DAY_V1.isoformat(),
         },
         "rights": copy.deepcopy(RIGHTS_V1),
@@ -313,6 +322,7 @@ def build_acquisition_scope_v1(
         "requires": [
             "owner confirmation that the use is purely personal non-production research (rights)",
             "owner determination of EEA eligibility under the Binance Terms of Use (rights)",
+            "documented hosting/cloud-processing/retention determination or written provider confirmation (rights)",
             "owner authorization naming this scope_sha256",
             "a reviewed runner meeting execution_rules (not built)",
         ],
@@ -347,13 +357,14 @@ def build_authorization_request_v1(scope: Mapping[str, Any]) -> dict[str, Any]:
                    "checksum_path": item["checksum_path"], "expected_rows": item["expected_rows"]}
                   for item in canonical["requests"]],
         "http_get_count": canonical["http_get_count"],
-        "max_total_bytes": canonical["max_total_bytes"],
+        "max_total_bytes_refusal_bound": canonical["max_total_bytes_refusal_bound"],
         "claim_if_executed": {"evidence_tier": PROVIDER_EVIDENCE_TIER_V1, "claim_ceiling": PROVIDER_CLAIM_CEILING_V1},
         "terms": {key: canonical["rights"][key] for key in
                   ("terms_document", "terms_version", "terms_last_updated", "terms_text_sha256")},
         "owner_must_state": {
             "personal_non_production_research_confirmation": "REQUIRED (clause 4.1)",
             "eea_eligibility_determination": "REQUIRED (under the Binance Terms of Use, with its source)",
+            "hosting_processing_retention_determination": "REQUIRED (documented, or written provider confirmation)",
             "terms_accepted_for_exactly_this_scope": "REQUIRED",
             "authorized_by": "REQUIRED",
             "authorized_on": "REQUIRED",
