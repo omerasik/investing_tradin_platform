@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 import unittest
+from decimal import Decimal as D
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
@@ -235,6 +236,47 @@ class TradeLedgerPostgresTests(unittest.TestCase):
         self.assertIsNone(body["ledger_id"])
         self.assertEqual(self.client.get(f"/operator-dashboard/experiments/{uuid4()}/trade-ledger",
                                          headers=self.headers).status_code, 404)
+
+    def test_equity_drawdown_is_derived_from_the_persisted_vector_result_and_reconciles(self) -> None:
+        self.store.persist(self.ledger)
+        path = f"/operator-dashboard/experiments/{self.trend_run.run_id}/equity-drawdown"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=self.headers).status_code, 405)
+        response = self.client.get(path, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["state"], "AVAILABLE", body.get("reason"))
+        engine = self.trend_run.vector_result
+        self.assertEqual(body["bar_count"], len(engine.equity_curve))
+        self.assertEqual(body["page"]["returned"], len(engine.equity_curve))
+        self.assertEqual([D(p["strategy_equity"]) for p in body["series"]], [D(str(x)) for x in engine.equity_curve])
+        self.assertEqual(D(body["summary"]["max_drawdown"]), engine.max_drawdown)
+        self.assertEqual(body["reconciliation"]["reconciled"], True)
+        self.assertEqual(body["reconciliation"]["ledger_content_hash"], self.ledger.content_hash)
+        self.assertEqual((body["evidence_tier"], body["valuation_frequency"]), ("T0_SYNTHETIC", "BAR_CLOSE"))
+        self.assertEqual(body["intraperiod_risk"]["state"], "UNAVAILABLE")
+        self.assertEqual(body["realized_balance_basis"], "CLOSED_TRADES_ONLY_NOT_MARK_TO_MARKET")
+        self.assertEqual(body["evidence_classification"], "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY")
+        paged = self.client.get(path + "?limit=5&offset=2", headers=self.headers).json()
+        self.assertEqual([p["bar_index"] for p in paged["series"]], [2, 3, 4, 5, 6])
+        self.assertTrue(paged["page"]["has_more"])
+        self.assertEqual(paged["content_hash"], body["content_hash"])
+        self.assertEqual(self.client.get(path + "?limit=0", headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.get(f"/operator-dashboard/experiments/{uuid4()}/equity-drawdown",
+                                         headers=self.headers).status_code, 404)
+
+    def test_equity_drawdown_is_unavailable_without_a_ledger_or_with_an_incomplete_vector_result(self) -> None:
+        experiment = uuid4()
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO research_experiments (experiment_id,strategy_version_id,dataset_version_id,parameters,report,"
+                "content_hash,created_at) SELECT %s,strategy_version_id,dataset_version_id,'{}'::jsonb,"
+                "'{\"total_return\":\"0.01\"}'::jsonb,%s,created_at FROM research_experiments WHERE experiment_id=%s",
+                (experiment, hashlib.sha256(str(experiment).encode()).hexdigest(), self.trend_run.run_id))
+        body = self.client.get(f"/operator-dashboard/experiments/{experiment}/equity-drawdown", headers=self.headers).json()
+        self.assertEqual((body["state"], body["series"]), ("UNAVAILABLE", []))
+        self.assertEqual(body["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+        self.assertIsNone(body["evidence_id"])
 
     def test_a_wrong_cost_model_cannot_be_materialised_from_the_run(self) -> None:
         from trade_platform.research import CostModel

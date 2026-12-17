@@ -17,6 +17,12 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from .activation_readiness_v1 import ActivationReadiness, read_activation_readiness_v1
+from .backtest_equity_drawdown_v1 import (
+    EquityEvidenceError,
+    PersistedVectorResultV1,
+    build_equity_drawdown_v1,
+    equity_drawdown_view_v1,
+)
 from .backtest_trade_ledger_v1 import (
     BY_EXPERIMENT_SQL,
     ledger_view_v1,
@@ -132,6 +138,43 @@ class PageInfo(BaseModel):
     offset: int
     returned: int
     has_more: bool
+
+
+class EquityDrawdownView(BaseModel):
+    """Reconciled per-bar equity/drawdown evidence of one experiment, or UNAVAILABLE with the reason."""
+
+    state: Literal["AVAILABLE", "UNAVAILABLE"]
+    experiment_id: UUID
+    evidence_classification: str
+    reason: str | None = None
+    evidence_id: UUID | None = None
+    content_hash: str | None = None
+    schema_version: str | None = None
+    calculation_version: str | None = None
+    valuation_frequency: str | None = None
+    equity_unit: str | None = None
+    strategy_equity_basis: str | None = None
+    realized_balance_basis: str | None = None
+    drawdown_basis: str | None = None
+    intraperiod_risk: dict[str, str] = {}
+    bar_timestamps: dict[str, str] = {}
+    limitations: list[str] = []
+    ledger_id: UUID | None = None
+    dataset_version_id: UUID | None = None
+    dataset_version: str | None = None
+    strategy_version_id: UUID | None = None
+    strategy_version: str | None = None
+    instrument_id: str | None = None
+    cost_model_version: str | None = None
+    evidence_tier: str | None = None
+    claim_ceiling: str | None = None
+    first_bar_at: str | None = None
+    last_bar_at: str | None = None
+    bar_count: int | None = None
+    summary: dict[str, Any] = {}
+    reconciliation: dict[str, Any] = {}
+    series: list[dict[str, Any]] = []
+    page: PageInfo
 
 
 class TradeLedgerTradeView(BaseModel):
@@ -1767,6 +1810,47 @@ class PostgresOperatorDashboardQueries:
             return TradeLedgerView(experiment_id=experiment_id, evidence_classification=classification,
                                    trade_count=len(trades), trades=[TradeLedgerTradeView(**item) for item in selected],
                                    page=page, **fields)
+        return self._read(operation)
+
+    def equity_drawdown(self, *, experiment_id: UUID, limit: int, offset: int) -> EquityDrawdownView:
+        """Equity/drawdown derived on read from the stored vector result and the hash-verified ledger."""
+        def operation(cursor: _Cursor) -> EquityDrawdownView:
+            cursor.execute(
+                "SELECT dv.version,ds.provider,e.report->'vector_result' FROM research_experiments e "
+                "JOIN dataset_versions dv USING(dataset_version_id) JOIN datasets ds ON ds.dataset_id=dv.dataset_id "
+                "WHERE e.experiment_id=%s", (experiment_id,),
+            )
+            experiment = cursor.fetchone()
+            if experiment is None:
+                raise DashboardObjectNotFound("experiment_not_found")
+            synthetic, real_verified, complete = _provenance_flags(str(experiment[1]), str(experiment[0]))
+            classification = classify_research_evidence(
+                synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete,
+            )
+            empty = PageInfo(limit=limit, offset=offset, returned=0, has_more=False)
+
+            def unavailable(reason: str) -> EquityDrawdownView:
+                return EquityDrawdownView(experiment_id=experiment_id, evidence_classification=classification,
+                                          page=empty, **{k: v for k, v in equity_drawdown_view_v1(None, reason=reason).items()
+                                                         if k in ("state", "reason")})
+            ledger = load_ledger_v1(
+                cursor, BY_EXPERIMENT_SQL,
+                (experiment_id, TRADE_LEDGER_CALCULATION_VERSION_V1, TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1),
+            )
+            if ledger is None:
+                return unavailable("NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+            try:
+                evidence = build_equity_drawdown_v1(ledger, PersistedVectorResultV1.from_wire(experiment[2]))
+            except EquityEvidenceError as error:
+                return unavailable(f"EQUITY_EVIDENCE_REFUSED:{error}")
+            view = equity_drawdown_view_v1(evidence)
+            series = view.pop("series")
+            selected = series[offset:offset + limit]
+            page = PageInfo(limit=limit, offset=offset, returned=len(selected), has_more=offset + limit < len(series))
+            fields = {key: value for key, value in view.items() if key in EquityDrawdownView.model_fields
+                      and key != "experiment_id"}
+            return EquityDrawdownView(experiment_id=experiment_id, evidence_classification=classification,
+                                      series=selected, page=page, **fields)
         return self._read(operation)
 
     def experiments(self, *, strategy_id: UUID | None, limit: int, offset: int) -> ExperimentDiscoveryPage:
