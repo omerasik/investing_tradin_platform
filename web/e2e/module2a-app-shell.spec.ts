@@ -144,4 +144,44 @@ test.describe("UX-1 application shell and navigation", () => {
     await expect(page).toHaveURL(/\/login/);
     await context.close();
   });
+
+  test("UX-2 domain evidence stays collapsed by default and a direct anchor opens the matching panel", async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });
+    const page = await context.newPage();
+    await page.goto("/login");
+    await page.getByLabel("Operator Access Credential").fill(viewToken);
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    // Collapsed by default: the disclosure is closed and no evidence panel is visible.
+    const disclosure = page.locator("#domain-evidence");
+    await expect(disclosure).not.toHaveAttribute("open", "");
+    await expect(page.locator("#risk")).toBeHidden();
+
+    // A direct anchor to a panel inside the disclosure opens it and shows that panel.
+    await page.goto("about:blank");
+    await page.goto("/dashboard#risk");
+    await expect(disclosure).toHaveAttribute("open", "");
+    await expect(page.locator("#risk")).toBeVisible();
+    await expect(page.locator("#risk")).toBeInViewport();
+
+    // A fragment change in the same document opens it for another panel.
+    await page.goto("/dashboard");
+    await expect(disclosure).not.toHaveAttribute("open", "");
+    await page.evaluate(() => { window.location.hash = "features"; });
+    await expect(disclosure).toHaveAttribute("open", "");
+    await expect(page.locator("#features")).toBeVisible();
+
+    // A section link in the disclosure heading opens it and lands on its panel.
+    await page.goto("/dashboard");
+    await page.getByRole("navigation", { name: "Domain evidence sections" }).getByRole("link", { name: /operations/i }).click();
+    await expect(disclosure).toHaveAttribute("open", "");
+    await expect(page.locator("#operations")).toBeVisible();
+
+    // A fragment that names something outside the disclosure leaves it closed.
+    await page.goto("about:blank"); // a hash-only goto would keep the previous, already opened document
+    await page.goto("/dashboard#domain-evidence-heading");
+    await expect(disclosure).not.toHaveAttribute("open", "");
+    await context.close();
+  });
 });
