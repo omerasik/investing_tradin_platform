@@ -92,6 +92,7 @@ CLAIM_V1: Final = "RESEARCH_REPLAY_OF_CLOSE_TO_CLOSE_EXPOSURE_NOT_EXECUTABLE_RET
 CONTEXT_V1: Final = Context(prec=MAX_DIGITS_V1, rounding=ROUND_HALF_EVEN, Emin=-999_999, Emax=999_999,
                             capitals=1, clamp=0, flags=[], traps=[InvalidOperation, DivisionByZero, Overflow])
 _WIDE: Final = Context(prec=200, rounding=ROUND_HALF_EVEN, Emin=-999_999, Emax=999_999, traps=[InvalidOperation])
+_SYNTHETIC_MARKER: Final = "synthetic"
 _NAMESPACE: Final = uuid5(NAMESPACE_URL, "trade_platform.backtest_trade_ledger_v1")
 _ZERO: Final = Decimal(0)
 _ONE: Final = Decimal(1)
@@ -582,15 +583,23 @@ class PostgresTradeLedgerStoreV1:
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT strategy_version_id,dataset_version_id FROM research_experiments WHERE experiment_id=%s",
+                    "SELECT e.strategy_version_id,e.dataset_version_id,sv.version,dv.version,ds.provider "
+                    "FROM research_experiments e JOIN strategy_versions sv USING(strategy_version_id) "
+                    "JOIN dataset_versions dv USING(dataset_version_id) JOIN datasets ds ON ds.dataset_id=dv.dataset_id "
+                    "WHERE e.experiment_id=%s",
                     (ledger.experiment_id,),
                 )
                 experiment = cursor.fetchone()
                 if experiment is None:
                     raise TradeLedgerError("experiment_not_found")
-                if (UUID(str(experiment[0])), UUID(str(experiment[1]))) != (ledger.strategy_version_id,
-                                                                            ledger.dataset_version_id):
+                if ((UUID(str(experiment[0])), UUID(str(experiment[1])), str(experiment[2]), str(experiment[3]))
+                        != (ledger.strategy_version_id, ledger.dataset_version_id, ledger.strategy_version,
+                            ledger.dataset_version)):
                     raise TradeLedgerError("ledger_identity_differs_from_experiment")
+                # The claimed tier must agree with the dataset's own provenance: a synthetic provider is T0 and
+                # nothing else; real-provider data can never be labelled synthetic engineering evidence.
+                if (_SYNTHETIC_MARKER in str(experiment[4]).lower()) != (ledger.evidence_tier is EvidenceTierV1.T0_SYNTHETIC):
+                    raise TradeLedgerError("evidence_tier_differs_from_dataset_provenance")
                 cursor.execute(
                     _LEDGER_INSERT_SQL,
                     (ledger.ledger_id, ledger.experiment_id, ledger.strategy_version_id, ledger.dataset_version_id,

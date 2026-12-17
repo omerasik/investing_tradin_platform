@@ -91,6 +91,28 @@ class TradeSplitTests(unittest.TestCase):
         self.assertEqual(ledger.reconciliation.trade_compounding_residual, D(0))
 
 
+class ReversalTests(unittest.TestCase):
+    def test_a_direct_long_to_short_reversal_is_one_charged_change_in_the_new_trade(self) -> None:
+        exposures = [D(x) for x in ("1", "1", "-1", "-1", "0", "0", "0", "0", "0", "0", "0", "0")]
+        ledger = build(exposures=exposures)
+        long, short = ledger.trades
+        self.assertEqual((long.direction.value, short.direction.value), ("LONG", "SHORT"))
+        self.assertEqual(long.exit_cost_attribution, ExitCostAttributionV1.IN_NEXT_ENTRY)
+        self.assertEqual((long.exit_turnover, long.exit_cost), (D("0"), D("0")))
+        self.assertEqual(short.entry_turnover, D("2"))
+        self.assertEqual(short.entry_cost, COSTS.cost(D("2")))
+        self.assertEqual(short.exit_cost_attribution, ExitCostAttributionV1.SEPARATE_PERIOD)
+        self.assertEqual(ledger.reconciliation.cost_total, ledger.reconciliation.cost_attributed_to_trades)
+
+    def test_a_trade_that_closes_on_the_last_period_is_closed_and_one_that_never_exits_is_open(self) -> None:
+        closed = build(exposures=[D(x) for x in ("1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0", "0")])
+        self.assertEqual(closed.trades[-1].status, TradeStatusV1.CLOSED)
+        self.assertEqual(closed.trades[-1].last_held_bar_index, 10)
+        # the final signal is never applied by the engine, so flat there leaves the trade held through the last bar
+        still_open = build(exposures=[D(x) for x in ("1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0")])
+        self.assertEqual(still_open.trades[-1].status, TradeStatusV1.OPEN_AT_END_OF_DATA)
+
+
 class ReconciliationTests(unittest.TestCase):
     def test_reconciliation_records_exact_totals(self) -> None:
         ledger = build()

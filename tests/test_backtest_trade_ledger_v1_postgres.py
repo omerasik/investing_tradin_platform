@@ -179,9 +179,21 @@ class TradeLedgerPostgresTests(unittest.TestCase):
         wrong = dataclasses.replace(self.ledger, dataset_version_id=uuid4())
         with self.assertRaisesRegex(TradeLedgerError, "ledger_identity_differs_from_experiment"):
             self.store.persist(wrong)
+        wrong_text = dataclasses.replace(self.ledger, dataset_version="another-dataset-version")
+        with self.assertRaisesRegex(TradeLedgerError, "ledger_identity_differs_from_experiment"):
+            self.store.persist(wrong_text)
+        wrong_strategy = dataclasses.replace(self.ledger, strategy_version="another-strategy-version")
+        with self.assertRaisesRegex(TradeLedgerError, "ledger_identity_differs_from_experiment"):
+            self.store.persist(wrong_strategy)
         missing = dataclasses.replace(self.ledger, experiment_id=uuid4())
         with self.assertRaisesRegex(TradeLedgerError, "experiment_not_found"):
             self.store.persist(missing)
+
+    def test_a_tier_that_contradicts_the_dataset_provenance_is_refused(self) -> None:
+        import dataclasses
+        relabelled = dataclasses.replace(self.ledger, evidence_tier=EvidenceTierV1.T1_RETROSPECTIVE)
+        with self.assertRaisesRegex(TradeLedgerError, "evidence_tier_differs_from_dataset_provenance"):
+            self.store.persist(relabelled)
 
     def test_api_returns_the_paged_ledger_and_never_stop_target_or_r_multiple(self) -> None:
         self.store.persist(self.ledger)
