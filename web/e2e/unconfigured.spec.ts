@@ -12,6 +12,9 @@ test("unconfigured dashboard fails closed without losing safety boundaries", asy
   expect(policy).toMatch(/script-src 'self' 'nonce-[a-f0-9]{32}' 'strict-dynamic'/);
   await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
   await expect(page.getByText("LIVE TRADING: DISABLED", { exact: true })).toBeVisible();
+  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
+  await page.getByText(/Show all \d+ domain evidence sections/).click();
+  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
   await expect(page.locator("#features")).toContainText("EXTERNAL_BLOCKED");
   await expect(page.locator("#news")).toContainText("EXTERNAL_BLOCKED");
   await expect(page.locator("#portfolio").getByRole("button")).toHaveCount(0);
@@ -21,6 +24,9 @@ test("unconfigured dashboard fails closed without losing safety boundaries", asy
 
 test("unconfigured dashboard has no automated WCAG A or AA violations", async ({ page }) => {
   await page.goto("/");
+  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
+  await page.getByText(/Show all \d+ domain evidence sections/).click();
+  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
 });

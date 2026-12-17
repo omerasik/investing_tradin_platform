@@ -4,7 +4,7 @@ export function ParameterTable({ schema }: { schema: Record<string, unknown> }) 
     return <p className="empty-notice">No parameters recorded.</p>;
   }
   return (
-    <table className="data-table">
+    <table className="wt ui">
       <thead>
         <tr>
           <th scope="col">Parameter</th>

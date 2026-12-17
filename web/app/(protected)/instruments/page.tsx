@@ -10,7 +10,8 @@ import {
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { FilterBar } from "../../components/filter-bar";
 import { SearchField } from "../../components/search-field";
-import { DataTable } from "../../components/data-table";
+import { DataTable, IdText } from "../../components/data-table";
+import { StatusPill } from "../../components/ui/badge";
 import { Pagination } from "../../components/pagination";
 import { InstrumentIdentity } from "../../components/instrument-identity";
 import { QualityStateBadge } from "../../components/quality-state-badge";
@@ -153,7 +154,7 @@ export default async function InstrumentsPage({
 
                       return (
                         <tr key={item.instrument_id} className={isSelected ? "row-selected" : ""}>
-                          <td>
+                          <th scope="row" className="font-normal">
                             <InstrumentIdentity
                               symbol={item.canonical_symbol}
                               venue={item.venue}
@@ -161,10 +162,10 @@ export default async function InstrumentsPage({
                               syntheticDemo={item.synthetic_demo}
                               ambiguousMapping={item.ambiguous_mapping}
                             />
-                            <code className="inspector-id-code">{item.instrument_id}</code>
-                          </td>
+                            <IdText value={item.instrument_id} className="inspector-id-code" />
+                          </th>
                           <td>
-                            <QualityStateBadge status={item.lifecycle_status} />
+                            <StatusPill status={item.lifecycle_status} />
                           </td>
                           <td>
                             <small>
