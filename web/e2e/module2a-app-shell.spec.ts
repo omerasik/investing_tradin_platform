@@ -59,6 +59,11 @@ test.describe("UX-1 application shell and navigation", () => {
 
     // 4. Command Center: capability summary plus the domain evidence panels.
     await expect(page.getByRole("region", { name: "Authoritative command summary" })).toBeVisible();
+    // UX-2: markets come first; the domain evidence panels are collapsed until asked for, then all visible.
+    await expect(page.getByRole("region", { name: "Market overview panel" })).toBeVisible();
+    await expect(page.locator("#domain-evidence")).not.toHaveAttribute("open", "");
+    for (const id of ["#command", "#features", "#risk", "#operations"]) await expect(page.locator(id)).toBeHidden();
+    await page.getByText(/Show all \d+ domain evidence sections/).click();
     for (const id of ["#command", "#features", "#risk", "#operations"]) await expect(page.locator(id)).toBeVisible();
 
     // 5. Workspace → tabs: Data & System opens Evidence; its tabs reach Features and Operations.
