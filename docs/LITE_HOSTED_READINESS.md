@@ -257,7 +257,7 @@ stable dump hash.
    `checked_studies(active_root())` and `database_proof` on the **constructed**
    loopback `127.0.0.1:5441/trade_terminal_lite`, user `lite_owner`, with secrets
    read locally from settings. Require the existing system-identifier pin,
-   schema `20261020_0067`, capped container and SELECT-only reader checks. No
+   schema `20261021_0068`, capped container and SELECT-only reader checks. No
    inherited DSN, connection URI argument or remote alias is accepted. Call
    `verify_results(..., complete=True)` for each of exactly the three studies;
    recheck the completed receipt digests and original pinned BTC manifest.

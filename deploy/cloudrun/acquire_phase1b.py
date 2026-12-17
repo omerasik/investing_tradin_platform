@@ -59,7 +59,7 @@ MINIMUM_REQUEST_INTERVAL = timedelta(milliseconds=500)
 REQUEST_TIMEOUT_SECONDS = 20.0
 DATABASE = "trade_terminal_lite"
 READER = "lite_reader"
-SCHEMA_REVISION = "20261020_0067"
+SCHEMA_REVISION = "20261021_0068"
 TERMS_STATEMENT = (
     "Operator accepts Bybit V5 public REST terms of use for one bounded research acquisition; "
     "public unauthenticated endpoints only, no credential, no redistribution of raw data."

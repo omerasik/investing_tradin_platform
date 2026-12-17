@@ -17,6 +17,17 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from .activation_readiness_v1 import ActivationReadiness, read_activation_readiness_v1
+from .backtest_trade_ledger_v1 import (
+    BY_EXPERIMENT_SQL,
+    ledger_view_v1,
+    load_ledger_v1,
+)
+from .backtest_trade_ledger_v1 import (
+    CALCULATION_VERSION_V1 as TRADE_LEDGER_CALCULATION_VERSION_V1,
+)
+from .backtest_trade_ledger_v1 import (
+    EXECUTION_MODEL_VERSION_V1 as TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1,
+)
 from .evidence_catalog_v1 import EvidenceCatalogView, read_evidence_catalog_v1
 from .instrument_chart_v1 import (
     ChartSeriesNotFound,
@@ -121,6 +132,65 @@ class PageInfo(BaseModel):
     offset: int
     returned: int
     has_more: bool
+
+
+class TradeLedgerTradeView(BaseModel):
+    """One persisted round trip. Every decimal is canonical text; stop, target and R-multiple are not fields."""
+
+    trade_index: int
+    direction: str
+    status: str
+    exposure: str
+    entry_bar_index: int
+    entry_at: str
+    entry_price: str
+    last_held_bar_index: int
+    last_held_bar_at: str
+    last_held_bar_price: str
+    exit_at: str | None
+    exit_price: str | None
+    holding_periods: int
+    holding_seconds: int
+    entry_turnover: str
+    entry_cost: str
+    exit_turnover: str | None
+    exit_cost: str | None
+    exit_cost_attribution: str
+    gross_return: str
+    net_return: str
+
+
+class TradeLedgerView(BaseModel):
+    """The experiment's trade ledger, or an explicit NOT_RECORDED. Never a reconstruction."""
+
+    state: Literal["AVAILABLE", "NOT_RECORDED"]
+    experiment_id: UUID
+    evidence_classification: str
+    reason: str | None = None
+    ledger_id: UUID | None = None
+    content_hash: str | None = None
+    schema_version: str | None = None
+    calculation_version: str | None = None
+    execution_model_version: str | None = None
+    exposure_unit: str | None = None
+    evidence_tier: str | None = None
+    claim_ceiling: str | None = None
+    claim: str | None = None
+    not_recorded: dict[str, str] = {}
+    strategy_version_id: UUID | None = None
+    dataset_version_id: UUID | None = None
+    strategy_version: str | None = None
+    dataset_version: str | None = None
+    instrument_id: str | None = None
+    cost_model_version: str | None = None
+    costs: dict[str, str] = {}
+    first_bar_at: str | None = None
+    last_bar_at: str | None = None
+    bar_count: int | None = None
+    trade_count: int = 0
+    reconciliation: dict[str, Any] = {}
+    trades: list[TradeLedgerTradeView] = []
+    page: PageInfo
 
 
 class DashboardWorkspaceReferences(BaseModel):
@@ -1668,6 +1738,35 @@ class PostgresOperatorDashboardQueries:
                     ),
                 ))
             return StrategyDiscoveryPage(state="AVAILABLE" if rows else "UNAVAILABLE", items=items, page=page)
+        return self._read(operation)
+
+    def trade_ledger(self, *, experiment_id: UUID, limit: int, offset: int) -> TradeLedgerView:
+        """The stored, hash-verified trade ledger of one experiment, paged; ``NOT_RECORDED`` when absent."""
+        def operation(cursor: _Cursor) -> TradeLedgerView:
+            cursor.execute(
+                "SELECT dv.version,ds.provider FROM research_experiments e "
+                "JOIN dataset_versions dv USING(dataset_version_id) JOIN datasets ds ON ds.dataset_id=dv.dataset_id "
+                "WHERE e.experiment_id=%s", (experiment_id,),
+            )
+            experiment = cursor.fetchone()
+            if experiment is None:
+                raise DashboardObjectNotFound("experiment_not_found")
+            synthetic, real_verified, complete = _provenance_flags(str(experiment[1]), str(experiment[0]))
+            classification = classify_research_evidence(
+                synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete,
+            )
+            ledger = load_ledger_v1(
+                cursor, BY_EXPERIMENT_SQL,
+                (experiment_id, TRADE_LEDGER_CALCULATION_VERSION_V1, TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1),
+            )
+            view = ledger_view_v1(ledger)
+            trades = view.pop("trades")
+            selected = trades[offset:offset + limit]
+            page = PageInfo(limit=limit, offset=offset, returned=len(selected), has_more=offset + limit < len(trades))
+            fields = {key: value for key, value in view.items() if key in TradeLedgerView.model_fields and key != "experiment_id"}
+            return TradeLedgerView(experiment_id=experiment_id, evidence_classification=classification,
+                                   trade_count=len(trades), trades=[TradeLedgerTradeView(**item) for item in selected],
+                                   page=page, **fields)
         return self._read(operation)
 
     def experiments(self, *, strategy_id: UUID | None, limit: int, offset: int) -> ExperimentDiscoveryPage:

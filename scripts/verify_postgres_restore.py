@@ -14,6 +14,8 @@ from trade_platform.postgres_paper_oms import PostgresPaperOms
 from trade_platform.postgres_recovery import PostgresRecoveryGate
 
 CRITICAL_TABLES = (
+    "backtest_trade_ledgers",
+    "backtest_trades",
     "runner_consumed_live_bars",
     "runtime_signal_proposals",
     "runtime_signal_validations",

@@ -432,7 +432,7 @@ outside this Lite delivery.
 The dedicated `lite_reader` login has SELECT grants, no schema/database CREATE,
 and default read-only transactions with a 5-second statement timeout. The Lite
 factory refuses another database/login, PostgreSQL major version, mismatched
-subset or schema revision (v1 pins current head `20261020_0067`). It has no
+subset or schema revision (v1 pins current head `20261021_0068`). It has no
 command ledger, paper OMS, worker, capture root, price-source policy or broker.
 Every non-GET/HEAD/OPTIONS API request is refused. The existing legacy generic
 `/health/ready` reports platform build capabilities, including paper capability;

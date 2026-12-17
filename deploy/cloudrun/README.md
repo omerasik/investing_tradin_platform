@@ -42,7 +42,7 @@ pip install --no-deps -r requirements-runtime.txt -r requirements-lite.txt -r re
 read -rs OWNER_DSN; export OWNER_DSN        # postgresql://<owner>:<pw>@<host>/trade_terminal_lite?sslmode=require
 export LITE_READER_PASSWORD=$(openssl rand -hex 24)
 PYTHONPATH=src python deploy/cloudrun/bootstrap_hosted_db.py --reader-dsn-out reader.dsn
-# expect: bootstrap_ok schema=20261020_0067 reader=SELECT_ONLY mutations=REFUSED
+# expect: bootstrap_ok schema=20261021_0068 reader=SELECT_ONLY mutations=REFUSED
 ```
 
 ## 3. Secrets (4 of the 6 free active versions)
