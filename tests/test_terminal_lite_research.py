@@ -30,7 +30,7 @@ class LitePilotTests(unittest.TestCase):
         self.identity = ("trade_terminal_lite", "lite_owner", 160014, "192.0.2.1", "synthetic-cluster")
         (self.state / "research-cluster.local.json").write_text(json.dumps({
             "database": self.identity[0], "writer": self.identity[1], "system_identifier": self.identity[4]}))
-        self.schema = [("20261020_0067",)]
+        self.schema = [("20261021_0068",)]
         self.reader = (False, False, False, False, ["default_transaction_read_only=on"])
         self.privileges = (False,)
         self.studies = []

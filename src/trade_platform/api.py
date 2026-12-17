@@ -83,6 +83,7 @@ from .operator_dashboard import (
     StrategyDiscoveryPage,
     StrategyScorecardDiscoveryPage,
     StrategyScorecardView,
+    TradeLedgerView,
     classify_research_evidence_from_markers,
 )
 from .opportunity_review_v1 import OpportunityReviewPage
@@ -973,6 +974,15 @@ def build_app(
         queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
     ) -> object:
         return read_dashboard(lambda: queries.experiments(strategy_id=strategy_id, limit=limit, offset=offset))
+
+    @app.get("/operator-dashboard/experiments/{experiment_id}/trade-ledger", response_model=TradeLedgerView)
+    def dashboard_experiment_trade_ledger(
+        experiment_id: UUID, limit: int = Query(default=200, ge=1, le=500),
+        offset: int = Query(default=0, ge=0, le=100_000), _: None = Depends(protected_operator),
+        queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Read-only, paged trade ledger of one experiment; NOT_RECORDED when none was materialized."""
+        return read_dashboard(lambda: queries.trade_ledger(experiment_id=experiment_id, limit=limit, offset=offset))
 
     @app.get("/operator-dashboard/investment-theses", response_model=InvestmentThesisDiscoveryPage)
     def dashboard_investment_theses(
