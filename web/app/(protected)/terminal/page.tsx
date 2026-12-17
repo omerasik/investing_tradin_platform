@@ -414,11 +414,11 @@ export default async function ResearchTerminalPage({ searchParams }: { searchPar
         </p>
         {studies && studies.items.length ? (
           <DataTable caption="Registered studies" ariaLabel="Strategy Lab studies">
-            <thead><tr><th scope="col">Study</th><th scope="col">Family</th><th scope="col">Trials</th><th scope="col">Progress</th><th scope="col">Why not authoritative</th><th scope="col">Next</th></tr></thead>
+            <thead><tr><th scope="col">Study</th><th scope="col">Family</th><th scope="col" className="r">Trials</th><th scope="col">Progress</th><th scope="col">Why not authoritative</th><th scope="col">Next</th></tr></thead>
             <tbody>
               {studies.items.map((study) => (
                 <tr key={study.study_id}>
-                  <td><a href={strategyLabHref(study.study_id, undefined, selection)}>{study.label}</a></td><td>{study.strategy_family}</td><td className="tabular-num">{study.planned_trial_count}</td>
+                  <th scope="row"><a href={strategyLabHref(study.study_id, undefined, selection)}>{study.label}</a></th><td>{study.strategy_family}</td><td className="r num">{study.planned_trial_count}</td>
                   <td>{counts(study.queue_states)}</td><td>{study.authority.reasons.join(", ")}</td>
                   <td>{selection.studies.length >= COMPARE_MAX_STUDIES && !selection.studies.includes(study.study_id)
                     ? <a href="#compare">Comparison selection full; adjust selected studies below</a>
@@ -451,12 +451,12 @@ export default async function ResearchTerminalPage({ searchParams }: { searchPar
         <p>Each frozen top-k recomputed in Decimal (OR-3). An established selection is numerically authoritative; its economics stay gross (no verified fee schedule) and T2-conditional.</p>
         {reruns && reruns.length ? reruns.map((rerun) => (
           <DataTable key={rerun.rerun_hash} caption={`${rerun.study_label} — ${rerun.metric || "metric"}`} ariaLabel={`Rerun ${rerun.rerun_hash.slice(0, 8)}`}>
-            <thead><tr><th scope="col">Rank</th><th scope="col">Trial</th><th scope="col">Decimal metric</th><th scope="col">Claim</th></tr></thead>
+            <thead><tr><th scope="col" className="r">Rank</th><th scope="col">Trial</th><th scope="col" className="r">Decimal metric</th><th scope="col">Claim</th></tr></thead>
             <tbody>
               {rerun.selected.length ? rerun.selected.map((item) => (
                 <tr key={item.trial_id}>
-                  <td className="tabular-num">{item.rank}</td><td><TrialLink studyId={rerun.study_id} trialId={item.trial_id} selection={selection} /></td>
-                  <td className="tabular-num">{item.metric_value}</td><td><Claim label={rerun.claim} /></td>
+                  <th scope="row" className="r num">{item.rank}</th><td><TrialLink studyId={rerun.study_id} trialId={item.trial_id} selection={selection} /></td>
+                  <td className="r num">{item.metric_value}</td><td><Claim label={rerun.claim} /></td>
                 </tr>
               )) : <tr><td colSpan={4}><Claim label={rerun.claim} /> no selection</td></tr>}
             </tbody>

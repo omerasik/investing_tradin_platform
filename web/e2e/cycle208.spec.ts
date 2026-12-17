@@ -11,6 +11,9 @@ test.skip(!configPath, "Configured disposable PostgreSQL dashboard evidence is r
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
+  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
+  await page.getByText(/Show all \d+ domain evidence sections/).click();
+  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
 });
 
 test("authenticated command center and disabled execution boundary render", async ({ page, request }) => {
@@ -49,6 +52,9 @@ test("configured dashboard headers and WCAG A/AA scan pass", async ({ page }) =>
     ?.match(/'nonce-([a-f0-9]{32})'/)?.[1];
   expect(secondNonce).toBeTruthy();
   expect(secondNonce).not.toBe(nonce);
+  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
+  await page.getByText(/Show all \d+ domain evidence sections/).click();
+  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
 });
