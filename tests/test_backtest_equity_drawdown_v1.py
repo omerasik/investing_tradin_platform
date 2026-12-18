@@ -105,6 +105,18 @@ class LabelTests(unittest.TestCase):
             ledger, _, _, ev = evidence(tier=tier)
             self.assertEqual((ev.evidence_tier, ev.claim_ceiling), (tier.value, ledger.claim_ceiling))
 
+    def test_building_does_not_rederive_the_ledgers_full_identity(self) -> None:
+        ledger = build()
+        _, payload = wire()
+        calls = []
+        original = type(ledger).identity
+        type(ledger).identity = lambda self: (calls.append(1), original(self))[1]  # type: ignore[method-assign,assignment]
+        try:
+            build_equity_drawdown_v1(ledger, PersistedVectorResultV1.from_wire(payload))
+        finally:
+            type(ledger).identity = original  # type: ignore[method-assign]
+        self.assertEqual(calls, [])
+
     def test_unavailable_view_carries_a_reason_and_no_series(self) -> None:
         view = equity_drawdown_view_v1(None, reason="NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
         self.assertEqual((view["state"], view["series"]), ("UNAVAILABLE", []))

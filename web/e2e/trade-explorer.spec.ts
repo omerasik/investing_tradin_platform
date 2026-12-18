@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 import {
   EXPLORER_CHART_HASH, EXPLORER_EXPERIMENT, EXPLORER_EXPERIMENT_NO_LEDGER, EXPLORER_OTHER_CHART_HASH,
@@ -237,4 +237,85 @@ for (const theme of ["dark", "light"] as const) {
       expect(failures, "pages that overflow horizontally").toEqual([]);
     });
   }
+}
+
+// ---- presentation: readable numbers, exact canonical values preserved --------------------------------------
+const ledgerFixture = JSON.parse(readFileSync("e2e/support/fixtures/trade-explorer.ledger.json", "utf8")) as {
+  trades: { trade_index: number; net_return: string; entry_price: string; entry_at: string }[];
+};
+
+test("returns are readable signed percentages; the exact canonical string is kept and copyable", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL! });
+  await signIn(page);
+  await page.goto(BASE);
+  let positive = 0;
+  let negative = 0;
+  for (const trade of ledgerFixture.trades.slice(0, 16)) {
+    const row = page.locator(`[data-testid="ledger-section"] tr[data-trade-index="${trade.trade_index}"]`);
+    if ((await row.count()) === 0) continue;
+    const value = row.locator(".xv[data-exact]").last(); // net return is the last numeric column
+    await expect(value).toHaveAttribute("data-exact", trade.net_return);
+    const text = (await value.locator(".xv-text").innerText()).trim();
+    expect(text, `trade ${trade.trade_index}`).toMatch(/^[+\u2212](<)?[\d,]+(\.\d+)?%$/);
+    expect(text.length).toBeLessThanOrEqual(12);                        // readable, not 28 digits
+    const sign = trade.net_return.startsWith("-") ? "negative" : "positive";
+    await expect(value).toHaveAttribute("data-sign", sign);
+    if (sign === "positive") positive += 1; else negative += 1;
+    await expect(value.locator(".xv-text")).toHaveAttribute("title", `Exact: ${trade.net_return}`);
+  }
+  expect(positive).toBeGreaterThan(0);
+  expect(negative).toBeGreaterThan(0);
+
+  const first = ledgerFixture.trades[0];
+  const copyButton = page.locator(`tr[data-trade-index="${first.trade_index}"] .xv[data-exact="${first.net_return}"] .xv-copy`);
+  await copyButton.focus();
+  await copyButton.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Copied exact net return" })).toHaveCount(1);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first.net_return);
+});
+
+test("prices keep sensible precision and timestamps are readable UTC with the original preserved", async ({ page }) => {
+  await signIn(page);
+  await page.goto(BASE);
+  const trade = ledgerFixture.trades[0];
+  const row = page.locator(`tr[data-trade-index="${trade.trade_index}"]`);
+  const price = row.locator(`.xv[data-exact="${trade.entry_price}"] .xv-text`);
+  const shown = (await price.innerText()).trim();
+  expect(shown).toMatch(/^[\d,]+\.\d{2,8}$/);
+  const time = row.locator(`time[datetime="${trade.entry_at}"]`);
+  await expect(time).toHaveAttribute("title", `Recorded: ${trade.entry_at}`);
+  expect((await time.innerText()).trim()).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}/);
+});
+
+test("trade detail lists every exact canonical value with a copy control", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}/2`);
+  const details = page.locator("details.xv-details").first();
+  await details.locator("summary").click();
+  const trade = ledgerFixture.trades[2];
+  await expect(details).toContainText(trade.net_return);
+  await expect(details).toContainText(trade.entry_price);
+  await expect(details).toContainText(trade.entry_at);
+  expect(await details.getByRole("button", { name: /^Copy exact/ }).count()).toBeGreaterThanOrEqual(8);
+});
+
+test("the equity legend and summary use readable units with exact values on hover", async ({ page }) => {
+  await signIn(page);
+  await page.goto(BASE);
+  const legend = page.getByTestId("equity-legend");
+  await expect(legend).toContainText(/equity \d+\.\d{4}\u00d7/);
+  await expect(legend).toContainText(/drawdown [\u2212+]?[\d.]+%|drawdown 0\.00%/);
+  await expect(page.locator(".key-value-item", { hasText: "Max drawdown" }).locator(".xv")).toHaveAttribute("data-sign", /negative|zero|^$/);
+});
+
+for (const theme of ["dark", "light"] as const) {
+  test(`explorer and trade detail pass accessibility checks (contrast included) in the ${theme} theme`, async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
+    await signIn(page);
+    for (const path of [BASE, `${BASE}/2`]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      await expectAccessible(page);
+    }
+  });
 }
