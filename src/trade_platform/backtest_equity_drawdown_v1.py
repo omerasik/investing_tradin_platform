@@ -250,6 +250,7 @@ def build_equity_drawdown_v1(ledger: TradeLedgerV1, vector: PersistedVectorResul
     """Prove the ledger and the engine's persisted series are one path, then expose it."""
     if not isinstance(ledger, TradeLedgerV1) or not isinstance(vector, PersistedVectorResultV1):
         raise EquityEvidenceError("ledger_and_vector_result_required")
+    header = ledger.header_identity()
     count = ledger.bar_count
     if count < 2 or count > MAX_BARS_V1:
         raise EquityEvidenceError("bar_count_outside_supported_range")
@@ -272,7 +273,8 @@ def build_equity_drawdown_v1(ledger: TradeLedgerV1, vector: PersistedVectorResul
         if any(value <= 0 for value in equity):
             raise EquityEvidenceError("strategy_equity_not_positive")
         # Absolute rounding bound: one 28-digit rounding per step, scaled to the largest equity reached.
-        bound = Decimal(count + len(ledger.trades)) * _STEP_BOUND * max(_ONE, max(equity))
+        scale = max(_ONE, max(equity))
+        bound = Decimal(count + len(ledger.trades)) * _STEP_BOUND * scale
         equity_gap = max((abs(CONTEXT_V1.subtract(a, b)) for a, b in zip(equity, vector.equity_curve, strict=True)),
                          default=_ZERO)
         if equity_gap > bound:
@@ -312,7 +314,7 @@ def build_equity_drawdown_v1(ledger: TradeLedgerV1, vector: PersistedVectorResul
             from_periods = CONTEXT_V1.subtract(_growth([returns[p - 1] for p in periods]), _ONE)
             difference = abs(CONTEXT_V1.subtract(from_periods, trade.net_return))
             trade_gap = max(trade_gap, difference)
-            if difference > Decimal(len(periods) + 1) * _STEP_BOUND * max(_ONE, max(equity)):
+            if difference > Decimal(len(periods) + 1) * _STEP_BOUND * scale:
                 raise EquityEvidenceError("trade_net_return_differs_from_the_period_returns")
 
         # Realised balance: steps only when a closed trade's last cost is realised.
@@ -357,8 +359,8 @@ def build_equity_drawdown_v1(ledger: TradeLedgerV1, vector: PersistedVectorResul
             dataset_version=ledger.dataset_version, strategy_version_id=ledger.strategy_version_id,
             strategy_version=ledger.strategy_version, instrument_id=ledger.instrument_id,
             cost_model_version=ledger.cost_model_version, evidence_tier=ledger.evidence_tier.value,
-            claim_ceiling=ledger.claim_ceiling, first_bar_at=ledger.identity()["first_bar_at"],
-            last_bar_at=ledger.identity()["last_bar_at"], bar_count=count, series=series, summary=summary,
+            claim_ceiling=ledger.claim_ceiling, first_bar_at=header["first_bar_at"],
+            last_bar_at=header["last_bar_at"], bar_count=count, series=series, summary=summary,
             reconciliation=reconciliation,
         )
     except TradeLedgerError as error:

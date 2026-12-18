@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi, Time, UTCTimestamp } from "lightweight-charts";
 import { decimalText } from "../../lib/decimal-text";
+import { formatEquityMultiple, formatExposure, formatPercent } from "../../lib/format-decimal";
 import { plotNumber, type EquityPoint } from "../../lib/trade-explorer";
 
 function token(name: string, fallback: string): string {
@@ -104,20 +105,21 @@ export function EquityDrawdownChart({ points, title }: { points: EquityPoint[]; 
   const shown = points[Math.min(selected, points.length - 1)];
   return (
     <figure className="equity-chart ui m-0 flex min-w-0 flex-col rounded-md border border-line-subtle bg-surface-inset" data-testid="equity-chart">
-      <div className="num flex flex-wrap items-center gap-x-4 gap-y-0.5 border-b border-line-subtle px-3 py-1.5 font-mono text-2xs text-fg-muted" data-testid="equity-legend">
+      <div className="num flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line-subtle px-3 py-2 text-xs text-fg-muted" data-testid="equity-legend">
         <span>bar <strong className="text-fg">{shown.bar_index}</strong></span>
-        <span>exposure <strong className="text-fg">{decimalText(shown.exposure)}</strong></span>
-        <span>equity <strong className="text-fg">{decimalText(shown.strategy_equity)}</strong></span>
-        <span>realized (closed trades only) <strong className="text-fg">{decimalText(shown.realized_balance)}</strong></span>
-        <span>drawdown <strong className="text-negative-fg">{decimalText(shown.drawdown)}</strong></span>
+        <span>exposure <strong className="text-fg" title={`Exact: ${decimalText(shown.exposure)}`}>{formatExposure(shown.exposure) ?? "UNAVAILABLE"}</strong></span>
+        <span><i className="legend-swatch" style={{ background: "var(--accent)" }} aria-hidden="true" />equity <strong className="text-fg" title={`Exact: ${decimalText(shown.strategy_equity)}`}>{formatEquityMultiple(shown.strategy_equity) ?? "UNAVAILABLE"}</strong></span>
+        <span><i className="legend-swatch legend-swatch-dashed" aria-hidden="true" />realized (closed trades only) <strong className="text-fg" title={`Exact: ${decimalText(shown.realized_balance)}`}>{formatEquityMultiple(shown.realized_balance) ?? "UNAVAILABLE"}</strong></span>
+        <span><i className="legend-swatch" style={{ background: "var(--negative)" }} aria-hidden="true" />drawdown <strong className="text-negative-fg" title={`Exact: ${decimalText(shown.drawdown)}`}>{formatPercent(shown.drawdown) ?? "UNAVAILABLE"}</strong></span>
+        <span className="text-fg-subtle">exact values: hover, or see Exact canonical values below</span>
       </div>
-      <div ref={container} className="relative h-[clamp(300px,50vh,520px)] w-full" role="img" aria-label={title} aria-busy={!ready} />
+      <div ref={container} className="relative h-[clamp(340px,58vh,580px)] w-full overflow-visible" role="img" aria-label={title} aria-busy={!ready} />
       <div className="flex flex-wrap items-center gap-3 border-t border-line-subtle px-3 py-2 text-2xs text-fg-subtle">
         <label htmlFor="equity-bar-slider" className="font-medium text-fg-muted">Inspect bar</label>
         <input
           id="equity-bar-slider" type="range" min={0} max={points.length - 1} step={1} value={Math.min(selected, points.length - 1)}
           onChange={(event) => setSelected(Number(event.target.value))}
-          aria-valuetext={`Bar ${shown.bar_index}: equity ${decimalText(shown.strategy_equity)}, drawdown ${decimalText(shown.drawdown)}`}
+          aria-valuetext={`Bar ${shown.bar_index}: equity ${formatEquityMultiple(shown.strategy_equity) ?? "unavailable"}, drawdown ${formatPercent(shown.drawdown) ?? "unavailable"}`}
           className="min-w-40 flex-1"
         />
       </div>

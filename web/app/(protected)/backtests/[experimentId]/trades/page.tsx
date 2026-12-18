@@ -6,7 +6,6 @@ import {
   getTradeLedger,
   getWorkspaceContext,
   stateText,
-  utc,
 } from "../../../../lib/data-access";
 import { WorkspaceToolbar } from "../../../../components/workspace-toolbar";
 import { Panel, StateNotice, TechnicalDetails } from "../../../../components/ui/panel";
@@ -14,11 +13,15 @@ import { KeyValueGrid } from "../../../../components/key-value-grid";
 import { EquityDrawdownChart } from "../../../../components/trade-explorer/equity-drawdown-chart";
 import { LedgerSection } from "../../../../components/trade-explorer/ledger-section";
 import { EvidenceProblem, ExplorerBreadcrumb, TierBanner } from "../../../../components/trade-explorer/explorer-parts";
+import { ExactValue, ExactValuesDetails } from "../../../../components/trade-explorer/exact-value";
+import { Timestamp } from "../../../../components/trade-explorer/timestamp";
 import { ledgerHref, parseExplorerQuery } from "../../../../lib/trade-explorer";
 
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 export default async function TradeExplorerPage({
   params,
@@ -81,7 +84,7 @@ export default async function TradeExplorerPage({
             { key: "cost", label: "Cost model", value: experiment!.cost_model_version },
             { key: "instrument", label: "Instrument", value: ledgerPage?.instrument_id ?? "UNAVAILABLE" },
             { key: "bars", label: "Bars", value: ledgerPage?.bar_count ?? "UNAVAILABLE" },
-            { key: "window", label: "First → last bar", value: ledgerPage?.first_bar_at ? `${utc(ledgerPage.first_bar_at)} → ${utc(ledgerPage.last_bar_at)}` : "UNAVAILABLE" },
+            { key: "window", label: "First → last bar", value: ledgerPage?.first_bar_at ? <><Timestamp value={ledgerPage.first_bar_at} /> → <Timestamp value={ledgerPage.last_bar_at} /></> : "UNAVAILABLE" },
           ]} />
         </Panel>
       ) : (
@@ -97,14 +100,22 @@ export default async function TradeExplorerPage({
               title={`Equity and drawdown by bar index, ${equity.value.points.length} bars, evidence tier ${equity.value.first.evidence_tier ?? "unavailable"}`}
             />
             <KeyValueGrid columns={4} items={[
-              { key: "max-dd", label: "Max drawdown", value: String(summary?.max_drawdown ?? "UNAVAILABLE") },
+              { key: "max-dd", label: "Max drawdown", value: <ExactValue exact={text(summary?.max_drawdown)} kind="percent" label="max drawdown" signed /> },
               { key: "peak", label: "Peak → trough (bar)", value: `${summary?.peak_bar_index ?? "?"} → ${summary?.trough_bar_index ?? "?"}` },
               { key: "recovered", label: "Recovered at bar", value: summary?.recovered_at_bar_index == null ? "Not recovered in this series" : String(summary.recovered_at_bar_index) },
-              { key: "final-eq", label: "Final strategy equity", value: String(summary?.final_strategy_equity ?? "UNAVAILABLE") },
-              { key: "final-real", label: "Final realized balance (closed trades only)", value: String(summary?.final_realized_balance ?? "UNAVAILABLE") },
+              { key: "final-eq", label: "Final strategy equity", value: <ExactValue exact={text(summary?.final_strategy_equity)} kind="equity" label="final strategy equity" /> },
+              { key: "final-real", label: "Final realized balance (closed trades only)", value: <ExactValue exact={text(summary?.final_realized_balance)} kind="equity" label="final realized balance" /> },
               { key: "open", label: "Open exposure at end", value: summary?.open_exposure_at_end === true ? "Yes (in equity, not in realized balance)" : summary?.open_exposure_at_end === false ? "No" : "UNAVAILABLE" },
               { key: "freq", label: "Valuation frequency", value: equity.value.first.valuation_frequency ?? "UNAVAILABLE" },
               { key: "intra", label: "Intraperiod risk", value: equity.value.first.intraperiod_risk.state ?? "UNAVAILABLE" },
+            ]} />
+            <ExactValuesDetails items={[
+              { key: "max-dd", label: "Max drawdown", exact: text(summary?.max_drawdown) },
+              { key: "final-eq", label: "Final strategy equity", exact: text(summary?.final_strategy_equity) },
+              { key: "final-real", label: "Final realized balance", exact: text(summary?.final_realized_balance) },
+              { key: "final-dd", label: "Final drawdown", exact: text(summary?.final_drawdown) },
+              { key: "first", label: "First bar as recorded", exact: ledgerPage?.first_bar_at },
+              { key: "last", label: "Last bar as recorded", exact: ledgerPage?.last_bar_at },
             ]} />
             <TechnicalDetails summary="Limitations and reconciliation">
               <ul className="m-0 list-disc pl-4 text-xs">{equity.value.first.limitations.map((text) => <li key={text}>{text}</li>)}</ul>

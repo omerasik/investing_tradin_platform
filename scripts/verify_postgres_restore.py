@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -184,6 +186,46 @@ CRITICAL_TABLES = (
 )
 
 
+# Tables that exist only from a given Alembic revision onward. A restore of an older backup legitimately
+# lacks them; they must then be absent from BOTH databases. Revision ids are date-prefixed and the
+# history is linear (tests assert both), so lexicographic order is chronological.
+TABLE_INTRODUCED_AT = {
+    "runner_consumed_live_bars": "20261020_0067",
+    "backtest_trade_ledgers": "20261021_0068",
+    "backtest_trades": "20261021_0068",
+}
+
+PROFILE_FULL = "full"
+PROFILE_EVIDENCE = "evidence"
+
+
+def known_revisions(versions_dir: Path | None = None) -> frozenset[str]:
+    directory = versions_dir or Path(__file__).resolve().parents[1] / "migrations" / "versions"
+    return frozenset(
+        match.group(1)
+        for path in directory.glob("*.py")
+        if (match := re.match(r"^(\d{8}_\d{4})_", path.name))
+    )
+
+
+def applicable_tables(revision: str, known: frozenset[str] | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Split CRITICAL_TABLES into (must exist at this revision, must be absent at this revision)."""
+    if revision not in (known if known is not None else known_revisions()):
+        raise RuntimeError("restore_unknown_alembic_revision")
+    present: list[str] = []
+    absent: list[str] = []
+    for table in CRITICAL_TABLES:
+        introduced = TABLE_INTRODUCED_AT.get(table)
+        (absent if introduced is not None and revision < introduced else present).append(table)
+    return tuple(present), tuple(absent)
+
+
+def _table_exists(dsn: str, table: str) -> bool:
+    with psycopg.connect(dsn) as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT to_regclass(%s) IS NOT NULL", (f"public.{table}",))
+        return bool(cursor.fetchone()[0])
+
+
 def _snapshot(dsn: str, table: str) -> tuple[int, str]:
     with psycopg.connect(dsn) as connection, connection.cursor() as cursor:
         cursor.execute(
@@ -195,8 +237,23 @@ def _snapshot(dsn: str, table: str) -> tuple[int, str]:
     return len(rows), hashlib.sha256(payload).hexdigest()
 
 
-def verify_restore(source_dsn: str, restored_dsn: str) -> dict[str, Any]:
-    results: dict[str, Any] = {"tables": {}}
+def verify_restore(
+    source_dsn: str,
+    restored_dsn: str,
+    *,
+    profile: str = PROFILE_FULL,
+    expected_revision: str | None = None,
+) -> dict[str, Any]:
+    """Reconcile a restored database against its source.
+
+    ``full`` additionally requires paper-OMS, risk, kill-switch and promotion state (the CI drill's
+    database). ``evidence`` is for a research-evidence database that never held paper-OMS state (the
+    hosted read-only terminal): every critical table is still hash-reconciled, but absent OMS rows are
+    not an error. Neither profile ever weakens a hash or revision comparison.
+    """
+    if profile not in (PROFILE_FULL, PROFILE_EVIDENCE):
+        raise RuntimeError("restore_unknown_profile")
+    results: dict[str, Any] = {"tables": {}, "profile": profile}
     with (
         psycopg.connect(source_dsn) as source,
         psycopg.connect(restored_dsn) as restored,
@@ -210,13 +267,23 @@ def verify_restore(source_dsn: str, restored_dsn: str) -> dict[str, Any]:
         if source_revision != restored_revision:
             raise RuntimeError("restore_alembic_revision_mismatch")
         results["alembic_revision"] = restored_revision
+        if expected_revision is not None and restored_revision != expected_revision:
+            raise RuntimeError("restore_alembic_revision_not_expected")
 
-    for table in CRITICAL_TABLES:
+    must_exist, must_be_absent = applicable_tables(restored_revision)
+    for table in must_be_absent:
+        if _table_exists(source_dsn, table) or _table_exists(restored_dsn, table):
+            raise RuntimeError(f"restore_table_present_before_its_revision:{table}")
+        results["tables"][table] = {"state": "NOT_APPLICABLE_AT_REVISION", "introduced_at": TABLE_INTRODUCED_AT[table]}
+    for table in must_exist:
+        if not _table_exists(restored_dsn, table):
+            raise RuntimeError(f"restore_table_missing:{table}")
         source_snapshot = _snapshot(source_dsn, table)
         restored_snapshot = _snapshot(restored_dsn, table)
         if source_snapshot != restored_snapshot:
             raise RuntimeError(f"restore_table_mismatch:{table}")
         results["tables"][table] = {
+            "state": "RECONCILED",
             "rows": restored_snapshot[0],
             "sha256": restored_snapshot[1],
         }
@@ -243,29 +310,31 @@ def verify_restore(source_dsn: str, restored_dsn: str) -> dict[str, Any]:
                     raise RuntimeError(f"restore_validation_manifest_mismatch:{package_id}")
             elif status != "LEGACY_UNVERIFIABLE" or manifest is not None:
                 raise RuntimeError(f"restore_validation_integrity_state_invalid:{package_id}")
-        cursor.execute("SELECT intent_id FROM paper_order_intents ORDER BY created_at DESC LIMIT 1")
-        intent_row = cursor.fetchone()
-        if intent_row is None:
-            raise RuntimeError("restore_has_no_oms_state")
-        intent_id = intent_row[0]
-        cursor.execute("SELECT COUNT(*) FROM broker_event_cursors")
-        if int(cursor.fetchone()[0]) < 1:
-            raise RuntimeError("restore_has_no_broker_cursor")
-        cursor.execute("SELECT COUNT(*) FROM risk_decisions")
-        if int(cursor.fetchone()[0]) < 1:
-            raise RuntimeError("restore_has_no_risk_state")
-        cursor.execute("SELECT COUNT(*) FROM kill_switch_events")
-        if int(cursor.fetchone()[0]) < 1:
-            raise RuntimeError("restore_has_no_kill_switch_state")
-        cursor.execute("SELECT COUNT(*) FROM reconciliations WHERE complete = true")
-        if int(cursor.fetchone()[0]) < 1:
-            raise RuntimeError("restore_reconciliation_incomplete")
-        cursor.execute("SELECT COUNT(*) FROM strategy_promotion_decisions")
-        if int(cursor.fetchone()[0]) < 1:
-            raise RuntimeError("restore_has_no_promotion_history")
+        if profile == PROFILE_FULL:
+            cursor.execute("SELECT intent_id FROM paper_order_intents ORDER BY created_at DESC LIMIT 1")
+            intent_row = cursor.fetchone()
+            if intent_row is None:
+                raise RuntimeError("restore_has_no_oms_state")
+            intent_id = intent_row[0]
+            cursor.execute("SELECT COUNT(*) FROM broker_event_cursors")
+            if int(cursor.fetchone()[0]) < 1:
+                raise RuntimeError("restore_has_no_broker_cursor")
+            cursor.execute("SELECT COUNT(*) FROM risk_decisions")
+            if int(cursor.fetchone()[0]) < 1:
+                raise RuntimeError("restore_has_no_risk_state")
+            cursor.execute("SELECT COUNT(*) FROM kill_switch_events")
+            if int(cursor.fetchone()[0]) < 1:
+                raise RuntimeError("restore_has_no_kill_switch_state")
+            cursor.execute("SELECT COUNT(*) FROM reconciliations WHERE complete = true")
+            if int(cursor.fetchone()[0]) < 1:
+                raise RuntimeError("restore_reconciliation_incomplete")
+            cursor.execute("SELECT COUNT(*) FROM strategy_promotion_decisions")
+            if int(cursor.fetchone()[0]) < 1:
+                raise RuntimeError("restore_has_no_promotion_history")
 
-    order = PostgresPaperOms(database).get(intent_id)
-    results["reconstructed_order_status"] = order.status.value
+    if profile == PROFILE_FULL:
+        order = PostgresPaperOms(database).get(intent_id)
+        results["reconstructed_order_status"] = order.status.value
     gate.mark_reconciled("restore_hashes_and_authorities_reconciled")
     if gate.blocks():
         raise RuntimeError("restore_gate_not_released")
@@ -278,8 +347,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-dsn", required=True)
     parser.add_argument("--restored-dsn", required=True)
+    parser.add_argument("--profile", choices=(PROFILE_FULL, PROFILE_EVIDENCE), default=PROFILE_FULL)
+    parser.add_argument("--expected-revision", default=None)
     args = parser.parse_args()
-    print(json.dumps(verify_restore(args.source_dsn, args.restored_dsn), sort_keys=True))
+    print(json.dumps(
+        verify_restore(args.source_dsn, args.restored_dsn, profile=args.profile, expected_revision=args.expected_revision),
+        sort_keys=True,
+    ))
 
 
 if __name__ == "__main__":
