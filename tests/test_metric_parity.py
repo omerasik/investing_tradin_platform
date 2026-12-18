@@ -110,6 +110,14 @@ class MetricParityTests(unittest.TestCase):
         self.assertAlmostEqual(float(result.var_loss), ORACLE_VAR95, delta=5e-5)
         self.assertAlmostEqual(float(result.cvar_loss), ORACLE_CVAR95, delta=1e-12)
 
+    def test_var_tail_count_uses_exact_decimal_ceiling(self) -> None:
+        # float ceil(100 * 0.07) is 8; the documented rule ceil(n * alpha) is 7.
+        returns = [Decimal(i) / Decimal(1000) for i in range(-50, 50)]  # n = 100, ascending
+        result = historical_var_cvar(returns, confidence=Decimal("0.07"))
+        ordered = sorted(returns)
+        self.assertEqual(result.var_loss, -ordered[6])
+        self.assertEqual(result.cvar_loss, -sum(ordered[:7], Decimal("0")) / Decimal(7))
+
     def test_cagr_is_unavailable_below_one_year_of_periods(self) -> None:
         short = {item.name: item for item in performance_metrics(self.returns[:100], periods_per_year=PERIODS)}
         self.assertIs(short["cagr"].state, EvidenceState.UNAVAILABLE)
