@@ -123,6 +123,31 @@ def main() -> int:
             check("real_series_not_labelled_synthetic", attrs.get("series-synthetic") == "false"
                   and "SYNTHETIC RESEARCH BARS" not in page[tag.end():tag.end() + 900] if tag else False)
             check("real_series_declares_ceiling", "CLAIM CEILING" in page and "NOT LIVE PRICES" in page)
+    # Trade Explorer: an unknown experiment id must render not-found (never a 5xx) on both pages and both
+    # authority targets; with SMOKE_EXPERIMENT_ID (an existing experiment) the stored ledger and equity
+    # evidence must be served, which only works once revision 20261021_0068 is applied.
+    nil = "00000000-0000-4000-8000-000000000000"
+    for name, path in (("explorer", f"/backtests/{nil}/trades"), ("trade_detail", f"/backtests/{nil}/trades/0")):
+        status, headers, body = call(path, opener=opener)
+        # A streamed response is already 200 when notFound() fires, so accept 200/404 plus the rendered state.
+        check(f"{name}_unknown_experiment_not_found",
+              status in (200, 404) and "could not be found" in body.lower() and TOKEN not in body)
+    for leaf in ("trade-ledger", "equity-drawdown"):
+        status, _, _ = call(f"/api/authorities?target=/operator-dashboard/experiments/{nil}/{leaf}", opener=opener)
+        check(f"{leaf}_unknown_experiment_404", status == 404)
+    experiment = os.environ.get("SMOKE_EXPERIMENT_ID", "").strip()
+    if experiment:
+        check("experiment_id_is_uuid", re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", experiment) is not None)
+        for leaf in ("trade-ledger", "equity-drawdown"):
+            status, _, payload = call(f"/api/authorities?target=/operator-dashboard/experiments/{experiment}/{leaf}", opener=opener)
+            try:
+                served = status == 200 and json.loads(payload).get("state") in ("AVAILABLE", "NOT_RECORDED", "UNAVAILABLE")
+            except ValueError:
+                served = False
+            check(f"{leaf}_served_for_experiment", served)
+        status, headers, body = call(f"/backtests/{experiment}/trades", opener=opener)
+        check("explorer_page_for_experiment", status == 200 and "Trade Explorer" in body and TOKEN not in body
+              and bool(headers.get("Content-Security-Policy")))
     status, _, payload = call(TARGET, opener=opener)
     try:
         authorities_ok = status == 200 and "total" in json.loads(payload)
