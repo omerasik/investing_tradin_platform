@@ -1,0 +1,146 @@
+{
+ "252": {
+  "annualized_return": {
+   "internal": 0.16898095143446962,
+   "empyrical": 0.16898095143446956,
+   "rel_diff": 3.2850537744063376e-16
+  },
+  "annualized_volatility": {
+   "internal": 0.189891237603663,
+   "empyrical": 0.19026913098759052,
+   "rel_diff": 0.0019860992793001475
+  },
+  "sharpe": {
+   "internal": 0.9173145754285182,
+   "empyrical": 0.9154926976113683,
+   "rel_diff": 0.001990051719586001
+  },
+  "sortino": {
+   "internal": 1.3836852982992978,
+   "empyrical": 1.383685298299298,
+   "rel_diff": 1.6047334260033597e-16
+  },
+  "calmar": {
+   "internal": 1.127185331661729,
+   "empyrical": 1.1271853316617233,
+   "rel_diff": 5.121748452439392e-15
+  },
+  "max_drawdown": {
+   "internal": -0.14991407951108893,
+   "empyrical": -0.14991407951108968,
+   "rel_diff": 4.998866978111584e-15
+  },
+  "total_return": {
+   "internal": 0.16898095143446962,
+   "empyrical": 0.16898095143446956,
+   "rel_diff": 3.2850537744063376e-16
+  },
+  "_sharpe_ratio_internal_over_empyrical": 1.001990051719586,
+  "_expected_ddof_ratio_sqrt((n-1)/n)": 0.9980139007206994,
+  "var95_internal": 0.01772,
+  "cvar95_internal": 0.018365384615384617,
+  "var95_empyrical": 0.017488999999999998,
+  "cvar95_empyrical": 0.018365384615384617,
+  "_perf": {
+   "internal_ms": 8.61,
+   "internal_peak_kib": 58.3,
+   "empyrical_ms": 0.71
+  }
+ },
+ "756": {
+  "annualized_return": {
+   "internal": 0.3029687751564811,
+   "empyrical": 0.3029687751564807,
+   "rel_diff": 1.2825680085946404e-15
+  },
+  "annualized_volatility": {
+   "internal": 0.1872075064076737,
+   "empyrical": 0.1873314438634258,
+   "rel_diff": 0.0006615945150267998
+  },
+  "sharpe": {
+   "internal": 1.5079167430316354,
+   "empyrical": 1.5069191135853273,
+   "rel_diff": 0.0006620325121064383
+  },
+  "sortino": {
+   "internal": 2.3019248168779063,
+   "empyrical": 2.301924816877904,
+   "rel_diff": 9.646040708931144e-16
+  },
+  "calmar": {
+   "internal": 1.5190382856714457,
+   "empyrical": 1.5190382856714368,
+   "rel_diff": 5.846978500002306e-15
+  },
+  "max_drawdown": {
+   "internal": -0.1994477545525212,
+   "empyrical": -0.1994477545525221,
+   "rel_diff": 4.453188363503157e-15
+  },
+  "total_return": {
+   "internal": 1.2120860893501588,
+   "empyrical": 1.2120860893501564,
+   "rel_diff": 2.0151131801907347e-15
+  },
+  "_sharpe_ratio_internal_over_empyrical": 1.0006620325121065,
+  "_expected_ddof_ratio_sqrt((n-1)/n)": 0.9993384054849732,
+  "var95_internal": 0.01712,
+  "cvar95_internal": 0.018238947368421052,
+  "var95_empyrical": 0.01709,
+  "cvar95_empyrical": 0.01823894736842105,
+  "_perf": {
+   "internal_ms": 12.1,
+   "internal_peak_kib": 172.2,
+   "empyrical_ms": 0.6
+  }
+ },
+ "2520": {
+  "annualized_return": {
+   "internal": 0.2795858295239521,
+   "empyrical": 0.2795858295239524,
+   "rel_diff": 9.927389976411901e-16
+  },
+  "annualized_volatility": {
+   "internal": 0.18152624345925458,
+   "empyrical": 0.18156227129397648,
+   "rel_diff": 0.00019843238611816157
+  },
+  "sharpe": {
+   "internal": 1.4494763676363935,
+   "empyrical": 1.4491887445821416,
+   "rel_diff": 0.00019847176934487473
+  },
+  "sortino": {
+   "internal": 2.2198113363427017,
+   "empyrical": 2.2198113363427012,
+   "rel_diff": 2.0005718620291918e-16
+  },
+  "calmar": {
+   "internal": 1.4017998355069368,
+   "empyrical": 1.4017998355069319,
+   "rel_diff": 3.484792325278121e-15
+  },
+  "max_drawdown": {
+   "internal": -0.1994477545525212,
+   "empyrical": -0.1994477545525221,
+   "rel_diff": 4.453188363503157e-15
+  },
+  "total_return": {
+   "internal": 10.767771297839607,
+   "empyrical": 10.767771297839621,
+   "rel_diff": 1.31975822313882e-15
+  },
+  "_sharpe_ratio_internal_over_empyrical": 1.0001984717693448,
+  "_expected_ddof_ratio_sqrt((n-1)/n)": 0.9998015676138814,
+  "var95_internal": 0.01684,
+  "cvar95_internal": 0.017982460317460317,
+  "var95_empyrical": 0.016801999999999997,
+  "cvar95_empyrical": 0.017982460317460317,
+  "_perf": {
+   "internal_ms": 38.74,
+   "internal_peak_kib": 563.0,
+   "empyrical_ms": 0.72
+  }
+ }
+}
