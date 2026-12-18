@@ -146,7 +146,22 @@ class StrategyScorecardV2:
 
 
 def performance_metrics(returns: tuple[Decimal, ...], *, periods_per_year: int = 252) -> tuple[MetricObservation, ...]:
-    """Metrics stay unavailable where annualization/statistics are not meaningful."""
+    """Metrics stay unavailable where annualization/statistics are not meaningful.
+
+    Conventions (pinned by ``tests/test_metric_parity.py``; changing any of them changes
+    persisted metric values and needs a new scorecard version, never a silent edit):
+
+    * volatility and Sharpe use the **population** estimator (variance divided by N, ddof = 0);
+      a sample-estimator tool reports a value smaller by exactly ``sqrt(N / (N - 1))`` for Sharpe;
+    * Sharpe has an implicit risk-free rate of zero and Sortino a minimum acceptable return of
+      zero, its downside deviation averaged over all N periods;
+    * ``periods_per_year`` is supplied by the caller and is not checked against the series'
+      calendar: 365 for 24/7 daily series, 252 for equity sessions. The default is retained only
+      for existing callers; new callers must pass it explicitly;
+    * CAGR/annualized return is UNAVAILABLE below one year of periods (stricter than common
+      libraries, which always annualize);
+    * drawdown is measured on bar-close equity with the peak seeded at the initial equity of 1.
+    """
     if periods_per_year < 1 or any(value <= Decimal("-1") for value in returns):
         raise ScorecardV2Error("invalid_scorecard_returns")
     if not returns:
