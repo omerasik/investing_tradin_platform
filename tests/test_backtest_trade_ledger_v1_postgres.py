@@ -1,0 +1,290 @@
+"""Real PostgreSQL: migration, persistence, immutability, idempotence, read-back and the read-only API."""
+from __future__ import annotations
+
+import hashlib
+import os
+import unittest
+from decimal import Decimal as D
+from pathlib import Path
+from urllib.parse import urlparse, urlunparse
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+
+import psycopg
+from fastapi.testclient import TestClient
+
+from tests.test_trend_research_v2 import (
+    dataset,
+    feature_definition,
+    health,
+    materializations,
+    request,
+)
+from trade_platform.api import build_app
+from trade_platform.audit import SQLiteAuditStore
+from trade_platform.backtest_trade_ledger_v1 import (
+    CALCULATION_VERSION_V1,
+    AggregateExpectationV1,
+    PostgresTradeLedgerStoreV1,
+    TradeLedgerError,
+    build_ledger_from_trend_run_v1,
+)
+from trade_platform.config import PlatformConfig
+from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
+from trade_platform.operator_dashboard import PostgresOperatorDashboardQueries
+from trade_platform.security import InMemoryRateLimiter, OperatorAuthenticator
+
+TOKEN = "ledger-test-token"
+
+
+@unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "POSTGRES_TEST_DSN not configured")
+class TradeLedgerPostgresTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        from alembic import command
+        from alembic.config import Config
+
+        from trade_platform.data_health import PostgresDataHealthStore
+        from trade_platform.feature_authority import FeatureFamily, PostgresFeatureAuthority
+        from trade_platform.persistence import PostgresDatabase
+        from trade_platform.trend_research_v2 import (
+            PostgresTrendResearchV2Store,
+            TrendResearchOrchestratorV2,
+        )
+
+        # A distinct database: the Trend V2 fixture registers fixed identities that other suites also register.
+        source_dsn = os.environ["POSTGRES_TEST_DSN"]
+        if urlparse(source_dsn).hostname not in {"127.0.0.1", "localhost", "::1"}:
+            raise unittest.SkipTest("the trade-ledger suite needs a local or CI disposable PostgreSQL DSN")
+        cls.source_dsn = source_dsn
+        cls.database_name = f"trade_ledger_v1_{os.getpid()}"
+        dsn = urlunparse(urlparse(source_dsn)._replace(path=f"/{cls.database_name}"))
+        with psycopg.connect(source_dsn, autocommit=True) as connection, connection.cursor() as cursor:
+            cursor.execute(f'DROP DATABASE IF EXISTS "{cls.database_name}" WITH (FORCE)')
+            cursor.execute(f'CREATE DATABASE "{cls.database_name}"')
+        config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        config.set_main_option("sqlalchemy.url", dsn.replace("postgresql://", "postgresql+psycopg://", 1))
+        os.environ["POSTGRES_TEST_DSN"] = dsn
+        try:
+            command.upgrade(config, "head")
+        finally:
+            os.environ["POSTGRES_TEST_DSN"] = source_dsn
+        cls.database = PostgresDatabase(dsn)
+        data = dataset()
+        feature = feature_definition("multi_horizon_momentum", FeatureFamily.MOMENTUM)
+        dataset_hash = hashlib.sha256(data.version.encode()).hexdigest()
+        source_id = uuid5(NAMESPACE_URL, "cycle202:historical-source")
+        with cls.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("INSERT INTO datasets VALUES (%s,%s,'synthetic-fixture','terms-test-only',%s) "
+                           "ON CONFLICT (dataset_id) DO NOTHING",
+                           (data.dataset_id, "cycle202-trend-engineering-fixture", data.bars[0].occurred_at))
+            cursor.execute("INSERT INTO dataset_versions VALUES (%s,%s,%s,%s,NULL,NULL,%s) "
+                           "ON CONFLICT (dataset_version_id) DO NOTHING",
+                           (data.dataset_version_id, data.dataset_id, data.version, dataset_hash, data.bars[0].occurred_at))
+            cursor.execute("INSERT INTO historical_data_sources VALUES "
+                           "(%s,'synthetic-fixture','cycle202-trend','FIXTURE','terms-test-only','test-only:cycle202',%s,"
+                           "'US_EQUITIES_ETFS',%s) ON CONFLICT (source_id) DO NOTHING",
+                           (source_id, data.bars[0].occurred_at, data.bars[0].occurred_at))
+            cursor.execute("INSERT INTO historical_dataset_versions VALUES "
+                           "(%s,%s,%s,'synthetic-normalization-v1',%s,%s,NULL,%s,'SEALED') "
+                           "ON CONFLICT (dataset_version_id) DO NOTHING",
+                           (data.dataset_version_id, source_id, data.version, dataset_hash, data.bars[0].occurred_at,
+                            data.bars[0].occurred_at))
+        authority = PostgresFeatureAuthority(cls.database)
+        authority.register(feature)
+        for item in materializations(feature, data):
+            authority.materialize(item)
+        PostgresDataHealthStore(cls.database).persist(health(data))
+        cls.trend_request = request(feature, data)
+        outcome = TrendResearchOrchestratorV2(authority).launch(cls.trend_request)
+        assert outcome.run is not None
+        cls.trend_run = outcome.run
+        PostgresTrendResearchV2Store(cls.database).persist_complete(cls.trend_run)
+        cls.store = PostgresTradeLedgerStoreV1(cls.database)
+        cls.ledger = build_ledger_from_trend_run_v1(
+            cls.trend_run, costs=cls.trend_request.costs, cost_model_version=cls.trend_request.cost_model_version,
+            evidence_tier=EvidenceTierV1.T0_SYNTHETIC)
+        cls.queries = PostgresOperatorDashboardQueries(cls.database)
+        cls.client = TestClient(build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator(TOKEN),
+                                          InMemoryRateLimiter(max_requests=1000), operator_dashboard_queries=cls.queries))
+        cls.headers = {"Authorization": f"Bearer {TOKEN}"}
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.database.close()
+        with psycopg.connect(cls.source_dsn, autocommit=True) as connection, connection.cursor() as cursor:
+            cursor.execute(f'DROP DATABASE IF EXISTS "{cls.database_name}" WITH (FORCE)')
+
+    def test_materialisation_is_idempotent_and_reads_back_to_the_same_hash(self) -> None:
+        first = self.store.persist(self.ledger)
+        second = self.store.persist(self.ledger)
+        self.assertEqual((first, second), (self.ledger.ledger_id, self.ledger.ledger_id))
+        stored = self.store.get_for_experiment(self.trend_run.run_id)
+        assert stored is not None
+        self.assertEqual(stored.content_hash, self.ledger.content_hash)
+        self.assertEqual([t.payload() for t in stored.trades], [t.payload() for t in self.ledger.trades])
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM backtest_trade_ledgers WHERE experiment_id=%s", (self.trend_run.run_id,))
+            self.assertEqual(int(cursor.fetchone()[0]), 1)
+            cursor.execute("SELECT COUNT(*) FROM backtest_trades WHERE ledger_id=%s", (self.ledger.ledger_id,))
+            self.assertEqual(int(cursor.fetchone()[0]), len(self.ledger.trades))
+
+    def test_the_persisted_experiment_aggregate_reconciles_with_the_stored_ledger(self) -> None:
+        self.store.persist(self.ledger)
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT report->'vector_result' FROM research_experiments WHERE experiment_id=%s", (self.trend_run.run_id,))
+            wire = cursor.fetchone()[0]
+        aggregate = AggregateExpectationV1.from_wire(wire)
+        self.assertEqual(aggregate.total_return, self.ledger.reconciliation.total_return)
+        self.assertEqual(aggregate.turnover, self.ledger.reconciliation.turnover)
+        rebuilt = build_ledger_from_trend_run_v1(
+            self.trend_run, costs=self.trend_request.costs, cost_model_version=self.trend_request.cost_model_version,
+            evidence_tier=EvidenceTierV1.T0_SYNTHETIC)
+        self.assertEqual(rebuilt.content_hash, self.ledger.content_hash)
+        from trade_platform.backtest_trade_ledger_v1 import build_trade_ledger_v1
+        from_report = build_trade_ledger_v1(
+            experiment_id=self.trend_run.run_id, strategy_version_id=self.trend_run.definition.strategy_version_id,
+            dataset_version_id=self.trend_run.dataset.dataset_version_id, strategy_version=self.trend_run.definition.strategy_version,
+            dataset_version=self.trend_run.dataset.version, instrument_id=self.trend_run.dataset.instrument_id,
+            cost_model_version=self.trend_request.cost_model_version, costs=self.trend_request.costs,
+            bar_times=[b.occurred_at for b in self.trend_run.dataset.bars], closes=[b.close for b in self.trend_run.dataset.bars],
+            exposures=self.trend_run.signal_series.require_available(), evidence_tier=EvidenceTierV1.T0_SYNTHETIC,
+            aggregate=aggregate)
+        self.assertEqual(from_report.content_hash, self.ledger.content_hash)
+
+    def test_ledgers_and_trades_are_immutable(self) -> None:
+        from trade_platform.persistence import PersistenceError
+        self.store.persist(self.ledger)
+        for statement in ("UPDATE backtest_trade_ledgers SET trade_count=trade_count+1 WHERE ledger_id=%s",
+                          "DELETE FROM backtest_trade_ledgers WHERE ledger_id=%s",
+                          "UPDATE backtest_trades SET net_return=0 WHERE ledger_id=%s",
+                          "DELETE FROM backtest_trades WHERE ledger_id=%s"):
+            with self.subTest(statement=statement), self.assertRaises(PersistenceError), \
+                    self.database.transaction() as connection, connection.cursor() as cursor:
+                cursor.execute(statement, (self.ledger.ledger_id,))
+
+    def test_database_checks_reject_a_ledger_that_would_not_reconcile_or_an_unadmitted_tier(self) -> None:
+        from trade_platform.persistence import PersistenceError
+        with self.assertRaises(PersistenceError), self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO backtest_trade_ledgers (ledger_id,experiment_id,strategy_version_id,dataset_version_id,"
+                "strategy_version,dataset_version,instrument_id,cost_model_version,cost_fixed_per_turnover,"
+                "cost_percentage_per_turnover,cost_spread_fraction_per_turnover,evidence_tier,claim_ceiling,schema_version,"
+                "calculation_version,execution_model_version,exposure_unit,first_bar_at,last_bar_at,bar_count,trade_count,"
+                "reconciliation,content_hash) SELECT %s,experiment_id,strategy_version_id,dataset_version_id,'a','b','c','d',"
+                "0,0,0,'T3_PUBLICATION_TIME','x','backtest-trade-ledger-v1','x','x','FRACTION_OF_EQUITY',now(),now()+interval '1 day',"
+                "2,0,'{\"reconciled\":\"true\"}'::jsonb,%s FROM research_experiments WHERE experiment_id=%s",
+                (uuid4(), "a" * 64, self.trend_run.run_id))
+
+    def test_persisting_a_ledger_for_another_identity_or_a_missing_experiment_is_refused(self) -> None:
+        import dataclasses
+        wrong = dataclasses.replace(self.ledger, dataset_version_id=uuid4())
+        with self.assertRaisesRegex(TradeLedgerError, "ledger_identity_differs_from_experiment"):
+            self.store.persist(wrong)
+        wrong_text = dataclasses.replace(self.ledger, dataset_version="another-dataset-version")
+        with self.assertRaisesRegex(TradeLedgerError, "ledger_identity_differs_from_experiment"):
+            self.store.persist(wrong_text)
+        wrong_strategy = dataclasses.replace(self.ledger, strategy_version="another-strategy-version")
+        with self.assertRaisesRegex(TradeLedgerError, "ledger_identity_differs_from_experiment"):
+            self.store.persist(wrong_strategy)
+        missing = dataclasses.replace(self.ledger, experiment_id=uuid4())
+        with self.assertRaisesRegex(TradeLedgerError, "experiment_not_found"):
+            self.store.persist(missing)
+
+    def test_a_tier_that_contradicts_the_dataset_provenance_is_refused(self) -> None:
+        import dataclasses
+        relabelled = dataclasses.replace(self.ledger, evidence_tier=EvidenceTierV1.T1_RETROSPECTIVE)
+        with self.assertRaisesRegex(TradeLedgerError, "evidence_tier_differs_from_dataset_provenance"):
+            self.store.persist(relabelled)
+
+    def test_api_returns_the_paged_ledger_and_never_stop_target_or_r_multiple(self) -> None:
+        self.store.persist(self.ledger)
+        path = f"/operator-dashboard/experiments/{self.trend_run.run_id}/trade-ledger"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=self.headers).status_code, 405)
+        response = self.client.get(path, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["state"], "AVAILABLE")
+        self.assertEqual(body["ledger_id"], str(self.ledger.ledger_id))
+        self.assertEqual(body["content_hash"], self.ledger.content_hash)
+        self.assertEqual(body["evidence_tier"], "T0_SYNTHETIC")
+        self.assertEqual(body["evidence_classification"], "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY")
+        self.assertEqual(body["calculation_version"], CALCULATION_VERSION_V1)
+        self.assertEqual(body["not_recorded"]["stop_loss"], "NOT_RECORDED")
+        self.assertEqual(body["trade_count"], len(self.ledger.trades))
+        self.assertEqual(body["reconciliation"]["reconciled"], True)
+        self.assertEqual(body["trades"][0], {**self.ledger.trades[0].payload()})
+        for forbidden in ("stop_loss", "take_profit", "r_multiple"):
+            self.assertNotIn(forbidden, body["trades"][0])
+        if len(self.ledger.trades) > 1:
+            paged = self.client.get(path + "?limit=1&offset=1", headers=self.headers).json()
+            self.assertEqual([t["trade_index"] for t in paged["trades"]], [1])
+            self.assertEqual(paged["page"]["returned"], 1)
+        self.assertEqual(self.client.get(path + "?limit=0", headers=self.headers).status_code, 422)
+
+    def test_an_experiment_without_a_ledger_is_not_recorded_and_an_unknown_one_is_404(self) -> None:
+        experiment = uuid4()
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO research_experiments (experiment_id,strategy_version_id,dataset_version_id,parameters,report,"
+                "content_hash,created_at) SELECT %s,strategy_version_id,dataset_version_id,'{}'::jsonb,"
+                "'{\"total_return\":\"0.01\"}'::jsonb,%s,created_at FROM research_experiments WHERE experiment_id=%s",
+                (experiment, hashlib.sha256(str(experiment).encode()).hexdigest(), self.trend_run.run_id))
+        body = self.client.get(f"/operator-dashboard/experiments/{experiment}/trade-ledger", headers=self.headers).json()
+        self.assertEqual((body["state"], body["trades"], body["trade_count"]), ("NOT_RECORDED", [], 0))
+        self.assertEqual(body["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+        self.assertIsNone(body["ledger_id"])
+        self.assertEqual(self.client.get(f"/operator-dashboard/experiments/{uuid4()}/trade-ledger",
+                                         headers=self.headers).status_code, 404)
+
+    def test_equity_drawdown_is_derived_from_the_persisted_vector_result_and_reconciles(self) -> None:
+        self.store.persist(self.ledger)
+        path = f"/operator-dashboard/experiments/{self.trend_run.run_id}/equity-drawdown"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=self.headers).status_code, 405)
+        response = self.client.get(path, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["state"], "AVAILABLE", body.get("reason"))
+        engine = self.trend_run.vector_result
+        self.assertEqual(body["bar_count"], len(engine.equity_curve))
+        self.assertEqual(body["page"]["returned"], len(engine.equity_curve))
+        self.assertEqual([D(p["strategy_equity"]) for p in body["series"]], [D(str(x)) for x in engine.equity_curve])
+        self.assertEqual(D(body["summary"]["max_drawdown"]), engine.max_drawdown)
+        self.assertEqual(body["reconciliation"]["reconciled"], True)
+        self.assertEqual(body["reconciliation"]["ledger_content_hash"], self.ledger.content_hash)
+        self.assertEqual((body["evidence_tier"], body["valuation_frequency"]), ("T0_SYNTHETIC", "BAR_CLOSE"))
+        self.assertEqual(body["intraperiod_risk"]["state"], "UNAVAILABLE")
+        self.assertEqual(body["realized_balance_basis"], "CLOSED_TRADES_ONLY_NOT_MARK_TO_MARKET")
+        self.assertEqual(body["evidence_classification"], "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY")
+        paged = self.client.get(path + "?limit=5&offset=2", headers=self.headers).json()
+        self.assertEqual([p["bar_index"] for p in paged["series"]], [2, 3, 4, 5, 6])
+        self.assertTrue(paged["page"]["has_more"])
+        self.assertEqual(paged["content_hash"], body["content_hash"])
+        self.assertEqual(self.client.get(path + "?limit=0", headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.get(f"/operator-dashboard/experiments/{uuid4()}/equity-drawdown",
+                                         headers=self.headers).status_code, 404)
+
+    def test_equity_drawdown_is_unavailable_without_a_ledger_or_with_an_incomplete_vector_result(self) -> None:
+        experiment = uuid4()
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO research_experiments (experiment_id,strategy_version_id,dataset_version_id,parameters,report,"
+                "content_hash,created_at) SELECT %s,strategy_version_id,dataset_version_id,'{}'::jsonb,"
+                "'{\"total_return\":\"0.01\"}'::jsonb,%s,created_at FROM research_experiments WHERE experiment_id=%s",
+                (experiment, hashlib.sha256(str(experiment).encode()).hexdigest(), self.trend_run.run_id))
+        body = self.client.get(f"/operator-dashboard/experiments/{experiment}/equity-drawdown", headers=self.headers).json()
+        self.assertEqual((body["state"], body["series"]), ("UNAVAILABLE", []))
+        self.assertEqual(body["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+        self.assertIsNone(body["evidence_id"])
+
+    def test_a_wrong_cost_model_cannot_be_materialised_from_the_run(self) -> None:
+        from trade_platform.research import CostModel
+        with self.assertRaisesRegex(TradeLedgerError, "engine_replay_differs"):
+            build_ledger_from_trend_run_v1(self.trend_run, costs=CostModel(), cost_model_version="wrong",
+                                           evidence_tier=EvidenceTierV1.T0_SYNTHETIC)
+        self.assertIsInstance(UUID(str(self.trend_run.run_id)), UUID)
+
+
+if __name__ == "__main__":
+    unittest.main()

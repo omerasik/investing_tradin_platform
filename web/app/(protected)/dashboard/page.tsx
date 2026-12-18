@@ -6,7 +6,9 @@ import {
   getAllHistoricalDatasets,
   stateText,
   utc,
+  type DiscoveryPage,
 } from "../../lib/data-access";
+import type { EvidenceResult } from "../../operator-contracts";
 import { EvidenceMeta } from "../../components/evidence-meta";
 import { StatusBadge } from "../../components/status-badge";
 import { ResearchStatusBadge } from "../../components/research-status-badge";
@@ -16,7 +18,8 @@ import { MarketOverview } from "../../components/market-overview";
 import { overviewRows } from "../../lib/terminal-overview";
 import { isSyntheticTerminalFixture } from "../../dashboard-config";
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
-import { Metric, Panel, StateNotice } from "../../components/ui/panel";
+import { Panel, StateNotice, TechnicalDetails } from "../../components/ui/panel";
+import { DomainEvidenceDisclosure } from "../../components/domain-evidence-disclosure";
 import { StatusPill } from "../../components/ui/badge";
 import { needsAttention, statusMeaning } from "../../lib/status-language";
 
@@ -138,6 +141,22 @@ export default async function DashboardPage() {
   };
   const attention = capabilityRows.filter((row) => needsAttention(row.state));
 
+  // UX-2 research pipeline: counts only from discovery pages this page already reads. A count is
+  // the first page's returned rows ("20+" when more exist); a missing source shows its state, never 0.
+  const pageCount = (result: EvidenceResult<DiscoveryPage<unknown>>) =>
+    result.state === "AVAILABLE" && result.value.state === "AVAILABLE"
+      ? `${result.value.page.returned}${result.value.page.has_more ? "+" : ""}` : null;
+  const pageState = (result: EvidenceResult<DiscoveryPage<unknown>>) =>
+    result.state === "AVAILABLE" ? result.value.state : result.state;
+  const pipelineRows: { stage: string; recorded: React.ReactNode; state: string; href: string; linkText: string }[] = [
+    { stage: "Instruments catalogued", recorded: pageCount(instruments), state: pageState(instruments), href: "/instruments", linkText: "Instruments" },
+    { stage: "Strategies registered", recorded: pageCount(strategies), state: pageState(strategies), href: "/strategies", linkText: "Strategies" },
+    { stage: "Backtest experiments", recorded: pageCount(experiments), state: pageState(experiments), href: "/backtests", linkText: "Backtests" },
+    { stage: "Strategy scorecard", state: scorecard.state, href: "/scorecards", linkText: "Scorecards",
+      recorded: scorecardEvidence ? <ResearchStatusBadge classification={scorecardEvidence.evidence_classification} /> : null },
+    { stage: "Paper orders", recorded: pageCount(paperOrders), state: pageState(paperOrders), href: "/paper", linkText: "Paper trading" },
+  ];
+
   return (
     <>
       <PageHeader
@@ -146,25 +165,35 @@ export default async function DashboardPage() {
         asOfTime={data.ctx.evidenceTime}
       />
 
-      {/* Capability status: one row per area, the canonical state beside its reader meaning. */}
+      {/* UX-2 financial-first order: markets, then research progress, then platform status, then evidence. */}
+      <Panel
+        className="mb-4"
+        aria-label="Market overview panel"
+        title="Market Overview"
+        description="Historical research datasets only: no live quotes and no invented prices. Evidence class comes from each sealed dataset; a dataset that cannot be matched stays unverified."
+        bodyClassName="p-0"
+      >
+        <MarketOverview rows={overview} unavailableText={overviewCatalog.state === "AVAILABLE" ? undefined : stateText(overviewCatalog)} />
+      </Panel>
+
       <div className="ui mb-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <Panel
-          aria-label="Authoritative command summary"
-          title="Capability status"
-          description="Each area's recorded state from the command evidence. Missing evidence stays unavailable; nothing here is inferred."
+          aria-label="Research pipeline"
+          title="Research pipeline"
+          description="Recorded research objects per workflow step. Counts are the first page each authority returns; 20+ means more exist."
           bodyClassName="p-0"
         >
           <div className="table-scroll scroll-thin">
-            <table className="wt ui">
+            <table className="wt ui wt-pin">
               <thead>
-                <tr><th scope="col">Area</th><th scope="col">State</th><th scope="col">What it covers</th><th scope="col"><span className="sr-only">Evidence</span></th></tr>
+                <tr><th scope="col">Step</th><th scope="col" className="r">Recorded</th><th scope="col">State</th><th scope="col"><span className="sr-only">Open</span></th></tr>
               </thead>
               <tbody>
-                {capabilityRows.map((row) => (
-                  <tr key={row.area} data-area={row.area}>
-                    <th scope="row" className="whitespace-nowrap font-semibold text-fg">{row.area}</th>
-                    <td><StatusPill status={row.state} />{row.value ? <code className="num ml-2 text-2xs text-fg-muted">{row.value}</code> : null}</td>
-                    <td className="min-w-[220px] text-fg-muted">{row.detail}</td>
+                {pipelineRows.map((row) => (
+                  <tr key={row.stage} data-pipeline-step={row.linkText}>
+                    <th scope="row" className="whitespace-nowrap font-semibold text-fg">{row.stage}</th>
+                    <td className="r num whitespace-nowrap">{row.recorded ?? <span className="text-fg-subtle">Not recorded</span>}</td>
+                    <td><StatusPill status={row.state} /></td>
                     <td className="whitespace-nowrap text-right"><Link href={row.href} className="ui text-xs font-medium text-accent-fg hover:underline">{row.linkText} &rarr;</Link></td>
                   </tr>
                 ))}
@@ -174,18 +203,11 @@ export default async function DashboardPage() {
         </Panel>
 
         <div className="ui flex min-w-0 flex-col gap-4">
-          <Panel title="At a glance" aria-label="Capability summary" bodyClassName="grid grid-cols-3 gap-3 p-4">
-            <Metric label="Available" value={`${tally.ok} of ${capabilityRows.length}`} />
-            <Metric label="Awaiting auth." value={tally.blocked} hint="External authorization" />
-            <Metric label="Unavailable" value={tally.unavailable} hint="No evidence recorded" />
-            {attention.length ? (
-              <div className="col-span-3">
-                <StateNotice tone="warning" title="Needs attention" role="note">
-                  {attention.map((row) => `${row.area}: ${statusMeaning(row.state).label}`).join(" · ")}
-                </StateNotice>
-              </div>
-            ) : null}
-          </Panel>
+          {attention.length ? (
+            <StateNotice tone="warning" title="Needs attention" role="note">
+              {attention.map((row) => `${row.area}: ${statusMeaning(row.state).label}`).join(" · ")}
+            </StateNotice>
+          ) : null}
           <Panel title="Start research" aria-label="Start research" bodyClassName="p-2">
             <ul className="ui m-0 list-none space-y-0.5 p-0">
               {QUICK_LINKS.map((item) => (
@@ -201,28 +223,47 @@ export default async function DashboardPage() {
         </div>
       </div>
 
+      {/* Capability status: a compact strip of canonical states; the full table stays one click away. */}
       <Panel
         className="mb-6"
-        aria-label="Market overview panel"
-        title="Market Overview"
-        description="Historical research datasets only: no live quotes and no invented prices. Evidence class comes from each sealed dataset; a dataset that cannot be matched stays unverified."
-        bodyClassName="p-0"
+        aria-label="Authoritative command summary"
+        title="Platform status"
+        description={`${tally.ok} of ${capabilityRows.length} available · ${tally.blocked} awaiting authorization · ${tally.unavailable} unavailable. Recorded states from the command evidence; nothing here is inferred.`}
+        bodyClassName="p-3"
       >
-        <MarketOverview rows={overview} unavailableText={overviewCatalog.state === "AVAILABLE" ? undefined : stateText(overviewCatalog)} />
+        <ul className="ui m-0 grid list-none grid-cols-2 gap-2 p-0 md:grid-cols-4 xl:grid-cols-7" aria-label="Capability states">
+          {capabilityRows.map((row) => (
+            <li key={row.area} data-area={row.area} className="min-w-0">
+              <Link href={row.href} aria-label={`${row.area}: ${statusMeaning(row.state).label} (${statusMeaning(row.state).code}). ${row.linkText}`}
+                className="ui flex h-full min-w-0 flex-col gap-1 rounded-md border border-line-subtle px-2.5 py-2 hover:border-line-strong hover:bg-surface-2">
+                <span className="text-2xs font-semibold uppercase tracking-wider text-fg-subtle">{row.area}</span>
+                <StatusPill status={row.state} wrap className="flex-wrap gap-x-2 gap-y-0.5 text-xs" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <TechnicalDetails summary="Capability details" className="mt-3">
+          <div className="table-scroll scroll-thin">
+            <table className="wt ui wt-pin">
+              <thead>
+                <tr><th scope="col">Area</th><th scope="col">State</th><th scope="col">What it covers</th><th scope="col"><span className="sr-only">Evidence</span></th></tr>
+              </thead>
+              <tbody>
+                {capabilityRows.map((row) => (
+                  <tr key={row.area}>
+                    <th scope="row" className="whitespace-nowrap font-semibold text-fg">{row.area}</th>
+                    <td><StatusPill status={row.state} />{row.value ? <code className="num ml-2 text-2xs text-fg-muted">{row.value}</code> : null}</td>
+                    <td className="min-w-[220px] text-fg-muted">{row.detail}</td>
+                    <td className="whitespace-nowrap text-right"><Link href={row.href} className="ui text-xs font-medium text-accent-fg hover:underline">{row.linkText} &rarr;</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TechnicalDetails>
       </Panel>
 
-      <div className="ui mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <h2 className="ui m-0 text-sm font-semibold text-fg">Domain evidence</h2>
-        <nav aria-label="Domain evidence sections" className="ui">
-          <ul className="ui m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-2xs">
-            {DOMAIN_SECTIONS.map(([id, label]) => (
-              <li key={id}><a href={`#${id}`} className="ui text-fg-subtle hover:text-fg hover:underline">{label}</a></li>
-            ))}
-          </ul>
-        </nav>
-      </div>
-
-      {/* Grid of Domain Workstations / Evidence Sections */}
+      <DomainEvidenceDisclosure sections={DOMAIN_SECTIONS} count={DOMAIN_SECTIONS.length}>
       <section className="evidence-grid" aria-label="Domain evidence">
         {/* Command Center Evidence */}
         <article id="command" className="panel">
@@ -986,6 +1027,7 @@ export default async function DashboardPage() {
           </div>
         </article>
       </section>
+      </DomainEvidenceDisclosure>
     </>
   );
 }

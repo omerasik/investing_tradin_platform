@@ -432,7 +432,7 @@ outside this Lite delivery.
 The dedicated `lite_reader` login has SELECT grants, no schema/database CREATE,
 and default read-only transactions with a 5-second statement timeout. The Lite
 factory refuses another database/login, PostgreSQL major version, mismatched
-subset or schema revision (v1 pins current head `20261020_0067`). It has no
+subset or schema revision (v1 pins current head `20261021_0068`). It has no
 command ledger, paper OMS, worker, capture root, price-source policy or broker.
 Every non-GET/HEAD/OPTIONS API request is refused. The existing legacy generic
 `/health/ready` reports platform build capabilities, including paper capability;
@@ -440,6 +440,49 @@ use **`/health/lite-ready`** for actual Lite readiness and disabled execution
 flags. Readiness uses the canonical query lock and a database read. Browser
 authentication uses the existing signed HttpOnly/SameSite session and server-only
 API bearer token. Local mode is not a claim of production OIDC/RBAC readiness.
+
+### Schema revision `20261021_0068` (backtest trade ledger) — migration runbook
+
+Additive only: creates `backtest_trade_ledgers` and `backtest_trades` (immutable
+triggers, CHECKs, FKs to existing `research_experiments`, `strategy_versions`,
+`dataset_versions`). No existing table, column or row is altered. Nothing below is
+performed by CI or by a pull request; every hosted step needs the owner's approval.
+
+1. **Preflight (read-only).** On the hosted database run
+   `SELECT version_num FROM alembic_version;` — it must be exactly `20261020_0067`.
+   Any other value stops the procedure. Confirm the migrating role is the role named
+   in `ALTER DEFAULT PRIVILEGES FOR ROLE …` at bootstrap
+   (`deploy/cloudrun/bootstrap_hosted_db.py`, `scripts/terminal_lite.py`).
+2. **Backup and restore readiness.** Take a logical backup (`pg_dump -Fc`), restore it
+   into a separately created, safely named scratch database and run
+   `scripts/verify_postgres_restore.py --source-dsn … --restored-dsn …`. Proceed only
+   when it passes. Record the backup identifier and the pre-migration revision.
+3. **Migrate (owner-approved window).** Exact-main image only (digest, not a tag); run
+   `alembic upgrade head` once, with the migration credential, before the new
+   application image starts. The migration is forward-only in hosted environments.
+4. **Post-migration verification.** `alembic_version` = `20261021_0068`; both tables
+   exist with zero rows; `UPDATE`/`DELETE` on either is rejected by its trigger
+   (inspect `pg_trigger`, do not test on evidence rows); re-run
+   `scripts/verify_postgres_restore.py` against a fresh restore of the new state.
+5. **Reader permissions.** The read-only reader role needs `SELECT` on the two new
+   tables. It receives it through the default privileges only if the migrating role is
+   the one those defaults were granted for; verify with
+   `SELECT has_table_privilege('<reader>','backtest_trade_ledgers','SELECT');` (and
+   `backtest_trades`) and, if false, apply `GRANT SELECT ON …` with the owner role
+   under owner approval. The reader must still have no `CREATE` and no write grants.
+6. **Application compatibility.** The hosted terminal and Cloud Run jobs pin the schema
+   revision and fail closed on any other value: code pinned to `20261020_0067` refuses a
+   `20261021_0068` database, and code pinned to `20261021_0068` refuses an unmigrated one.
+   Therefore migrate first, then deploy the pinned application; do not run mixed
+   versions against one database. The ledger read route returns `NOT_RECORDED` until a
+   ledger is materialized; no existing read path depends on the new tables.
+7. **Rollback constraints.** An application rollback does **not** roll the schema back.
+   After step 3, rolling the image back to a `20261020_0067` pin makes it refuse the
+   database (fail closed), so an application rollback requires either re-pinning to
+   `20261021_0068` code or a restore of the step-2 backup. `alembic downgrade` is for
+   disposable databases only; the empty new tables are otherwise harmless to leave.
+8. **Stop conditions.** Preflight mismatch, failed restore drill, failed post-migration
+   check or missing reader grant stops the rollout; no step is retried unattended.
 
 ### Resource envelope and validation
 

@@ -168,7 +168,7 @@ class LiteAcceptanceTests(unittest.TestCase):
                 connection.execute("SELECT current_database(),current_user").fetchone(),
             )
             self.assertEqual(
-                ("20261020_0067",),
+                ("20261021_0068",),
                 connection.execute("SELECT version_num FROM alembic_version").fetchone(),
             )
             self.assertIn(connection.execute("SELECT count(*) FROM strategy_lab_trials").fetchone(),

@@ -11,6 +11,7 @@ import {
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { FilterBar } from "../../components/filter-bar";
 import { DataTable } from "../../components/data-table";
+import { StatusPill } from "../../components/ui/badge";
 import { Pagination } from "../../components/pagination";
 import { StatusBadge } from "../../components/status-badge";
 import { ResearchStatusBadge } from "../../components/research-status-badge";
@@ -110,9 +111,9 @@ export default async function BacktestsPage({
                       inspectParams.set("selected", item.experiment_id);
                       return (
                         <tr key={item.experiment_id} className={isSelected ? "row-selected" : ""}>
-                          <td>
+                          <th scope="row" className="font-normal">
                             <StrategyIdentity strategyId={item.strategy_id} version={item.strategy_version} />
-                          </td>
+                          </th>
                           <td>
                             <small>
                               {item.dataset_version} &bull; {item.cost_model_version}
@@ -122,7 +123,7 @@ export default async function BacktestsPage({
                             <small>{utc(item.created_at)} &rarr; {utc(item.evaluated_at)}</small>
                           </td>
                           <td>
-                            <StatusBadge status={item.status} />
+                            <StatusPill status={item.status} />
                           </td>
                           <td>
                             <ResearchStatusBadge classification={item.evidence_classification} />

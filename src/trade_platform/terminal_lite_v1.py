@@ -46,7 +46,7 @@ def _assert_lite_session(connection: Any) -> None:
         if any(privileges) or readonly != "on" or any(cursor.fetchone()):
             raise ValueError("lite_reader_must_be_select_only")
         cursor.execute("SELECT version_num FROM alembic_version")
-        if cursor.fetchall() != [("20261020_0067",)]:
+        if cursor.fetchall() != [("20261021_0068",)]:
             raise ValueError("lite_schema_revision_mismatch")
 
 

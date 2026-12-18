@@ -16,7 +16,8 @@ import { QualityStateBadge } from "../../components/quality-state-badge";
 import { ResearchStatusBadge } from "../../components/research-status-badge";
 import { DatasetVersionBadge } from "../../components/dataset-version-badge";
 import { DemoEvidenceBanner } from "../../components/demo-evidence-banner";
-import { DataTable } from "../../components/data-table";
+import { DataTable, IdText } from "../../components/data-table";
+import { StatusPill } from "../../components/ui/badge";
 import { Pagination } from "../../components/pagination";
 import { KeyValueGrid } from "../../components/key-value-grid";
 import { ProvenancePanel } from "../../components/provenance-panel";
@@ -182,7 +183,7 @@ export default async function MarketsPage({
                   <th scope="col">Provider</th>
                   <th scope="col">Dataset Name</th>
                   <th scope="col">Asset Scope</th>
-                  <th scope="col">Observations</th>
+                  <th scope="col" className="r">Observations</th>
                   <th scope="col">Sealed At (UTC)</th>
                   <th scope="col">Content Hash (SHA-256)</th>
                   <th scope="col">Status</th>
@@ -192,27 +193,25 @@ export default async function MarketsPage({
               <tbody>
                 {datasets.map((dataset) => (
                   <tr key={dataset.dataset_version_id}>
-                    <td>
+                    <th scope="row">
                       <DatasetVersionBadge
                         version={dataset.version}
                         sealed={dataset.status === "SEALED"}
                         synthetic={dataset.synthetic_demo}
                       />
-                    </td>
+                    </th>
                     <td>{dataset.provider}</td>
                     <td><strong>{dataset.dataset_name}</strong></td>
                     <td><code>{dataset.asset_scope}</code></td>
-                    <td className="tabular-num">{dataset.observation_count.toLocaleString()}</td>
+                    <td className="r num">{dataset.observation_count.toLocaleString()}</td>
                     <td>
                       <time dateTime={dataset.created_at}>{utc(dataset.created_at)}</time>
                     </td>
                     <td>
-                      <code className="content-hash" title={dataset.content_hash}>
-                        {dataset.content_hash.slice(0, 16)}&hellip;
-                      </code>
+                      <IdText value={dataset.content_hash} className="content-hash" />
                     </td>
                     <td>
-                      <QualityStateBadge status={dataset.status} />
+                      <StatusPill status={dataset.status} />
                     </td>
                     <td title={dataset.provenance_reasons.join(", ")}>
                       <ResearchStatusBadge classification={dataset.evidence_classification} syntheticFlag={dataset.synthetic_demo} />

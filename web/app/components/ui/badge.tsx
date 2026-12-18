@@ -38,15 +38,15 @@ export function Badge({ tone = "neutral", children, className, dot = false, mono
  * A canonical state shown in reader language with the exact code kept beside it
  * (``data-state`` and the visible code), e.g. "Awaiting authorization  EXTERNAL_BLOCKED".
  */
-export function StatusPill({ status, label, showCode = true, className }:
-  { status: string | null | undefined; label?: string; showCode?: boolean; className?: string }) {
+export function StatusPill({ status, label, showCode = true, className, wrap = false }:
+  { status: string | null | undefined; label?: string; showCode?: boolean; className?: string; wrap?: boolean }) {
   const meaning = statusMeaning(status);
   const text = label ?? meaning.label;
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-2", className)} data-state={meaning.code}>
-      <Badge tone={meaning.tone} dot>{text}</Badge>
+      <Badge tone={meaning.tone} dot wrap={wrap}>{text}</Badge>
       {showCode && text.toUpperCase() !== meaning.code ? (
-        <code className="truncate text-2xs text-fg-subtle">{meaning.code}</code>
+        <code className={cn(wrap ? "break-all" : "truncate", "text-2xs text-fg-subtle")}>{meaning.code}</code>
       ) : null}
     </span>
   );

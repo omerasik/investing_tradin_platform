@@ -111,7 +111,7 @@ def database_proof(database: Any, expected: dict[str, str], allowed: tuple[Any, 
         if (row[0:2] != ("trade_terminal_lite", "lite_owner") or not 160000 <= row[2] < 170000
                 or row[3] != expected["server_address"]):
             raise ValueError("lite_pilot_server_identity_mismatch")
-        if conn.execute("SELECT version_num FROM alembic_version").fetchall() != [("20261020_0067",)]:
+        if conn.execute("SELECT version_num FROM alembic_version").fetchall() != [("20261021_0068",)]:
             raise ValueError("lite_pilot_schema_mismatch")
         reader = conn.execute(
             "SELECT rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolconfig "
