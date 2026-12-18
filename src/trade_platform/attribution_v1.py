@@ -17,8 +17,9 @@ never absorbed into an effect.
 
 Fail closed: weights must be finite, in [0, 1] (long-only; cash or leverage must be an explicit segment
 and short/levered books are out of scope for v1) and each side must sum to exactly 1 within 1E-12;
-a segment return may be omitted (``None``) only for the side whose weight is exactly zero, otherwise the
-attribution is refused -- a missing return is never treated as zero. Segment ids are unique lowercase
+a segment return may be omitted (``None``) only when BOTH the portfolio and benchmark weights of that
+segment are exactly zero (a zero weight on one side does not remove that side's return from the other
+side's effects), otherwise the attribution is refused -- a missing return is never treated as zero. Segment ids are unique lowercase
 slugs. Single-period only: multi-period linking (e.g. Carino) is not implemented and attributions must
 not be summed across periods.
 """
@@ -107,7 +108,9 @@ def _decimal(value: object, name: str, *, low: Decimal, high: Decimal, low_inclu
 
 
 def _canonical(value: Decimal | None) -> str | None:
-    return None if value is None else format(_ARITH.normalize(value), "f")
+    if value is None:
+        return None
+    return "0" if value.is_zero() else format(_ARITH.normalize(value), "f")
 
 
 def _q(value: Decimal) -> Decimal:
@@ -133,9 +136,9 @@ def compute_brinson_fachler_v1(segments: Sequence[SegmentInputV1]) -> Attributio
         for weight, value, name in ((wp, seg.portfolio_return, "portfolio_return"),
                                     (wb, seg.benchmark_return, "benchmark_return")):
             if value is None:
-                if weight != _ZERO:
+                if wp != _ZERO or wb != _ZERO:
                     raise AttributionError(f"{name}_missing_for_nonzero_weight")
-                rets.append(_ZERO)  # unused: its weight is exactly zero on that side
+                rets.append(_ZERO)  # unused: both weights are exactly zero, so every effect is zero
             else:
                 rets.append(_decimal(value, name, low=Decimal(-1), high=_MAX_RETURN, low_inclusive=False))
         rows.append((seg.segment_id, wp, wb, rets[0], rets[1]))

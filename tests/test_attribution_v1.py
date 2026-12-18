@@ -73,13 +73,24 @@ class AttributionTests(unittest.TestCase):
         for e in r.segments:
             self.assertFalse(e.total.is_signed())
 
-    def test_missing_return_only_allowed_for_zero_weight(self) -> None:
-        ok = compute_brinson_fachler_v1([seg("a", "1", "0.5", "0.03", "0.02"), seg("b", "0", "0.5", None, "0.04")])
+    def test_missing_return_only_allowed_when_both_weights_zero(self) -> None:
+        ok = compute_brinson_fachler_v1([seg("a", "1", "1", "0.03", "0.02"), seg("b", "0", "0", None, None)])
         self.assertEqual(ok.portfolio_return, D("0.03"))
-        for bad in ([seg("a", "1", "0.5", None, "0.02"), seg("b", "0", "0.5", None, "0.04")],
-                    [seg("a", "1", "0.5", "0.03", "0.02"), seg("b", "0", "0.5", "0.01", None)]):
+        self.assertEqual(ok.segments[1].total, D(0))
+        bad_cases = (
+            [seg("a", "1", "0.5", "0.03", "0.02"), seg("b", "0", "0.5", None, "0.04")],
+            [seg("a", "0.5", "1", "0.03", "0.02"), seg("b", "0.5", "0", "0.07", None)],
+            [seg("a", "1", "0.5", None, "0.02"), seg("b", "0", "0.5", "0.01", "0.04")],
+        )
+        for bad in bad_cases:
             with self.assertRaises(AttributionError):
                 compute_brinson_fachler_v1(bad)
+
+    def test_negative_zero_inputs_hash_like_zero(self) -> None:
+        a = compute_brinson_fachler_v1([seg("a", "1", "1", "0.1", "0.1"), seg("b", "0", "0", "0", "0")])
+        b = compute_brinson_fachler_v1([seg("a", "1", "1", "0.1", "0.1"), seg("b", "-0", "-0", "-0", "-0")])
+        self.assertEqual(a.input_hash, b.input_hash)
+        self.assertEqual(a.result_hash, b.result_hash)
 
     def test_invalid_inputs_fail_closed_with_stable_codes(self) -> None:
         cases = {
@@ -125,7 +136,10 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual(ref.result_hash, other.result_hash)
 
     def test_tolerated_weight_residual_is_renormalised(self) -> None:
-        r = compute_brinson_fachler_v1([seg("a", "0.5000000000005", "0.5", "0.1", "0.1"), seg("b", "0.5", "0.5", "0.1", "0.1")])
+        r = compute_brinson_fachler_v1([seg("a", "0.5000000000005", "0.5", "0.2", "0.1"), seg("b", "0.5", "0.5", "0.0", "0.1")])
+        # normalised weights: wp = (0.5000000000005/1.0000000000005, 0.5/1.0000000000005)
+        self.assertEqual(r.portfolio_return, D("0.1"))
+        self.assertEqual(r.benchmark_return, D("0.1"))
         self.assertEqual(r.active_return, D(0))
 
 
