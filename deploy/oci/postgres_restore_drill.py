@@ -176,21 +176,31 @@ def validate_scratch_dsn(dsn: str, safe_prefix: str = DEFAULT_SAFE_PREFIX) -> st
     return name
 
 
-def _critical_tables() -> tuple[str, ...]:
-    """CRITICAL_TABLES parsed statically from the verifier (no psycopg import needed)."""
+def _static_literal(name: str) -> object:
+    """A module-level literal parsed statically from the verifier (no psycopg import needed)."""
     try:
         tree = ast.parse(_VERIFY_SCRIPT.read_text(encoding="utf-8"))
         for node in tree.body:
-            if (
-                isinstance(node, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == "CRITICAL_TABLES" for t in node.targets)
-            ):
-                tables = ast.literal_eval(node.value)
-                if tables and all(isinstance(t, str) for t in tables):
-                    return tuple(tables)
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+                return ast.literal_eval(node.value)
     except (OSError, ValueError, SyntaxError):
         pass
+    raise DrillError(f"{name.lower()}_unavailable")
+
+
+def _critical_tables() -> tuple[str, ...]:
+    """CRITICAL_TABLES parsed statically from the verifier."""
+    tables = _static_literal("CRITICAL_TABLES")
+    if isinstance(tables, tuple) and tables and all(isinstance(t, str) for t in tables):
+        return tables
     raise DrillError("critical_table_list_unavailable")
+
+
+def _table_introduced_at() -> dict[str, str]:
+    introduced = _static_literal("TABLE_INTRODUCED_AT")
+    if isinstance(introduced, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in introduced.items()):
+        return dict(introduced)
+    raise DrillError("table_introduced_at_unavailable")
 
 
 def _default_verifier() -> Callable[[str, str], dict[str, object]]:
@@ -220,10 +230,24 @@ def schema_sanity(
     if code != 0:
         raise DrillError("restored_table_listing_failed")
     present = {line.strip() for line in out.splitlines() if line.strip()}
-    missing = sorted(set(tables) - present)
+    revision = revisions[0]
+    # Fail closed on an unrecognisable revision; date-prefixed ids make lexicographic order chronological.
+    if not re.fullmatch(r"\d{8}_\d{4}", revision):
+        raise DrillError("restored_alembic_revision_unrecognized")
+    introduced = _table_introduced_at()
+    expected = [t for t in tables if not (t in introduced and revision < introduced[t])]
+    early = sorted(t for t in tables if t in introduced and revision < introduced[t] and t in present)
+    if early:
+        raise DrillError(f"restored_table_present_before_its_revision:{early[0]}")
+    missing = sorted(set(expected) - present)
     if missing:
         raise DrillError(f"restored_critical_tables_missing:{len(missing)}:{missing[0]}")
-    return {"alembic_revision": revisions[0], "critical_tables_checked": len(tables), "critical_tables_missing": 0}
+    return {
+        "alembic_revision": revision,
+        "critical_tables_checked": len(expected),
+        "critical_tables_not_applicable_at_revision": len(tables) - len(expected),
+        "critical_tables_missing": 0,
+    }
 
 
 def run_drill(

@@ -27,6 +27,9 @@ PROTECTED_PAGES = (
     "/evidence", "/features", "/instruments", "/investments", "/markets", "/news", "/operations",
     "/opportunities", "/paper", "/pit-coverage", "/portfolio", "/regimes", "/risk", "/scorecards",
     "/signals", "/strategies", "/strategy-lab", "/terminal", "/watchlist",
+    # Trade Explorer (dynamic segments): ledger and trade detail for a nil-like experiment id.
+    "/backtests/00000000-0000-4000-8000-000000000000/trades",
+    "/backtests/00000000-0000-4000-8000-000000000000/trades/0",
 )
 PROTECTED_API = (
     "/api/alerts", "/api/authorities", "/api/data-health", "/api/investments", "/api/operator",
