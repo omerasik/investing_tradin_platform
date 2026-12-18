@@ -362,7 +362,14 @@ def run_vectorized_backtest(closes: list[Decimal], signals: list[Decimal], costs
         equity *= Decimal("1") + net
         peak = max(peak, equity)
         returns.append(net); curve.append(equity); previous_signal = position
-    max_drawdown = min((value / max(curve[: idx + 1]) - Decimal("1") for idx, value in enumerate(curve)), default=Decimal("0"))
+    # Running peak equals max(curve[: idx + 1]) at every index (O(n), was O(n^2)); keeping the first
+    # minimal ratio mirrors min() exactly, so the value and its exponent are unchanged.
+    running_peak = curve[0]
+    max_drawdown = curve[0] / running_peak - Decimal("1")
+    for value in curve[1:]:
+        running_peak = max(running_peak, value)
+        ratio = value / running_peak - Decimal("1")
+        max_drawdown = min(max_drawdown, ratio)
     values = [float(value) for value in returns]
     volatility = pstdev(values) if len(values) > 1 else 0.0
     sharpe = None if volatility == 0 else Decimal(str(mean(values) / volatility * sqrt(252)))
