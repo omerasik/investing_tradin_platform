@@ -186,15 +186,19 @@ export default async function DashboardPage() {
           <div className="table-scroll scroll-thin">
             <table className="wt ui wt-pin">
               <thead>
-                <tr><th scope="col">Step</th><th scope="col" className="r">Recorded</th><th scope="col">State</th><th scope="col"><span className="sr-only">Open</span></th></tr>
+                <tr><th scope="col">Step</th><th scope="col" className="r">Recorded</th><th scope="col">State</th><th scope="col" className="hidden sm:table-cell"><span className="sr-only">Open</span></th></tr>
               </thead>
               <tbody>
                 {pipelineRows.map((row) => (
                   <tr key={row.stage} data-pipeline-step={row.linkText}>
-                    <th scope="row" className="whitespace-nowrap font-semibold text-fg">{row.stage}</th>
+                    <th scope="row" className="whitespace-nowrap font-semibold text-fg">
+                      {/* On phones the step name is the link, so State and Recorded fit without a sideways scroll. */}
+                      <Link href={row.href} className="text-fg no-underline hover:underline sm:hidden" aria-label={`${row.stage}: ${row.linkText}`}>{row.stage}</Link>
+                      <span className="hidden sm:inline">{row.stage}</span>
+                    </th>
                     <td className="r num whitespace-nowrap">{row.recorded ?? <span className="text-fg-subtle">Not recorded</span>}</td>
-                    <td><StatusPill status={row.state} /></td>
-                    <td className="whitespace-nowrap text-right"><Link href={row.href} className="ui text-xs font-medium text-accent-fg hover:underline">{row.linkText} &rarr;</Link></td>
+                    <td><StatusPill status={row.state} wrap showCode={false} /></td>
+                    <td className="hidden whitespace-nowrap text-right sm:table-cell"><Link href={row.href} className="ui text-xs font-medium text-accent-fg hover:underline">{row.linkText} &rarr;</Link></td>
                   </tr>
                 ))}
               </tbody>

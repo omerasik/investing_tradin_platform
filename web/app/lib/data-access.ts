@@ -23,6 +23,17 @@ import {
   readEvidence,
 } from "../operator-contracts";
 
+import {
+  MAX_EQUITY_PAGES,
+  assembleEquitySeries,
+  ledgerBackendQuery,
+  type EquityDrawdownPage,
+  type EquityPoint,
+  type ExperimentDetail,
+  type ExplorerQuery,
+  type TradeLedgerPage,
+} from "./trade-explorer";
+
 export type DataHealth = {
   provider: string;
   healthy: boolean;
@@ -73,6 +84,8 @@ export type Experiment = {
   report: Record<string, string | number | null>;
   evidence_classification: string;
 };
+
+const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 export type Promotion = {
   status: string;
@@ -1534,12 +1547,65 @@ export async function getExperimentEvidence(
   ctx: WorkspaceContext,
   params?: { experimentId?: string },
 ): Promise<EvidenceResult<Experiment>> {
+  // The PostgreSQL-backed read: the legacy /research/experiments route needs a SQLite experiment store the
+  // hosted runtime never wires, which answered 503 for every experiment.
   const experimentId = params?.experimentId ?? ctx.workspace.experimentId ?? "";
-  return readEvidence<Experiment>(
-    `${ctx.origin}/api/research?target=/research/experiments/${encodeURIComponent(experimentId)}`,
-    Boolean(experimentId && ctx.protectedApi),
+  return getExperimentDetail(ctx, { experimentId });
+}
+
+export async function getExperimentDetail(
+  ctx: WorkspaceContext,
+  params: { experimentId: string },
+): Promise<EvidenceResult<ExperimentDetail>> {
+  return readEvidence<ExperimentDetail>(
+    authorityUrl(ctx.origin, `/operator-dashboard/experiments/${encodeURIComponent(params.experimentId)}`),
+    Boolean(UUID_PATTERN.test(params.experimentId) && ctx.protectedApi),
     "Backtest experiment reference is unavailable.",
   );
+}
+
+export async function getTradeLedger(
+  ctx: WorkspaceContext,
+  params: { experimentId: string; query: ExplorerQuery; tradeIndex?: number },
+): Promise<EvidenceResult<TradeLedgerPage>> {
+  // The backend applies the filters, order and page; a detail read is the same route pinned to one trade.
+  const search = params.tradeIndex === undefined
+    ? ledgerBackendQuery(params.query)
+    : new URLSearchParams({ trade_index: String(params.tradeIndex), limit: "1" }).toString();
+  return readEvidence<TradeLedgerPage>(
+    authorityUrl(ctx.origin, `/operator-dashboard/experiments/${encodeURIComponent(params.experimentId)}/trade-ledger?${search}`),
+    Boolean(UUID_PATTERN.test(params.experimentId) && ctx.protectedApi),
+    "Trade ledger is unavailable.",
+  );
+}
+
+/** Every page of the equity/drawdown series, assembled and verified; never a partial or reordered series. */
+export async function getEquityDrawdownSeries(
+  ctx: WorkspaceContext,
+  params: { experimentId: string },
+): Promise<EvidenceResult<{ points: EquityPoint[]; first: EquityDrawdownPage }>> {
+  const pages: EquityDrawdownPage[] = [];
+  let offset = 0;
+  for (let index = 0; index < MAX_EQUITY_PAGES; index += 1) {
+    const result = await readEvidence<EquityDrawdownPage>(
+      authorityUrl(ctx.origin, `/operator-dashboard/experiments/${encodeURIComponent(params.experimentId)}/equity-drawdown?limit=1000&offset=${offset}`),
+      Boolean(UUID_PATTERN.test(params.experimentId) && ctx.protectedApi),
+      "Equity and drawdown evidence is unavailable.",
+    );
+    if (result.state !== "AVAILABLE") return result;
+    pages.push(result.value);
+    if (result.value.state !== "AVAILABLE" || !result.value.page.has_more) break;
+    // Advance by what was returned, not by what was asked: a server may serve a smaller page.
+    if (result.value.page.returned <= 0) return { state: "ERROR", detail: "Equity evidence page returned no points." };
+    offset += result.value.page.returned;
+  }
+  const assembled = assembleEquitySeries(pages);
+  if (!assembled.ok) {
+    return pages[0]?.state === "UNAVAILABLE"
+      ? { state: "EMPTY", detail: assembled.reason }
+      : { state: "ERROR", detail: `Equity evidence refused: ${assembled.reason}` };
+  }
+  return { state: "AVAILABLE", value: { points: assembled.points, first: assembled.first } };
 }
 
 export async function getExperimentDiscovery(

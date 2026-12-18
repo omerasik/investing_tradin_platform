@@ -278,6 +278,58 @@ class TradeLedgerPostgresTests(unittest.TestCase):
         self.assertEqual(body["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
         self.assertIsNone(body["evidence_id"])
 
+    def test_experiment_detail_is_read_from_postgres_with_persisted_values_only(self) -> None:
+        self.store.persist(self.ledger)
+        path = f"/operator-dashboard/experiments/{self.trend_run.run_id}"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=self.headers).status_code, 405)
+        body = self.client.get(path, headers=self.headers).json()
+        engine = self.trend_run.vector_result
+        self.assertEqual(body["experiment_id"], str(self.trend_run.run_id))
+        self.assertEqual(body["dataset_version_id"], str(self.trend_run.dataset.dataset_version_id))
+        self.assertEqual(body["evidence_classification"], "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY")
+        self.assertTrue(body["trade_ledger_materialized"])
+        self.assertEqual(D(body["report"]["total_return"]), engine.total_return)
+        self.assertEqual(D(body["report"]["max_drawdown"]), engine.max_drawdown)
+        self.assertEqual(D(body["report"]["turnover"]), engine.turnover)
+        # a value this experiment never persisted is absent -- never defaulted to zero
+        self.assertNotIn("hit_rate", body["report"])
+        self.assertNotIn("annualized_return", body["report"])
+        self.assertNotIn("vector_result", body["report"])
+        self.assertEqual(self.client.get(f"/operator-dashboard/experiments/{uuid4()}", headers=self.headers).status_code, 404)
+
+    def test_ledger_filters_order_and_paging_are_server_side_stable_and_validated(self) -> None:
+        self.store.persist(self.ledger)
+        path = f"/operator-dashboard/experiments/{self.trend_run.run_id}/trade-ledger"
+        everything = self.client.get(path, headers=self.headers).json()
+        total = everything["trade_count"]
+        self.assertEqual(everything["filtered_count"], total)
+        indexes = [t["trade_index"] for t in everything["trades"]]
+        self.assertEqual(indexes, sorted(indexes))
+        descending = self.client.get(path + "?order=desc", headers=self.headers).json()
+        self.assertEqual([t["trade_index"] for t in descending["trades"]], indexes[::-1])
+        for direction in ("LONG", "SHORT"):
+            body = self.client.get(path + f"?direction={direction}", headers=self.headers).json()
+            self.assertTrue(all(t["direction"] == direction for t in body["trades"]))
+            self.assertEqual(body["filtered_count"], len([t for t in everything["trades"] if t["direction"] == direction]))
+            self.assertEqual(body["trade_count"], total)
+        closed = self.client.get(path + "?status=CLOSED", headers=self.headers).json()
+        self.assertTrue(all(t["status"] == "CLOSED" for t in closed["trades"]))
+        one = self.client.get(path + f"?trade_index={indexes[0]}", headers=self.headers).json()
+        self.assertEqual([t["trade_index"] for t in one["trades"]], [indexes[0]])
+        first = everything["trades"][0]
+        by_bar = self.client.get(path + f"?q={first['entry_bar_index']}", headers=self.headers).json()
+        self.assertIn(first["trade_index"], [t["trade_index"] for t in by_bar["trades"]])
+        # one-at-a-time paging visits every trade exactly once, in order
+        seen = []
+        for offset in range(total):
+            page = self.client.get(path + f"?limit=1&offset={offset}", headers=self.headers).json()
+            seen += [t["trade_index"] for t in page["trades"]]
+            self.assertEqual(page["page"]["has_more"], offset + 1 < total)
+        self.assertEqual(seen, indexes)
+        for bad in ("?direction=BOTH", "?status=OPEN", "?q=abc", "?q=1%3B", "?order=sideways", "?trade_index=-1", "?limit=501"):
+            self.assertEqual(self.client.get(path + bad, headers=self.headers).status_code, 422, bad)
+
     def test_a_wrong_cost_model_cannot_be_materialised_from_the_run(self) -> None:
         from trade_platform.research import CostModel
         with self.assertRaisesRegex(TradeLedgerError, "engine_replay_differs"):

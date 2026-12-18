@@ -989,8 +989,17 @@ button:not(.ui):disabled {
 
 @media (max-width: 1100px) {
   .workspace-split-layout {
-    grid-template-columns: 1fr;
+    /* minmax(0, 1fr): a plain 1fr lets a long unbreakable value widen the whole page on phones. */
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* An evidence-class badge carries the raw backend code; on narrow screens it wraps instead of widening the page. */
+.badge[data-evidence-class] {
+  white-space: normal;
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .inspector-card {
