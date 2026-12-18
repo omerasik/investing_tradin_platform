@@ -237,7 +237,7 @@ class RefusalTests(unittest.TestCase):
     def test_content_hash_is_pinned_across_the_identity_refactor(self) -> None:
         # Measured on main before the read-path performance change: the stored identity must not move.
         ledger = build()
-        self.assertEqual(ledger.content_hash, "8b5e58330a70b76d4665f7f05d88736ea2fb6fd7e2b4488ef1d50c546be0e90f")
+        self.assertEqual(ledger.content_hash, "8b5e58330a70b76d4665f7f05d88736ea2fb6fd7e2b4488ef1d50c546be0e90f")  # pragma: allowlist secret
         self.assertEqual(str(ledger.ledger_id), "a1963746-e520-5489-9cc4-f8e0ccb1d28f")
         full = ledger.identity()
         self.assertEqual(list(full), [*ledger.header_identity(), "trades", "reconciliation"])
