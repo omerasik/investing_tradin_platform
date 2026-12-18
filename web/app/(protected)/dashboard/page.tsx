@@ -642,7 +642,7 @@ export default async function DashboardPage() {
             <dt>Latest Backtest Status</dt>
             <dd>
               {backtest
-                ? `${String(backtest.report.walk_forward_status ?? "UNAVAILABLE")} — total return ${String(backtest.report.total_return ?? "UNAVAILABLE")}`
+                ? `${String(backtest.report.walk_forward_status ?? "UNAVAILABLE")} — total return ${String(backtest.report.total_return ?? "UNAVAILABLE")} — dataset ${backtest.dataset_version}`
                 : experimentRows.length
                   ? `${experimentRows.length} discovered — dataset ${experimentRows[0].dataset_version}`
                   : stateText(experiments)}
