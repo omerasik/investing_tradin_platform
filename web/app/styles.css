@@ -1350,7 +1350,8 @@ button:not(.ui):disabled {
   white-space: nowrap; z-index: 2;
 }
 .xv-details { margin-top: 0.75rem; font-size: 0.75rem; }
-.xv-details summary { cursor: pointer; color: var(--accent-fg, inherit); }
+.xv-details summary { cursor: pointer; color: var(--accent-fg, inherit); display: flex; align-items: center; min-height: 1.75rem; }
+.ledger-compact .table-link { display: inline-flex; align-items: center; min-height: 1.5rem; }
 .xv-details-list { display: grid; gap: 0.25rem 1rem; margin: 0.5rem 0 0; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 .xv-details-list dt { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-subtle, inherit); }
 .xv-details-list dd { margin: 0; overflow-wrap: anywhere; display: flex; gap: 0.5rem; align-items: baseline; }
