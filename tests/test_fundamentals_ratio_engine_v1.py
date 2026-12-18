@@ -528,6 +528,24 @@ class MarketAuthorityTests(unittest.TestCase):
         ten_b = run(self.facts, mkt=market(price="1E+1"))
         self.assertEqual(ten_a.get("pe_annual").result_hash, ten_b.get("pe_annual").result_hash)
 
+    def test_hash_independent_of_ambient_precision_and_price_bounds(self) -> None:
+        import decimal
+        digits = "123.1234567890123456789012345678"  # 30 digits
+        hashes = set()
+        for prec in (10, 28, 60):
+            saved = decimal.getcontext().copy()
+            try:
+                decimal.getcontext().prec = prec
+                o = market(price=digits)
+                hashes.add(run(self.facts, mkt=o).get("pe_annual").result_hash)
+                self.assertEqual(o.content_sha256, o.expected_content_sha256())
+            finally:
+                decimal.setcontext(saved)
+        self.assertEqual(len(hashes), 1)
+        for bad in ("1E-99999999", "1E-9", "123.12345678901234567890123456789012"):
+            o = replace(market(), price=D(bad))
+            self.assertIn(ReasonV1.MARKET_PRICE_INVALID, self._pe(mkt=replace(o, content_sha256=o.expected_content_sha256())).reasons, bad)
+
     def test_policy_bounds_validated(self) -> None:
         for kw in ({"max_staleness": timedelta(days=-1)}, {"max_staleness": timedelta(0)},
                    {"max_staleness": timedelta(days=36500)}, {"allowed_adjustments": frozenset()},

@@ -52,7 +52,9 @@ a ``MarketEvidenceRegistryV1`` entry whose stored raw payload bytes hash to
 coverage must include the observation's asset class and start no later than it. The
 registry is the authority boundary: it is to be populated only from the persisted,
 immutable evidence store (wiring is a later slice); price-to-payload parsing is
-provider-specific and is NOT done here. The admitted evidence identity is
+provider-specific and is NOT done here: the payload is therefore not yet bound to the price,
+instrument or time, the registry must never be exposed to untrusted callers, and a
+provider-specific verifier is required before use beyond offline fixtures. The admitted evidence identity is
 part of every dependent ratio's content hash.
 
 Fail closed: every missing / invalid / incompatible input yields an
@@ -78,8 +80,7 @@ from decimal import (
     DivisionByZero,
     InvalidOperation,
     Overflow,
-    getcontext,
-    setcontext,
+    localcontext,
 )
 from enum import StrEnum
 from typing import Any
@@ -103,6 +104,8 @@ _ZERO = Decimal(0)
 _ONE = Decimal(1)
 _MAX_ABS = Decimal(10) ** 24
 _MAX_PRICE = Decimal(10) ** 12
+_MIN_PRICE = Decimal("1E-8")
+_MAX_DIGITS = 40
 _PRIOR_TOLERANCE_DAYS = 15
 _SHA256_HEX = frozenset("0123456789abcdef")
 _TIER_ORDER = (EvidenceTierV1.T0_SYNTHETIC, EvidenceTierV1.T1_RETROSPECTIVE)
@@ -258,7 +261,7 @@ CONCEPT_MAP: Mapping[LineItemV1, _Spec] = {
 
 def _canonical_decimal(value: object) -> str:
     if isinstance(value, Decimal) and value.is_finite():
-        return format(value.normalize(), "f")
+        return format(_ARITH.normalize(value), "f")
     return str(value)
 
 
@@ -396,7 +399,8 @@ def admit_market_observation_v1(
     price = observation.price
     if (
         not isinstance(price, Decimal) or isinstance(price, bool) or not price.is_finite()
-        or price <= _ZERO or price > _MAX_PRICE
+        or price <= _ZERO or price > _MAX_PRICE or price < _MIN_PRICE
+        or len(price.as_tuple().digits) > 30 or price.as_tuple().exponent < -12  # type: ignore[operator]
     ):
         reasons.add(ReasonV1.MARKET_PRICE_INVALID)
     if not _is_sha256(observation.raw_payload_sha256) or not _is_sha256(observation.content_sha256):
@@ -492,7 +496,7 @@ class RatioInputV1:
     def identity(self) -> dict[str, object]:
         return {
             "line_item": self.line_item, "namespace": self.namespace, "concept": self.concept,
-            "value": str(self.value), "unit": self.unit, "currency": self.currency,
+            "value": _canonical_decimal(self.value), "unit": self.unit, "currency": self.currency,
             "fact_ids": list(self.fact_ids), "filing_record_ids": list(self.filing_record_ids),
             "agreeing_concepts": list(self.agreeing_concepts), "filing_id": self.filing_id,
             "form_type": self.form_type,
@@ -592,7 +596,7 @@ def _validate_fact(spec: _Spec, af: AvailableFilingFact) -> None:
     value = fact.as_reported_value
     if not isinstance(value, Decimal) or not value.is_finite():
         raise _Unavailable(ReasonV1.VALUE_NOT_FINITE)
-    if abs(value) > _MAX_ABS:
+    if value.copy_abs() > _MAX_ABS or len(value.as_tuple().digits) > _MAX_DIGITS:
         raise _Unavailable(ReasonV1.VALUE_OUT_OF_RANGE)
     if spec.unit is _Unit.SHARES:
         if fact.unit.lower() != "shares" or fact.currency is not None:
@@ -954,9 +958,7 @@ def _compute_one(
         return _build(ratio, RatioStatusV1.UNAVAILABLE, None, reasons, inputs, limitations, None, tier)
     values = {item: r.value for item, r in resolved.items()}
     try:
-        previous = getcontext()
-        setcontext(_ARITH)
-        try:
+        with localcontext(_ARITH):
             if ratio.growth_of is not None:
                 assert prior is not None  # nosec B101 - set above when no reasons
                 value = values[ratio.growth_of] / _pos(prior.value) - _ONE
@@ -965,8 +967,6 @@ def _compute_one(
             value = _quantize(value)
             if not value.is_finite():
                 raise _Unavailable(ReasonV1.ARITHMETIC_INVALID)
-        finally:
-            setcontext(previous)
     except _Unavailable as exc:
         return _build(ratio, RatioStatusV1.UNAVAILABLE, None, [exc.reason], inputs, limitations, None, tier)
     except ArithmeticError:  # decimal.InvalidOperation / Overflow / DivisionByZero
