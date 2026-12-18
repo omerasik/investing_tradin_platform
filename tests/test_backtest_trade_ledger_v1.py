@@ -234,6 +234,25 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual((view["state"], view["trades"]), ("NOT_RECORDED", []))
         self.assertEqual(ledger_view_v1(build())["state"], "AVAILABLE")
 
+    def test_content_hash_is_pinned_across_the_identity_refactor(self) -> None:
+        # Measured on main before the read-path performance change: the stored identity must not move.
+        ledger = build()
+        self.assertEqual(ledger.content_hash, "8b5e58330a70b76d4665f7f05d88736ea2fb6fd7e2b4488ef1d50c546be0e90f")  # pragma: allowlist secret
+        self.assertEqual(str(ledger.ledger_id), "a1963746-e520-5489-9cc4-f8e0ccb1d28f")
+        full = ledger.identity()
+        self.assertEqual(list(full), [*ledger.header_identity(), "trades", "reconciliation"])
+
+    def test_the_read_projection_never_rebuilds_the_full_identity(self) -> None:
+        ledger = build()
+        calls = []
+        original = type(ledger).identity
+        type(ledger).identity = lambda self: (calls.append(1), original(self))[1]  # type: ignore[method-assign,assignment]
+        try:
+            ledger_view_v1(ledger)
+        finally:
+            type(ledger).identity = original  # type: ignore[method-assign]
+        self.assertEqual(calls, [], "projecting a verified ledger must not re-derive every trade payload per field")
+
     def test_the_module_has_no_network_or_provider_import(self) -> None:
         tree = ast.parse(Path(module.__file__).read_text())
         imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {
