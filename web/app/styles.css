@@ -1328,3 +1328,37 @@ button:not(.ui):disabled {
 .status-badge-warning { border-color: var(--status-warning-border); background: var(--status-warning-bg); color: var(--status-warning); }
 .status-badge-danger { border-color: var(--status-danger-border); background: var(--status-danger-bg); color: var(--status-danger); }
 .status-badge-blocked { border-color: var(--status-blocked-border); background: var(--status-blocked-bg); color: var(--status-blocked); }
+
+/* Trade Explorer: readable numbers with the exact canonical value one hover/focus/tap away. */
+.xv { display: inline-flex; align-items: baseline; gap: 0.25rem; position: relative; max-width: 100%; }
+.xv-text { font-variant-numeric: tabular-nums; }
+.xv[data-sign="positive"] .xv-text { color: var(--positive-fg); }
+.xv[data-sign="negative"] .xv-text { color: var(--negative-fg); }
+.xv-missing { color: var(--fg-subtle, currentColor); font-style: italic; }
+.xv-copy {
+  display: inline-flex; align-items: center; justify-content: center; align-self: center; min-width: 1.25rem; min-height: 1.25rem;
+  padding: 0 0.2rem; border: 1px solid transparent; border-radius: 0.25rem; background: transparent; color: var(--fg-subtle, currentColor);
+  cursor: pointer; opacity: 0; font-size: 0.6875rem; line-height: 1;
+}
+.xv:hover .xv-copy, .xv:focus-within .xv-copy, .xv-copy-visible { opacity: 1; }
+.xv-copy:hover { border-color: var(--line-subtle, currentColor); }
+.xv-copy:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; opacity: 1; }
+@media (hover: none) { .xv-copy { opacity: 0.75; } }
+.xv-toast {
+  position: absolute; right: 0; top: -1.4rem; padding: 0.1rem 0.4rem; border-radius: 0.25rem; font-size: 0.6875rem;
+  background: var(--surface-raised, var(--surface)); border: 1px solid var(--line-subtle, currentColor); color: var(--fg);
+  white-space: nowrap; z-index: 2;
+}
+.xv-details { margin-top: 0.75rem; font-size: 0.75rem; }
+.xv-details summary { cursor: pointer; color: var(--accent-fg, inherit); }
+.xv-details-list { display: grid; gap: 0.25rem 1rem; margin: 0.5rem 0 0; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.xv-details-list dt { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-subtle, inherit); }
+.xv-details-list dd { margin: 0; overflow-wrap: anywhere; display: flex; gap: 0.5rem; align-items: baseline; }
+.ts { white-space: nowrap; }
+.ledger-compact td, .ledger-compact th { padding: 0.3rem 0.5rem; }
+.ledger-compact .cell-action { white-space: nowrap; }
+.ledger-compact small { line-height: 1.25; }
+.legend-swatch { display: inline-block; width: 0.75rem; height: 0.1875rem; margin-right: 0.35rem; vertical-align: middle; border-radius: 1px; }
+.legend-swatch-dashed { background: repeating-linear-gradient(90deg, var(--fg-subtle) 0 3px, transparent 3px 5px); }
+/* Lightweight Charts builds its layout from a <table>; the global table margin would push the time axis out of view. */
+.equity-chart .tv-lightweight-charts table { margin: 0; }

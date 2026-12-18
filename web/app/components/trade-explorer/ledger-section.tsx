@@ -2,7 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { DataTable } from "../data-table";
 import { StateNotice } from "../ui/panel";
-import { utc } from "../../lib/data-access";
+import { ExactValue } from "./exact-value";
+import { Timestamp } from "./timestamp";
 import {
   PAGE_SIZES, ledgerHref, tradeHref,
   type ExplorerQuery, type TradeLedgerPage, type TradeRow,
@@ -77,10 +78,10 @@ function Filters({ experimentId, query }: { experimentId: string; query: Explore
 function EntryExit({ trade }: { trade: TradeRow }) {
   return (
     <>
-      <td><small>bar {trade.entry_bar_index}<br />{utc(trade.entry_at)}</small></td>
-      <td className="r num">{trade.entry_price}</td>
-      <td>{trade.exit_at ? <small>bar {trade.last_held_bar_index}<br />{utc(trade.exit_at)}</small> : <small>Not exited: open at end of data</small>}</td>
-      <td className="r num">{trade.exit_price ?? <span className="text-fg-subtle">Not realized</span>}</td>
+      <td><small>bar {trade.entry_bar_index}<br /><Timestamp value={trade.entry_at} /></small></td>
+      <td className="r num"><ExactValue exact={trade.entry_price} kind="price" label="entry price" /></td>
+      <td>{trade.exit_at ? <small>bar {trade.last_held_bar_index}<br /><Timestamp value={trade.exit_at} /></small> : <small>Not exited: open at end of data</small>}</td>
+      <td className="r num">{trade.exit_price ? <ExactValue exact={trade.exit_price} kind="price" label="exit price" /> : <span className="text-fg-subtle">Not realized</span>}</td>
     </>
   );
 }
@@ -99,31 +100,28 @@ export function LedgerSection({ experimentId, query, ledger }: { experimentId: s
         </StateNotice>
       ) : (
         <>
-          <DataTable caption="Trade ledger" ariaLabel="Trade ledger">
+          <div className="ledger-compact"><DataTable caption="Trade ledger" ariaLabel="Trade ledger">
             <thead>
               <tr>
                 <th scope="col">Trade</th><th scope="col">Direction</th><th scope="col">Status</th>
-                <th scope="col">Entry</th><th scope="col" className="r">Entry price</th>
-                <th scope="col">Exit</th><th scope="col" className="r">Exit price</th>
-                <th scope="col" className="r">Exposure</th><th scope="col" className="r">Net return</th><th scope="col"><span className="sr-only">Open</span></th>
+                <th scope="col">Entry (UTC)</th><th scope="col" className="r">Entry price</th>
+                <th scope="col">Exit (UTC)</th><th scope="col" className="r">Exit price</th>
+                <th scope="col" className="r">Exposure</th><th scope="col" className="r">Net return</th>
               </tr>
             </thead>
             <tbody>
               {ledger.trades.map((trade) => (
                 <tr key={trade.trade_index} data-trade-index={trade.trade_index}>
-                  <th scope="row" className="num">#{trade.trade_index}</th>
+                  <th scope="row" className="num"><Link href={tradeHref(experimentId, trade.trade_index, query)} className="table-link" aria-label={`Open trade ${trade.trade_index}`}>#{trade.trade_index} &rarr;</Link></th>
                   <td>{trade.direction}</td>
                   <td><span className="badge" data-status={trade.status}>{STATUS_LABEL[trade.status] ?? trade.status}</span></td>
                   <EntryExit trade={trade} />
-                  <td className="r num">{trade.exposure}</td>
-                  <td className="r num break-all" style={{ minWidth: "11rem", whiteSpace: "normal" }}>{trade.net_return}</td>
-                  <td className="cell-action">
-                    <Link href={tradeHref(experimentId, trade.trade_index, query)} className="table-link" aria-label={`Open trade ${trade.trade_index}`}>Detail &rarr;</Link>
-                  </td>
+                  <td className="r num"><ExactValue exact={trade.exposure} kind="exposure" label="exposure" /></td>
+                  <td className="r num"><ExactValue exact={trade.net_return} kind="percent" label="net return" signed /></td>
                 </tr>
               ))}
             </tbody>
-          </DataTable>
+          </DataTable></div>
           <Pager experimentId={experimentId} query={query} page={ledger} />
         </>
       )}
