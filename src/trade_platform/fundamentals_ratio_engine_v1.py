@@ -46,7 +46,13 @@ endpoint, dataset (schema), currency and adjustment (RAW only by default,
 because as-reported share counts and EPS are not split-adjusted), that its
 content digest equals the recomputed digest of the observation, that
 ``observed_at <= effective_at`` and ``ingested_at <= known_at``, and that it is
-not older than an explicit staleness policy. The admitted evidence identity is
+not older than an explicit staleness policy. The observation must also be backed by
+a ``MarketEvidenceRegistryV1`` entry whose stored raw payload bytes hash to
+``raw_payload_sha256`` (so a bare, invented digest is refused), and the capability's
+coverage must include the observation's asset class and start no later than it. The
+registry is the authority boundary: it is to be populated only from the persisted,
+immutable evidence store (wiring is a later slice); price-to-payload parsing is
+provider-specific and is NOT done here. The admitted evidence identity is
 part of every dependent ratio's content hash.
 
 Fail closed: every missing / invalid / incompatible input yields an
@@ -61,10 +67,20 @@ admitted capability's ceiling), never asserted by the caller.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import (
+    ROUND_HALF_EVEN,
+    Context,
+    Decimal,
+    DivisionByZero,
+    InvalidOperation,
+    Overflow,
+    getcontext,
+    setcontext,
+)
 from enum import StrEnum
 from typing import Any
 
@@ -132,6 +148,7 @@ class ReasonV1(StrEnum):
     ARITHMETIC_INVALID = "ARITHMETIC_INVALID"
     EV_COMPONENT_MISSING = "EV_COMPONENT_MISSING"
     MARKET_INPUT_MISSING = "MARKET_INPUT_MISSING"
+    MARKET_EVIDENCE_UNVERIFIED = "MARKET_EVIDENCE_UNVERIFIED"
     MARKET_CAPABILITY_MISSING = "MARKET_CAPABILITY_MISSING"
     MARKET_INPUT_NOT_ADMITTED = "MARKET_INPUT_NOT_ADMITTED"
     MARKET_BINDING_MISMATCH = "MARKET_BINDING_MISMATCH"
@@ -239,6 +256,12 @@ CONCEPT_MAP: Mapping[LineItemV1, _Spec] = {
 # --------------------------------------------------------------------------
 
 
+def _canonical_decimal(value: object) -> str:
+    if isinstance(value, Decimal) and value.is_finite():
+        return format(value.normalize(), "f")
+    return str(value)
+
+
 @dataclass(frozen=True, slots=True)
 class MarketObservationV1:
     """One observed price, as ingested. Carries no admission flag.
@@ -264,7 +287,7 @@ class MarketObservationV1:
         return {
             "kind": "market_observation_v1", "instrument_id": self.instrument_id,
             "provider_id": self.provider_id, "endpoint_id": self.endpoint_id,
-            "dataset_id": self.dataset_id, "price": str(self.price), "currency": self.currency,
+            "dataset_id": self.dataset_id, "price": _canonical_decimal(self.price), "currency": self.currency,
             "adjustment": str(getattr(self.adjustment, "value", self.adjustment)),
             "observed_at": self.observed_at.isoformat(), "ingested_at": self.ingested_at.isoformat(),
             "raw_payload_sha256": self.raw_payload_sha256,
@@ -282,6 +305,16 @@ class MarketAdmissionPolicyV1:
     allowed_adjustments: frozenset[AdjustmentV1] = frozenset({AdjustmentV1.RAW})
     version: str = "market-admission-policy-v1"
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.max_staleness, timedelta) or not (
+            timedelta(0) < self.max_staleness <= timedelta(days=366)
+        ):
+            raise FundamentalsRatioError("market_policy_max_staleness_out_of_bounds")
+        if not self.allowed_adjustments or not all(
+            isinstance(a, AdjustmentV1) and a is not AdjustmentV1.UNKNOWN for a in self.allowed_adjustments
+        ):
+            raise FundamentalsRatioError("market_policy_adjustments_invalid")
+
     def identity(self) -> dict[str, Any]:
         return {
             "version": self.version, "max_staleness_seconds": int(self.max_staleness.total_seconds()),
@@ -290,6 +323,24 @@ class MarketAdmissionPolicyV1:
 
 
 DEFAULT_MARKET_POLICY = MarketAdmissionPolicyV1()
+
+
+@dataclass(frozen=True, slots=True)
+class MarketEvidenceRegistryV1:
+    """Raw provider payload bytes by SHA-256, as held by the immutable evidence store."""
+
+    payloads: Mapping[str, bytes]
+
+    def verifies(self, raw_payload_sha256: str) -> bool:
+        payload = self.payloads.get(raw_payload_sha256)
+        return (
+            isinstance(payload, bytes) and len(payload) > 0
+            and hashlib.sha256(payload).hexdigest() == raw_payload_sha256
+        )
+
+    @classmethod
+    def of(cls, payloads: Iterable[bytes]) -> MarketEvidenceRegistryV1:
+        return cls({hashlib.sha256(p).hexdigest(): p for p in payloads})
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,6 +381,8 @@ def admit_market_observation_v1(
     capability: ProviderCapabilityV1 | None,
     *,
     instrument_id: str,
+    asset_class: str | None,
+    registry: MarketEvidenceRegistryV1 | None,
     effective_at: datetime,
     known_at: datetime,
     policy: MarketAdmissionPolicyV1 = DEFAULT_MARKET_POLICY,
@@ -355,6 +408,8 @@ def admit_market_observation_v1(
         reasons.add(ReasonV1.MARKET_ADJUSTMENT_INCOMPATIBLE)
     if not reasons and observation.content_sha256 != observation.expected_content_sha256():
         reasons.add(ReasonV1.MARKET_DIGEST_INVALID)
+    if registry is None or not registry.verifies(observation.raw_payload_sha256):
+        reasons.add(ReasonV1.MARKET_EVIDENCE_UNVERIFIED)
     if times_ok:
         if observation.ingested_at < observation.observed_at:
             reasons.add(ReasonV1.MARKET_TIMESTAMP_INVALID)
@@ -376,6 +431,11 @@ def admit_market_observation_v1(
             or observation.dataset_id != capability.schema_id
             or observation.currency != capability.semantics.currency
             or observation.adjustment != capability.semantics.adjustment
+        ):
+            reasons.add(ReasonV1.MARKET_BINDING_MISMATCH)
+        if asset_class is None or asset_class not in capability.coverage.asset_classes or (
+            times_ok and capability.coverage.history_start is not None
+            and observation.observed_at.date() < capability.coverage.history_start
         ):
             reasons.add(ReasonV1.MARKET_BINDING_MISMATCH)
         try:
@@ -439,9 +499,9 @@ class RatioInputV1:
             "period_start": self.reporting_period_start.isoformat(),
             "period_end": self.reporting_period_end.isoformat(),
             "fiscal_year": self.fiscal_year, "fiscal_period": self.fiscal_period,
-            "revision": self.revision, "accepted_at": self.accepted_at.isoformat(),
-            "research_available_at": self.research_available_at.isoformat(),
-            "ingested_at": self.ingested_at.isoformat(),
+            "revision": self.revision, "accepted_at": self.accepted_at.astimezone(UTC).isoformat(),
+            "research_available_at": self.research_available_at.astimezone(UTC).isoformat(),
+            "ingested_at": self.ingested_at.astimezone(UTC).isoformat(),
             "availability_policy_version": self.availability_policy_version,
             "raw_payload_sha256": self.raw_payload_sha256,
         }
@@ -535,7 +595,7 @@ def _validate_fact(spec: _Spec, af: AvailableFilingFact) -> None:
     if abs(value) > _MAX_ABS:
         raise _Unavailable(ReasonV1.VALUE_OUT_OF_RANGE)
     if spec.unit is _Unit.SHARES:
-        if fact.unit.lower() != "shares":
+        if fact.unit.lower() != "shares" or fact.currency is not None:
             raise _Unavailable(ReasonV1.UNIT_INVALID)
     else:
         if fact.currency is None:
@@ -582,10 +642,10 @@ def _resolve(
             continue
         top = max(_rank(af) for af in group)
         winners = [af for af in group if _rank(af) == top]
-        for af in winners:
-            _validate_fact(spec, af)
         if len({_provenance(af) for af in winners}) > 1:
             raise _Unavailable(ReasonV1.CONFLICTING_FACTS)
+        for af in winners:
+            _validate_fact(spec, af)
         if first_group is None:
             first_group = winners
         else:
@@ -688,8 +748,14 @@ _DEBT_NOTES = (
     "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
     "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
     "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+    "OTHER_DEBT_TAGS_NOT_COVERED",
+    "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+    "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
 )
-_VALUATION_NOTES = ("ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM", "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE")
+_VALUATION_NOTES = (
+    "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM", "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+    "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+)
 
 RATIOS: tuple[_Ratio, ...] = (
     _Ratio("revenue_growth_yoy", "revenue_t / revenue_(t-1y) - 1; prior revenue must be > 0",
@@ -774,6 +840,12 @@ _BASE_LIMITATIONS = (
     "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
     "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT",
     "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+)
+
+
+_ARITH = Context(
+    prec=60, rounding=ROUND_HALF_EVEN, Emin=-999, Emax=999,
+    traps=[InvalidOperation, DivisionByZero, Overflow],
 )
 
 
@@ -882,14 +954,19 @@ def _compute_one(
         return _build(ratio, RatioStatusV1.UNAVAILABLE, None, reasons, inputs, limitations, None, tier)
     values = {item: r.value for item, r in resolved.items()}
     try:
-        with localcontext() as ctx:
-            ctx.prec = 60
+        previous = getcontext()
+        setcontext(_ARITH)
+        try:
             if ratio.growth_of is not None:
                 assert prior is not None  # nosec B101 - set above when no reasons
                 value = values[ratio.growth_of] / _pos(prior.value) - _ONE
             else:
                 value = ratio.fn(_Ctx(values, market))
             value = _quantize(value)
+            if not value.is_finite():
+                raise _Unavailable(ReasonV1.ARITHMETIC_INVALID)
+        finally:
+            setcontext(previous)
     except _Unavailable as exc:
         return _build(ratio, RatioStatusV1.UNAVAILABLE, None, [exc.reason], inputs, limitations, None, tier)
     except ArithmeticError:  # decimal.InvalidOperation / Overflow / DivisionByZero
@@ -908,6 +985,8 @@ def compute_ratio_set_v1(
     known_at: datetime,
     market_observation: MarketObservationV1 | None = None,
     market_capability: ProviderCapabilityV1 | None = None,
+    market_asset_class: str | None = None,
+    market_registry: MarketEvidenceRegistryV1 | None = None,
     market_policy: MarketAdmissionPolicyV1 = DEFAULT_MARKET_POLICY,
 ) -> RatioSetV1:
     """Compute every ratio for one instrument / reporting period / as-of pair.
@@ -932,14 +1011,15 @@ def compute_ratio_set_v1(
     )
     admission = admit_market_observation_v1(
         market_observation, market_capability, instrument_id=instrument_id,
+        asset_class=market_asset_class, registry=market_registry,
         effective_at=effective_at, known_at=known_at, policy=market_policy)
     results = tuple(_compute_one(r, visible, period_end, duration_class, admission) for r in RATIOS)
     available_tiers = [r.evidence_tier for r in results if r.status is RatioStatusV1.AVAILABLE]
     set_tier = min(available_tiers, key=_TIER_ORDER.index) if available_tiers else EvidenceTierV1.T1_RETROSPECTIVE
     set_hash = identity_hash_v1({
         "instrument_id": instrument_id, "period_end": period_end.isoformat(),
-        "duration_class": duration_class.value, "effective_at": effective_at.isoformat(),
-        "known_at": known_at.isoformat(), "evidence_tier": set_tier.value,
+        "duration_class": duration_class.value, "effective_at": effective_at.astimezone(UTC).isoformat(),
+        "known_at": known_at.astimezone(UTC).isoformat(), "evidence_tier": set_tier.value,
         "calculation_version": CALCULATION_VERSION, "concept_map_version": CONCEPT_MAP_VERSION,
         "results": [r.result_hash for r in results],
     })

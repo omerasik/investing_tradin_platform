@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import random
 import unittest
 from dataclasses import replace
@@ -16,6 +17,7 @@ from trade_platform.fundamentals_ratio_engine_v1 import (
     DurationClassV1,
     FundamentalsRatioError,
     MarketAdmissionPolicyV1,
+    MarketEvidenceRegistryV1,
     MarketObservationV1,
     RatioStatusV1,
     ReasonV1,
@@ -118,18 +120,26 @@ def cap(**over) -> ProviderCapabilityV1:
     return replace(base, **over)
 
 
+PAYLOADS = (b"payload-default", b"payload-a", b"payload-b")
+REGISTRY = MarketEvidenceRegistryV1.of(PAYLOADS)
+
+
+def sha(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
 def market(price="20", observed=None, ingested=None, instrument=INSTR, currency="USD",
-           adjustment=AdjustmentV1.RAW, raw="b" * 64, provider="fictional-provider",
+           adjustment=AdjustmentV1.RAW, raw=None, provider="fictional-provider",
            endpoint="daily-bars", dataset="ohlcv-1d", content=None) -> MarketObservationV1:
     observed = observed or AVAIL25 + timedelta(days=1)
     o = MarketObservationV1(
         instrument, provider, endpoint, dataset, D(price), currency, adjustment, observed,
-        ingested or observed + timedelta(hours=1), raw, "0" * 64)
+        ingested or observed + timedelta(hours=1), raw or sha(b"payload-default"), "0" * 64)
     return replace(o, content_sha256=content or o.expected_content_sha256())
 
 
 def run(facts, *, effective=None, known=None, cls=DurationClassV1.ANNUAL, end=END25, mkt=None,
-        capability=None, policy=None):
+        capability=None, policy=None, registry=REGISTRY, asset_class="equity"):
     effective = effective or (EFF_M if mkt is not None else LATE)
     known = known or (KNOWN_M if mkt is not None else LATE)
     extra = {} if policy is None else {"market_policy": policy}
@@ -137,7 +147,7 @@ def run(facts, *, effective=None, known=None, cls=DurationClassV1.ANNUAL, end=EN
         facts, instrument_id=INSTR, period_end=end, duration_class=cls,
         effective_at=effective, known_at=known, market_observation=mkt,
         market_capability=capability if capability is not None else (cap() if mkt is not None else None),
-        **extra)
+        market_asset_class=asset_class, market_registry=registry, **extra)
 
 
 class RatioEngineTests(unittest.TestCase):
@@ -366,7 +376,8 @@ class MarketAdmissionTests(unittest.TestCase):
         self._blocked(ReasonV1.MARKET_INPUT_MISSING)
         r = compute_ratio_set_v1(
             self.facts, instrument_id=INSTR, period_end=END25, duration_class=DurationClassV1.ANNUAL,
-            effective_at=EFF_M, known_at=KNOWN_M, market_observation=market(), market_capability=None)
+            effective_at=EFF_M, known_at=KNOWN_M, market_observation=market(), market_capability=None,
+            market_asset_class="equity", market_registry=REGISTRY)
         self.assertIn(ReasonV1.MARKET_CAPABILITY_MISSING, r.get("pe_annual").reasons)
 
     def test_cross_instrument_snapshot_cannot_produce_valuation(self) -> None:
@@ -434,8 +445,8 @@ class MarketAdmissionTests(unittest.TestCase):
             self._blocked(ReasonV1.MARKET_INPUT_NOT_ADMITTED, mkt=market(), capability=bad)
 
     def test_market_evidence_changes_result_hash_even_if_ratio_identical(self) -> None:
-        a = run(self.facts, mkt=market(raw="a" * 64))
-        b = run(self.facts, mkt=market(raw="b" * 64))
+        a = run(self.facts, mkt=market(raw=sha(b"payload-a")))
+        b = run(self.facts, mkt=market(raw=sha(b"payload-b")))
         for rid in VAL:
             self.assertEqual(a.get(rid).value, b.get(rid).value, rid)
             self.assertNotEqual(a.get(rid).result_hash, b.get(rid).result_hash, rid)
@@ -446,7 +457,7 @@ class MarketAdmissionTests(unittest.TestCase):
         self.assertEqual(a.get("gross_margin").result_hash, b.get("gross_margin").result_hash)
         # capability evidence also changes the hash
         other_cap = cap(evidence=EvidenceRefV1("https://example.invalid/other", AVAIL25 - timedelta(days=30), "d" * 64))
-        c = run(self.facts, mkt=market(raw="a" * 64), capability=other_cap)
+        c = run(self.facts, mkt=market(raw=sha(b"payload-a")), capability=other_cap)
         self.assertNotEqual(a.get("pe_annual").result_hash, c.get("pe_annual").result_hash)
 
     def test_evidence_tier_is_derived_from_capability_ceiling(self) -> None:
@@ -465,6 +476,80 @@ class MarketAdmissionTests(unittest.TestCase):
                          (ReasonV1.ANNUAL_PERIOD_REQUIRED,))
 
 
+class MarketAuthorityTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.facts = full_year(END25, AVAIL25)
+
+    def _pe(self, **kw):
+        return run(self.facts, **kw).get("pe_annual")
+
+    def test_fabricated_raw_payload_hash_is_refused(self) -> None:
+        fake = market(raw="f" * 64)  # valid-looking digest, no stored payload
+        self.assertIn(ReasonV1.MARKET_EVIDENCE_UNVERIFIED, self._pe(mkt=fake).reasons)
+        self.assertIn(ReasonV1.MARKET_EVIDENCE_UNVERIFIED, self._pe(mkt=market(), registry=None).reasons)
+        self.assertEqual(self._pe(mkt=market()).status, RatioStatusV1.AVAILABLE)
+
+    def test_registry_payload_must_hash_to_its_key(self) -> None:
+        bad = MarketEvidenceRegistryV1({sha(b"payload-default"): b"tampered"})
+        self.assertIn(ReasonV1.MARKET_EVIDENCE_UNVERIFIED, self._pe(mkt=market(), registry=bad).reasons)
+        empty = MarketEvidenceRegistryV1({sha(b"payload-default"): b""})
+        self.assertIn(ReasonV1.MARKET_EVIDENCE_UNVERIFIED, self._pe(mkt=market(), registry=empty).reasons)
+
+    def test_capability_coverage_binds_asset_class_and_history(self) -> None:
+        from trade_platform.provider_capability_v1 import CoverageV1
+        crypto = cap(coverage=CoverageV1(("crypto_spot",), None, 0))
+        self.assertIn(ReasonV1.MARKET_BINDING_MISMATCH, self._pe(mkt=market(), capability=crypto).reasons)
+        self.assertIn(ReasonV1.MARKET_BINDING_MISMATCH, self._pe(mkt=market(), asset_class=None).reasons)
+        self.assertIn(ReasonV1.MARKET_BINDING_MISMATCH, self._pe(mkt=market(), asset_class="crypto_spot").reasons)
+        late_start = cap(coverage=CoverageV1(("equity",), date(2030, 1, 1), 0))
+        self.assertIn(ReasonV1.MARKET_BINDING_MISMATCH, self._pe(mkt=market(), capability=late_start).reasons)
+
+    def test_ambient_decimal_traps_off_cannot_yield_nan(self) -> None:
+        import decimal
+        facts = [AvailableFilingFact(a.filing, replace(a.fact, as_reported_value=D("1E-60")))
+                 if a.fact.concept == "Revenues" else a for a in self.facts]
+        saved = decimal.getcontext().copy()
+        try:
+            decimal.getcontext().traps[decimal.InvalidOperation] = False
+            decimal.getcontext().traps[decimal.DivisionByZero] = False
+            res = run(facts, mkt=market()).get("ps_annual")
+        finally:
+            decimal.setcontext(saved)
+        self.assertEqual((res.status, res.reasons), (RatioStatusV1.UNAVAILABLE, (ReasonV1.ARITHMETIC_INVALID,)))
+        self.assertIsNone(res.value)
+
+    def test_hash_is_timezone_and_price_representation_invariant(self) -> None:
+        from datetime import timezone
+        plus5 = timezone(timedelta(hours=5))
+        a = run(self.facts, mkt=market(), effective=EFF_M, known=KNOWN_M)
+        b = run(self.facts, mkt=market(), effective=EFF_M.astimezone(plus5), known=KNOWN_M.astimezone(plus5))
+        self.assertEqual(a.set_hash, b.set_hash)
+        ten_a = run(self.facts, mkt=market(price="10"))
+        ten_b = run(self.facts, mkt=market(price="1E+1"))
+        self.assertEqual(ten_a.get("pe_annual").result_hash, ten_b.get("pe_annual").result_hash)
+
+    def test_policy_bounds_validated(self) -> None:
+        for kw in ({"max_staleness": timedelta(days=-1)}, {"max_staleness": timedelta(0)},
+                   {"max_staleness": timedelta(days=36500)}, {"allowed_adjustments": frozenset()},
+                   {"allowed_adjustments": frozenset({AdjustmentV1.UNKNOWN})}):
+            with self.assertRaises(FundamentalsRatioError):
+                MarketAdmissionPolicyV1(**kw)
+
+    def test_staleness_and_effective_boundaries_are_inclusive(self) -> None:
+        exact = market(observed=EFF_M, ingested=EFF_M)
+        self.assertEqual(self._pe(mkt=exact).status, RatioStatusV1.AVAILABLE)
+        policy = MarketAdmissionPolicyV1(max_staleness=timedelta(days=1))
+        edge = market(observed=EFF_M - timedelta(days=1), ingested=EFF_M - timedelta(days=1))
+        self.assertEqual(self._pe(mkt=edge, policy=policy).status, RatioStatusV1.AVAILABLE)
+        over = market(observed=EFF_M - timedelta(days=1, seconds=1), ingested=EFF_M - timedelta(days=1))
+        self.assertIn(ReasonV1.MARKET_INPUT_STALE, self._pe(mkt=over, policy=policy).reasons)
+
+    def test_shares_with_currency_rejected_as_unit_invalid(self) -> None:
+        facts = [AvailableFilingFact(a.filing, replace(a.fact, currency="EUR"))
+                 if a.fact.concept == "EntityCommonStockSharesOutstanding" else a for a in self.facts]
+        self.assertEqual(run(facts, mkt=market()).get("ps_annual").reasons, (ReasonV1.UNIT_INVALID,))
+
+
 class EvidenceIntegrityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.facts = full_year(END25, AVAIL25)
@@ -479,8 +564,7 @@ class EvidenceIntegrityTests(unittest.TestCase):
             dup = AvailableFilingFact(f, replace(self.facts[0].fact, fact_id=_uuid(), **kw))
             res = run(self.facts + [dup]).get("net_margin")
             self.assertEqual(res.status, RatioStatusV1.UNAVAILABLE, kw)
-            self.assertTrue(set(res.reasons) & {ReasonV1.CONFLICTING_FACTS, ReasonV1.CURRENCY_UNKNOWN,
-                                                ReasonV1.UNIT_INVALID}, (kw, res.reasons))
+            self.assertEqual(res.reasons, (ReasonV1.CONFLICTING_FACTS,), kw)
 
     def test_equal_rank_same_value_conflicting_provenance_is_conflict(self) -> None:
         other = replace(self.facts[0].filing, raw_payload_sha256="f" * 64, filing_record_id=_uuid())
