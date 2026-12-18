@@ -1,8 +1,7 @@
 """Portfolio-level deterministic risk metrics and generalized stress scenarios."""
 
 from dataclasses import dataclass, field
-from decimal import Decimal
-from math import ceil
+from decimal import ROUND_CEILING, Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +131,8 @@ def historical_var_cvar(period_returns: list[Decimal], *, confidence: Decimal = 
     if not period_returns or not Decimal("0") < confidence < Decimal("1"):
         raise ValueError("invalid_historical_risk_inputs")
     ordered = sorted(period_returns)
-    tail_count = max(1, ceil(len(ordered) * float(confidence)))
+    # Exact Decimal arithmetic: ceil(n * float(alpha)) mis-rounds some pairs (e.g. n=100, alpha=0.07 -> 8, not 7).
+    tail_count = max(1, int((Decimal(len(ordered)) * confidence).to_integral_value(rounding=ROUND_CEILING)))
     tail = ordered[:tail_count]
     var_loss = max(Decimal("0"), -tail[-1])
     cvar_loss = max(Decimal("0"), -sum(tail, Decimal("0")) / Decimal(len(tail)))

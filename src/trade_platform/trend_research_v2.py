@@ -706,7 +706,7 @@ class TrendResearchOrchestratorV2:
         evidence_manifest = {
             item.evidence_type: item.identity.content_hash for item in bound
         }
-        metrics = list(performance_metrics(vector.period_returns))
+        metrics = list(performance_metrics(vector.period_returns, periods_per_year=252))  # synthetic T0 equity-session fixture
         average_exposure = sum(signals.require_available(), Decimal("0")) / Decimal(
             len(signals.observations)
         )
