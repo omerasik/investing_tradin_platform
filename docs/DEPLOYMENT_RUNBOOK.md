@@ -455,15 +455,18 @@ performed by CI or by a pull request; every hosted step needs the owner's approv
    (`deploy/cloudrun/bootstrap_hosted_db.py`, `scripts/terminal_lite.py`).
 2. **Backup and restore readiness.** Take a logical backup (`pg_dump -Fc`), restore it
    into a separately created, safely named scratch database and run
-   `scripts/verify_postgres_restore.py --source-dsn … --restored-dsn …`. Proceed only
-   when it passes. Record the backup identifier and the pre-migration revision.
+   `scripts/verify_postgres_restore.py --profile evidence --expected-revision 20261020_0067
+   --source-dsn … --restored-dsn …` (the hosted database holds no paper-OMS state, so the
+   default `full` profile does not apply; at `20261020_0067` the two ledger tables are
+   reported `NOT_APPLICABLE_AT_REVISION`). Proceed only when it passes. Record the backup identifier and the pre-migration revision.
 3. **Migrate (owner-approved window).** Exact-main image only (digest, not a tag); run
    `alembic upgrade head` once, with the migration credential, before the new
    application image starts. The migration is forward-only in hosted environments.
 4. **Post-migration verification.** `alembic_version` = `20261021_0068`; both tables
    exist with zero rows; `UPDATE`/`DELETE` on either is rejected by its trigger
    (inspect `pg_trigger`, do not test on evidence rows); re-run
-   `scripts/verify_postgres_restore.py` against a fresh restore of the new state.
+   `scripts/verify_postgres_restore.py --profile evidence --expected-revision
+   20261021_0068 …` against a fresh restore of the new state.
 5. **Reader permissions.** The read-only reader role needs `SELECT` on the two new
    tables. It receives it through the default privileges only if the migrating role is
    the one those defaults were granted for; verify with
@@ -483,6 +486,103 @@ performed by CI or by a pull request; every hosted step needs the owner's approv
    disposable databases only; the empty new tables are otherwise harmless to leave.
 8. **Stop conditions.** Preflight mismatch, failed restore drill, failed post-migration
    check or missing reader grant stops the rollout; no step is retried unattended.
+
+### Hosted preflight pack for `20261021_0068` (read-only until the owner authorizes)
+
+Nothing here migrates or deploys. Run in **Google Cloud Shell**; every command only reads,
+and no secret value is printed (secrets are consumed inside `$(…)` or `read -rs`).
+
+**A. Identify the project and inspect Cloud Run**
+```bash
+gcloud config get-value project                      # the active project (empty = none selected)
+gcloud projects list --format='table(projectId,name)'
+export PROJECT_ID=<id-from-above> REGION=europe-west1; gcloud config set project $PROJECT_ID
+gcloud billing projects describe $PROJECT_ID --format='value(billingEnabled,billingAccountName)'
+gcloud run services list --region=$REGION --format='table(metadata.name,status.url,status.latestReadyRevisionName)'
+gcloud run services describe trade-terminal --region=$REGION \
+  --format='yaml(spec.template.spec.serviceAccountName,spec.template.metadata.annotations,spec.template.spec.containers[0].image,spec.template.spec.containers[0].resources,spec.traffic,status.conditions)'
+gcloud run revisions list --service=trade-terminal --region=$REGION --format='table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)'
+gcloud run jobs list --region=$REGION --format='table(metadata.name,status.latestCreatedExecution.name)'
+# Env var NAMES and secret references only (values of --set-env-vars are non-secret config; secrets show as references):
+gcloud run services describe trade-terminal --region=$REGION --format='yaml(spec.template.spec.containers[0].env)'
+```
+Record the deployed image digest and revision name; the migration must use the exact-main image digest.
+
+**B. Database state (reader credential; SELECT-only; value never printed)**
+```bash
+R="$(gcloud secrets versions access latest --secret=lite-reader-dsn)"
+psql "$R" -Atc "SELECT version_num FROM alembic_version"        # must print 20261020_0067 before migrating
+psql "$R" -Atc "SELECT to_regclass('public.backtest_trade_ledgers') IS NULL, to_regclass('public.backtest_trades') IS NULL"  # t|t before, f|f after
+psql "$R" -Atc "SELECT current_user, has_database_privilege(current_user,current_database(),'CREATE'), has_schema_privilege(current_user,'public','CREATE')"  # reader: f|f
+psql "$R" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE grantee=current_user AND privilege_type <> 'SELECT'"  # must be 0
+unset R
+```
+After migrating, the reader must hold `SELECT` on both new tables:
+`SELECT has_table_privilege(current_user,'backtest_trade_ledgers','SELECT'), has_table_privilege(current_user,'backtest_trades','SELECT')` must print `t|t`. If `f`, the owner applies
+`GRANT SELECT ON backtest_trade_ledgers, backtest_trades TO lite_reader;` (owner approval required).
+
+**C. IAM and secret checks (names and bindings only)**
+```bash
+gcloud secrets list --format='table(name,replication.automatic.customerManagedEncryption)'
+for n in lite-reader-dsn operator-token view-token session-secret; do
+  echo "== $n"; gcloud secrets versions list $n --filter='state=ENABLED' --format='value(name)' | wc -l
+  gcloud secrets get-iam-policy $n --format='yaml(bindings)'; done
+gcloud iam service-accounts list --format='table(email,disabled)'
+gcloud projects get-iam-policy $PROJECT_ID --flatten='bindings[].members' \
+  --filter='bindings.members:serviceAccount:trade-terminal-run@' --format='table(bindings.role)'
+gcloud storage buckets get-iam-policy gs://$PROJECT_ID-evidence --format='yaml(bindings)'
+gcloud artifacts repositories list --location=$REGION --format='table(name,sizeBytes)'
+```
+Expected: the runtime service account holds only `secretmanager.secretAccessor` on the four
+secrets and `storage.objectViewer` on the evidence bucket; no `owner-dsn` access unless the
+Phase 1B acquirer account is in use; at most 6 enabled secret versions in total.
+
+**D. Backup and restore verification (requires the owner DSN; owner approval for the backup read)**
+```bash
+read -rs OWNER_DSN; export OWNER_DSN
+pg_dump --format=custom --no-owner --file=pre-0068.dump "$OWNER_DSN" && sha256sum pre-0068.dump
+export PGPASSWORD=$(openssl rand -hex 12)   # throwaway password for the disposable container
+docker run -d --name scratch -e POSTGRES_PASSWORD=$PGPASSWORD -p 55432:5432 postgres:16 && sleep 8
+createdb -h 127.0.0.1 -p 55432 -U postgres restore_drill_scratch   # safe, disposable name
+pg_restore --no-owner --exit-on-error -h 127.0.0.1 -p 55432 -U postgres -d restore_drill_scratch pre-0068.dump
+PYTHONPATH=src python scripts/verify_postgres_restore.py --profile evidence --expected-revision 20261020_0067 \
+  --source-dsn "$OWNER_DSN" --restored-dsn "host=127.0.0.1 port=55432 dbname=restore_drill_scratch user=postgres password=$PGPASSWORD"
+docker rm -f scratch; unset OWNER_DSN PGPASSWORD
+```
+Pass criteria: `reconciliation: MATCHED`, `alembic_revision: 20261020_0067`, every table `RECONCILED`
+except the two ledger tables, which must read `NOT_APPLICABLE_AT_REVISION`. The Neon plan's own
+point-in-time-restore window and retention are **UNVERIFIED** here (provider console only); the
+dump above is the backup of record. The pg_dump version must be >= the server's (16).
+
+**E. Migration and rollback (all owner-approved; not part of this pack)**
+Forward: step 3 above, once, exact-main image digest, migration credential, before the pinned
+application starts. Expect a short unavailability window between the migration and the new
+revision becoming ready, because a revision pinned to `20261020_0067` refuses the migrated
+database; acceptable for a single-user research terminal, and to be announced, not hidden.
+Rollback: the application cannot return to the old image against a migrated database. Options:
+(1) fix forward on `20261021_0068`; (2) restore `pre-0068.dump` into a new database, re-point the
+`lite-reader-dsn` secret version and redeploy the old digest. `alembic downgrade 20261020_0067`
+drops only the two empty ledger tables and is for disposable databases. Never retry unattended.
+
+**F. Free-tier and cost assessment** (limits are Google's/Neon's published terms as remembered
+when this was written; provider pricing pages were not reachable from the development session,
+so every figure is **UNVERIFIED** and must be confirmed in the console before relying on it)
+
+| Item | Effect of this change | Note |
+| --- | --- | --- |
+| Neon storage | two empty tables and indexes, a few tens of KiB until a ledger is materialized | no meaningful change; no compute change |
+| Cloud Run | `min-instances=0`, `max-instances=1`; no new service or job | request/CPU/memory free quotas unchanged; one extra revision is free |
+| Artifact Registry | one more image (~hundreds of MiB) | cleanup policy keeps the 2 newest versions; confirm repository size stays under the free storage allowance |
+| Secret Manager | no new secret, no new version | 4 of 6 free active versions in use |
+| Cloud Storage | none | note: the evidence bucket is in `europe-west1`; the Always Free storage allowance is, to the best of my knowledge, US-region only, so confirm the bucket's actual charge (expected cents) |
+| Egress / logging | none beyond normal use | `gcloud billing` budget alert at EUR 1 recommended (a budget alert needs no spend) |
+
+**G. Post-deployment smoke plan** (after the owner-approved migration and deploy)
+1. `export SMOKE_BASE_URL=$(gcloud run services describe trade-terminal --region=$REGION --format='value(status.url)') SMOKE_VIEW_TOKEN=$(gcloud secrets versions access latest --secret=view-token); python3 deploy/cloudrun/smoke.py` — expect `SMOKE_PASS`; it now also checks that the Trade Explorer routes deny unauthenticated access.
+2. Database: re-run section B; `alembic_version` = `20261021_0068`, ledger tables exist, reader `t|t` and still `f|f` on CREATE and 0 non-SELECT grants.
+3. Logged-in browser check at `$URL/backtests`: the page loads (no 503); with the synthetic fixture no experiment or ledger exists, so the Trade Explorer link states the evidence is unavailable instead of showing numbers.
+4. `gcloud run services describe … --format='value(status.conditions)'` shows `Ready`; `gcloud logging read 'resource.type=cloud_run_revision AND severity>=ERROR' --limit=20 --freshness=1h` has no schema-revision errors.
+5. Re-run section D against a fresh restore at `20261021_0068`. Stop and roll back per E on any failure.
 
 ### Resource envelope and validation
 
