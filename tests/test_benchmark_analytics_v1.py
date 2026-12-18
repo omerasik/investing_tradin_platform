@@ -115,8 +115,9 @@ class BenchmarkAnalyticsTests(unittest.TestCase):
             (((datetime(2025, 1, 1), D("0.01")), (datetime(2025, 1, 2), D("0.02"))), good),  # datetimes
         ]
         for pf, bm in bad_inputs:
-            with self.assertRaises(BenchmarkAnalyticsError, msg=str((pf, bm))[:80]):
+            with self.assertRaises(BenchmarkAnalyticsError, msg=str((pf, bm))[:80]) as ctx:
                 compute_benchmark_analytics_v1(pf, bm, periods_per_year=252)
+            self.assertRegex(str(ctx.exception), r"^[a-z_]+$")
         for ppy in (0, -1, True, 1.5, 10**9):
             with self.assertRaises(BenchmarkAnalyticsError):
                 compute_benchmark_analytics_v1(good, good, periods_per_year=ppy)
@@ -131,10 +132,41 @@ class BenchmarkAnalyticsTests(unittest.TestCase):
         changed = series([0.01, -0.02, 0.0300001])
         self.assertNotEqual(a.input_hash, compute_benchmark_analytics_v1(changed, b, periods_per_year=252).input_hash)
         # representation-independent: Decimal("0.010") == Decimal("0.01")
-        same = tuple((d, v * 1) for d, v in p)
         spelled = tuple((d, D(format(v, "f") + "0")) for d, v in p)
         self.assertEqual(a.input_hash, compute_benchmark_analytics_v1(spelled, b, periods_per_year=252).input_hash)
-        self.assertEqual(a.input_hash, compute_benchmark_analytics_v1(same, b, periods_per_year=252).input_hash)
+
+    def test_extreme_values_cannot_underflow_or_overflow_silently(self) -> None:
+        for tiny in ("1E-600", "1E-30", "1E-19"):
+            with self.assertRaises(BenchmarkAnalyticsError) as ctx:
+                compute_benchmark_analytics_v1(series([D(tiny), D("0.01")]), series([D("0.01"), D("0.02")]), periods_per_year=252)
+            self.assertEqual(str(ctx.exception), "portfolio_return_precision_unsupported")
+        with self.assertRaises(BenchmarkAnalyticsError):
+            compute_benchmark_analytics_v1(series([D("0.1234567890123456789012345678901")] * 2), series([0.01, 0.02]), periods_per_year=252)
+        # smallest supported scale still gives finite, correct answers
+        p = series([D("2E-18"), D("4E-18"), D("2E-18")])
+        b = series([D("1E-18"), D("2E-18"), D("1E-18")])
+        r = compute_benchmark_analytics_v1(p, b, periods_per_year=252)
+        self.assertEqual(r.get("beta").value, D("2.00000000"))
+        self.assertEqual(r.get("correlation").value, D("1.00000000"))
+        # large sensitivity: beta ~1e18 still representable
+        r2 = compute_benchmark_analytics_v1(series([1, 2, 1]), series([D("1E-18"), D("2E-18"), D("1E-18")]), periods_per_year=1)
+        self.assertIsNotNone(r2.get("beta").value)
+        self.assertEqual(r2.get("beta").value, D("1E18").quantize(D("1E-8")))
+
+    def test_zero_results_are_unsigned_and_hash_covers_dates_and_roles(self) -> None:
+        p = series([D("1E-18"), D("2E-18"), D("1E-18")])
+        b = series([D("2E-18"), D("1E-18"), D("3E-18")])
+        r = compute_benchmark_analytics_v1(p, b, periods_per_year=252)
+        for m in r.metrics:
+            if m.value is not None:
+                self.assertFalse(m.value.is_signed() and m.value.is_zero(), m.name)
+        base = compute_benchmark_analytics_v1(series([0.01, -0.02, 0.03]), series([0.005, -0.01, 0.02]), periods_per_year=252)
+        shifted = tuple((d + timedelta(days=100), v) for d, v in series([0.01, -0.02, 0.03]))
+        shifted_b = tuple((d + timedelta(days=100), v) for d, v in series([0.005, -0.01, 0.02]))
+        self.assertNotEqual(base.input_hash, compute_benchmark_analytics_v1(shifted, shifted_b, periods_per_year=252).input_hash)
+        swapped = compute_benchmark_analytics_v1(series([0.005, -0.01, 0.02]), series([0.01, -0.02, 0.03]), periods_per_year=252)
+        self.assertNotEqual(base.result_hash, swapped.result_hash)
+        self.assertNotEqual(base.input_hash, swapped.input_hash)
 
     def test_ambient_decimal_context_cannot_change_results(self) -> None:
         import decimal

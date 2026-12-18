@@ -8,7 +8,9 @@ Conventions (pinned by ``tests/test_benchmark_analytics_v1.py``; changing any of
 them needs a new ``CALCULATION_VERSION``, never a silent edit). They match the
 population-estimator conventions of ``strategy_scorecard_v2.performance_metrics``:
 
-* periodic simple returns, each strictly greater than -1 and at most 1000 (finite ``Decimal``);
+* periodic simple returns, each strictly greater than -1 and at most 1000 (finite ``Decimal``),
+  with at most 30 significant digits and at most 18 decimal places (so no underflow or
+  silent precision loss is possible inside the 60-digit arithmetic context);
 * both series carry the same strictly increasing period dates; any mismatch is refused;
 * **population** estimators (ddof = 0) for every variance, covariance and standard
   deviation; a sample-estimator tool differs by a known factor of ``sqrt(n / (n - 1))``
@@ -56,6 +58,8 @@ _ONE = Decimal(1)
 _MAX_RETURN = Decimal(1000)
 _MAX_PERIODS_PER_YEAR = 366 * 24 * 60
 _MAX_OBSERVATIONS = 1_000_000
+_MAX_DIGITS = 30
+_MAX_DECIMALS = 18
 _ARITH = Context(
     prec=60, rounding=ROUND_HALF_EVEN, Emin=-999, Emax=999,
     traps=[InvalidOperation, DivisionByZero, Overflow],
@@ -122,6 +126,9 @@ def _validated(series: Sequence[tuple[date, Decimal]], name: str) -> tuple[tuple
             or value <= Decimal(-1) or value > _MAX_RETURN
         ):
             raise BenchmarkAnalyticsError(f"{name}_return_invalid")
+        parts = value.as_tuple()
+        if len(parts.digits) > _MAX_DIGITS or int(parts.exponent) < -_MAX_DECIMALS:
+            raise BenchmarkAnalyticsError(f"{name}_return_precision_unsupported")
     return tuple(series)
 
 
@@ -143,7 +150,13 @@ def _unavailable(name: str, unit: str, reason: ReasonV1) -> MetricV1:
 
 
 def _measured(name: str, unit: str, value: Decimal) -> MetricV1:
-    return MetricV1(name, value.quantize(_QUANTUM, rounding=ROUND_HALF_EVEN), unit, None)
+    try:
+        quantized = value.quantize(_QUANTUM, rounding=ROUND_HALF_EVEN)
+    except ArithmeticError:
+        return MetricV1(name, None, unit, ReasonV1.ARITHMETIC_INVALID)
+    if quantized.is_zero():
+        quantized = abs(quantized)  # never a signed zero: it would change the canonical hash
+    return MetricV1(name, quantized, unit, None)
 
 
 def _compute(p: list[Decimal], b: list[Decimal], ppy: int) -> tuple[MetricV1, ...]:
@@ -162,7 +175,7 @@ def _compute(p: list[Decimal], b: list[Decimal], ppy: int) -> tuple[MetricV1, ..
         var_b = _cov(b, b)
         var_p = _cov(p, p)
         if var_a == _ZERO:
-            out.append(MetricV1("tracking_error", _ZERO, "fraction", None))
+            out.append(_measured("tracking_error", "fraction", _ZERO))
             out.append(_unavailable("information_ratio", "ratio", ReasonV1.ZERO_VARIANCE_ACTIVE))
         else:
             std_a = var_a.sqrt()
