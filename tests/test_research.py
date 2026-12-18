@@ -112,6 +112,23 @@ class ResearchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inverse_risk_allocate({"trend": Decimal("0.1"), "mean": Decimal("1")}, Decimal("0.5"))
 
+    def test_max_drawdown_matches_the_prefix_maximum_definition_exactly(self) -> None:
+        import random
+        from decimal import localcontext
+
+        rng = random.Random(20261218)
+        costs = CostModel(Decimal("0.0001"), Decimal("0.0005"), Decimal("0.0002"))
+        for size in (2, 3, 17, 250):
+            closes = [Decimal(100) + Decimal(rng.randint(-40, 40)) / Decimal(7) for _ in range(size)]
+            signals = [Decimal(rng.choice((-1, 0, 1, 2))) / Decimal(2) for _ in range(size)]
+            result = run_vectorized_backtest(closes, signals, costs)
+            curve = result.equity_curve
+            with localcontext() as context:
+                context.prec = 28
+                reference = min(value / max(curve[: index + 1]) - Decimal("1") for index, value in enumerate(curve))
+            self.assertEqual(result.max_drawdown, reference)
+            self.assertEqual(str(result.max_drawdown), str(reference))
+
 
 if __name__ == "__main__":
     unittest.main()
