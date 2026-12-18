@@ -293,7 +293,8 @@ class TradeLedgerV1:
     def claim_ceiling(self) -> str:
         return CLAIM_CEILINGS_V1[self.evidence_tier]
 
-    def identity(self) -> dict[str, Any]:
+    def header_identity(self) -> dict[str, Any]:
+        """Every identity field except the trade list and the reconciliation (cheap: no per-trade work)."""
         return {
             "schema_version": SCHEMA_VERSION_V1, "claim": CLAIM_V1, "claim_ceiling": self.claim_ceiling,
             "calculation_version": CALCULATION_VERSION_V1, "execution_model_version": EXECUTION_MODEL_VERSION_V1,
@@ -309,6 +310,11 @@ class TradeLedgerV1:
             },
             "evidence_tier": self.evidence_tier.value, "first_bar_at": _iso(self.first_bar_at),
             "last_bar_at": _iso(self.last_bar_at), "bar_count": self.bar_count,
+        }
+
+    def identity(self) -> dict[str, Any]:
+        return {
+            **self.header_identity(),
             "trades": [trade.payload() for trade in self.trades], "reconciliation": self.reconciliation.payload(),
         }
 
@@ -685,7 +691,7 @@ def ledger_view_v1(ledger: TradeLedgerV1 | None) -> dict[str, Any]:
         "execution_model_version": EXECUTION_MODEL_VERSION_V1, "exposure_unit": EXPOSURE_UNIT_V1,
         "evidence_tier": ledger.evidence_tier.value, "claim_ceiling": ledger.claim_ceiling, "claim": CLAIM_V1,
         "not_recorded": {name: NOT_RECORDED for name in NOT_RECORDED_FIELDS_V1},
-        **{key: ledger.identity()[key] for key in (
+        **{key: ledger.header_identity()[key] for key in (
             "experiment_id", "strategy_version_id", "dataset_version_id", "strategy_version", "dataset_version",
             "instrument_id", "cost_model_version", "costs", "first_bar_at", "last_bar_at", "bar_count")},
         "reconciliation": ledger.reconciliation.payload(),
