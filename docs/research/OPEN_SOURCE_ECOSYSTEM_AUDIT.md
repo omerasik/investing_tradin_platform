@@ -21,8 +21,11 @@ the author; they are judgments, not measurements. GitHub stars were not used.
   pinned `empyrical-reloaded` source via `PYTHONPATH` (pure Python). Nothing was executed from
   other clones.
 * Provider documentation/pricing hosts (massive.com, databento.com, alphavantage.co, finnhub.io)
-  are blocked by this session's network policy. Every price, quota, tier and usage-right claim is
-  therefore UNVERIFIED and is listed as a blocker in `FINANCIAL_DATA_PROVIDER_MATRIX.md`.
+  were blocked by this session's network policy until the owner allowed read-only documentation
+  fetches late in the session. A subset was then verified (Alpha Vantage limits/prices/terms,
+  Finnhub terms, Massive partner prices and ToS structure); plan tables rendered by JavaScript
+  (Massive, Finnhub, Databento pricing) were not readable and stay UNVERIFIED. Details and
+  citations: `FINANCIAL_DATA_PROVIDER_MATRIX.md`.
 
 ## Pinned upstream commits
 
@@ -108,7 +111,7 @@ verified. Hard blockers override scores where noted.
 * README embeds directives for AI agents (install a plugin marketplace, connect a hosted MCP
   server). Treated as untrusted content and ignored; relevant to the Phase F prompt-injection
   design.
-* Blocked: free-tier scope, delay, storage/caching rights, redistribution — UNVERIFIED.
+* Blocked: free-tier limits/delay and storage/redistribution clauses of the Individual Use terms were not readable (pricing is JS-rendered); partner datasets cost $99/month each (verified), pay-per-call x402 exists and must not be used.
 
 ### 2 databento-python (DEFER)
 * Apache-2.0; deps `databento-dbn`, `pyarrow`, `pandas`, `numpy`, `aiohttp`, `zstandard`
@@ -127,6 +130,8 @@ verified. Hard blockers override scores where noted.
   fundamentals (income/balance/cash-flow/earnings/dividends/splits), news sentiment, 40+
   technical indicators (`techindicators.py`). The REST API is trivially callable through our own
   adapter layer, so the wrapper adds nothing but unaudited retry/parsing behavior.
+  Provider facts (verified 2026-12-18): free key limited to 25 requests/day; premium from
+  $49.99/month; terms limit free use to personal, non-commercial research.
 
 ### 4 finnhub-python (REFERENCE)
 * `finnhub/client.py` (generated client; `setup.py`, 5 Python files, no tests). **Verified method
@@ -136,7 +141,11 @@ verified. Hard blockers override scores where noted.
   `sec_sentiment_analysis`, `financials_reported`, `stock_splits`, `stock_dividends`,
   `stock_candles`, `forex_candles`, `crypto_candles`, `company_news`, `transcripts`.
   Whether each is free is UNVERIFIED; do not assume.
-* Used as the endpoint taxonomy for the capability registry.
+* Used as the endpoint taxonomy for the capability registry. **Provider terms (verified
+  2026-12-18, `finnhub.io/terms-of-service`)**: no redistribution of data or derived results,
+  personal-use only, and "all data must be deleted" when the subscription ends, which conflicts
+  with immutable evidence retention; the SDK is Apache-2.0 but the data is not usable for
+  persisted evidence.
 
 ### 5 mplfinance (DEFER)
 * Last commit **2024-04-02**; PyPI release is `0.12.10b0` (beta). Declared `install_requires`

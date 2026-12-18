@@ -31,7 +31,7 @@ justification.
 
 ## Phase A — Provider capability registry and data quality
 
-* Scope: pure `provider_capability_v1` contract + fixtures; fill the matrix after owner allows
+* Scope: pure `provider_capability_v1` contract + fixtures; complete the matrix from rendered plan tables (fetch access already granted)
   read-only access to the four provider documentation hosts; register rights as
   ALLOWED/DENIED/UNVERIFIED with evidence hashes. No SDK, no key, no call.
 * Modules: new `provider_capability_v1.py`, `tests/test_provider_capability_v1.py`; read-only
@@ -110,8 +110,9 @@ justification.
 
 ## Owner decisions required
 
-1. Allow read-only fetch of massive.com, databento.com, www.alphavantage.co, finnhub.io
-   documentation (no account, no key) so the provider matrix can be completed.
+1. Done mid-session: read-only documentation fetch of the four provider hosts was allowed. Still
+   needed: a browser-rendered read of the JS-only plan tables (Massive, Finnhub, Databento) and the
+   Massive Individual-Use ToS clauses; the owner decides whether to accept any provider terms.
 2. Legal/policy position on vectorbt's Commons Clause (offline parity use) and on a GPL
    clean-room approach for volatility targeting.
 3. Whether `scorecard_v3` may state ddof/rf conventions as a versioned change.
