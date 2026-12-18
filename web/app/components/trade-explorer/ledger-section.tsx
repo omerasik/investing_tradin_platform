@@ -100,7 +100,7 @@ export function LedgerSection({ experimentId, query, ledger }: { experimentId: s
         </StateNotice>
       ) : (
         <>
-          <div className="ledger-compact"><DataTable caption="Trade ledger" ariaLabel="Trade ledger">
+          <div className="ledger-compact"><DataTable caption="Trade ledger" ariaLabel="Trade ledger table (scrollable)">
             <thead>
               <tr>
                 <th scope="col">Trade</th><th scope="col">Direction</th><th scope="col">Status</th>

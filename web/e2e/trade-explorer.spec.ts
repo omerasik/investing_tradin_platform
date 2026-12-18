@@ -308,6 +308,19 @@ test("the equity legend and summary use readable units with exact values on hove
   await expect(page.locator(".key-value-item", { hasText: "Max drawdown" }).locator(".xv")).toHaveAttribute("data-sign", /negative|zero|^$/);
 });
 
+test("pages have descriptive titles, unique landmarks and adequate target sizes (WCAG 2.2 AA)", async ({ page }) => {
+  await signIn(page);
+  await page.goto(BASE);
+  await expect(page).toHaveTitle("Trade Explorer · Trade Investing Panel");
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+  expect(axe.violations.filter((v) => ["landmark-unique", "target-size"].includes(v.id))).toEqual([]);
+  const short = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ledger-section"] th a, .xv-details summary')]
+    .map((e) => e.getBoundingClientRect().height).filter((h) => h < 24));
+  expect(short).toEqual([]);
+  await page.goto(`${BASE}/3`);
+  await expect(page).toHaveTitle("Trade #3 · Trade Investing Panel");
+});
+
 for (const theme of ["dark", "light"] as const) {
   test(`explorer and trade detail pass accessibility checks (contrast included) in the ${theme} theme`, async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
