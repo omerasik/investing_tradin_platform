@@ -21,6 +21,17 @@ export type MarketChartPoint = {
   complete: boolean | null;
 };
 
+/** A recorded annotation (a ledger entry or exit) placed on the candle that contains its instant. */
+export type MarketChartMarker = {
+  /** ``open_at`` of the containing candle -- the only coordinate the chart needs. */
+  candle_open_at: string;
+  kind: "ENTRY" | "EXIT";
+  /** Legend text: the recorded price exactly as the ledger states it. */
+  text: string;
+};
+
+const NO_ANNOTATIONS: MarketChartMarker[] = [];
+
 /** Never more empty slots than this are drawn for gaps; the gap list still names every one. */
 const MAX_WHITESPACE = 5_000;
 
@@ -68,8 +79,10 @@ export function MarketChart({
   points,
   stepSeconds,
   title,
+  annotations = NO_ANNOTATIONS,
 }: {
   points: MarketChartPoint[];
+  annotations?: MarketChartMarker[];
   /** The candle width in seconds; ``null`` for count-based buckets (gaps then cannot be drawn). */
   stepSeconds: number | null;
   title: string;
@@ -148,6 +161,13 @@ export function MarketChart({
         volumes.push({ time, value: Number(point.volume), color: withAlpha(rising ? colors.up : colors.down, 0.35) });
         previous = time;
       }
+      for (const annotation of annotations) {
+        const time = seconds(annotation.candle_open_at);
+        markers.push(annotation.kind === "ENTRY"
+          ? { time, position: "belowBar", shape: "arrowUp", color: colors.up, text: annotation.text }
+          : { time, position: "aboveBar", shape: "arrowDown", color: colors.down, text: annotation.text });
+      }
+      markers.sort((a, b) => (a.time as number) - (b.time as number));
       series.setData(data);
       volume.setData(volumes);
       if (markers.length > 0) createSeriesMarkers(series, markers);
@@ -178,7 +198,7 @@ export function MarketChart({
       disposed = true;
       cleanup?.();
     };
-  }, [points, stepSeconds, byTime]);
+  }, [points, stepSeconds, byTime, annotations]);
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === figure.current);

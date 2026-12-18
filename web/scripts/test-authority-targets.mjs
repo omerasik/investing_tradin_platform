@@ -30,6 +30,10 @@ const requested = [
   "/operator-dashboard/risk-decisions?limit=20&offset=0",
   "/operator-dashboard/strategies?limit=20&offset=0",
   "/operator-dashboard/experiments?limit=20&offset=0",
+  `/operator-dashboard/experiments/${uuid}`,
+  `/operator-dashboard/experiments/${uuid}/trade-ledger?limit=25&offset=0&order=asc&direction=LONG&status=CLOSED&q=3`,
+  `/operator-dashboard/experiments/${uuid}/trade-ledger?trade_index=4&limit=1`,
+  `/operator-dashboard/experiments/${uuid}/equity-drawdown?limit=1000&offset=1000`,
   `/operator-dashboard/strategy-scorecards/${uuid}`,
   "/operator-dashboard/strategy-scorecards?limit=20",
   "/operator-dashboard/regime-runs?limit=20",
@@ -95,6 +99,13 @@ for (const path of named) {
 }
 
 const refused = [
+  `/operator-dashboard/experiments/${uuid}?x=1`,
+  `/operator-dashboard/experiments/${uuid}/trade-ledger?path=..`,
+  `/operator-dashboard/experiments/${uuid}/trade-ledger?score=1`,
+  `/operator-dashboard/experiments/${uuid}/equity-drawdown?order=desc`,
+  `/operator-dashboard/experiments/${uuid}/equity-drawdown/extra`,
+  "/operator-dashboard/experiments/not-a-uuid/trade-ledger",
+  `/operator-dashboard/experiments/${uuid}/../trade-ledger`,
   "https://evil.example/operator-dashboard/sre-overview",
   "/operator-dashboard/evidence-catalog?limit=5",
   "/operator-dashboard/historical-datasets?dsn=x",

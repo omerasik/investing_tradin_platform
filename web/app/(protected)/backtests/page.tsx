@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   getWorkspaceContext,
-  getExperimentEvidence,
+  getExperimentDetail,
   getExperimentDiscovery,
   getPromotionEvidence,
   getStrategyDiscovery,
@@ -45,7 +45,7 @@ export default async function BacktestsPage({
   const selectedId = resolvedParams?.selected || (items.length > 0 ? items[0].experiment_id : undefined);
   const selectedItem = items.find((item) => item.experiment_id === selectedId);
   const [experimentResult, promotionResult] = await Promise.all([
-    selectedId ? getExperimentEvidence(ctx, { experimentId: selectedId }) : Promise.resolve(undefined),
+    selectedId ? getExperimentDetail(ctx, { experimentId: selectedId }) : Promise.resolve(undefined),
     getPromotionEvidence(ctx),
   ]);
   const backtest = experimentResult?.state === "AVAILABLE" ? experimentResult.value : undefined;
@@ -168,6 +168,13 @@ export default async function BacktestsPage({
                   <code className="inspector-id-code">{selectedId}</code>
                 </div>
               </header>
+
+              <nav aria-label="Experiment evidence views" className="ui mb-2 flex flex-wrap gap-3 text-xs">
+                <Link href={`/backtests/${selectedId}/trades`} className="table-link" data-testid="open-trade-explorer">
+                  Open Trade Explorer (ledger, equity, drawdown) &rarr;
+                </Link>
+                <Link href="/strategy-lab" className="table-link">Strategy Lab</Link>
+              </nav>
 
               {detailUnavailable && (
                 <p className="empty-notice">

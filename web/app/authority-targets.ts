@@ -6,7 +6,7 @@
  * proxy refuses renders as "UNAVAILABLE", which reads like "no evidence exists".
  */
 
-const exactUuidPath = /^\/operator-dashboard\/(feature-definitions|strategy-scorecards|regime-runs|portfolio-construction-runs|audit-events|paper-orders|data-health\/assessments)\/[0-9a-fA-F-]{36}$/;
+const exactUuidPath = /^\/operator-dashboard\/(feature-definitions|experiments|strategy-scorecards|regime-runs|portfolio-construction-runs|audit-events|paper-orders|data-health\/assessments)\/[0-9a-fA-F-]{36}$/;
 const paperAccountReconciliationPath = /^\/operator-dashboard\/paper-accounts\/[A-Za-z0-9:_-]+\/reconciliation$/;
 // Canonical instrument ids contain ":" and arrive percent-encoded ("US%3AXNYS%3AC208").
 // Only the ":" escape is accepted, and never "..", so no encoded "/" can reach the backend.
@@ -14,6 +14,12 @@ const instrumentDetailPath = /^\/operator-dashboard\/instruments\/(?:[A-Za-z0-9_
 
 const chartSeriesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}$/;
 const chartCandlesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}\/candles$/;
+
+const experimentUuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const tradeLedgerPath = new RegExp(`^/operator-dashboard/experiments/${experimentUuid}/trade-ledger$`);
+const tradeLedgerKeys = new Set(["limit", "offset", "direction", "status", "q", "trade_index", "order"]);
+const equityDrawdownPath = new RegExp(`^/operator-dashboard/experiments/${experimentUuid}/equity-drawdown$`);
+const equityDrawdownKeys = new Set(["limit", "offset"]);
 
 const studyUuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const studyDetailPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}$`);
@@ -108,6 +114,12 @@ export function allowedAuthorityTarget(target: string): boolean {
   if (bare && studyBreakEvenPath.test(parsed.pathname)) return true;
   if (bare && (terminalWalkForwardPath.test(parsed.pathname) || terminalCandidatePath.test(parsed.pathname))) return true;
   if (bare && terminalPaperEvidencePath.test(parsed.pathname)) return true;
+  if (tradeLedgerPath.test(parsed.pathname)) {
+    return [...parsed.searchParams.keys()].every((key) => tradeLedgerKeys.has(key));
+  }
+  if (equityDrawdownPath.test(parsed.pathname)) {
+    return [...parsed.searchParams.keys()].every((key) => equityDrawdownKeys.has(key));
+  }
   if (studyTrialsPath.test(parsed.pathname)) {
     return [...parsed.searchParams.keys()].every((key) => studyTrialsKeys.has(key));
   }

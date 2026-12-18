@@ -1,0 +1,23 @@
+{
+ "cost_model_version": "fictional-cost-1",
+ "created_at": "2026-03-10T00:00:00Z",
+ "dataset_version": "synthetic-fixture-bars-1",
+ "dataset_version_id": "33333333-3333-4333-8333-333333333333",
+ "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+ "experiment_id": "11111111-1111-4111-8111-111111111111",
+ "feature_versions": [
+  "fictional-momentum-1"
+ ],
+ "parameters": {
+  "lookback": 5
+ },
+ "report": {
+  "max_drawdown": "-0.3429344241752567877302178958",
+  "total_return": "-0.2779197428854859534296379493",
+  "turnover": "25.0"
+ },
+ "strategy_id": "44444444-4444-4444-8444-444444444444",
+ "strategy_version": "fictional-trend-1",
+ "strategy_version_id": "22222222-2222-4222-8222-222222222222",
+ "trade_ledger_materialized": true
+}

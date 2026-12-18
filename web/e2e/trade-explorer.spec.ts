@@ -1,0 +1,240 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { mkdirSync } from "node:fs";
+
+import {
+  EXPLORER_CHART_HASH, EXPLORER_EXPERIMENT, EXPLORER_EXPERIMENT_NO_LEDGER, EXPLORER_OTHER_CHART_HASH,
+  startStubApi, type StubApi,
+} from "./support/review-stub-api";
+
+// TRADE-EXPLORER-UX-1 against a deterministic stub of the protected API whose fixtures are real Python
+// builder output: 16 trades over 64 bars, the last one still open at the end of the data.
+
+const viewToken = "review-stub-view-token"; // pragma: allowlist secret
+const BASE = `/backtests/${EXPLORER_EXPERIMENT}/trades`;
+const SCREENSHOTS = "test-results/trade-explorer-screens";
+
+let stub: StubApi;
+test.beforeAll(async () => {
+  stub = await startStubApi();
+  mkdirSync(SCREENSHOTS, { recursive: true });
+});
+test.afterAll(async () => {
+  await stub.close();
+});
+test.beforeEach(() => {
+  stub.setMode("populated");
+  stub.setChartMatches(true);
+});
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Operator Access Credential").fill(viewToken);
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+}
+
+async function expectAccessible(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+}
+
+const rows = (page: Page) => page.locator('[data-testid="ledger-section"] tbody tr');
+const indexes = async (page: Page) => (await rows(page).evaluateAll((els) => els.map((el) => Number(el.getAttribute("data-trade-index")))));
+
+test("an unauthenticated visitor is sent to /login", async ({ page }) => {
+  await page.goto(BASE);
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("Backtests reads the experiment from PostgreSQL (no 503) and opens the Trade Explorer", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/backtests?selected=${EXPLORER_EXPERIMENT}`);
+  await expect(page.getByText("Detail evidence unavailable")).toHaveCount(0);
+  await expect(page.locator(".inspector-section-title", { hasText: "Performance" })).toBeVisible();
+  await page.getByTestId("open-trade-explorer").click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}$`));
+  await expect(page.getByRole("heading", { name: "Trade Explorer", level: 1 })).toBeVisible();
+});
+
+test("tier banner, equity assembled from every page, and honest limitations", async ({ page }) => {
+  await signIn(page);
+  stub.requests.length = 0;
+  await page.goto(BASE);
+  await expect(page.getByTestId("tier-banner-tier")).toContainText("T0_SYNTHETIC");
+  await expect(page.getByTestId("tier-banner-ceiling")).toContainText("Claim ceiling");
+  await expect(page.getByText("never execution authority").first()).toBeVisible();
+  // 64 points served 25 at a time: three requests, offsets advance by what was returned
+  const equityRequests = stub.requests.filter((r) => r.includes("/equity-drawdown"));
+  expect(equityRequests.map((r) => new URL(r, "http://x").searchParams.get("offset"))).toEqual(["0", "25", "50"]);
+  const chart = page.getByTestId("equity-chart");
+  await expect(chart).toBeVisible();
+  await expect(chart.getByRole("img")).toHaveAttribute("aria-label", /64 bars/);
+  await expect(page.getByTestId("equity-legend")).toContainText("bar 63");
+  // keyboard-reachable inspection shows exact decimal text, never a rounded or zero-filled value
+  const slider = page.getByLabel("Inspect bar");
+  await slider.focus();
+  await slider.press("Home");
+  await expect(page.getByTestId("equity-legend")).toContainText("bar 0");
+  await expect(page.getByTestId("equity-legend")).toContainText("equity 1");
+  await expect(page.getByText("Intraperiod risk").first()).toBeVisible();
+  await expect(page.getByText("UNAVAILABLE").first()).toBeVisible();
+  await expect(page.getByText("CLOSED_TRADES_ONLY_NOT_MARK_TO_MARKET")).toHaveCount(0); // shown only in the technical details
+  await expect(page.getByText("realized (closed trades only)")).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("the ledger is filtered, ordered and paged by the server with stable canonical URLs", async ({ page }) => {
+  await signIn(page);
+  await page.goto(BASE);
+  expect(await indexes(page)).toEqual(Array.from({ length: 16 }, (_, i) => i));
+  await expect(page.getByTestId("ledger-range")).toContainText("of 16");
+
+  await page.goto(`${BASE}?limit=10`);
+  expect(await indexes(page)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  await page.getByRole("link", { name: "Next page" }).click();
+  await expect(page).toHaveURL(/limit=10&offset=10/);
+  await expect(page.getByTestId("ledger-range")).toContainText("Showing 11");
+  expect(await indexes(page)).toEqual([10, 11, 12, 13, 14, 15]);
+  await expect(page.getByRole("link", { name: "Next page" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Previous page" }).click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}\\?limit=10$`));
+  await expect(page.getByTestId("ledger-range")).toContainText("Showing 1");
+  expect(await indexes(page)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+  await page.goto(`${BASE}?order=desc&limit=10`);
+  expect(await indexes(page)).toEqual([15, 14, 13, 12, 11, 10, 9, 8, 7, 6]);
+
+  await page.goto(BASE);
+  await page.getByLabel("Direction").selectOption("LONG");
+  await page.getByLabel("Status").selectOption("CLOSED");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/direction=LONG/);
+  const longClosed = await rows(page).evaluateAll((els) => els.map((el) => el.textContent ?? ""));
+  expect(longClosed.length).toBeGreaterThan(0);
+  expect(longClosed.every((text) => text.includes("LONG") && text.includes("Closed"))).toBe(true);
+
+  await page.goto(BASE);
+  await page.getByLabel("Trade # or bar index").fill("3");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/q=3/);
+  await expect(page.getByLabel("Trade # or bar index")).toHaveValue("3");
+  expect(await indexes(page)).toContain(3);
+  expect(await indexes(page)).not.toContain(10);
+
+  await page.goto(`${BASE}?status=OPEN_AT_END_OF_DATA`);
+  expect(await indexes(page)).toEqual([15]);
+  await expect(page.getByText("Not exited: open at end of data")).toBeVisible();
+  await expect(page.getByText("Not realized")).toBeVisible();
+
+  await page.goto(`${BASE}?direction=LONG&q=99999`);
+  await expect(page.getByText("No trades match these filters")).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("invalid query parameters are reported and ignored, never guessed", async ({ page }) => {
+  await signIn(page);
+  stub.requests.length = 0;
+  await page.goto(`${BASE}?direction=BOTH&q=1%3BDROP&limit=7&offset=-4&order=up`);
+  await expect(page.getByText("Some filters were ignored")).toBeVisible();
+  expect(await rows(page).count()).toBe(16);
+  const ledgerRequest = stub.requests.find((r) => r.includes("/trade-ledger"));
+  expect(ledgerRequest).toContain("limit=25&offset=0&order=asc");
+  expect(ledgerRequest).not.toMatch(/direction=|q=/);
+});
+
+test("trade detail keeps filters and page, shows recorded values and honest NOT_RECORDED fields", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}?direction=SHORT&order=desc&limit=10`);
+  const first = (await indexes(page))[0];
+  await page.getByRole("link", { name: `Open trade ${first}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/trades/${first}\\?direction=SHORT&order=desc&limit=10$`));
+  await expect(page.getByRole("heading", { name: `Trade #${first}`, level: 1 })).toBeVisible();
+  for (const label of ["Stop-loss", "Take-profit", "R-multiple", "Quantity", "Fills"]) {
+    await expect(page.getByTestId("not-recorded").getByText(label)).toBeVisible();
+  }
+  await expect(page.getByTestId("not-recorded").getByText("NOT_RECORDED")).toHaveCount(5);
+  await page.getByTestId("back-to-ledger").click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}\\?direction=SHORT&order=desc&limit=10$`));
+});
+
+test("the chart is drawn only from a series with the ledger's dataset identity, with recorded markers", async ({ page }) => {
+  await signIn(page);
+  stub.requests.length = 0;
+  await page.goto(`${BASE}/2`);
+  await expect(page.locator(".market-chart")).toBeVisible();
+  const chartRequests = stub.requests.filter((r) => r.includes("/chart-series/"));
+  expect(chartRequests.every((r) => r.includes(EXPLORER_CHART_HASH))).toBe(true);
+  expect(chartRequests.some((r) => r.includes(EXPLORER_OTHER_CHART_HASH))).toBe(false);
+  await expect(page.getByRole("img", { name: /recorded entry and exit markers for trade 2/ })).toBeVisible();
+  await expectAccessible(page);
+
+  // the open trade has no exit marker and says so in its title
+  await page.goto(`${BASE}/15`);
+  await expect(page.getByRole("img", { name: /recorded entry markers for trade 15/ })).toBeVisible();
+  await expect(page.getByText("Not exited: open at end of data").first()).toBeVisible();
+});
+
+test("when no catalogued series has the dataset identity the chart is withheld with a reason", async ({ page }) => {
+  await signIn(page);
+  stub.setChartMatches(false);
+  stub.requests.length = 0;
+  await page.goto(`${BASE}/2`);
+  await expect(page.getByTestId("chart-unavailable")).toContainText("no catalogued bar series carries this experiment's dataset identity");
+  expect(stub.requests.some((r) => r.includes("/candles"))).toBe(false);
+  await expect(page.locator(".market-chart")).toHaveCount(0);
+  await expect(page.getByText("Entry price (close of the entry bar)")).toBeVisible();
+});
+
+test("an experiment without a ledger shows explicit unavailable states, not zeros", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/backtests/${EXPLORER_EXPERIMENT_NO_LEDGER}/trades`);
+  await expect(page.getByText("Equity and drawdown unavailable")).toBeVisible();
+  await expect(page.getByText("NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT").first()).toBeVisible();
+  await expect(page.getByText("No trade ledger recorded for this experiment")).toBeVisible();
+  await expect(page.getByTestId("equity-chart")).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("a backend outage renders unavailable states with a working retry; an unknown experiment is a 404", async ({ page }) => {
+  await signIn(page);
+  stub.setMode("unavailable");
+  await page.goto(BASE);
+  await expect(page.getByTestId("evidence-problem").first()).toContainText("ERROR");
+  await expect(page.getByRole("link", { name: "Retry" }).first()).toBeVisible();
+  stub.setMode("populated");
+  await page.getByRole("link", { name: "Retry" }).first().click();
+  await expect(page.getByTestId("equity-chart")).toBeVisible();
+  // A streamed (loading boundary) response is already 200 when notFound() fires, so assert the rendered state.
+  await page.goto("/backtests/99999999-9999-4999-8999-999999999999/trades");
+  await expect(page.getByText("This page could not be found")).toBeVisible();
+  await expect(page.getByTestId("equity-chart")).toHaveCount(0);
+  await page.goto("/backtests/not-a-uuid/trades");
+  await expect(page.getByText("This page could not be found")).toBeVisible();
+});
+
+test("no action control exists and live trading stays disabled", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${BASE}/2`);
+  await expect(page.getByRole("main").getByRole("button", { name: /execute|trade now|buy|sell|place order|approve/i })).toHaveCount(0);
+  await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+});
+
+for (const theme of ["dark", "light"] as const) {
+  for (const width of [390, 768, 1280]) {
+    test(`responsive layout without clipping: ${theme} at ${width}px`, async ({ page, context, baseURL }) => {
+      await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
+      await page.setViewportSize({ width, height: 900 });
+      await signIn(page);
+      const failures: string[] = [];
+      for (const [name, path] of [["explorer", BASE], ["detail", `${BASE}/2`], ["backtests", `/backtests?selected=${EXPLORER_EXPERIMENT}`], ["command-center", "/dashboard"]] as const) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        await page.screenshot({ path: `${SCREENSHOTS}/${name}-${theme}-${width}.png`, fullPage: true });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (overflow > 0) failures.push(`${name}: ${overflow}px`);
+      }
+      expect(failures, "pages that overflow horizontally").toEqual([]);
+    });
+  }
+}

@@ -39,7 +39,121 @@ function overview(mode: StubMode): Record<string, unknown> {
   return mode === "invalid" ? { owner_gates: [{ ...gate, status: "READY" }] } : { owner_gates: gates };
 }
 
-export type StubApi = { setMode(mode: StubMode): void; requests: string[]; close(): Promise<void> };
+// ---- Trade Explorer routes: fixtures are real Python builder output (see generate_trade_explorer_fixtures.py) ----
+export const EXPLORER_EXPERIMENT = "11111111-1111-4111-8111-111111111111";
+/** An experiment with no materialized ledger and no matching chart dataset. */
+export const EXPLORER_EXPERIMENT_NO_LEDGER = "55555555-5555-4555-8555-555555555555";
+export const EXPLORER_CHART_HASH = "c".repeat(64);
+export const EXPLORER_OTHER_CHART_HASH = "d".repeat(64);
+/** The stub serves at most this many equity points per page whatever limit is asked, exercising paging. */
+const EQUITY_PAGE_CAP = 25;
+
+type Json = Record<string, unknown>;
+/** When false the catalogue holds no series carrying the experiment's dataset identity. */
+let chartMatches = true;
+const explorer = (name: string) => JSON.parse(readFileSync(join(FIXTURES, `trade-explorer.${name}.json`), "utf8"));
+
+function explorerResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
+  const match = /^\/operator-dashboard\/experiments\/([0-9a-f-]{36})(\/trade-ledger|\/equity-drawdown)?$/.exec(url.pathname);
+  const params = url.searchParams;
+  const integer = (name: string, fallback: number, min: number, max: number): number | undefined => {
+    const raw = params.get(name);
+    if (raw === null) return fallback;
+    const value = Number(raw);
+    return /^-?\d+$/.test(raw) && value >= min && value <= max ? value : undefined;
+  };
+  if (!match && !url.pathname.startsWith("/operator-dashboard/chart-series") && url.pathname !== "/operator-dashboard/experiments") return undefined;
+  if (url.pathname === "/operator-dashboard/experiments") {
+    if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
+    const experiment = explorer("experiment") as Json;
+    const item = (id: string) => ({
+      experiment_id: id, strategy_id: experiment.strategy_id, strategy_version_id: experiment.strategy_version_id,
+      strategy_version: experiment.strategy_version, dataset_version: experiment.dataset_version, feature_versions: [],
+      cost_model_version: experiment.cost_model_version, created_at: experiment.created_at, evaluated_at: null,
+      status: "RESEARCH_ONLY", evidence_classification: "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+    });
+    return { status: 200, body: { state: "AVAILABLE", items: [item(EXPLORER_EXPERIMENT), item(EXPLORER_EXPERIMENT_NO_LEDGER)],
+      page: { limit: 20, offset: 0, returned: 2, has_more: false } } };
+  }
+  if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
+  if (match) {
+    const [, id, kind] = match;
+    const known = id === EXPLORER_EXPERIMENT || id === EXPLORER_EXPERIMENT_NO_LEDGER;
+    if (!known) return { status: 404, body: { detail: "Dashboard evidence not found." } };
+    const withLedger = id === EXPLORER_EXPERIMENT;
+    const experiment = explorer("experiment") as Json;
+    if (!kind) {
+      return { status: 200, body: withLedger ? experiment : {
+        ...experiment, experiment_id: id, dataset_version_id: "66666666-6666-4666-8666-666666666666",
+        dataset_version: "synthetic-fixture-bars-2", trade_ledger_materialized: false, report: { total_return: "0.01" },
+      } };
+    }
+    const classification = "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY";
+    if (kind === "/trade-ledger") {
+      const limit = integer("limit", 200, 1, 500);
+      const offset = integer("offset", 0, 0, 100_000);
+      const tradeIndex = params.get("trade_index") === null ? null : integer("trade_index", 0, 0, 1_000_000);
+      const q = params.get("q");
+      const direction = params.get("direction");
+      const status = params.get("status");
+      const order = params.get("order") ?? "asc";
+      if (limit === undefined || offset === undefined || tradeIndex === undefined || (q !== null && !/^\d{1,9}$/.test(q))
+        || (direction !== null && !["LONG", "SHORT"].includes(direction)) || (status !== null && !["CLOSED", "OPEN_AT_END_OF_DATA"].includes(status))
+        || !["asc", "desc"].includes(order)) return { status: 422, body: { detail: "Invalid query." } };
+      const page = (matches: Json[], view: Json, total: number) => {
+        const rows = matches.slice(offset, offset + limit);
+        return { ...view, evidence_classification: classification, trade_count: total, filtered_count: matches.length,
+          applied_filters: {}, trades: rows, page: { limit, offset, returned: rows.length, has_more: offset + limit < matches.length } };
+      };
+      if (!withLedger) {
+        return { status: 200, body: page([], { state: "NOT_RECORDED", experiment_id: id, reason: "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT", not_recorded: {} }, 0) };
+      }
+      const { trades, ...view } = explorer("ledger") as Json & { trades: Json[] };
+      const matches = trades
+        .filter((t) => (direction === null || t.direction === direction) && (status === null || t.status === status)
+          && (tradeIndex === null || t.trade_index === tradeIndex)
+          && (q === null || [t.trade_index, t.entry_bar_index, t.last_held_bar_index].includes(Number(q))))
+        .sort((a, b) => (order === "desc" ? -1 : 1) * ((a.trade_index as number) - (b.trade_index as number)));
+      return { status: 200, body: page(matches, view, trades.length) };
+    }
+    const limit = integer("limit", 500, 1, 1000);
+    const offset = integer("offset", 0, 0, 100_000);
+    if (limit === undefined || offset === undefined) return { status: 422, body: { detail: "Invalid query." } };
+    if (!withLedger) {
+      return { status: 200, body: { state: "UNAVAILABLE", experiment_id: id, evidence_classification: classification,
+        reason: "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT", series: [], page: { limit, offset, returned: 0, has_more: false } } };
+    }
+    const { series, ...view } = explorer("equity") as Json & { series: Json[] };
+    const size = Math.min(limit, EQUITY_PAGE_CAP);
+    const rows = series.slice(offset, offset + size);
+    return { status: 200, body: { ...view, experiment_id: id, evidence_classification: classification, series: rows,
+      page: { limit: size, offset, returned: rows.length, has_more: offset + size < series.length } } };
+  }
+  const series = (hash: string, dataset: string, label: string) => ({
+    manifest_hash: hash, frame_kind: "BARS", label, dataset_version_id: dataset, instrument: null, row_count: 64,
+    tier_ceiling: "T1_RETROSPECTIVE", timeframes: ["1d"], window: null,
+  });
+  const equityView = explorer("experiment") as Json;
+  if (url.pathname === "/operator-dashboard/chart-series") {
+    return { status: 200, body: { state: "AVAILABLE", version: "instrument-chart-v1", items: [
+      series(EXPLORER_OTHER_CHART_HASH, "77777777-7777-4777-8777-777777777777", "Another dataset"),
+      ...(chartMatches ? [series(EXPLORER_CHART_HASH, String(equityView.dataset_version_id), "Fictional bars")] : []),
+    ] } };
+  }
+  if (url.pathname === `/operator-dashboard/chart-series/${EXPLORER_CHART_HASH}/candles`) {
+    const end = Date.parse(params.get("end") ?? "9999-01-01T00:00:00Z");
+    const limit = Number(params.get("limit") ?? 2000);
+    const all = (explorer("candles") as Json[]).filter((c) => Date.parse(c.open_at as string) < end);
+    const candles = all.slice(Math.max(0, all.length - limit));
+    return { status: 200, body: { state: "AVAILABLE", version: "instrument-chart-v1", series: series(EXPLORER_CHART_HASH, String(equityView.dataset_version_id), "Fictional bars"),
+      timeframe: params.get("timeframe") ?? "1d", coverage: { first_bar_at: "2026-01-01T00:00:00Z", last_bar_close_at: "2026-03-06T00:00:00Z", source_bars: 64,
+        source_bar_seconds: 86400, expected_source_bars: 64, missing_source_bars: 0, holdout_boundary: null },
+      candles, partial_candles: 0, gaps: [], end: params.get("end"), earlier_end: null, limitations: [] } };
+  }
+  return { status: 404, body: { detail: "Dashboard evidence not found." } };
+}
+
+export type StubApi = { setMode(mode: StubMode): void; setChartMatches(matches: boolean): void; requests: string[]; close(): Promise<void> };
 
 export async function startStubApi(): Promise<StubApi> {
   let mode: StubMode = "populated";
@@ -53,6 +167,8 @@ export async function startStubApi(): Promise<StubApi> {
     if (request.headers.authorization !== `Bearer ${STUB_OPERATOR_TOKEN}`) return send(401, { detail: "Unauthorized." });
     if (request.method !== "GET") return send(405, { detail: "Method not allowed." });
     requests.push(`${url.pathname}${url.search}`);
+    const explorerReply = explorerResponse(url, mode);
+    if (explorerReply) return send(explorerReply.status, explorerReply.body);
     const name = PAGES[url.pathname];
     if (url.pathname === "/operator-dashboard/research-terminal/overview") {
       return mode === "unavailable" ? send(503, { detail: "Dashboard evidence unavailable." }) : send(200, overview(mode));
@@ -65,6 +181,7 @@ export async function startStubApi(): Promise<StubApi> {
   await new Promise<void>((resolve) => server.listen(STUB_API_PORT, "127.0.0.1", resolve));
   return {
     setMode(next) { mode = next; },
+    setChartMatches(matches) { chartMatches = matches; },
     requests,
     close: () => new Promise<void>((resolve) => { server.close(() => resolve()); }),
   };

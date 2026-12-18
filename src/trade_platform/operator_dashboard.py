@@ -140,6 +140,25 @@ class PageInfo(BaseModel):
     has_more: bool
 
 
+class ExperimentDetailView(BaseModel):
+    """One experiment from PostgreSQL: identity and persisted report values only (never recomputed)."""
+
+    experiment_id: UUID
+    strategy_id: UUID
+    strategy_version_id: UUID
+    strategy_version: str
+    dataset_version_id: UUID
+    dataset_version: str
+    feature_versions: list[str]
+    cost_model_version: str
+    parameters: dict[str, Any]
+    created_at: datetime
+    evidence_classification: str
+    #: Persisted values as exact text; a value the experiment never stored is absent, not zero.
+    report: dict[str, str]
+    trade_ledger_materialized: bool
+
+
 class EquityDrawdownView(BaseModel):
     """Reconciled per-bar equity/drawdown evidence of one experiment, or UNAVAILABLE with the reason."""
 
@@ -231,6 +250,9 @@ class TradeLedgerView(BaseModel):
     last_bar_at: str | None = None
     bar_count: int | None = None
     trade_count: int = 0
+    #: Trades matching the filters (``trade_count`` is the whole ledger).
+    filtered_count: int = 0
+    applied_filters: dict[str, str] = {}
     reconciliation: dict[str, Any] = {}
     trades: list[TradeLedgerTradeView] = []
     page: PageInfo
@@ -1054,6 +1076,13 @@ def _json(value: object, default: Any) -> Any:
     return value if isinstance(value, (dict, list)) else json.loads(str(value))
 
 
+#: The only report values the experiment detail exposes, each exactly as persisted (text, never recomputed).
+_PERSISTED_REPORT_KEYS = (
+    "total_return", "annualized_return", "sharpe", "max_drawdown", "hit_rate", "turnover", "walk_forward_status",
+    "independent_bar_engine_reconciled", "pessimistic_cost_multiplier",
+)
+
+
 def _strings(value: object) -> list[str]:
     return [str(item) for item in _json(value, [])]
 
@@ -1783,7 +1812,10 @@ class PostgresOperatorDashboardQueries:
             return StrategyDiscoveryPage(state="AVAILABLE" if rows else "UNAVAILABLE", items=items, page=page)
         return self._read(operation)
 
-    def trade_ledger(self, *, experiment_id: UUID, limit: int, offset: int) -> TradeLedgerView:
+    def trade_ledger(
+        self, *, experiment_id: UUID, limit: int, offset: int, direction: str | None = None,
+        status: str | None = None, query: str | None = None, trade_index: int | None = None, order: str = "asc",
+    ) -> TradeLedgerView:
         """The stored, hash-verified trade ledger of one experiment, paged; ``NOT_RECORDED`` when absent."""
         def operation(cursor: _Cursor) -> TradeLedgerView:
             cursor.execute(
@@ -1804,12 +1836,58 @@ class PostgresOperatorDashboardQueries:
             )
             view = ledger_view_v1(ledger)
             trades = view.pop("trades")
-            selected = trades[offset:offset + limit]
-            page = PageInfo(limit=limit, offset=offset, returned=len(selected), has_more=offset + limit < len(trades))
+            matching = [
+                item for item in trades
+                if (direction is None or item["direction"] == direction)
+                and (status is None or item["status"] == status)
+                and (trade_index is None or item["trade_index"] == trade_index)
+                and (query is None or int(query) in (item["trade_index"], item["entry_bar_index"], item["last_held_bar_index"]))
+            ]
+            # trade_index is unique and ascending in the stored ledger: both orders are total and stable.
+            matching.sort(key=lambda item: item["trade_index"], reverse=order == "desc")
+            selected = matching[offset:offset + limit]
+            page = PageInfo(limit=limit, offset=offset, returned=len(selected), has_more=offset + limit < len(matching))
+            applied = {key: str(value) for key, value in (
+                ("direction", direction), ("status", status), ("q", query), ("trade_index", trade_index),
+                ("order", order)) if value is not None}
             fields = {key: value for key, value in view.items() if key in TradeLedgerView.model_fields and key != "experiment_id"}
             return TradeLedgerView(experiment_id=experiment_id, evidence_classification=classification,
-                                   trade_count=len(trades), trades=[TradeLedgerTradeView(**item) for item in selected],
+                                   trade_count=len(trades), filtered_count=len(matching),
+                                   applied_filters=applied, trades=[TradeLedgerTradeView(**item) for item in selected],
                                    page=page, **fields)
+        return self._read(operation)
+
+    def experiment_detail(self, *, experiment_id: UUID) -> ExperimentDetailView:
+        """The experiment's identity and persisted report values, from PostgreSQL (no SQLite store involved)."""
+        def operation(cursor: _Cursor) -> ExperimentDetailView:
+            cursor.execute(
+                "SELECT e.experiment_id,d.strategy_id,v.strategy_version_id,v.version,dv.dataset_version_id,dv.version,"
+                "v.feature_manifest,v.cost_model_version,e.parameters,e.created_at,e.report,ds.provider,"
+                "EXISTS(SELECT 1 FROM backtest_trade_ledgers l WHERE l.experiment_id=e.experiment_id) "
+                "FROM research_experiments e JOIN strategy_versions v USING(strategy_version_id) "
+                "JOIN strategy_definitions d USING(strategy_id) JOIN dataset_versions dv USING(dataset_version_id) "
+                "JOIN datasets ds ON ds.dataset_id=dv.dataset_id WHERE e.experiment_id=%s", (experiment_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise DashboardObjectNotFound("experiment_not_found")
+            synthetic, real_verified, complete = _provenance_flags(str(row[11]), str(row[5]))
+            report = _mapping(row[10])
+            vector = report.get("vector_result")
+            vector = vector if isinstance(vector, dict) else {}
+            persisted: dict[str, str] = {}
+            for key in _PERSISTED_REPORT_KEYS:
+                value = report.get(key, vector.get(key))
+                if isinstance(value, str | int | Decimal) and not isinstance(value, bool):
+                    persisted[key] = str(value)
+            return ExperimentDetailView(
+                experiment_id=row[0], strategy_id=row[1], strategy_version_id=row[2], strategy_version=str(row[3]),
+                dataset_version_id=row[4], dataset_version=str(row[5]), feature_versions=_strings(row[6]),
+                cost_model_version=str(row[7]), parameters=_mapping(row[8]), created_at=row[9],
+                evidence_classification=classify_research_evidence(
+                    synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete),
+                report=persisted, trade_ledger_materialized=bool(row[12]),
+            )
         return self._read(operation)
 
     def equity_drawdown(self, *, experiment_id: UUID, limit: int, offset: int) -> EquityDrawdownView:
