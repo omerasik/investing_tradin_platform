@@ -15,6 +15,8 @@ import { Panel, StateNotice } from "../../../../../components/ui/panel";
 import { KeyValueGrid } from "../../../../../components/key-value-grid";
 import { MarketChart, type MarketChartMarker } from "../../../../../components/market-chart";
 import { EvidenceProblem, ExplorerBreadcrumb, TierBanner } from "../../../../../components/trade-explorer/explorer-parts";
+import { ExactValue, ExactValuesDetails } from "../../../../../components/trade-explorer/exact-value";
+import { Timestamp } from "../../../../../components/trade-explorer/timestamp";
 import { chartIdentity, ledgerHref, matchingChartSeries, parseExplorerQuery, tradeMarkers, type TradeRow } from "../../../../../lib/trade-explorer";
 
 export const dynamic = "force-dynamic";
@@ -112,22 +114,38 @@ export default async function TradeDetailPage({
           <Panel as="section" className="mb-4" aria-label="Trade facts" title={`${trade.direction} · ${trade.status === "CLOSED" ? "Closed" : "Open at end of data"}`} bodyClassName="p-0">
             <KeyValueGrid columns={3} items={[
               { key: "entry-bar", label: "Entry bar index", value: trade.entry_bar_index },
-              { key: "entry-at", label: "Entry time (UTC)", value: utc(trade.entry_at) },
-              { key: "entry-price", label: "Entry price (close of the entry bar)", value: trade.entry_price },
+              { key: "entry-at", label: "Entry time (UTC)", value: <Timestamp value={trade.entry_at} /> },
+              { key: "entry-price", label: "Entry price (close of the entry bar)", value: <ExactValue exact={trade.entry_price} kind="price" label="entry price" /> },
               { key: "last-bar", label: "Last held bar index", value: trade.last_held_bar_index },
-              { key: "exit-at", label: "Exit time (UTC)", value: trade.exit_at ? utc(trade.exit_at) : "Not exited: open at end of data" },
-              { key: "exit-price", label: "Exit price", value: trade.exit_price ?? "Not realized" },
-              { key: "last-price", label: "Last held bar close", value: trade.last_held_bar_price },
+              { key: "exit-at", label: "Exit time (UTC)", value: trade.exit_at ? <Timestamp value={trade.exit_at} /> : "Not exited: open at end of data" },
+              { key: "exit-price", label: "Exit price", value: trade.exit_price ? <ExactValue exact={trade.exit_price} kind="price" label="exit price" /> : "Not realized" },
+              { key: "last-price", label: "Last held bar close", value: <ExactValue exact={trade.last_held_bar_price} kind="price" label="last held bar close" /> },
               { key: "holding", label: "Holding", value: `${trade.holding_periods} period(s) · ${trade.holding_seconds} s` },
-              { key: "exposure", label: "Exposure (fraction of equity)", value: trade.exposure },
-              { key: "entry-turnover", label: "Entry turnover", value: trade.entry_turnover },
-              { key: "entry-cost", label: "Entry cost", value: trade.entry_cost },
-              { key: "exit-turnover", label: "Exit turnover", value: trade.exit_turnover ?? "Not realized" },
-              { key: "exit-cost", label: "Exit cost", value: trade.exit_cost ?? "Not realized" },
+              { key: "exposure", label: "Exposure (fraction of equity)", value: <ExactValue exact={trade.exposure} kind="exposure" label="exposure" /> },
+              { key: "entry-turnover", label: "Entry turnover", value: <ExactValue exact={trade.entry_turnover} kind="exposure" label="entry turnover" /> },
+              { key: "entry-cost", label: "Entry cost", value: <ExactValue exact={trade.entry_cost} kind="percent" label="entry cost" /> },
+              { key: "exit-turnover", label: "Exit turnover", value: trade.exit_turnover ? <ExactValue exact={trade.exit_turnover} kind="exposure" label="exit turnover" /> : "Not realized" },
+              { key: "exit-cost", label: "Exit cost", value: trade.exit_cost ? <ExactValue exact={trade.exit_cost} kind="percent" label="exit cost" /> : "Not realized" },
               { key: "exit-attr", label: "Exit cost attribution", value: trade.exit_cost_attribution },
-              { key: "gross", label: "Gross return", value: trade.gross_return },
-              { key: "net", label: "Net return", value: trade.net_return },
+              { key: "gross", label: "Gross return", value: <ExactValue exact={trade.gross_return} kind="percent" label="gross return" signed /> },
+              { key: "net", label: "Net return", value: <ExactValue exact={trade.net_return} kind="percent" label="net return" signed /> },
             ]} />
+            <div className="px-3 pb-3">
+              <ExactValuesDetails items={[
+                { key: "entry-price", label: "Entry price", exact: trade.entry_price },
+                { key: "exit-price", label: "Exit price", exact: trade.exit_price },
+                { key: "last-price", label: "Last held bar close", exact: trade.last_held_bar_price },
+                { key: "exposure", label: "Exposure", exact: trade.exposure },
+                { key: "entry-turnover", label: "Entry turnover", exact: trade.entry_turnover },
+                { key: "entry-cost", label: "Entry cost", exact: trade.entry_cost },
+                { key: "exit-turnover", label: "Exit turnover", exact: trade.exit_turnover },
+                { key: "exit-cost", label: "Exit cost", exact: trade.exit_cost },
+                { key: "gross", label: "Gross return", exact: trade.gross_return },
+                { key: "net", label: "Net return", exact: trade.net_return },
+                { key: "entry-at", label: "Entry time as recorded", exact: trade.entry_at },
+                { key: "exit-at", label: "Exit time as recorded", exact: trade.exit_at },
+              ]} />
+            </div>
           </Panel>
 
           <Panel as="section" className="mb-4" aria-label="Not recorded" title="Not recorded by this execution model"
