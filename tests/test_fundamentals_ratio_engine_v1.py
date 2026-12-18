@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import unittest
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -14,12 +15,27 @@ from trade_platform.fundamentals_ratio_engine_v1 import (
     CALCULATION_VERSION,
     DurationClassV1,
     FundamentalsRatioError,
-    MarketSnapshotV1,
+    MarketAdmissionPolicyV1,
+    MarketObservationV1,
     RatioStatusV1,
     ReasonV1,
     compute_ratio_set_v1,
 )
 from trade_platform.pit_fundamentals import AvailableFilingFact, FilingFact, FundamentalFiling
+from trade_platform.provider_capability_v1 import (
+    AdjustmentV1,
+    BillingV1,
+    CoverageV1,
+    EvidenceRefV1,
+    ProviderCapabilityV1,
+    QuotaV1,
+    RightStateV1,
+    RightsV1,
+    SemanticsOriginV1,
+    SemanticsV1,
+    TimestampConventionV1,
+    TriStateV1,
+)
 
 IS, BS, CF, OT = (
     StatementType.INCOME_STATEMENT, StatementType.BALANCE_SHEET,
@@ -78,19 +94,50 @@ def full_year(end: date, avail: datetime, scale=1, **kw) -> list[AvailableFiling
         fact(f, "CashAndCashEquivalentsAtCarryingValue", 100 * k, BS),
         fact(f, "ShortTermInvestments", 50 * k, BS), fact(f, "AccountsReceivableNetCurrent", 75 * k, BS),
         fact(f, "LongTermDebt", 300 * k, BS), fact(f, "StockholdersEquity", 600 * k, BS),
+        fact(f, "ShortTermBorrowings", 20 * k, BS), fact(f, "FinanceLeaseLiability", 10 * k, BS),
         fact(f, "MinorityInterest", 0, BS), fact(f, "PreferredStockValue", 0, BS),
         fact(f, "EntityCommonStockSharesOutstanding", 100, OT, ns="dei", unit="shares", currency=None),
     ]
 
 
-def market(price="20", observed=None, admitted=True, currency="USD") -> MarketSnapshotV1:
-    return MarketSnapshotV1(D(price), currency, observed or AVAIL25 + timedelta(days=1), "b" * 64, admitted)
+EFF_M = AVAIL25 + timedelta(days=2)
+KNOWN_M = AVAIL25 + timedelta(days=3)
+EVIDENCE = EvidenceRefV1("https://example.invalid/terms", AVAIL25 - timedelta(days=30), "c" * 64)
 
 
-def run(facts, *, effective=LATE, known=LATE, cls=DurationClassV1.ANNUAL, end=END25, mkt=None):
+def cap(**over) -> ProviderCapabilityV1:
+    base = ProviderCapabilityV1(
+        provider_id="fictional-provider", endpoint_id="daily-bars", schema_id="ohlcv-1d",
+        coverage=CoverageV1(("equity",), date(2010, 1, 1), 900), plan_required="free",
+        billing=BillingV1.FREE, quota=QuotaV1("request", per_minute=5, per_day=25),
+        rights=RightsV1(RightStateV1.ALLOWED, RightStateV1.ALLOWED, RightStateV1.DENIED,
+                        RightStateV1.ALLOWED, TriStateV1.NO),
+        semantics=SemanticsV1(AdjustmentV1.RAW, TimestampConventionV1.BAR_CLOSE, "USD", "XNAS",
+                              SemanticsOriginV1.PUBLISHED),
+        evidence=EVIDENCE, evidence_tier_ceiling="T1_RETROSPECTIVE")
+    return replace(base, **over)
+
+
+def market(price="20", observed=None, ingested=None, instrument=INSTR, currency="USD",
+           adjustment=AdjustmentV1.RAW, raw="b" * 64, provider="fictional-provider",
+           endpoint="daily-bars", dataset="ohlcv-1d", content=None) -> MarketObservationV1:
+    observed = observed or AVAIL25 + timedelta(days=1)
+    o = MarketObservationV1(
+        instrument, provider, endpoint, dataset, D(price), currency, adjustment, observed,
+        ingested or observed + timedelta(hours=1), raw, "0" * 64)
+    return replace(o, content_sha256=content or o.expected_content_sha256())
+
+
+def run(facts, *, effective=None, known=None, cls=DurationClassV1.ANNUAL, end=END25, mkt=None,
+        capability=None, policy=None):
+    effective = effective or (EFF_M if mkt is not None else LATE)
+    known = known or (KNOWN_M if mkt is not None else LATE)
+    extra = {} if policy is None else {"market_policy": policy}
     return compute_ratio_set_v1(
         facts, instrument_id=INSTR, period_end=end, duration_class=cls,
-        effective_at=effective, known_at=known, market=mkt)
+        effective_at=effective, known_at=known, market_observation=mkt,
+        market_capability=capability if capability is not None else (cap() if mkt is not None else None),
+        **extra)
 
 
 class RatioEngineTests(unittest.TestCase):
@@ -100,16 +147,16 @@ class RatioEngineTests(unittest.TestCase):
     def test_normal_ratios_exact(self) -> None:
         r = run(self.facts, mkt=market())
         expect = {
-            "gross_margin": "0.4", "operating_margin": "0.2", "net_margin": "0.12", "roe": "0.2",
-            "current_ratio": "2", "quick_ratio": "0.9", "debt_to_equity": "0.5",
+            "gross_margin": "0.4", "operating_margin": "0.2", "net_margin": "0.12", "roe_annual_ending_equity": "0.2",
+            "current_ratio": "2", "quick_ratio": "0.9", "long_term_debt_to_equity": "0.5",
             "interest_coverage": "10", "free_cash_flow": "120", "operating_cash_flow": "180",
-            "eps_diluted_reported": "1.2", "eps_basic_calculated": "1.2",
+            "eps_diluted_reported": "1.2", "net_income_per_basic_share_calculated": "1.2",
             "revenue_growth_yoy": "0.25", "net_income_growth_yoy": "0.25",
-            # NOPAT = 200 * (1 - 40/160) = 150 ; IC = 300 + 600 - 100 = 800
-            "roic": "0.1875",
-            "pe_ratio": "16.66666667", "ps_ratio": "2", "pb_ratio": "3.33333333",
-            # EV = 2000 + 300 + 0 + 0 - 100 = 2200 ; EBITDA = 250
-            "ev_ebitda": "8.8",
+            # NOPAT = 200 * (1 - 40/160) = 150 ; IC = (300+20+10) + 600 - 100 = 830
+            "roic_annual_ending_capital": "0.18072289156626506",
+            "pe_annual": "16.66666667", "ps_annual": "2", "pb_annual": "3.33333333",
+            # EV = 2000 + 330 + 0 + 0 - 100 = 2230 ; EBITDA = 250
+            "ev_ebitda_annual": "8.92",
         }
         for ratio_id, value in expect.items():
             res = r.get(ratio_id)
@@ -120,7 +167,7 @@ class RatioEngineTests(unittest.TestCase):
     def test_reproducible_hash_and_input_provenance(self) -> None:
         a, b = run(self.facts, mkt=market()), run(list(reversed(self.facts)), mkt=market())
         self.assertEqual(a.set_hash, b.set_hash)
-        res = a.get("roe")
+        res = a.get("roe_annual_ending_equity")
         self.assertEqual({i.line_item for i in res.inputs}, {"NET_INCOME", "EQUITY"})
         for i in res.inputs:
             self.assertEqual(i.reporting_period_end, END25)
@@ -133,7 +180,7 @@ class RatioEngineTests(unittest.TestCase):
     def test_published_vs_calculated_origin(self) -> None:
         r = run(self.facts)
         self.assertEqual(r.get("eps_diluted_reported").origin.value, "PUBLISHED")
-        self.assertEqual(r.get("eps_basic_calculated").origin.value, "CALCULATED")
+        self.assertEqual(r.get("net_income_per_basic_share_calculated").origin.value, "CALCULATED")
 
     def test_missing_input_is_unavailable(self) -> None:
         facts = [a for a in self.facts if a.fact.concept != "GrossProfit"]
@@ -155,7 +202,7 @@ class RatioEngineTests(unittest.TestCase):
         zero = run(self._with("Revenues", 0))
         self.assertEqual(zero.get("gross_margin").reasons, (ReasonV1.ZERO_DENOMINATOR,))
         neg_eq = run(self._with("StockholdersEquity", -5))
-        for rid in ("roe", "debt_to_equity"):
+        for rid in ("roe_annual_ending_equity", "long_term_debt_to_equity"):
             self.assertEqual(neg_eq.get(rid).reasons, (ReasonV1.NON_POSITIVE_DENOMINATOR,), rid)
         self.assertEqual(run(self._with("InterestExpense", 0)).get("interest_coverage").reasons,
                          (ReasonV1.ZERO_DENOMINATOR,))
@@ -163,10 +210,10 @@ class RatioEngineTests(unittest.TestCase):
                          (ReasonV1.ZERO_DENOMINATOR,))
 
     def test_invalid_tax_rate_and_pretax(self) -> None:
-        self.assertEqual(run(self._with("IncomeTaxExpenseBenefit", 400)).get("roic").reasons,
+        self.assertEqual(run(self._with("IncomeTaxExpenseBenefit", 400)).get("roic_annual_ending_capital").reasons,
                          (ReasonV1.TAX_RATE_INVALID,))
         key = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
-        self.assertEqual(run(self._with(key, -1)).get("roic").reasons,
+        self.assertEqual(run(self._with(key, -1)).get("roic_annual_ending_capital").reasons,
                          (ReasonV1.NON_POSITIVE_DENOMINATOR,))
 
     def test_negative_prior_base_growth_unavailable(self) -> None:
@@ -249,7 +296,7 @@ class RatioEngineTests(unittest.TestCase):
         q = full_year(date(2025, 3, 31), AVAIL25, fid="Q1", form="10-Q", start=date(2025, 1, 1), fp="Q1")
         rq = run(q, cls=DurationClassV1.QUARTER, end=date(2025, 3, 31))
         self.assertEqual(rq.get("net_margin").status, RatioStatusV1.AVAILABLE)
-        self.assertEqual(rq.get("roe").reasons, (ReasonV1.ANNUAL_PERIOD_REQUIRED,))
+        self.assertEqual(rq.get("roe_annual_ending_equity").reasons, (ReasonV1.ANNUAL_PERIOD_REQUIRED,))
         annual_as_quarter = run(self.facts, cls=DurationClassV1.QUARTER)
         self.assertEqual(annual_as_quarter.get("net_margin").reasons, (ReasonV1.INPUT_MISSING,))
 
@@ -272,27 +319,14 @@ class RatioEngineTests(unittest.TestCase):
         self.assertEqual(early, D("0.25").quantize(D("1E-8")))
         self.assertEqual(late, D("1").quantize(D("1E-8")))
 
-    def test_valuation_requires_admitted_pit_market_input(self) -> None:
-        none = run(self.facts)
-        for rid in ("pe_ratio", "ps_ratio", "pb_ratio", "ev_ebitda"):
-            self.assertIn(ReasonV1.MARKET_INPUT_MISSING, none.get(rid).reasons, rid)
-        not_adm = run(self.facts, mkt=market(admitted=False))
-        self.assertIn(ReasonV1.MARKET_INPUT_NOT_ADMITTED, not_adm.get("pe_ratio").reasons)
-        future = run(self.facts, effective=AVAIL25 + timedelta(days=1), mkt=market(observed=AVAIL25 + timedelta(days=5)))
-        self.assertIn(ReasonV1.MARKET_INPUT_FROM_THE_FUTURE, future.get("pe_ratio").reasons)
-        eur = run(self.facts, mkt=market(currency="EUR"))
-        self.assertIn(ReasonV1.CURRENCY_MISMATCH, eur.get("ps_ratio").reasons)
-        zero = run(self.facts, mkt=market(price="0"))
-        self.assertEqual(zero.get("pe_ratio").status, RatioStatusV1.UNAVAILABLE)
-
     def test_ev_requires_every_component_and_positive_ebitda(self) -> None:
         facts = [a for a in self.facts if a.fact.concept != "MinorityInterest"]
-        res = run(facts, mkt=market()).get("ev_ebitda")
+        res = run(facts, mkt=market()).get("ev_ebitda_annual")
         self.assertEqual(res.reasons, (ReasonV1.EV_COMPONENT_MISSING,))
-        self.assertEqual(run(facts, mkt=market()).get("ps_ratio").status, RatioStatusV1.AVAILABLE)
-        neg = run(self._with("OperatingIncomeLoss", -100), mkt=market()).get("ev_ebitda")
+        self.assertEqual(run(facts, mkt=market()).get("ps_annual").status, RatioStatusV1.AVAILABLE)
+        neg = run(self._with("OperatingIncomeLoss", -100), mkt=market()).get("ev_ebitda_annual")
         self.assertEqual(neg.reasons, (ReasonV1.NON_POSITIVE_DENOMINATOR,))
-        neg_eps = run(self._with("EarningsPerShareDiluted", "-1"), mkt=market()).get("pe_ratio")
+        neg_eps = run(self._with("EarningsPerShareDiluted", "-1"), mkt=market()).get("pe_annual")
         self.assertEqual(neg_eps.reasons, (ReasonV1.NON_POSITIVE_DENOMINATOR,))
 
     def test_request_validation(self) -> None:
@@ -304,10 +338,6 @@ class RatioEngineTests(unittest.TestCase):
             compute_ratio_set_v1(
                 self.facts, instrument_id=INSTR, period_end=END25, duration_class=DurationClassV1.ANNUAL,
                 effective_at=datetime(2030, 1, 1), known_at=LATE)
-        with self.assertRaises(FundamentalsRatioError):
-            compute_ratio_set_v1(
-                self.facts, instrument_id=INSTR, period_end=END25, duration_class=DurationClassV1.ANNUAL,
-                effective_at=LATE, known_at=LATE, evidence_ceiling=EvidenceTierV1.T3_PUBLICATION_TIME)
 
     def test_decimal_only_quantized(self) -> None:
         r = run(self.facts, mkt=market())
@@ -315,6 +345,230 @@ class RatioEngineTests(unittest.TestCase):
             if res.value is not None:
                 self.assertIsInstance(res.value, Decimal)
                 self.assertEqual(res.value, res.value.quantize(D("1E-8")))
+
+
+VAL = ("pe_annual", "ps_annual", "pb_annual", "ev_ebitda_annual")
+
+
+class MarketAdmissionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.facts = full_year(END25, AVAIL25)
+
+    def _blocked(self, reason: ReasonV1, **kw) -> None:
+        r = run(self.facts, **kw)
+        for rid in VAL:
+            res = r.get(rid)
+            self.assertEqual(res.status, RatioStatusV1.UNAVAILABLE, rid)
+            self.assertIn(reason, res.reasons, (rid, res.reasons))
+            self.assertIsNone(res.market)
+
+    def test_no_market_input_or_capability(self) -> None:
+        self._blocked(ReasonV1.MARKET_INPUT_MISSING)
+        r = compute_ratio_set_v1(
+            self.facts, instrument_id=INSTR, period_end=END25, duration_class=DurationClassV1.ANNUAL,
+            effective_at=EFF_M, known_at=KNOWN_M, market_observation=market(), market_capability=None)
+        self.assertIn(ReasonV1.MARKET_CAPABILITY_MISSING, r.get("pe_annual").reasons)
+
+    def test_cross_instrument_snapshot_cannot_produce_valuation(self) -> None:
+        self._blocked(ReasonV1.MARKET_INSTRUMENT_MISMATCH, mkt=market(instrument="OTHER.TEST"))
+
+    def test_future_ingested_observation_cannot_bypass_knowledge_boundary(self) -> None:
+        late = market(ingested=KNOWN_M + timedelta(hours=1))
+        self._blocked(ReasonV1.MARKET_INPUT_NOT_YET_KNOWN, mkt=late)
+        # observed before effective_at but only learned after known_at, even with a far-future effective_at
+        self._blocked(ReasonV1.MARKET_INPUT_NOT_YET_KNOWN, mkt=late, effective=EFF_M, known=EFF_M)
+
+    def test_observation_after_effective_time_refused(self) -> None:
+        self._blocked(ReasonV1.MARKET_INPUT_FROM_THE_FUTURE,
+                      mkt=market(observed=EFF_M + timedelta(seconds=1), ingested=EFF_M + timedelta(seconds=2)))
+
+    def test_stale_observation_per_explicit_policy(self) -> None:
+        old = market(observed=AVAIL25 - timedelta(days=30), ingested=AVAIL25 - timedelta(days=30, hours=-1))
+        self._blocked(ReasonV1.MARKET_INPUT_STALE, mkt=old)
+        lenient = MarketAdmissionPolicyV1(max_staleness=timedelta(days=60))
+        ok = run(self.facts, mkt=old, policy=lenient)
+        self.assertEqual(ok.get("pe_annual").status, RatioStatusV1.AVAILABLE)
+        self.assertNotEqual(ok.get("pe_annual").market.policy_hash,
+                            run(self.facts, mkt=market()).get("pe_annual").market.policy_hash)
+
+    def test_malformed_prices_and_digests_refused(self) -> None:
+        for bad in (D("NaN"), D("Infinity"), D("-1"), D("0"), D(10) ** 13):
+            o = replace(market(), price=bad)
+            o = replace(o, content_sha256="0" * 64)
+            self._blocked(ReasonV1.MARKET_PRICE_INVALID, mkt=o)
+        self._blocked(ReasonV1.MARKET_PRICE_INVALID, mkt=replace(market(), price=20.5))  # float
+        self._blocked(ReasonV1.MARKET_DIGEST_INVALID, mkt=replace(market(), raw_payload_sha256="B" * 64))
+        self._blocked(ReasonV1.MARKET_DIGEST_INVALID, mkt=replace(market(), content_sha256="xyz"))
+        self._blocked(ReasonV1.MARKET_DIGEST_INVALID, mkt=replace(market(), content_sha256="1" * 64))
+
+    def test_digest_binds_content(self) -> None:
+        tampered = replace(market(), price=D("21"))  # digest still from price 20
+        self._blocked(ReasonV1.MARKET_DIGEST_INVALID, mkt=tampered)
+
+    def test_naive_or_non_utc_timestamps_refused(self) -> None:
+        o = replace(market(), observed_at=datetime(2026, 2, 21, 12, 0))
+        self._blocked(ReasonV1.MARKET_TIMESTAMP_INVALID, mkt=o)
+
+    def test_adjustment_methodology_must_be_compatible(self) -> None:
+        adj = market(adjustment=AdjustmentV1.SPLIT_ADJUSTED)
+        cap_adj = cap(semantics=SemanticsV1(AdjustmentV1.SPLIT_ADJUSTED, TimestampConventionV1.BAR_CLOSE,
+                                            "USD", "XNAS", SemanticsOriginV1.PUBLISHED))
+        self._blocked(ReasonV1.MARKET_ADJUSTMENT_INCOMPATIBLE, mkt=adj, capability=cap_adj)
+        allowed = MarketAdmissionPolicyV1(
+            allowed_adjustments=frozenset({AdjustmentV1.RAW, AdjustmentV1.SPLIT_ADJUSTED}))
+        ok = run(self.facts, mkt=adj, capability=cap_adj, policy=allowed)
+        self.assertEqual(ok.get("pe_annual").status, RatioStatusV1.AVAILABLE)
+
+    def test_binding_to_provider_dataset_currency_adjustment(self) -> None:
+        for kw in ({"provider": "other-provider"}, {"endpoint": "other"}, {"dataset": "other-schema"}):
+            self._blocked(ReasonV1.MARKET_BINDING_MISMATCH, mkt=market(**kw))
+        self._blocked(ReasonV1.MARKET_BINDING_MISMATCH, mkt=market(currency="EUR"))
+
+    def test_capability_must_be_admissible(self) -> None:
+        for bad in (cap(billing=BillingV1.UNKNOWN), cap(quota=None),
+                    cap(rights=RightsV1(RightStateV1.DENIED, RightStateV1.ALLOWED, RightStateV1.DENIED,
+                                        RightStateV1.ALLOWED, TriStateV1.NO)),
+                    cap(rights=RightsV1(RightStateV1.ALLOWED, RightStateV1.ALLOWED, RightStateV1.DENIED,
+                                        RightStateV1.ALLOWED, TriStateV1.YES)),
+                    cap(evidence=EvidenceRefV1("https://example.invalid/t", AVAIL25 - timedelta(days=900), "c" * 64))):
+            self._blocked(ReasonV1.MARKET_INPUT_NOT_ADMITTED, mkt=market(), capability=bad)
+
+    def test_market_evidence_changes_result_hash_even_if_ratio_identical(self) -> None:
+        a = run(self.facts, mkt=market(raw="a" * 64))
+        b = run(self.facts, mkt=market(raw="b" * 64))
+        for rid in VAL:
+            self.assertEqual(a.get(rid).value, b.get(rid).value, rid)
+            self.assertNotEqual(a.get(rid).result_hash, b.get(rid).result_hash, rid)
+            self.assertEqual(a.get(rid).market.observation.content_sha256,
+                             a.get(rid).market.observation.expected_content_sha256())
+        self.assertNotEqual(a.set_hash, b.set_hash)
+        # non-market ratios are unaffected
+        self.assertEqual(a.get("gross_margin").result_hash, b.get("gross_margin").result_hash)
+        # capability evidence also changes the hash
+        other_cap = cap(evidence=EvidenceRefV1("https://example.invalid/other", AVAIL25 - timedelta(days=30), "d" * 64))
+        c = run(self.facts, mkt=market(raw="a" * 64), capability=other_cap)
+        self.assertNotEqual(a.get("pe_annual").result_hash, c.get("pe_annual").result_hash)
+
+    def test_evidence_tier_is_derived_from_capability_ceiling(self) -> None:
+        t1 = run(self.facts, mkt=market())
+        self.assertEqual(t1.get("pe_annual").evidence_tier, EvidenceTierV1.T1_RETROSPECTIVE)
+        t0 = run(self.facts, mkt=market(), capability=cap(evidence_tier_ceiling="T0_SYNTHETIC"))
+        self.assertEqual(t0.get("pe_annual").evidence_tier, EvidenceTierV1.T0_SYNTHETIC)
+        self.assertEqual(t0.get("gross_margin").evidence_tier, EvidenceTierV1.T1_RETROSPECTIVE)
+        self.assertEqual(t0.evidence_tier, EvidenceTierV1.T0_SYNTHETIC)
+
+    def test_valuation_names_are_annual_not_ttm(self) -> None:
+        r = run(self.facts, mkt=market())
+        for rid in VAL:
+            self.assertIn("ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM", r.get(rid).limitations)
+        self.assertEqual(run(self.facts, mkt=market(), cls=DurationClassV1.QUARTER).get("pe_annual").reasons,
+                         (ReasonV1.ANNUAL_PERIOD_REQUIRED,))
+
+
+class EvidenceIntegrityTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.facts = full_year(END25, AVAIL25)
+
+    def _replace(self, concept: str, **fields) -> list[AvailableFilingFact]:
+        return [AvailableFilingFact(a.filing, replace(a.fact, **fields)) if a.fact.concept == concept else a
+                for a in self.facts]
+
+    def test_equal_rank_same_value_conflicting_currency_or_unit_is_conflict(self) -> None:
+        f = self.facts[0].filing
+        for kw in ({"unit": "EUR", "currency": "EUR"}, {"unit": "USD", "currency": None}):
+            dup = AvailableFilingFact(f, replace(self.facts[0].fact, fact_id=_uuid(), **kw))
+            res = run(self.facts + [dup]).get("net_margin")
+            self.assertEqual(res.status, RatioStatusV1.UNAVAILABLE, kw)
+            self.assertTrue(set(res.reasons) & {ReasonV1.CONFLICTING_FACTS, ReasonV1.CURRENCY_UNKNOWN,
+                                                ReasonV1.UNIT_INVALID}, (kw, res.reasons))
+
+    def test_equal_rank_same_value_conflicting_provenance_is_conflict(self) -> None:
+        other = replace(self.facts[0].filing, raw_payload_sha256="f" * 64, filing_record_id=_uuid())
+        dup = AvailableFilingFact(other, replace(self.facts[0].fact, filing_record_id=other.filing_record_id,
+                                                 fact_id=_uuid()))
+        self.assertEqual(run(self.facts + [dup]).get("net_margin").reasons, (ReasonV1.CONFLICTING_FACTS,))
+
+    def test_alias_unit_or_currency_disagreement_is_conflict(self) -> None:
+        f = self.facts[0].filing
+        alias = fact(f, "SalesRevenueNet", 1000, IS, unit="EUR", currency="EUR")
+        self.assertEqual(run(self.facts + [alias]).get("net_margin").reasons, (ReasonV1.CONFLICTING_FACTS,))
+
+    def test_permutations_give_identical_canonical_results(self) -> None:
+        f = self.facts[0].filing
+        base = self.facts + [fact(f, "Revenues", 1000, IS), fact(f, "SalesRevenueNet", 1000, IS)]
+        reference = run(base, mkt=market())
+        rng = random.Random(7)
+        for _ in range(15):
+            shuffled = list(base)
+            rng.shuffle(shuffled)
+            r = run(shuffled, mkt=market())
+            self.assertEqual(r.set_hash, reference.set_hash)
+            self.assertEqual([x.result_hash for x in r.results], [x.result_hash for x in reference.results])
+
+    def test_duplicates_and_aliases_fully_recorded(self) -> None:
+        f = self.facts[0].filing
+        extra = [fact(f, "Revenues", 1000, IS), fact(f, "SalesRevenueNet", 1000, IS)]
+        res = run(self.facts + extra).get("net_margin")
+        rev = next(i for i in res.inputs if i.line_item == "REVENUE")
+        self.assertEqual(len(rev.fact_ids), 3)
+        self.assertEqual(rev.agreeing_concepts, ("Revenues", "SalesRevenueNet"))
+        self.assertTrue(rev.filing_record_ids)
+
+    def test_non_finite_and_out_of_range_values_fail_closed(self) -> None:
+        for value, reason in ((D("NaN"), ReasonV1.VALUE_NOT_FINITE), (D("Infinity"), ReasonV1.VALUE_NOT_FINITE),
+                              (D("1E30"), ReasonV1.VALUE_OUT_OF_RANGE)):
+            res = run(self._replace("Revenues", as_reported_value=value)).get("net_margin")
+            self.assertEqual(res.reasons, (reason,), value)
+            self.assertIsNone(res.value)
+
+    def test_decimal_overflow_is_unavailable_not_a_crash(self) -> None:
+        facts = self._replace("NetIncomeLoss", as_reported_value=D("9E23"))
+        facts = [AvailableFilingFact(a.filing, replace(a.fact, as_reported_value=D("1E-30")))
+                 if a.fact.concept == "StockholdersEquity" else a for a in facts]
+        res = run(facts).get("roe_annual_ending_equity")
+        self.assertEqual((res.status, res.reasons), (RatioStatusV1.UNAVAILABLE, (ReasonV1.ARITHMETIC_INVALID,)))
+
+    def test_zero_or_negative_share_counts_refused(self) -> None:
+        for concept in ("EntityCommonStockSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"):
+            for value in (0, -5):
+                facts = self._replace(concept, as_reported_value=D(value))
+                r = run(facts, mkt=market())
+                target = ("ps_annual" if concept.startswith("Entity") else "net_income_per_basic_share_calculated")
+                self.assertEqual(r.get(target).reasons, (ReasonV1.SIGN_CONVENTION_VIOLATED,), (concept, value))
+
+    def test_fiscal_period_must_match_across_inputs(self) -> None:
+        other = filing(END25, AVAIL25, fid="F25x", fy=2024, fp="FY")
+        facts = [a for a in self.facts if a.fact.concept != "GrossProfit"] + [fact(other, "GrossProfit", 400, IS)]
+        self.assertEqual(run(facts).get("gross_margin").reasons, (ReasonV1.PERIOD_INCOMPATIBLE,))
+
+    def test_missing_and_invalid_inputs_fail_closed_for_every_ratio(self) -> None:
+        empty = run([])
+        for res in empty.results:
+            self.assertEqual(res.status, RatioStatusV1.UNAVAILABLE, res.ratio_id)
+            self.assertIsNone(res.value)
+        self.assertEqual(empty.evidence_tier, EvidenceTierV1.T1_RETROSPECTIVE)
+
+    def test_debt_naming_and_completeness(self) -> None:
+        r = run(self.facts, mkt=market())
+        ids = {x.ratio_id for x in r.results}
+        self.assertNotIn("debt_to_equity", ids)
+        self.assertIn("DEBT_COVERAGE_INCOMPLETE_LONG_TERM_DEBT_ONLY_NOT_TOTAL_DEBT",
+                      r.get("long_term_debt_to_equity").limitations)
+        no_stb = [a for a in self.facts if a.fact.concept != "ShortTermBorrowings"]
+        for rid in ("roic_annual_ending_capital",):
+            self.assertEqual(run(no_stb).get(rid).reasons, (ReasonV1.INPUT_MISSING,))
+        self.assertEqual(run(no_stb, mkt=market()).get("ev_ebitda_annual").reasons, (ReasonV1.EV_COMPONENT_MISSING,))
+        for rid in ("roic_annual_ending_capital", "ev_ebitda_annual"):
+            self.assertIn("OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+                          r.get(rid).limitations)
+
+    def test_calculated_basic_eps_is_not_presented_as_reported(self) -> None:
+        r = run(self.facts)
+        self.assertNotIn("eps_basic_calculated", {x.ratio_id for x in r.results})
+        calc = r.get("net_income_per_basic_share_calculated")
+        self.assertEqual(calc.origin.value, "CALCULATED")
+        self.assertIn("NOT_REPORTED_EPS", calc.limitations)
+        self.assertEqual(r.get("eps_diluted_reported").origin.value, "PUBLISHED")
 
 
 if __name__ == "__main__":
