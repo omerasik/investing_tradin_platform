@@ -30,6 +30,11 @@ const NOT_RECORDED_LABEL: Record<string, string> = {
   stop_loss: "Stop-loss", take_profit: "Take-profit", r_multiple: "R-multiple", quantity: "Quantity", fills: "Fills",
 };
 
+export async function generateMetadata({ params }: { params: Promise<{ tradeIndex: string }> }) {
+  const { tradeIndex } = await params;
+  return { title: /^\d{1,6}$/.test(tradeIndex) ? `Trade #${Number(tradeIndex)}` : "Trade" };
+}
+
 export default async function TradeDetailPage({
   params,
   searchParams,

@@ -23,6 +23,8 @@ const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a
 
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
+export const metadata = { title: "Trade Explorer" };
+
 export default async function TradeExplorerPage({
   params,
   searchParams,
