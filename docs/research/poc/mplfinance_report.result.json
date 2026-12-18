@@ -1,0 +1,17 @@
+{
+ "250": {
+  "seconds": 0.69,
+  "py_peak_mib": 5.2,
+  "png_kib": 54.0
+ },
+ "2500": {
+  "seconds": 4.81,
+  "py_peak_mib": 30.0,
+  "png_kib": 102.2
+ },
+ "10000": {
+  "seconds": 18.48,
+  "py_peak_mib": 113.4,
+  "png_kib": 93.4
+ }
+}
