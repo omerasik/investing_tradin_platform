@@ -59,6 +59,7 @@ from .operator_dashboard import (
     DataHealthAssessmentPage,
     DataHealthAssessmentView,
     EquityDrawdownView,
+    ExperimentDetailView,
     ExperimentDiscoveryPage,
     FeatureDefinitionPage,
     FeatureDefinitionView,
@@ -976,14 +977,30 @@ def build_app(
     ) -> object:
         return read_dashboard(lambda: queries.experiments(strategy_id=strategy_id, limit=limit, offset=offset))
 
+    @app.get("/operator-dashboard/experiments/{experiment_id}", response_model=ExperimentDetailView)
+    def dashboard_experiment_detail(
+        experiment_id: UUID, _: None = Depends(protected_operator),
+        queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """One experiment from PostgreSQL: identity and persisted report values; 404 when unknown."""
+        return read_dashboard(lambda: queries.experiment_detail(experiment_id=experiment_id))
+
     @app.get("/operator-dashboard/experiments/{experiment_id}/trade-ledger", response_model=TradeLedgerView)
     def dashboard_experiment_trade_ledger(
         experiment_id: UUID, limit: int = Query(default=200, ge=1, le=500),
-        offset: int = Query(default=0, ge=0, le=100_000), _: None = Depends(protected_operator),
+        offset: int = Query(default=0, ge=0, le=100_000),
+        direction: Literal["LONG", "SHORT"] | None = Query(default=None),
+        status: Literal["CLOSED", "OPEN_AT_END_OF_DATA"] | None = Query(default=None),
+        q: str | None = Query(default=None, pattern=r"^[0-9]{1,9}$"),
+        trade_index: int | None = Query(default=None, ge=0, le=1_000_000),
+        order: Literal["asc", "desc"] = Query(default="asc"),
+        _: None = Depends(protected_operator),
         queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
     ) -> object:
-        """Read-only, paged trade ledger of one experiment; NOT_RECORDED when none was materialized."""
-        return read_dashboard(lambda: queries.trade_ledger(experiment_id=experiment_id, limit=limit, offset=offset))
+        """Read-only trade ledger of one experiment: server-side filter, stable order and paging."""
+        return read_dashboard(lambda: queries.trade_ledger(
+            experiment_id=experiment_id, limit=limit, offset=offset, direction=direction, status=status,
+            query=q, trade_index=trade_index, order=order))
 
     @app.get("/operator-dashboard/experiments/{experiment_id}/equity-drawdown", response_model=EquityDrawdownView)
     def dashboard_experiment_equity_drawdown(

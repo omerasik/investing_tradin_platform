@@ -1,0 +1,140 @@
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import {
+  getEquityDrawdownSeries,
+  getExperimentDetail,
+  getTradeLedger,
+  getWorkspaceContext,
+  stateText,
+  utc,
+} from "../../../../lib/data-access";
+import { WorkspaceToolbar } from "../../../../components/workspace-toolbar";
+import { Panel, StateNotice, TechnicalDetails } from "../../../../components/ui/panel";
+import { KeyValueGrid } from "../../../../components/key-value-grid";
+import { EquityDrawdownChart } from "../../../../components/trade-explorer/equity-drawdown-chart";
+import { LedgerSection } from "../../../../components/trade-explorer/ledger-section";
+import { EvidenceProblem, ExplorerBreadcrumb, TierBanner } from "../../../../components/trade-explorer/explorer-parts";
+import { ledgerHref, parseExplorerQuery } from "../../../../lib/trade-explorer";
+
+export const dynamic = "force-dynamic";
+
+const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+export default async function TradeExplorerPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ experimentId: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { experimentId } = await params;
+  if (!UUID.test(experimentId)) notFound();
+  const { query, notices } = parseExplorerQuery((await searchParams) ?? {});
+  const here = ledgerHref(experimentId, query);
+
+  const ctx = await getWorkspaceContext();
+  const [detail, ledger, equity] = await Promise.all([
+    getExperimentDetail(ctx, { experimentId }),
+    getTradeLedger(ctx, { experimentId, query }),
+    getEquityDrawdownSeries(ctx, { experimentId }),
+  ]);
+  if (detail.state === "EMPTY") notFound();
+  const experiment = detail.state === "AVAILABLE" ? detail.value : undefined;
+  const ledgerPage = ledger.state === "AVAILABLE" ? ledger.value : undefined;
+  const summary = equity.state === "AVAILABLE" ? equity.value.first.summary : undefined;
+  const classification = experiment?.evidence_classification ?? ledgerPage?.evidence_classification ?? "UNAVAILABLE";
+
+  return (
+    <div className="workspace-container" data-testid="trade-explorer">
+      <ExplorerBreadcrumb steps={[
+        { label: "Strategy Lab", href: "/strategy-lab" },
+        { label: "Backtest results", href: `/backtests?selected=${experimentId}` },
+        { label: "Trade ledger" },
+      ]} />
+      <WorkspaceToolbar
+        title="Trade Explorer"
+        subtitle="Recorded trades, equity and drawdown of one backtest. Read-only research evidence: nothing here is a fill, an order or a recommendation."
+        status={ledger.state === "AVAILABLE" ? ledger.value.state : ledger.state}
+        asOf={ctx.evidenceTime}
+      />
+
+      {notices.length > 0 ? (
+        <StateNotice tone="warning" title="Some filters were ignored" role="note" className="mb-4">
+          <ul className="m-0 list-disc pl-4">{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul>
+        </StateNotice>
+      ) : null}
+
+      {experiment || ledgerPage ? (
+        <TierBanner
+          classification={classification}
+          tier={ledgerPage?.evidence_tier ?? (equity.state === "AVAILABLE" ? equity.value.first.evidence_tier : null)}
+          ceiling={ledgerPage?.claim_ceiling ?? null}
+          claim={ledgerPage?.claim ?? null}
+        />
+      ) : null}
+
+      {detail.state === "AVAILABLE" ? (
+        <Panel as="section" className="mb-4" title="Experiment" aria-label="Experiment identity" bodyClassName="p-0">
+          <KeyValueGrid columns={3} items={[
+            { key: "strategy", label: "Strategy version", value: experiment!.strategy_version },
+            { key: "dataset", label: "Dataset version", value: experiment!.dataset_version },
+            { key: "cost", label: "Cost model", value: experiment!.cost_model_version },
+            { key: "instrument", label: "Instrument", value: ledgerPage?.instrument_id ?? "UNAVAILABLE" },
+            { key: "bars", label: "Bars", value: ledgerPage?.bar_count ?? "UNAVAILABLE" },
+            { key: "window", label: "First → last bar", value: ledgerPage?.first_bar_at ? `${utc(ledgerPage.first_bar_at)} → ${utc(ledgerPage.last_bar_at)}` : "UNAVAILABLE" },
+          ]} />
+        </Panel>
+      ) : (
+        <div className="mb-4"><EvidenceProblem title="Experiment detail unavailable" result={detail} retryHref={here} /></div>
+      )}
+
+      <Panel as="section" className="mb-4" aria-label="Equity and drawdown" title="Equity and drawdown"
+        description="Simulated strategy equity marked at every bar close (open exposure included), the closed-trade realized balance (not mark-to-market) and drawdown from the declared bar-close series.">
+        {equity.state === "AVAILABLE" ? (
+          <>
+            <EquityDrawdownChart
+              points={equity.value.points}
+              title={`Equity and drawdown by bar index, ${equity.value.points.length} bars, evidence tier ${equity.value.first.evidence_tier ?? "unavailable"}`}
+            />
+            <KeyValueGrid columns={4} items={[
+              { key: "max-dd", label: "Max drawdown", value: String(summary?.max_drawdown ?? "UNAVAILABLE") },
+              { key: "peak", label: "Peak → trough (bar)", value: `${summary?.peak_bar_index ?? "?"} → ${summary?.trough_bar_index ?? "?"}` },
+              { key: "recovered", label: "Recovered at bar", value: summary?.recovered_at_bar_index == null ? "Not recovered in this series" : String(summary.recovered_at_bar_index) },
+              { key: "final-eq", label: "Final strategy equity", value: String(summary?.final_strategy_equity ?? "UNAVAILABLE") },
+              { key: "final-real", label: "Final realized balance (closed trades only)", value: String(summary?.final_realized_balance ?? "UNAVAILABLE") },
+              { key: "open", label: "Open exposure at end", value: summary?.open_exposure_at_end === true ? "Yes (in equity, not in realized balance)" : summary?.open_exposure_at_end === false ? "No" : "UNAVAILABLE" },
+              { key: "freq", label: "Valuation frequency", value: equity.value.first.valuation_frequency ?? "UNAVAILABLE" },
+              { key: "intra", label: "Intraperiod risk", value: equity.value.first.intraperiod_risk.state ?? "UNAVAILABLE" },
+            ]} />
+            <TechnicalDetails summary="Limitations and reconciliation">
+              <ul className="m-0 list-disc pl-4 text-xs">{equity.value.first.limitations.map((text) => <li key={text}>{text}</li>)}</ul>
+              <p className="mt-2 text-2xs">Intraperiod risk: {equity.value.first.intraperiod_risk.reason ?? "UNAVAILABLE"}</p>
+              <p className="text-2xs">Bar timestamps: {equity.value.first.bar_timestamps.reason ?? "UNAVAILABLE"}</p>
+              <p className="num text-2xs">Content hash {equity.value.first.content_hash}</p>
+              <pre className="num m-0 overflow-x-auto text-2xs">{JSON.stringify(equity.value.first.reconciliation, null, 2)}</pre>
+            </TechnicalDetails>
+          </>
+        ) : (
+          <EvidenceProblem
+            title="Equity and drawdown unavailable"
+            result={equity}
+            reason={equity.state === "EMPTY" ? `UNAVAILABLE: ${equity.detail}` : stateText(equity)}
+            retryHref={here}
+          />
+        )}
+      </Panel>
+
+      <Panel as="section" aria-label="Trade ledger" title="Trade ledger" actions={ledgerPage ? <span className="badge tabular-num">{ledgerPage.trade_count} trades</span> : null}
+        description="One row per maximal run of constant non-zero exposure. Stop, target, R-multiple, quantity and fills are not recorded by this execution model.">
+        {ledger.state === "AVAILABLE" ? (
+          <LedgerSection experimentId={experimentId} query={query} ledger={ledger.value} />
+        ) : (
+          <EvidenceProblem title="Trade ledger unavailable" result={ledger} retryHref={here} />
+        )}
+        <p className="mt-3 text-2xs text-fg-subtle">
+          <Link href={`/backtests?selected=${experimentId}`} className="text-accent-fg hover:underline">&larr; Back to backtest results</Link>
+        </p>
+      </Panel>
+    </div>
+  );
+}
