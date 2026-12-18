@@ -65,9 +65,11 @@ export default async function TradeDetailPage({
       const timeframe = series ? PREFERRED_TIMEFRAMES.find((t) => series.timeframes.includes(t) && (CHART_TIMEFRAMES as readonly string[]).includes(t)) : undefined;
       if (!series || !timeframe) {
         chartNote = "Chart bars are unavailable for this dataset: no catalogued bar series carries this experiment's dataset identity. The ledger's recorded times and prices are shown without a chart; nothing is substituted from another dataset.";
+      } else if (Number.isNaN(Date.parse(trade.exit_at ?? trade.last_held_bar_at))) {
+        chartNote = "Chart bars unavailable: the ledger's recorded trade time is not a valid instant, so no chart window is derived.";
       } else {
         const lastInstant = Date.parse(trade.exit_at ?? trade.last_held_bar_at);
-        const end = new Date((Number.isNaN(lastInstant) ? Date.now() : lastInstant) + 3 * DAY_MS).toISOString().replace(/\.\d{3}Z$/, "Z");
+        const end = new Date(lastInstant + 3 * DAY_MS).toISOString().replace(/\.\d{3}Z$/, "Z");
         const served = await getChartCandles(ctx, { manifestHash: series.manifest_hash, timeframe, end, limit: 300 });
         if (served.state !== "AVAILABLE" || served.value.state !== "AVAILABLE") {
           chartNote = `Chart bars unavailable: ${served.state === "AVAILABLE" ? "the series reports UNAVAILABLE" : served.detail}.`;
