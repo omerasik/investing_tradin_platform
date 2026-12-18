@@ -36,7 +36,7 @@ export default async function TradeDetailPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { experimentId, tradeIndex: rawIndex } = await params;
-  if (!UUID.test(experimentId) || !/^[0-9]{1,7}$/.test(rawIndex)) notFound();
+  if (!UUID.test(experimentId) || !/^[0-9]{1,6}$/.test(rawIndex)) notFound();
   const tradeIndex = Number(rawIndex);
   const { query } = parseExplorerQuery((await searchParams) ?? {});
   const back = ledgerHref(experimentId, query);

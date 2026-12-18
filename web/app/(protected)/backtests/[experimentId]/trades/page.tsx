@@ -102,7 +102,7 @@ export default async function TradeExplorerPage({
               { key: "recovered", label: "Recovered at bar", value: summary?.recovered_at_bar_index == null ? "Not recovered in this series" : String(summary.recovered_at_bar_index) },
               { key: "final-eq", label: "Final strategy equity", value: String(summary?.final_strategy_equity ?? "UNAVAILABLE") },
               { key: "final-real", label: "Final realized balance (closed trades only)", value: String(summary?.final_realized_balance ?? "UNAVAILABLE") },
-              { key: "open", label: "Open exposure at end", value: summary?.open_exposure_at_end === true ? "Yes (in equity, not in realized balance)" : "No" },
+              { key: "open", label: "Open exposure at end", value: summary?.open_exposure_at_end === true ? "Yes (in equity, not in realized balance)" : summary?.open_exposure_at_end === false ? "No" : "UNAVAILABLE" },
               { key: "freq", label: "Valuation frequency", value: equity.value.first.valuation_frequency ?? "UNAVAILABLE" },
               { key: "intra", label: "Intraperiod risk", value: equity.value.first.intraperiod_risk.state ?? "UNAVAILABLE" },
             ]} />
