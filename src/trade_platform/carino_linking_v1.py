@@ -7,12 +7,14 @@ effects must not simply be summed across periods; this module is the supported w
 
 Method (Carino, 1999), pinned by ``tests/test_carino_linking_v1.py``:
 
-* per period ``k_t = (ln(1 + Rp_t) - ln(1 + Rb_t)) / (Rp_t - Rb_t)``, or ``1 / (1 + Rp_t)`` when
-  ``Rp_t == Rb_t``; the same formula on the compounded returns gives ``K``;
+* per period ``k_t = (ln(1 + Rp_t) - ln(1 + Rb_t)) / (Rp_t - Rb_t)``, or the continuous limit
+  ``1 / (1 + (Rp_t + Rb_t) / 2)`` when ``|Rp_t - Rb_t| < 1E-30`` (an exact tie and rounding-noise
+  ties, e.g. from weight renormalisation, are therefore treated alike; the limit's error is
+  O(difference^2)); the same formula on the compounded returns gives ``K``;
 * every segment effect of period ``t`` is scaled by ``k_t / K`` and summed over periods;
 * because ``sum_t (ln(1 + Rp_t) - ln(1 + Rb_t)) = ln(1 + Rp) - ln(1 + Rb)`` the scaled effects
-  telescope to ``Rp - Rb`` (verified on unrounded values with a 1E-30 tolerance, refused
-  otherwise); ``ln`` is evaluated in the module's 60-digit context;
+  telescope to ``Rp - Rb`` (verified on unrounded values with a 1E-30 tolerance relative to
+  ``max(1, |Rp|, |Rb|)``, refused otherwise); ``ln`` is evaluated in the module's 60-digit context;
 * the segment set must be identical in every period (use zero weights for an absent segment), the
   period dates strictly increase, and each period is validated exactly as in ``attribution_v1``.
 
@@ -48,7 +50,8 @@ CALCULATION_VERSION = "carino-linked-brinson-fachler-v1"
 _QUANTUM = Decimal("1E-8")
 _ZERO = Decimal(0)
 _ONE = Decimal(1)
-_LINK_TOLERANCE = Decimal("1E-30")
+_LINK_TOLERANCE = Decimal("1E-30")  # relative to max(1, |Rp|, |Rb|)
+_EQUAL_TOLERANCE = Decimal("1E-30")
 _MAX_PERIODS = 2_000
 _MAX_SEGMENTS = 500
 _ARITH = Context(
@@ -110,8 +113,8 @@ def _q(value: Decimal) -> Decimal:
 
 
 def _link_coefficient(r_p: Decimal, r_b: Decimal) -> Decimal:
-    if r_p == r_b:
-        return _ONE / (_ONE + r_p)
+    if abs(r_p - r_b) < _EQUAL_TOLERANCE:
+        return _ONE / (_ONE + (r_p + r_b) / 2)
     return ((_ONE + r_p).ln() - (_ONE + r_b).ln()) / (r_p - r_b)
 
 
@@ -133,7 +136,7 @@ def compute_carino_linked_attribution_v1(periods: Sequence[PeriodInputV1]) -> Li
         except AttributionError as error:
             raise CarinoLinkingError(f"period_{error}") from None
         if len(rows) > _MAX_SEGMENTS:
-            raise CarinoLinkingError("segments_required")
+            raise CarinoLinkingError("segments_too_many")
         row_ids = tuple(r[0] for r in rows)
         if ids is None:
             ids = row_ids
@@ -168,7 +171,7 @@ def compute_carino_linked_attribution_v1(periods: Sequence[PeriodInputV1]) -> Li
                     sel[i] += scale * s
                     inter[i] += scale * x
             gap = abs(sum((alloc[i] + sel[i] + inter[i] for i in ids), _ZERO) - (total_p - total_b))
-            if gap > _LINK_TOLERANCE:
+            if gap > _LINK_TOLERANCE * max(_ONE, abs(total_p), abs(total_b)):
                 raise CarinoLinkingError("linking_identity_violated")
             segments = tuple(
                 LinkedSegmentEffectV1(i, _q(alloc[i]), _q(sel[i]), _q(inter[i]), _q(alloc[i] + sel[i] + inter[i])) for i in ids
