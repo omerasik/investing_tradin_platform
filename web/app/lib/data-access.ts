@@ -24,6 +24,12 @@ import {
 } from "../operator-contracts";
 
 import {
+  performanceBackendQuery,
+  validatePerformanceView,
+  type PerformanceAssumptions,
+  type PerformanceView,
+} from "./performance-analytics";
+import {
   MAX_EQUITY_PAGES,
   assembleEquitySeries,
   ledgerBackendQuery,
@@ -1606,6 +1612,22 @@ export async function getEquityDrawdownSeries(
       : { state: "ERROR", detail: `Equity evidence refused: ${assembled.reason}` };
   }
   return { state: "AVAILABLE", value: { points: assembled.points, first: assembled.first } };
+}
+
+/** Read-only performance analytics of one experiment; a body that breaks the contract is refused, never partially shown. */
+export async function getPerformanceAnalytics(
+  ctx: WorkspaceContext,
+  params: { experimentId: string; assumptions: PerformanceAssumptions | null },
+): Promise<EvidenceResult<PerformanceView>> {
+  const query = performanceBackendQuery(params.assumptions);
+  const result = await readEvidence<unknown>(
+    authorityUrl(ctx.origin, `/operator-dashboard/experiments/${encodeURIComponent(params.experimentId)}/performance${query ? `?${query}` : ""}`),
+    Boolean(UUID_PATTERN.test(params.experimentId) && ctx.protectedApi),
+    "Performance analytics are unavailable.",
+  );
+  if (result.state !== "AVAILABLE") return result;
+  const checked = validatePerformanceView(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.view } : { state: "ERROR", detail: `Performance evidence refused: ${checked.reason}` };
 }
 
 export async function getExperimentDiscovery(

@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   getEquityDrawdownSeries,
   getExperimentDetail,
+  getPerformanceAnalytics,
   getTradeLedger,
   getWorkspaceContext,
   stateText,
@@ -15,7 +16,9 @@ import { LedgerSection } from "../../../../components/trade-explorer/ledger-sect
 import { EvidenceProblem, ExplorerBreadcrumb, TierBanner } from "../../../../components/trade-explorer/explorer-parts";
 import { ExactValue, ExactValuesDetails } from "../../../../components/trade-explorer/exact-value";
 import { Timestamp } from "../../../../components/trade-explorer/timestamp";
-import { ledgerHref, parseExplorerQuery } from "../../../../lib/trade-explorer";
+import { PerformanceWorkspace } from "../../../../components/trade-explorer/performance/performance-workspace";
+import { parsePerformanceQuery } from "../../../../lib/performance-analytics";
+import { explorerSearch, ledgerHref, parseExplorerQuery } from "../../../../lib/trade-explorer";
 
 export const dynamic = "force-dynamic";
 
@@ -34,14 +37,18 @@ export default async function TradeExplorerPage({
 }) {
   const { experimentId } = await params;
   if (!UUID.test(experimentId)) notFound();
-  const { query, notices } = parseExplorerQuery((await searchParams) ?? {});
+  const rawSearch = (await searchParams) ?? {};
+  const { query, notices: ledgerNotices } = parseExplorerQuery(rawSearch);
+  const { assumptions, notices: performanceNotices } = parsePerformanceQuery(rawSearch);
+  const notices = [...ledgerNotices, ...performanceNotices];
   const here = ledgerHref(experimentId, query);
 
   const ctx = await getWorkspaceContext();
-  const [detail, ledger, equity] = await Promise.all([
+  const [detail, ledger, equity, performance] = await Promise.all([
     getExperimentDetail(ctx, { experimentId }),
     getTradeLedger(ctx, { experimentId, query }),
     getEquityDrawdownSeries(ctx, { experimentId }),
+    getPerformanceAnalytics(ctx, { experimentId, assumptions }),
   ]);
   if (detail.state === "EMPTY") notFound();
   const experiment = detail.state === "AVAILABLE" ? detail.value : undefined;
@@ -134,6 +141,19 @@ export default async function TradeExplorerPage({
             reason={equity.state === "EMPTY" ? `UNAVAILABLE: ${equity.detail}` : stateText(equity)}
             retryHref={here}
           />
+        )}
+      </Panel>
+
+      <Panel as="section" className="mb-4" id="performance" aria-label="Performance analytics" title="Performance analytics"
+        description="Drawdown episodes, rolling Sharpe, Sortino and volatility, and calendar returns of this backtest, computed server-side from the persisted evidence. Research evidence only: nothing here is a recommendation or execution authority.">
+        {performance.state === "AVAILABLE" ? (
+          <PerformanceWorkspace
+            view={performance.value} assumptions={assumptions}
+            formAction={`/backtests/${experimentId}/trades#performance-rolling`}
+            formHidden={Object.fromEntries(new URLSearchParams(explorerSearch(query)))}
+          />
+        ) : (
+          <EvidenceProblem title="Performance analytics unavailable" result={performance} retryHref={here} />
         )}
       </Panel>
 

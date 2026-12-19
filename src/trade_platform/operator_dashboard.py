@@ -43,6 +43,11 @@ from .instrument_chart_v1 import (
     list_chart_series_v1,
 )
 from .opportunity_review_v1 import OpportunityReviewPage, read_opportunity_review_v1
+from .performance_analytics_view_v1 import (
+    build_performance_view_v1,
+    parse_assumptions_v1,
+    performance_unavailable_view_v1,
+)
 from .persistence import PostgresDatabase
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage, read_pit_evidence_coverage_v1
 from .real_market_data_provenance_v1 import (
@@ -194,6 +199,27 @@ class EquityDrawdownView(BaseModel):
     reconciliation: dict[str, Any] = {}
     series: list[dict[str, Any]] = []
     page: PageInfo
+
+
+class PerformanceAnalyticsView(BaseModel):
+    """Read-only performance analytics of one experiment; every section states its own evidence state."""
+
+    schema_version: str
+    state: Literal["AVAILABLE", "UNAVAILABLE"]
+    experiment_id: UUID
+    evidence_classification: str
+    reason: str | None = None
+    content_hash: str | None = None
+    evidence: dict[str, Any] = {}
+    time_mapping: dict[str, Any] = {}
+    sections: dict[str, str] = {}
+    drawdown: dict[str, Any] = {}
+    rolling: dict[str, Any] = {}
+    calendar: dict[str, Any] = {}
+    benchmark: dict[str, Any] = {}
+    assumptions: list[str] = []
+    definitions: dict[str, str] = {}
+    limitations: list[str] = []
 
 
 class TradeLedgerTradeView(BaseModel):
@@ -1929,6 +1955,62 @@ class PostgresOperatorDashboardQueries:
                       and key != "experiment_id"}
             return EquityDrawdownView(experiment_id=experiment_id, evidence_classification=classification,
                                       series=selected, page=page, **fields)
+        return self._read(operation)
+
+    def performance(
+        self, *, experiment_id: UUID, window_length: int | None, periods_per_year: int | None,
+        risk_free_per_period: str | None,
+    ) -> PerformanceAnalyticsView:
+        """Performance analytics derived on read from the reconciled equity evidence and the sealed dataset times."""
+        parse_assumptions_v1(window_length, periods_per_year, risk_free_per_period)  # malformed -> ValueError -> 422
+
+        def operation(cursor: _Cursor) -> PerformanceAnalyticsView:
+            cursor.execute(
+                "SELECT dv.version,ds.provider,e.report->'vector_result' FROM research_experiments e "
+                "JOIN dataset_versions dv USING(dataset_version_id) JOIN datasets ds ON ds.dataset_id=dv.dataset_id "
+                "WHERE e.experiment_id=%s", (experiment_id,),
+            )
+            experiment = cursor.fetchone()
+            if experiment is None:
+                raise DashboardObjectNotFound("experiment_not_found")
+            synthetic, real_verified, complete = _provenance_flags(str(experiment[1]), str(experiment[0]))
+            classification = classify_research_evidence(
+                synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete,
+            )
+
+            def unavailable(reason: str) -> PerformanceAnalyticsView:
+                return PerformanceAnalyticsView(experiment_id=experiment_id, evidence_classification=classification,
+                                                **performance_unavailable_view_v1(reason))
+            ledger = load_ledger_v1(
+                cursor, BY_EXPERIMENT_SQL,
+                (experiment_id, TRADE_LEDGER_CALCULATION_VERSION_V1, TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1),
+            )
+            if ledger is None:
+                return unavailable("NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+            try:
+                vector = PersistedVectorResultV1.from_wire(experiment[2])
+                evidence = build_equity_drawdown_v1(ledger, vector)
+            except EquityEvidenceError as error:
+                return unavailable(f"EQUITY_EVIDENCE_REFUSED:{error}")
+            # Sealed dataset members of this experiment's dataset for the ledger's instrument: validated OHLCV event
+            # times only. Duplicated times (revisions) are returned as duplicates so the mapping refuses them.
+            cursor.execute(
+                "SELECT r.event_at FROM historical_dataset_members m "
+                "JOIN historical_dataset_versions d ON d.dataset_version_id=m.dataset_version_id "
+                "JOIN historical_normalized_observations n ON n.normalized_observation_id=m.normalized_observation_id "
+                "JOIN historical_raw_observations r ON r.raw_observation_id=n.raw_observation_id "
+                "WHERE d.dataset_version_id=%s AND d.status='SEALED' AND n.instrument_id=%s "
+                "AND n.quality_status='VALIDATED' AND r.observation_kind='OHLCV' "
+                "ORDER BY r.event_at LIMIT %s",
+                (ledger.dataset_version_id, ledger.instrument_id, ledger.bar_count + 1),
+            )
+            observed = [row[0] for row in cursor.fetchall()]
+            payload = build_performance_view_v1(
+                evidence=evidence, ledger=ledger, vector=vector, observed_bar_times=observed,
+                window_length=window_length, periods_per_year=periods_per_year,
+                risk_free_per_period=risk_free_per_period,
+            )
+            return PerformanceAnalyticsView(experiment_id=experiment_id, evidence_classification=classification, **payload)
         return self._read(operation)
 
     def experiments(self, *, strategy_id: UUID | None, limit: int, offset: int) -> ExperimentDiscoveryPage:

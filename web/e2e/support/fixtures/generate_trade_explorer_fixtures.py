@@ -20,6 +20,7 @@ from trade_platform.backtest_equity_drawdown_v1 import (
 )
 from trade_platform.backtest_trade_ledger_v1 import AggregateExpectationV1, build_trade_ledger_v1, ledger_view_v1
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
+from trade_platform.performance_analytics_view_v1 import build_performance_view_v1, performance_unavailable_view_v1
 from trade_platform.research import CostModel, run_vectorized_backtest
 
 OUT = Path(__file__).parent
@@ -45,6 +46,29 @@ vector = {"period_returns": [str(x) for x in result.period_returns], "equity_cur
           "max_drawdown": str(result.max_drawdown)}
 equity = equity_drawdown_view_v1(build_equity_drawdown_v1(ledger, PersistedVectorResultV1.from_wire(vector)))
 view = ledger_view_v1(ledger)
+evidence = build_equity_drawdown_v1(ledger, PersistedVectorResultV1.from_wire(vector))
+persisted = PersistedVectorResultV1.from_wire(vector)
+
+
+def performance(observed, window=None, ppy=None, rf=None):
+    return {**build_performance_view_v1(
+        evidence=evidence, ledger=ledger, vector=persisted, observed_bar_times=observed, window_length=window,
+        periods_per_year=ppy, risk_free_per_period=rf), "experiment_id": str(EXPERIMENT),
+        "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY"}
+
+
+# Real build_performance_view_v1 output: the sealed bar times reproduce the ledger, a gap-free daily grid.
+perf_fixtures = {
+    "bare": performance(times),
+    "30-365-0.0001": performance(times, 30, 365, "0.0001"),
+    "60-365-0": performance(times, 60, 365, "0"),
+    "no-times": performance([], 30, 365, "0.0001"),
+}
+perf_fixtures["unavailable"] = {
+    **performance(times), **performance_unavailable_view_v1("NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT"),
+    "experiment_id": "55555555-5555-4555-8555-555555555555",
+    "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+}
 
 candles = []
 for index, close in enumerate(closes):
@@ -68,4 +92,5 @@ for index, close in enumerate(closes):
     "report": {"total_return": str(result.total_return), "max_drawdown": str(result.max_drawdown), "turnover": str(result.turnover)},
     "trade_ledger_materialized": True,
 }, indent=1, sort_keys=True))
+(OUT / "trade-explorer.performance.json").write_text(json.dumps(perf_fixtures, indent=1, sort_keys=True))
 print(f"trades={len(ledger.trades)} bars={BARS}")

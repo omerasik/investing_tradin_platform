@@ -7,7 +7,7 @@ const viewToken = "review-stub-view-token"; // pragma: allowlist secret
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /(evidence-review|trade-explorer)\.spec\.ts/,
+  testMatch: /(evidence-review|trade-explorer|performance-analytics)\.spec\.ts/,
   timeout: 30_000,
   fullyParallel: false,
   workers: 1,
