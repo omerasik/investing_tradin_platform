@@ -118,12 +118,15 @@ def _q(value: Decimal) -> Decimal:
     return abs(quantized) if quantized.is_zero() else quantized
 
 
-def compute_brinson_fachler_v1(segments: Sequence[SegmentInputV1]) -> AttributionV1:
-    """Single-period Brinson-Fachler attribution; raises ``AttributionError`` on any invalid input."""
+RowsV1 = list[tuple[str, Decimal, Decimal, Decimal, Decimal]]
+
+
+def validate_segments_v1(segments: Sequence[SegmentInputV1]) -> RowsV1:
+    """Validated, id-sorted ``(id, wp, wb, rp, rb)`` rows; raises ``AttributionError``."""
     if not isinstance(segments, (tuple, list)) or not segments or len(segments) > _MAX_SEGMENTS:
         raise AttributionError("segments_required")
     seen: set[str] = set()
-    rows: list[tuple[str, Decimal, Decimal, Decimal, Decimal]] = []
+    rows: RowsV1 = []
     for seg in sorted(segments, key=lambda s: str(getattr(s, "segment_id", ""))):
         if not isinstance(seg, SegmentInputV1) or not isinstance(seg.segment_id, str) or not _SLUG.match(seg.segment_id):
             raise AttributionError("segment_invalid")
@@ -142,24 +145,39 @@ def compute_brinson_fachler_v1(segments: Sequence[SegmentInputV1]) -> Attributio
             else:
                 rets.append(_decimal(value, name, low=Decimal(-1), high=_MAX_RETURN, low_inclusive=False))
         rows.append((seg.segment_id, wp, wb, rets[0], rets[1]))
+    return rows
+
+
+def exact_effects_v1(rows: RowsV1) -> tuple[list[tuple[str, Decimal, Decimal, Decimal]], Decimal, Decimal]:
+    """Unrounded ``(id, allocation, selection, interaction)`` rows plus ``(Rp, Rb)``.
+
+    Must be called inside ``localcontext(_ARITH)``; raises ``AttributionError`` on any violation.
+    """
+    if abs(sum((r[1] for r in rows), _ZERO) - _ONE) > _WEIGHT_TOLERANCE:
+        raise AttributionError("portfolio_weights_must_sum_to_one")
+    if abs(sum((r[2] for r in rows), _ZERO) - _ONE) > _WEIGHT_TOLERANCE:
+        raise AttributionError("benchmark_weights_must_sum_to_one")
+    # Normalise the (tolerated) residual so the exact identity holds on the weights used.
+    sum_p = sum((r[1] for r in rows), _ZERO)
+    sum_b = sum((r[2] for r in rows), _ZERO)
+    rows = [(i, wp / sum_p, wb / sum_b, rp, rb) for i, wp, wb, rp, rb in rows]
+    r_p = sum((wp * rp for _, wp, _, rp, _ in rows), _ZERO)
+    r_b = sum((wb * rb for _, _, wb, _, rb in rows), _ZERO)
+    raw = []
+    for i, wp, wb, rp, rb in rows:
+        raw.append((i, (wp - wb) * (rb - r_b), wb * (rp - rb), (wp - wb) * (rp - rb)))
+    identity_gap = abs(sum((a + s + x for _, a, s, x in raw), _ZERO) - (r_p - r_b))
+    if identity_gap > _IDENTITY_TOLERANCE:
+        raise AttributionError("attribution_identity_violated")
+    return raw, r_p, r_b
+
+
+def compute_brinson_fachler_v1(segments: Sequence[SegmentInputV1]) -> AttributionV1:
+    """Single-period Brinson-Fachler attribution; raises ``AttributionError`` on any invalid input."""
+    rows = validate_segments_v1(segments)
     with localcontext(_ARITH):
         try:
-            if abs(sum((r[1] for r in rows), _ZERO) - _ONE) > _WEIGHT_TOLERANCE:
-                raise AttributionError("portfolio_weights_must_sum_to_one")
-            if abs(sum((r[2] for r in rows), _ZERO) - _ONE) > _WEIGHT_TOLERANCE:
-                raise AttributionError("benchmark_weights_must_sum_to_one")
-            # Normalise the (tolerated) residual so the exact identity holds on the weights used.
-            sum_p = sum((r[1] for r in rows), _ZERO)
-            sum_b = sum((r[2] for r in rows), _ZERO)
-            rows = [(i, wp / sum_p, wb / sum_b, rp, rb) for i, wp, wb, rp, rb in rows]
-            r_p = sum((wp * rp for _, wp, _, rp, _ in rows), _ZERO)
-            r_b = sum((wb * rb for _, _, wb, _, rb in rows), _ZERO)
-            raw = []
-            for i, wp, wb, rp, rb in rows:
-                raw.append((i, (wp - wb) * (rb - r_b), wb * (rp - rb), (wp - wb) * (rp - rb)))
-            identity_gap = abs(sum((a + s + x for _, a, s, x in raw), _ZERO) - (r_p - r_b))
-            if identity_gap > _IDENTITY_TOLERANCE:
-                raise AttributionError("attribution_identity_violated")
+            raw, r_p, r_b = exact_effects_v1(rows)
             effects = tuple(
                 SegmentEffectV1(i, _q(a), _q(s), _q(x), _q(a + s + x)) for i, a, s, x in raw
             )
