@@ -74,6 +74,7 @@ from .operator_dashboard import (
     PaperOrderDiscoveryPage,
     PaperOrderView,
     PaperReconciliationView,
+    PerformanceAnalyticsView,
     PortfolioConstructionDiscoveryPage,
     PortfolioConstructionView,
     PostgresOperatorDashboardQueries,
@@ -90,6 +91,7 @@ from .operator_dashboard import (
 )
 from .opportunity_review_v1 import OpportunityReviewPage
 from .paper_oms import PaperOmsError, SQLitePaperOms
+from .performance_analytics_view_v1 import parse_assumptions_v1
 from .persistence import PersistenceTarget
 from .pit_evidence_coverage_v1 import FAMILIES_V1 as PIT_COVERAGE_FAMILIES
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage
@@ -1010,6 +1012,25 @@ def build_app(
     ) -> object:
         """Read-only, paged, reconciled equity and drawdown evidence; UNAVAILABLE with a reason otherwise."""
         return read_dashboard(lambda: queries.equity_drawdown(experiment_id=experiment_id, limit=limit, offset=offset))
+
+    @app.get("/operator-dashboard/experiments/{experiment_id}/performance", response_model=PerformanceAnalyticsView)
+    def dashboard_experiment_performance(
+        experiment_id: UUID, window_length: int | None = Query(default=None, ge=2, le=1000),
+        periods_per_year: int | None = Query(default=None, ge=1, le=1000),
+        risk_free_per_period: str | None = Query(default=None, min_length=1, max_length=40, pattern=r"^[0-9]+(\.[0-9]{1,18})?$"),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Read-only performance analytics (drawdown, rolling, calendar); each section states its evidence state.
+
+        Window, periods per year and the per-period risk-free rate are explicit caller assumptions with no default.
+        """
+        try:
+            parse_assumptions_v1(window_length, periods_per_year, risk_free_per_period)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        return read_dashboard(lambda: queries.performance(
+            experiment_id=experiment_id, window_length=window_length, periods_per_year=periods_per_year,
+            risk_free_per_period=risk_free_per_period))
 
     @app.get("/operator-dashboard/investment-theses", response_model=InvestmentThesisDiscoveryPage)
     def dashboard_investment_theses(

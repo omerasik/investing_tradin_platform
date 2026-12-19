@@ -1,0 +1,190 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  EXPLORER_EXPERIMENT, EXPLORER_EXPERIMENT_NO_LEDGER, EXPLORER_EXPERIMENT_NO_TIMES, startStubApi, type StubApi,
+} from "./support/review-stub-api";
+
+// Performance Analytics inside the Trade Explorer against the stub of the protected API. The fixtures are real
+// build_performance_view_v1 output (drawdown_analytics_v1, rolling_analytics_v1, calendar_analytics_v1), so the
+// browser exercises the real contract and every displayed number is compared with the server's exact text.
+
+const viewToken = "review-stub-view-token"; // pragma: allowlist secret
+const FIXTURE = JSON.parse(readFileSync(join(__dirname, "support", "fixtures", "trade-explorer.performance.json"), "utf8"));
+const WITH = FIXTURE["30-365-0.0001"];
+const BASE = `/backtests/${EXPLORER_EXPERIMENT}/trades`;
+const RUN = "pa_window=30&pa_ppy=365&pa_rf=0.0001";
+const SCREENSHOTS = "test-results/performance-analytics-screens";
+
+let stub: StubApi;
+test.beforeAll(async () => {
+  stub = await startStubApi();
+  mkdirSync(SCREENSHOTS, { recursive: true });
+});
+test.afterAll(async () => {
+  await stub.close();
+});
+test.beforeEach(() => {
+  stub.setMode("populated");
+  stub.setChartMatches(true);
+});
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Operator Access Credential").fill(viewToken);
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+}
+
+async function expectAccessible(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+}
+
+test("drawdown episodes, status and reconciliation with the equity view and the server's exact text", async ({ page }) => {
+  await signIn(page);
+  await page.goto(BASE);
+  const workspace = page.getByTestId("performance-workspace");
+  await expect(workspace).toBeVisible();
+  const status = page.getByTestId("performance-status");
+  await expect(status).toContainText("Time mapping");
+  await expect(status.locator('[data-status="VERIFIED"]')).toHaveCount(1);
+  await expect(status.locator('[data-status="UNAVAILABLE"]')).toHaveCount(2); // rolling (no assumptions) and benchmark
+  // one row per C6 episode, exact depth text taken from the server
+  const rows = page.getByTestId("episode-row");
+  await expect(rows).toHaveCount(WITH.drawdown.episodes.length);
+  const first = WITH.drawdown.episodes[0];
+  await expect(rows.first().locator("[data-exact]").first()).toHaveAttribute("data-exact", first.depth);
+  await expect(rows.first()).toContainText(first.peak_date);
+  expect(first.recovered).toBe(false);
+  await expect(rows.first()).toContainText("Open");
+  await expect(rows.first()).toContainText(`≥ ${first.periods_underwater}`);
+  // the performance max drawdown reconciles to the equity panel's within the reconciliation tolerance
+  const performance = await page.getByTestId("drawdown-summary").locator("[data-exact]").first().getAttribute("data-exact");
+  expect(performance).toBe(WITH.drawdown.summary.max_drawdown);
+  const equity = await page.locator('[aria-label="Equity and drawdown"] [data-exact]').first().getAttribute("data-exact");
+  expect(Math.abs(Number(performance) - Number(equity))).toBeLessThanOrEqual(1e-8);
+});
+
+test("rolling analytics need the reader's assumptions and are never pre-selected", async ({ page }) => {
+  await signIn(page);
+  stub.requests.length = 0;
+  await page.goto(BASE);
+  expect(stub.requests.filter((r) => r.includes("/performance")).every((r) => !r.includes("?"))).toBe(true);
+  await expect(page.getByTestId("rolling-reason")).toContainText("Not chosen yet");
+  await expect(page.getByTestId("rolling-chart")).toHaveCount(0);
+  await page.getByTestId("rolling-apply").click();
+  await expect(page).toHaveURL(new RegExp(`pa_window=30&pa_ppy=365&pa_rf=0`));
+  // the stub only has a fixture for the chosen sets; an unsupported one is a visible, honest failure, not a chart
+  await expect(page.getByTestId("rolling-chart").or(page.getByTestId("evidence-problem")).first()).toBeVisible();
+});
+
+test("rolling Sharpe, Sortino and volatility are interactive and equal the server's values", async ({ page }) => {
+  await signIn(page);
+  stub.requests.length = 0;
+  await page.goto(`${BASE}?${RUN}`);
+  expect(stub.requests.some((r) => r.includes("/performance?window_length=30&periods_per_year=365&risk_free_per_period=0.0001"))).toBe(true);
+  const chart = page.getByTestId("rolling-chart");
+  await expect(chart).toBeVisible();
+  const windows = WITH.rolling.windows;
+  const last = windows[windows.length - 1];
+  await expect(page.getByTestId("rolling-legend")).toContainText(last.end_date);
+  await expect(page.getByTestId("rolling-legend")).toContainText(`bar ${last.end_bar_index}`);
+  const legendExact = () => page.getByTestId("rolling-legend").locator("strong[title]").last();
+  for (const [metric, label] of [["sharpe", "Sharpe"], ["sortino", "Sortino"], ["annualized_volatility", "Volatility (annualized)"]] as const) {
+    await page.getByTestId(`rolling-metric-${metric}`).click();
+    await expect(page.getByTestId(`rolling-metric-${metric}`)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("rolling-legend")).toContainText(label);
+    await expect(legendExact()).toHaveAttribute("title", `Exact: ${last.metrics[metric] ?? "unavailable"}`);
+  }
+  // keyboard inspection of the first window
+  const slider = page.getByLabel("Inspect window");
+  await slider.focus();
+  await slider.press("Home");
+  await expect(page.getByTestId("rolling-legend")).toContainText(windows[0].end_date);
+  await expect(chart.getByRole("img")).toHaveAttribute("aria-label", /reader-supplied assumptions/);
+  // latest-window cards reconcile with the server's text
+  const latest = page.getByTestId("rolling-latest");
+  await expect(latest.locator("[data-exact]").first()).toHaveAttribute("data-exact", last.metrics.annualized_volatility);
+});
+
+test("monthly heat map, quarterly, annual and year-to-date tables show partial results distinctly", async ({ page }) => {
+  await signIn(page);
+  await page.goto(BASE);
+  const heat = page.getByTestId("calendar-heatmap");
+  await expect(heat).toBeVisible();
+  const cal = WITH.calendar;
+  const february = page.getByTestId(`heat-${cal.heatmap[0].year}-2`);
+  await expect(february).toHaveAttribute("data-status", "COMPLETE");
+  await expect(february.locator("[data-exact]")).toHaveAttribute("data-exact", cal.monthly[1].value);
+  const january = page.getByTestId(`heat-${cal.heatmap[0].year}-1`);
+  await expect(january).toHaveAttribute("data-status", "PARTIAL");
+  await expect(january).toContainText("partial");
+  await expect(january.locator("[data-exact]")).toHaveAttribute("data-exact", cal.monthly[0].value);
+  await expect(page.getByTestId("quarterly-table")).toContainText("Partial");
+  await expect(page.getByTestId("quarterly-table")).toContainText("Starts before the evidence begins");
+  await expect(page.getByTestId("annual-table")).toContainText("YTD");
+  await expect(page.getByTestId("calendar-legend")).toContainText("Unavailable");
+});
+
+test("benchmark-relative metrics are explicitly unavailable and definitions are in context", async ({ page }) => {
+  await signIn(page);
+  await page.goto(BASE);
+  await expect(page.getByTestId("benchmark-reason")).toContainText("No benchmark is persisted");
+  await expect(page.getByText(/alpha|beta|tracking error/i).first()).toBeVisible();
+  await page.getByText("Assumptions, definitions and evidence").click();
+  await expect(page.getByTestId("performance-assumptions")).toContainText("quantized to 18 decimals");
+  await page.getByTestId("def-rolling_sharpe").locator("summary").click();
+  await expect(page.getByTestId("def-rolling_sharpe")).toContainText("per-period risk-free rate");
+});
+
+test("without recoverable bar times calendar and rolling are unavailable, drawdown stays index-based", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/backtests/${EXPLORER_EXPERIMENT_NO_TIMES}/trades?${RUN}`);
+  await expect(page.getByText("Calendar dates are not available for this experiment")).toBeVisible();
+  await expect(page.getByTestId("calendar-reason")).toContainText("bar times are not recorded");
+  await expect(page.getByTestId("calendar-heatmap")).toHaveCount(0);
+  await expect(page.getByTestId("rolling-chart")).toHaveCount(0);
+  await expect(page.getByTestId("rolling-reason")).toContainText("bar times are not recorded");
+  await expect(page.getByTestId("episode-row").first()).toContainText("bar ");
+  await expect(page.getByText("Bar index only")).toBeVisible();
+  await expect(page.getByTestId("trade-explorer")).toBeVisible();
+  await expect(page.getByTestId("ledger-section")).toBeVisible();
+});
+
+test("an experiment without a ledger and an invalid or partial assumption set are handled honestly", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/backtests/${EXPLORER_EXPERIMENT_NO_LEDGER}/trades`);
+  await expect(page.getByText("Drawdown analytics unavailable")).toBeVisible();
+  await expect(page.getByText(/no trade ledger materialized/i).first()).toBeVisible();
+  await expect(page.getByText(/503|Dashboard evidence unavailable/)).toHaveCount(0);
+  stub.requests.length = 0;
+  await page.goto(`${BASE}?pa_window=3&pa_ppy=7&pa_rf=2`);
+  await expect(page.getByText("Some filters were ignored")).toBeVisible();
+  expect(stub.requests.filter((r) => r.includes("/performance")).every((r) => !r.includes("?"))).toBe(true);
+  await page.goto(`${BASE}?pa_window=30`);
+  await expect(page.getByText("need the window, periods per year and risk-free rate together")).toBeVisible();
+  stub.setMode("unavailable");
+  await page.goto(BASE);
+  await expect(page.getByTestId("performance-workspace")).toHaveCount(0);
+});
+
+for (const theme of ["dark", "light"] as const) {
+  for (const [name, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]] as const) {
+    test(`performance workspace is usable and accessible: ${theme} ${name}`, async ({ page, context, baseURL }) => {
+      await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
+      await page.setViewportSize({ width, height });
+      await signIn(page);
+      await page.goto(`${BASE}?${RUN}`);
+      await expect(page.getByTestId("rolling-chart")).toBeVisible();
+      await expect(page.getByTestId("calendar-heatmap")).toBeVisible();
+      await page.waitForTimeout(400);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, "no horizontal page overflow").toBeLessThanOrEqual(1);
+      await page.locator("#performance").screenshot({ path: `${SCREENSHOTS}/performance-${theme}-${name}.png` });
+      await expectAccessible(page);
+    });
+  }
+}

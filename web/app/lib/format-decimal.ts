@@ -71,6 +71,14 @@ export function formatPercent(fraction: string | null | undefined, places = 2): 
   return `${sign}${render(scaled, places, places)}%`;
 }
 
+/** A dimensionless ratio (Sharpe, Sortino) to two decimals, signed with a real minus: "1.2345" -> "1.23". */
+export function formatRatio(text: string | null | undefined, places = 2): string | null {
+  const parsed = parse(text);
+  if (!parsed) return null;
+  const scaled = roundScaled(parsed.digits, parsed.scale, places);
+  return `${parsed.negative && scaled !== 0n ? MINUS : ""}${render(scaled, places, places)}`;
+}
+
 /** Price: scale-aware precision, at least two decimals, trailing zeros trimmed down to two. */
 export function formatPrice(text: string | null | undefined): string | null {
   const parsed = parse(text);

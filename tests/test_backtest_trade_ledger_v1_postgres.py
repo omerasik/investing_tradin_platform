@@ -278,6 +278,106 @@ class TradeLedgerPostgresTests(unittest.TestCase):
         self.assertEqual(body["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
         self.assertIsNone(body["evidence_id"])
 
+    def _clear_members(self) -> None:
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("ALTER TABLE historical_dataset_members DISABLE TRIGGER ALL")
+            cursor.execute("DELETE FROM historical_dataset_members WHERE dataset_version_id=%s",
+                           (dataset().dataset_version_id,))
+            cursor.execute("ALTER TABLE historical_dataset_members ENABLE TRIGGER ALL")
+
+    def _seal_members(self, *, drop_last: bool = False) -> None:
+        """Sealed OHLCV members of the fixture dataset; the instrument master is not under test, so FKs are deferred."""
+        data = dataset()
+        source_id = uuid5(NAMESPACE_URL, "cycle202:historical-source")
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("SET LOCAL session_replication_role = replica")
+            for bar in data.bars[:-1] if drop_last else data.bars:
+                raw, normalized = uuid4(), uuid4()
+                cursor.execute(
+                    "INSERT INTO historical_raw_observations VALUES (%s,%s,'OHLCV',%s,'SPY','TEST',%s,%s,%s,'RAW',0,"
+                    "'test-only:perf','{}'::jsonb,%s)",
+                    (raw, source_id, str(raw), bar.occurred_at, bar.occurred_at, bar.occurred_at,
+                     hashlib.sha256(str(raw).encode()).hexdigest()))
+                cursor.execute(
+                    "INSERT INTO historical_normalized_observations VALUES (%s,%s,'fixture:SPY','synthetic-normalization-v1',"
+                    "'{}'::jsonb,'VALIDATED','[]'::jsonb,%s)", (normalized, raw, bar.occurred_at))
+                cursor.execute("INSERT INTO historical_dataset_members (dataset_version_id,normalized_observation_id) "
+                               "VALUES (%s,%s)", (data.dataset_version_id, normalized))
+
+    def _performance(self, query: str = "?window_length=5&periods_per_year=365&risk_free_per_period=0.0001"):
+        return self.client.get(f"/operator-dashboard/experiments/{self.trend_run.run_id}/performance{query}",
+                               headers=self.headers)
+
+    def test_performance_without_recoverable_bar_times_keeps_index_based_drawdown_and_marks_calendar_unavailable(self) -> None:
+        self.store.persist(self.ledger)
+        self._clear_members()
+        path = f"/operator-dashboard/experiments/{self.trend_run.run_id}/performance"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=self.headers).status_code, 405)
+        response = self._performance()
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["state"], "AVAILABLE", body.get("reason"))
+        self.assertEqual(body["sections"], {"drawdown": "AVAILABLE", "rolling": "UNAVAILABLE", "calendar": "UNAVAILABLE"})
+        self.assertEqual(body["time_mapping"]["reason"], "NO_SEALED_DATASET_BAR_TIMES_FOR_THIS_EXPERIMENT")
+        self.assertEqual(body["drawdown"]["dates"], "BAR_INDEX_ONLY")
+        self.assertEqual(D(body["drawdown"]["summary"]["max_drawdown"]).quantize(D("1E-8")),
+                         self.trend_run.vector_result.max_drawdown.quantize(D("1E-8")))
+        self.assertEqual(body["evidence"]["ledger_content_hash"], self.ledger.content_hash)
+        self.assertEqual(body["benchmark"]["state"], "UNAVAILABLE")
+        self.assertEqual(body["evidence_classification"], "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY")
+
+    def test_performance_with_sealed_members_recovers_dates_exactly_and_reconciles(self) -> None:
+        self.store.persist(self.ledger)
+        self._clear_members()
+        self._seal_members()
+        body = self._performance().json()
+        self.assertEqual(body["time_mapping"]["state"], "VERIFIED", body["time_mapping"])
+        self.assertEqual(body["time_mapping"]["valuation_frequency"], "DAILY")
+        self.assertEqual(body["sections"], {"drawdown": "AVAILABLE", "rolling": "AVAILABLE", "calendar": "AVAILABLE"})
+        equity = self.client.get(f"/operator-dashboard/experiments/{self.trend_run.run_id}/equity-drawdown",
+                                 headers=self.headers).json()
+        self.assertLessEqual(abs(D(body["drawdown"]["summary"]["max_drawdown"]) - D(equity["summary"]["max_drawdown"])),
+                             D("1E-8"))
+        self.assertEqual(body["calendar"]["heatmap"][0]["year"], int(body["time_mapping"]["first_bar_time"][:4]))
+        self.assertEqual(body["drawdown"]["dates"], "RECOVERED_UTC_DATES")
+        # the same request twice is byte-identical evidence
+        self.assertEqual(self._performance().json()["content_hash"], body["content_hash"])
+
+    def test_performance_refuses_ambiguous_or_incomplete_sealed_members(self) -> None:
+        self.store.persist(self.ledger)
+        self._clear_members()
+        self._seal_members(drop_last=True)
+        body = self._performance().json()
+        self.assertEqual(body["time_mapping"]["reason"], "SEALED_DATASET_BAR_COUNT_DIFFERS_FROM_LEDGER")
+        self.assertEqual(body["sections"]["calendar"], "UNAVAILABLE")
+        self.assertEqual(body["sections"]["drawdown"], "AVAILABLE")
+
+    def test_performance_validates_assumptions_and_reports_missing_evidence_without_a_generic_error(self) -> None:
+        self.store.persist(self.ledger)
+        for query in ("?window_length=1", "?periods_per_year=7", "?risk_free_per_period=1", "?risk_free_per_period=abc",
+                      "?risk_free_per_period=0.1234567890123456789"):
+            self.assertEqual(self._performance(query).status_code, 422, query)
+        self._clear_members()
+        bare = self._performance("").json()
+        self.assertTrue(bare["rolling"]["reason"].startswith("TIME_MAPPING_UNAVAILABLE:"), bare["rolling"])
+        self._seal_members()
+        bare = self._performance("").json()
+        self.assertEqual(bare["rolling"]["reason"],
+                         "ASSUMPTIONS_NOT_SUPPLIED:window_length,periods_per_year,risk_free_per_period")
+        self.assertEqual(self.client.get(f"/operator-dashboard/experiments/{uuid4()}/performance", headers=self.headers).status_code, 404)
+        experiment = uuid4()
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO research_experiments (experiment_id,strategy_version_id,dataset_version_id,parameters,report,"
+                "content_hash,created_at) SELECT %s,strategy_version_id,dataset_version_id,'{}'::jsonb,"
+                "'{\"total_return\":\"0.01\"}'::jsonb,%s,created_at FROM research_experiments WHERE experiment_id=%s",
+                (experiment, hashlib.sha256(str(experiment).encode()).hexdigest(), self.trend_run.run_id))
+        missing = self.client.get(f"/operator-dashboard/experiments/{experiment}/performance", headers=self.headers)
+        self.assertEqual(missing.status_code, 200)
+        self.assertEqual(missing.json()["state"], "UNAVAILABLE")
+        self.assertEqual(missing.json()["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+
     def test_experiment_detail_is_read_from_postgres_with_persisted_values_only(self) -> None:
         self.store.persist(self.ledger)
         path = f"/operator-dashboard/experiments/{self.trend_run.run_id}"

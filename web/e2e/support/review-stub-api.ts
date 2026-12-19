@@ -43,6 +43,8 @@ function overview(mode: StubMode): Record<string, unknown> {
 export const EXPLORER_EXPERIMENT = "11111111-1111-4111-8111-111111111111";
 /** An experiment with no materialized ledger and no matching chart dataset. */
 export const EXPLORER_EXPERIMENT_NO_LEDGER = "55555555-5555-4555-8555-555555555555";
+/** A ledger exists but the sealed dataset's bar times cannot be recovered: calendar and rolling are UNAVAILABLE. */
+export const EXPLORER_EXPERIMENT_NO_TIMES = "88888888-8888-4888-8888-888888888888";
 export const EXPLORER_CHART_HASH = "c".repeat(64);
 export const EXPLORER_OTHER_CHART_HASH = "d".repeat(64);
 /** The stub serves at most this many equity points per page whatever limit is asked, exercising paging. */
@@ -54,7 +56,7 @@ let chartMatches = true;
 const explorer = (name: string) => JSON.parse(readFileSync(join(FIXTURES, `trade-explorer.${name}.json`), "utf8"));
 
 function explorerResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
-  const match = /^\/operator-dashboard\/experiments\/([0-9a-f-]{36})(\/trade-ledger|\/equity-drawdown)?$/.exec(url.pathname);
+  const match = /^\/operator-dashboard\/experiments\/([0-9a-f-]{36})(\/trade-ledger|\/equity-drawdown|\/performance)?$/.exec(url.pathname);
   const params = url.searchParams;
   const integer = (name: string, fallback: number, min: number, max: number): number | undefined => {
     const raw = params.get(name);
@@ -78,9 +80,9 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
   if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
   if (match) {
     const [, id, kind] = match;
-    const known = id === EXPLORER_EXPERIMENT || id === EXPLORER_EXPERIMENT_NO_LEDGER;
+    const known = id === EXPLORER_EXPERIMENT || id === EXPLORER_EXPERIMENT_NO_LEDGER || id === EXPLORER_EXPERIMENT_NO_TIMES;
     if (!known) return { status: 404, body: { detail: "Dashboard evidence not found." } };
-    const withLedger = id === EXPLORER_EXPERIMENT;
+    const withLedger = id !== EXPLORER_EXPERIMENT_NO_LEDGER;
     const experiment = explorer("experiment") as Json;
     if (!kind) {
       return { status: 200, body: withLedger ? experiment : {
@@ -89,6 +91,20 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
       } };
     }
     const classification = "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY";
+    if (kind === "/performance") {
+      // Fixtures are real build_performance_view_v1 output for the assumption sets below; the stub never computes.
+      const performance = explorer("performance") as Record<string, Json>;
+      const keys = ["window_length", "periods_per_year", "risk_free_per_period"];
+      const supplied = keys.filter((key) => params.has(key));
+      if ([...params.keys()].some((key) => !keys.includes(key))) return { status: 422, body: { detail: "Invalid query." } };
+      if (!withLedger) return { status: 200, body: { ...performance.unavailable, experiment_id: id } };
+      if (supplied.length === 0) {
+        return { status: 200, body: { ...(id === EXPLORER_EXPERIMENT_NO_TIMES ? performance["no-times"] : performance.bare), experiment_id: id } };
+      }
+      const key = `${params.get("window_length")}-${params.get("periods_per_year")}-${params.get("risk_free_per_period")}`;
+      if (supplied.length !== 3 || !performance[key]) return { status: 422, body: { detail: "Unsupported assumptions in the stub." } };
+      return { status: 200, body: { ...(id === EXPLORER_EXPERIMENT_NO_TIMES ? performance["no-times"] : performance[key]), experiment_id: id } };
+    }
     if (kind === "/trade-ledger") {
       const limit = integer("limit", 200, 1, 500);
       const offset = integer("offset", 0, 0, 100_000);
