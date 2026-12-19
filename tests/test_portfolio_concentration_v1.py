@@ -53,16 +53,15 @@ class ConcentrationTests(unittest.TestCase):
             raw_w = [rng.randint(0, 50) for _ in range(n)]
             raw_t = [rng.randint(0, 50) for _ in range(n)]
             if sum(raw_w) == 0 or sum(raw_t) == 0:
-                continue
+                raw_w[0] = raw_t[0] = 1
 
             def norm(raw: list[int]) -> list[Decimal]:
                 ws = [(D(x) / D(sum(raw))).quantize(D("1E-12")) for x in raw]
-                ws[-1] += D(1) - sum(ws)
+                ws[ws.index(max(ws))] += D(1) - sum(ws)
                 return ws
 
             w, t = norm(raw_w), norm(raw_t)
-            if min(w) < 0 or min(t) < 0:
-                continue
+            self.assertGreaterEqual(min(min(w), min(t)), 0)
             r = compute_concentration_v1(
                 [HoldingWeightV1(f"x{i:02d}", w[i]) for i in range(n)], [HoldingWeightV1(f"x{i:02d}", t[i]) for i in range(n)])
             assert r.drift is not None
@@ -122,6 +121,36 @@ class ConcentrationTests(unittest.TestCase):
         with self.assertRaises(ConcentrationError) as ctx:
             compute_concentration_v1(big)
         self.assertEqual(str(ctx.exception), "holdings_required")
+
+    def test_boundaries_are_pinned(self) -> None:
+        exact = [HoldingWeightV1(f"a{i:05d}", D("0.0001")) for i in range(10_000)]
+        self.assertEqual(compute_concentration_v1(exact, exact).holdings, 10_000)
+        # residual of exactly +/-1E-12 is tolerated; one more unit at the 18th decimal is not
+        compute_concentration_v1(book(a="0.5", b="0.500000000001"))
+        compute_concentration_v1(book(a="0.5", b="0.499999999999"))
+        with self.assertRaises(ConcentrationError) as ctx:
+            compute_concentration_v1(book(a="0.5", b="0.500000000001000001"))
+        self.assertEqual(str(ctx.exception), "holdings_weights_must_sum_to_one")
+
+    def test_renormalisation_changes_quantized_output(self) -> None:
+        # 0.500000015 is a half-even tie at 8 dp (-> ...02) unless renormalised (-> ...01)
+        r = compute_concentration_v1(book(a="0.500000015", b="0.499999985001"))
+        self.assertEqual((r.max_weight, r.top_1), (D("0.50000001"), D("0.50000001")))
+
+    def test_tiny_weight_counts_as_holding_and_drift_zero_is_unsigned(self) -> None:
+        r = compute_concentration_v1(book(a="0.999999999999999999", b="0.000000000000000001"))
+        self.assertEqual(r.holdings, 2)
+        d = compute_concentration_v1(book(a="0.499999999", b="0.500000001"), book(a="0.5", b="0.5"))
+        assert d.drift is not None
+        self.assertEqual(d.drift[0].drift, D(0))
+        self.assertFalse(d.drift[0].drift.is_signed())
+
+    def test_input_hash_binds_target_presence_and_flags_bool(self) -> None:
+        h = book(a="0.5", b="0.5")
+        self.assertNotEqual(compute_concentration_v1(h).input_hash, compute_concentration_v1(h, h).input_hash)
+        for bad in (True, D("sNaN")):
+            with self.assertRaises(ConcentrationError):
+                compute_concentration_v1([HoldingWeightV1("a", bad)])  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

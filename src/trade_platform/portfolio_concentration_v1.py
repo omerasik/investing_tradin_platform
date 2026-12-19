@@ -15,7 +15,11 @@ Conventions (pinned by ``tests/test_portfolio_concentration_v1.py``; changing an
   ``drift = weight - target``, ``total_absolute_drift = sum(|drift|)``,
   ``rebalance_turnover = total_absolute_drift / 2`` (one-way turnover needed to return to
   target, before costs), and the asset with the largest absolute drift (ties: smallest id);
-  ``sum(drift) = 0`` exactly (checked on unrounded values);
+  ``sum(drift) = 0`` exactly (checked on unrounded values only: the quantized per-asset values
+  and ``total_absolute_drift`` may differ from their sums by up to assets x 5E-9);
+* ``max_weight_asset`` and ``max_drift_asset`` are chosen on unrounded values, so two assets whose
+  quantized values look equal may not tie; ``holdings`` counts any non-zero weight even when its
+  quantized value is 0;
 * ties in ordering are broken by asset id so results never depend on input order.
 
 Numeric policy: ``Decimal`` only, explicit arithmetic context (precision 60, traps on), results
