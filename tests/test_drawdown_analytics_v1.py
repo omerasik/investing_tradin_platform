@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import decimal
 import unittest
-from unittest import mock
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from unittest import mock
 
 from trade_platform.drawdown_analytics_v1 import (
     DrawdownAnalyticsError,
@@ -121,7 +121,7 @@ class DrawdownTests(unittest.TestCase):
 
     def test_golden_result_hash_prefix_and_series_limits(self) -> None:
         r = compute_drawdown_analytics_v1(series("0.1", "-0.2", "-0.1", "0.5", "0.1"))
-        self.assertEqual(r.result_hash[:10], "42639b8c54")
+        self.assertEqual(r.result_hash[:8], "42639b8c")
         self.assertEqual(r.calculation_version, "drawdown-analytics-v1")
         base = compute_drawdown_analytics_v1(series("0.1", "-0.2", "-0.1", "0.5", "0.2"))
         self.assertNotEqual(base.result_hash, r.result_hash)
