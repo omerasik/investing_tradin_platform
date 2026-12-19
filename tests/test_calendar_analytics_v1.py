@@ -229,6 +229,56 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual([b.label for b in r.monthly], ["2024-01", "2024-02", "2024-03"])
         self.assertEqual((r.monthly[0].status, r.monthly[2].status), (StatusV1.PARTIAL, StatusV1.PARTIAL))
 
+    def test_daily_buckets_spanning_an_empty_month_are_never_complete(self) -> None:
+        feb_mar = run([(date(2024, 2, 5), D("0.01")), (date(2024, 3, 5), D("0.02"))], freq=DAILY,
+                      end=date(2024, 3, 31), as_of=date(2024, 3, 31))
+        q1 = feb_mar.quarterly[0]
+        self.assertEqual((q1.status, q1.reasons), (StatusV1.PARTIAL, (ReasonV1.MONTHS_WITHOUT_OBSERVATIONS,)))
+        self.assertEqual(feb_mar.monthly[0].status, StatusV1.UNAVAILABLE)  # January has no evidence
+        self.assertEqual(feb_mar.year_to_date.status, StatusV1.PARTIAL)
+        self.assertEqual(feb_mar.year_to_date.reasons, (ReasonV1.MONTHS_WITHOUT_OBSERVATIONS,))
+        fifth = [(date(2024, m, 5), D("0.01")) for m in range(2, 13)]
+        annual = run(fifth, freq=DAILY, as_of=date(2024, 12, 31)).annual[0]
+        self.assertEqual((annual.status, annual.reasons), (StatusV1.PARTIAL, (ReasonV1.MONTHS_WITHOUT_OBSERVATIONS,)))
+        full = [(date(2024, m, 5), D("0.01")) for m in range(1, 13)]
+        ok = run(full, freq=DAILY, as_of=date(2024, 12, 31))
+        self.assertEqual((ok.annual[0].status, ok.year_to_date.status), (StatusV1.COMPLETE, StatusV1.COMPLETE))
+        self.assertTrue(all(q.status is StatusV1.COMPLETE for q in ok.quarterly))
+        # months wholly outside the declared coverage do not count against the bucket
+        inner = run([(date(2024, 3, 5), D("0.01")), (date(2024, 4, 5), D("0.02"))], freq=DAILY,
+                    start=date(2024, 3, 1), end=date(2024, 4, 30), as_of=date(2024, 4, 30))
+        self.assertEqual([q.status for q in inner.quarterly], [StatusV1.PARTIAL, StatusV1.PARTIAL])
+        self.assertEqual(inner.quarterly[0].reasons, (ReasonV1.PERIOD_STARTS_BEFORE_COVERAGE,))
+        self.assertEqual(inner.year_to_date.reasons, (ReasonV1.PERIOD_STARTS_BEFORE_COVERAGE,))
+
+    def test_ytd_month_evidence_ignores_entries_after_as_of(self) -> None:
+        rows = [(date(2024, 1, 5), D("0.01")), (date(2024, 2, 20), D("0.02"))]
+        r = run(rows, freq=DAILY, end=date(2024, 2, 29), as_of=date(2024, 2, 10))
+        self.assertEqual((r.year_to_date.value, r.year_to_date.observed_periods), (D("0.01"), 1))
+        self.assertEqual((r.year_to_date.status, r.year_to_date.reasons),
+                         (StatusV1.PARTIAL, (ReasonV1.MONTHS_WITHOUT_OBSERVATIONS,)))
+
+    def test_remaining_boundaries(self) -> None:
+        early = run(month_series(YEAR_2024[:10]), end=date(2024, 11, 30))
+        self.assertEqual(early.quarterly[3].expected_periods, 2)  # Oct, Nov inside coverage
+        with self.assertRaises(CalendarAnalyticsError) as ctx:
+            run([(date(2024, 1, 5), D("0.1")), (date(2024, 1, 5), D("0.1"))], freq=DAILY)
+        self.assertEqual(str(ctx.exception), "periods_must_strictly_increase")
+        with self.assertRaises(CalendarAnalyticsError) as ctx:
+            run(month_series(YEAR_2024), start=date(2024, 1, 1), as_of=date(2023, 12, 31))
+        self.assertEqual(str(ctx.exception), "as_of_outside_coverage")
+        one = run([(date(2024, 5, 6), D("0.1"))], freq=DAILY, start=date(2024, 5, 6), end=date(2024, 5, 6),
+                  as_of=date(2024, 5, 6))
+        self.assertEqual(one.observations, 1)
+        with mock.patch("trade_platform.calendar_analytics_v1._MAX_OBSERVATIONS", 5):
+            run([(date(2024, 1, 1) + timedelta(days=i), D("0.01")) for i in range(5)], freq=DAILY, as_of=date(2024, 1, 5))
+
+        class Sub(Decimal):
+            pass
+
+        with self.assertRaises(CalendarAnalyticsError):
+            run([(date(2024, 1, 28), Sub("0.1"))])
+
     def test_hash_binds_inputs_and_ignores_context_and_signed_zero(self) -> None:
         rows = month_series(YEAR_2024)
         ref = run(rows)

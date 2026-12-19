@@ -14,7 +14,7 @@ Conventions (pinned by ``tests/test_calendar_analytics_v1.py``; changing any nee
   year-to-date, only entries dated on or before the explicit ``as_of``;
 * the bucket return is **geometrically compounded**: ``prod(1 + r_t) - 1`` in the explicit 60-digit
   arithmetic context, quantized to 8 decimals (ROUND_HALF_EVEN); returns are > -1 and <= 1000 with
-  at most 30 digits / 18 decimals;
+  at most 18 decimals;
 * the series is the complete period grid and a period without evidence is ``None``; it is **never**
   treated as a zero return and never filled. A bucket containing any ``None`` is UNAVAILABLE
   (``MISSING_PERIODS_IN_BUCKET``), a bucket without any evidence is UNAVAILABLE
@@ -27,7 +27,11 @@ Conventions (pinned by ``tests/test_calendar_analytics_v1.py``; changing any nee
   (``OBSERVATIONS_BELOW_EXPECTED``). The declaration is the caller's evidence assertion; it is not
   inferred from the data;
 * ``COMPLETE`` therefore means: no missing period, calendar span inside declared coverage, and (MONTHLY)
-  every expected month observed. ``PARTIAL`` still carries the compounded value of the observed
+  every expected month observed; for a DAILY series (no session calendar, so no expected count) a
+  quarter, year or year-to-date bucket additionally needs at least one entry in every calendar month it
+  spans inside coverage (else ``PARTIAL`` / ``MONTHS_WITHOUT_OBSERVATIONS``), while a single DAILY month
+  is COMPLETE only in the sense "no missing marker, at least one entry, span inside declared coverage" --
+  the declared coverage is the caller's assertion that the sessions in it are present. ``PARTIAL`` still carries the compounded value of the observed
   periods with its reasons; consumers must display the status;
 * year-to-date: the as-of year's bucket truncated at ``as_of`` (``coverage_start <= as_of <=
   coverage_end``); entries after ``as_of`` are ignored; ``COMPLETE`` when coverage starts on or
@@ -66,7 +70,6 @@ _ONE = Decimal(1)
 _MAX_RETURN = Decimal(1000)
 _MAX_OBSERVATIONS = 100_000
 _MAX_YEARS = 200
-_MAX_DIGITS = 30
 _MAX_DECIMALS = 18
 _ARITH = Context(
     prec=60, rounding=ROUND_HALF_EVEN, Emin=-999, Emax=999,
@@ -95,6 +98,7 @@ class ReasonV1(StrEnum):
     PERIOD_STARTS_BEFORE_COVERAGE = "PERIOD_STARTS_BEFORE_COVERAGE"
     PERIOD_ENDS_AFTER_COVERAGE = "PERIOD_ENDS_AFTER_COVERAGE"
     OBSERVATIONS_BELOW_EXPECTED = "OBSERVATIONS_BELOW_EXPECTED"
+    MONTHS_WITHOUT_OBSERVATIONS = "MONTHS_WITHOUT_OBSERVATIONS"
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +163,7 @@ def _validated(
         if not (isinstance(item, tuple) and len(item) == 2):
             raise CalendarAnalyticsError("entry_malformed")
         when, value = item
-        if not isinstance(when, date) or hasattr(when, "hour"):
+        if type(when) is not date:
             raise CalendarAnalyticsError("period_must_be_a_date")
         if previous is not None:
             if when <= previous:
@@ -170,19 +174,18 @@ def _validated(
         if value is None:
             continue
         if (
-            not isinstance(value, Decimal) or not value.is_finite()
+            type(value) is not Decimal or not value.is_finite()
             or value <= Decimal(-1) or value > _MAX_RETURN
         ):
             raise CalendarAnalyticsError("return_invalid")
-        parts = value.as_tuple()
-        if len(parts.digits) > _MAX_DIGITS or int(parts.exponent) < -_MAX_DECIMALS:
+        if int(value.as_tuple().exponent) < -_MAX_DECIMALS:
             raise CalendarAnalyticsError("return_precision_unsupported")
     return tuple(series)
 
 
 def _bucket(
     kind: str, label: str, start: date, end: date, entries: list[Decimal | None],
-    frequency: FrequencyV1, cov_start: date, cov_end: date,
+    frequency: FrequencyV1, cov_start: date, cov_end: date, month_counts: list[int] | None = None,
 ) -> BucketV1:
     observed = [v for v in entries if v is not None]
     missing = len(entries) - len(observed)
@@ -204,11 +207,23 @@ def _bucket(
         reasons.append(ReasonV1.PERIOD_ENDS_AFTER_COVERAGE)
     if expected is not None and len(observed) < expected:
         reasons.append(ReasonV1.OBSERVATIONS_BELOW_EXPECTED)
+    if frequency is FrequencyV1.DAILY and month_counts is not None and 0 in month_counts:
+        reasons.append(ReasonV1.MONTHS_WITHOUT_OBSERVATIONS)
     equity = _ONE
     for v in observed:
         equity *= _ONE + v
     return BucketV1(kind, label, start, end, len(observed), 0, expected,
                     StatusV1.PARTIAL if reasons else StatusV1.COMPLETE, tuple(reasons), _q(equity - _ONE))
+
+
+def _month_counts(
+    start: date, end: date, cov_start: date, cov_end: date, counts: dict[tuple[int, int], int],
+) -> list[int]:
+    """Entries per calendar month of ``[start, end]`` that lies inside the declared coverage."""
+    lo, hi = max(start, cov_start), min(end, cov_end)
+    if lo > hi:
+        return []
+    return [counts.get((i // 12, i % 12 + 1), 0) for i in range(_month_index(lo), _month_index(hi) + 1)]
 
 
 def _span(kind: str, year: int, index: int) -> tuple[str, date, date]:
@@ -234,7 +249,7 @@ def compute_calendar_analytics_v1(
     if not isinstance(valuation_frequency, FrequencyV1):
         raise CalendarAnalyticsError("valuation_frequency_invalid")
     for name, value in (("coverage_start", coverage_start), ("coverage_end", coverage_end), ("as_of", as_of)):
-        if not isinstance(value, date) or hasattr(value, "hour"):
+        if type(value) is not date:
             raise CalendarAnalyticsError(f"{name}_must_be_a_date")
     rows = _validated(series, valuation_frequency)
     if coverage_start > coverage_end:
@@ -246,8 +261,12 @@ def compute_calendar_analytics_v1(
     if coverage_end.year - coverage_start.year + 1 > _MAX_YEARS:
         raise CalendarAnalyticsError("coverage_too_long")
     by_month: dict[tuple[int, int], list[Decimal | None]] = {}
+    ytd_counts: dict[tuple[int, int], int] = {}
     for stamp, ret in rows:
         by_month.setdefault((stamp.year, stamp.month), []).append(ret)
+        if stamp.year == as_of.year and stamp <= as_of:
+            ytd_counts[(stamp.year, stamp.month)] = ytd_counts.get((stamp.year, stamp.month), 0) + 1
+    counts = {k: len(v) for k, v in by_month.items()}
     years = range(coverage_start.year, coverage_end.year + 1)
     freq = valuation_frequency
     try:
@@ -273,15 +292,19 @@ def compute_calendar_analytics_v1(
                     if end < coverage_start or start > coverage_end:
                         continue
                     entries = [v for mm in range(3 * qn - 2, 3 * qn + 1) for v in by_month.get((y, mm), [])]
-                    quarterly.append(_bucket("QUARTER", label, start, end, entries, freq,
-                                             coverage_start, coverage_end))
+                    quarterly.append(_bucket(
+                        "QUARTER", label, start, end, entries, freq, coverage_start, coverage_end,
+                        _month_counts(start, end, coverage_start, coverage_end, counts)))
                 label, start, end = _span("YEAR", y, 0)
                 entries = [v for mm in range(1, 13) for v in by_month.get((y, mm), [])]
-                annual.append(_bucket("YEAR", label, start, end, entries, freq, coverage_start, coverage_end))
+                annual.append(_bucket(
+                    "YEAR", label, start, end, entries, freq, coverage_start, coverage_end,
+                    _month_counts(start, end, coverage_start, coverage_end, counts)))
             ytd_entries = [v for when, v in rows if when.year == as_of.year and when <= as_of]
             ytd = _bucket(
                 "YTD", f"{as_of.year:04d}-YTD@{as_of.isoformat()}", date(as_of.year, 1, 1), as_of,
-                ytd_entries, freq, coverage_start, coverage_end)
+                ytd_entries, freq, coverage_start, coverage_end,
+                _month_counts(date(as_of.year, 1, 1), as_of, coverage_start, coverage_end, ytd_counts))
     except ArithmeticError:
         raise CalendarAnalyticsError("arithmetic_invalid") from None
     with localcontext(_ARITH):
