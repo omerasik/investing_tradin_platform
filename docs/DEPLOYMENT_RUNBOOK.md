@@ -489,73 +489,154 @@ performed by CI or by a pull request; every hosted step needs the owner's approv
 
 ### Hosted preflight pack for `20261021_0068` (read-only until the owner authorizes)
 
-Nothing here migrates or deploys. Run in **Google Cloud Shell**; every command only reads,
-and no secret value is printed (secrets are consumed inside `$(…)` or `read -rs`).
+Nothing here migrates, deploys, backs up, changes IAM, enables an API or changes billing. Run in
+**Google Cloud Shell**, in order, in one session, and stop at the first stop condition.
+Batches 0, A, B and C read hosted state only; the only local effects are a shell function,
+session environment variables and one `umask`. Package installs, the repository clone and the backup
+belong to Batch D, which is a separate authorization gate.
 
-**Batch 0. Prerequisites (Cloud Shell; read-only; run once)**
+Secret-safety rules (they hold for every batch):
+- A secret is never an argument: DSN parts travel as `PG*` environment variables of the one process
+  that needs them, so they are absent from `ps`, from shell history (history stores command text, not
+  output) and from error text (the parser prints fixed codes only; libpq errors name host and role, never the password).
+- Never `echo`, `cat`, `set -x` or paste a DSN, token or password. Do not paste a `postgresql://` string.
+- Answer `n` to any gcloud prompt that offers to enable an API (that would change the project). A prompt of
+  that kind is itself a stop condition: report which API.
+
+**Batch 0. Local session setup (read-only)**
 ```bash
-umask 077                                            # every file created below is owner-only
-git clone --depth 1 https://github.com/omerasik/investing_tradin_platform.git preflight && cd preflight
-git rev-parse HEAD                                   # record this; it must equal the exact-main commit to deploy
-python3 -m pip install --user 'psycopg[binary]' alembic sqlalchemy pydantic   # only needed for section D's verifier
-psql --version; pg_dump --version; docker --version  # pg_dump major version must be >= the server's (16)
+umask 077
+for t in gcloud psql python3; do command -v "$t" >/dev/null || echo "MISSING TOOL: $t"; done
+dsn_env() { python3 -c '
+import sys
+from shlex import quote
+from urllib.parse import parse_qsl, unquote, urlsplit
+class Fail(Exception):
+    pass
+try:
+    u = urlsplit(sys.stdin.read().strip())
+    if u.scheme not in ("postgresql", "postgres") or not u.hostname or not u.username or not u.path[1:]:
+        raise Fail("DSN_UNSUPPORTED_FORMAT")
+    env = {"PGHOST": u.hostname, "PGUSER": unquote(u.username), "PGDATABASE": unquote(u.path[1:]), "PGCONNECT_TIMEOUT": "20"}
+    if u.password:
+        env["PGPASSWORD"] = unquote(u.password)
+    if u.port:
+        env["PGPORT"] = str(u.port)
+    known = {"sslmode": "PGSSLMODE", "channel_binding": "PGCHANNELBINDING", "options": "PGOPTIONS"}
+    for key, value in parse_qsl(u.query, keep_blank_values=True):
+        if key not in known:
+            raise Fail("DSN_UNSUPPORTED_PARAMETER:" + key)
+        env[known[key]] = value
+except Fail as error:
+    sys.exit(str(error))
+except Exception:
+    sys.exit("DSN_PARSE_FAILED")
+print("; ".join("export %s=%s" % (name, quote(value)) for name, value in env.items()))
+'; }
 ```
-Secret-safety rules for every batch: never `echo`, `cat`, `set -x` or paste a DSN, token or password;
-secrets stay inside `$(…)` or a `read -rs` variable; DSNs are visible in the process list for the
-duration of a command (Cloud Shell is single-user), so run nothing else there meanwhile; do not paste
-raw output that contains a `postgresql://` string. Send back only what each batch's "paste back" line asks for.
+Paste back: nothing, unless a `MISSING TOOL:` line appears. Stop condition: any `MISSING TOOL` (do not install anything; report it).
 
 **A. Identify the project and inspect Cloud Run**
 ```bash
-gcloud config get-value project                      # the active project (empty = none selected)
+gcloud config get-value project 2>/dev/null          # active project (empty = none)
 gcloud projects list --format='table(projectId,name)'
-export PROJECT_ID=<id-from-above> REGION=europe-west1; gcloud config set project $PROJECT_ID
-gcloud billing projects describe $PROJECT_ID --format='value(billingEnabled,billingAccountName)'
-gcloud run services list --region=$REGION --format='table(metadata.name,status.url,status.latestReadyRevisionName)'
-gcloud run services describe trade-terminal --region=$REGION \
+# If the active project is not the intended one, first run:  export PROJECT_ID=<intended-id>
+export PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}" REGION=europe-west1
+: "${PROJECT_ID:?PROJECT_ID is empty: set it and rerun}"
+export CLOUDSDK_CORE_PROJECT="$PROJECT_ID"           # this session only; no persistent gcloud config is changed
+echo "PROJECT_ID=$PROJECT_ID REGION=$REGION"
+gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'
+gcloud run services list --region="$REGION" --format='table(metadata.name,status.url,status.latestReadyRevisionName)'
+gcloud run services describe trade-terminal --region="$REGION" \
   --format='yaml(spec.template.spec.serviceAccountName,spec.template.metadata.annotations,spec.template.spec.containers[0].image,spec.template.spec.containers[0].resources,spec.traffic,status.conditions)'
-gcloud run revisions list --service=trade-terminal --region=$REGION --format='table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)'
-gcloud run jobs list --region=$REGION --format='table(metadata.name,status.latestCreatedExecution.name)'
-# Env var NAMES only (never values: a value set with --set-env-vars would be printed in clear text):
-gcloud run services describe trade-terminal --region=$REGION --format='value(spec.template.spec.containers[0].env[].name)'
-# Which secrets are mounted, by reference name (not content):
-gcloud run services describe trade-terminal --region=$REGION --format='value(spec.template.spec.containers[0].env[].valueFrom.secretKeyRef.name)'
+gcloud run revisions list --service=trade-terminal --region="$REGION" --format='table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)'
+gcloud run jobs list --region="$REGION" --format='table(metadata.name,status.latestCreatedExecution.name)'
+echo "-- env var names:";   gcloud run services describe trade-terminal --region="$REGION" --format='value(spec.template.spec.containers[0].env[].name)'
+echo "-- secret refs (env):"; gcloud run services describe trade-terminal --region="$REGION" --format='value(spec.template.spec.containers[0].env[].valueFrom.secretKeyRef.name)'
+echo "-- secret refs (volumes):"; gcloud run services describe trade-terminal --region="$REGION" --format='value(spec.template.spec.volumes[].secret.secretName)'
 ```
-Record the deployed image digest and revision name; the migration must use the exact-main image digest.
-Paste back: project id (not a secret), the `services list` and `revisions list` tables, the image digest, the env var names and the secret reference names.
+Env var **names** and secret **reference names** are printed, never values.
+Paste back: everything printed (it contains no secret value).
+Stop conditions: `PROJECT_ID` is not the intended project; `billingEnabled` prints `False` (if the billing command fails for permission or API reasons, report that; it is not a stop by itself); `trade-terminal` is absent or its latest revision is not `True`/Ready; `serviceAccountName` is empty (it would be the default compute account); an unexpected extra Cloud Run job or service.
 
 **B. Database state (reader credential; SELECT-only; value never printed)**
 ```bash
-R="$(gcloud secrets versions access latest --secret=lite-reader-dsn)"
-psql "$R" -Atc "SELECT version_num FROM alembic_version"        # must print 20261020_0067 before migrating
-psql "$R" -Atc "SELECT to_regclass('public.backtest_trade_ledgers') IS NULL, to_regclass('public.backtest_trades') IS NULL"  # t|t before, f|f after
-psql "$R" -Atc "SELECT current_user, has_database_privilege(current_user,current_database(),'CREATE'), has_schema_privilege(current_user,'public','CREATE')"  # reader: f|f
-psql "$R" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE grantee=current_user AND privilege_type <> 'SELECT'"  # must be 0
-unset R
+D="$(gcloud secrets versions access latest --secret=lite-reader-dsn | dsn_env)" && eval "$D" && unset D || echo "STOP: could not read or parse the reader DSN"
+[ -n "${PGHOST:-}" ] && psql -wAtX \
+  -c "SELECT version_num FROM alembic_version" \
+  -c "SELECT to_regclass('public.backtest_trade_ledgers') IS NULL, to_regclass('public.backtest_trades') IS NULL" \
+  -c "SELECT current_user, has_database_privilege(current_user,current_database(),'CREATE'), has_schema_privilege(current_user,'public','CREATE')" \
+  -c "SELECT count(*) FROM information_schema.role_table_grants WHERE grantee=current_user AND privilege_type <> 'SELECT'" \
+  -c "SHOW server_version"
+unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOPTIONS PGCONNECT_TIMEOUT
 ```
-Paste back: the four `psql` results only (`20261020_0067`, `t|t`, `f|f`, `0`).
+Reading the secret needs `secretmanager.secretAccessor` for the owner account and is audit-logged; the value is
+parsed in memory and never printed. All five queries share one connection (the Neon free compute may need a few
+seconds to wake from idle; do not loop retries).
+
+Expected output, one line each, **before** migration:
+```
+20261020_0067
+t|t
+lite_reader|f|f
+0
+16.x (...)
+```
+Paste back: those five lines exactly.
+Stop conditions: any DSN or connection error (paste the one error line; it contains no password); a version other than
+`20261020_0067` (if it is `20261021_0068` the migration is already applied: stop and report); `f` in either table check
+(ledger tables already exist); a role other than `lite_reader`; a `t` in the privilege line (the reader can create objects);
+a non-zero grants count; a server major version above the `pg_dump` you will use in D.
 After migrating, the reader must hold `SELECT` on both new tables:
 `SELECT has_table_privilege(current_user,'backtest_trade_ledgers','SELECT'), has_table_privilege(current_user,'backtest_trades','SELECT')` must print `t|t`. If `f`, the owner applies
 `GRANT SELECT ON backtest_trade_ledgers, backtest_trades TO lite_reader;` (owner approval required).
 
-**C. IAM and secret checks (names and bindings only)**
+**C. IAM and secret checks (reads names and bindings; changes nothing)**
 ```bash
-gcloud secrets list --format='table(name,replication.automatic.customerManagedEncryption)'
+: "${PROJECT_ID:?run Batch A first}"
+SA="$(gcloud run services describe trade-terminal --region="$REGION" --format='value(spec.template.spec.serviceAccountName)')"
+[ -n "$SA" ] || echo "STOP: the service has no explicit service account"
+echo "runtime SA: $SA"
+red() { sed -E 's/(user|group|domain):[^@,[:space:]]*@/\1:***@/g'; }   # hide personal local parts, keep service accounts
+echo "-- secrets in project:"; gcloud secrets list --format='value(name.basename())'
 for n in lite-reader-dsn operator-token view-token session-secret; do
-  echo "== $n"; gcloud secrets versions list $n --filter='state=ENABLED' --format='value(name)' | wc -l
-  gcloud secrets get-iam-policy $n --format='yaml(bindings)'; done
-gcloud iam service-accounts list --format='table(email,disabled)'
-gcloud projects get-iam-policy $PROJECT_ID --flatten='bindings[].members' \
-  --filter='bindings.members:serviceAccount:trade-terminal-run@' --format='table(bindings.role)'
-gcloud storage buckets get-iam-policy gs://$PROJECT_ID-evidence --format='yaml(bindings)'
-gcloud artifacts repositories list --location=$REGION --format='table(name,sizeBytes)'
+  echo "== $n: enabled versions: $(gcloud secrets versions list "$n" --filter='state=ENABLED' --format='value(name)' | wc -l)"
+  gcloud secrets get-iam-policy "$n" --flatten='bindings[].members' --format='value(bindings.role,bindings.members)' | red
+done
+echo "== project roles held by the runtime SA (direct bindings):"
+gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' --format='value(bindings.members,bindings.role)' | grep -F "serviceAccount:$SA" | cut -f2
+echo "== project ancestry (inherited grants are not shown below):"; gcloud projects get-ancestors "$PROJECT_ID" --format='value(type,id)'
+echo "== user-managed keys on the runtime SA (expect 0):"; gcloud iam service-accounts keys list --iam-account="$SA" --managed-by=user --format='value(name.basename())' | wc -l
+echo "== who can impersonate the runtime SA:"; gcloud iam service-accounts get-iam-policy "$SA" --flatten='bindings[].members' --format='value(bindings.role,bindings.members)' | red
+echo "== evidence bucket:"; gcloud storage buckets describe "gs://$PROJECT_ID-evidence" --format='value(location,uniform_bucket_level_access,public_access_prevention)'
+gcloud storage buckets get-iam-policy "gs://$PROJECT_ID-evidence" --flatten='bindings[].members' --format='value(bindings.role,bindings.members)' | red
+echo "== artifact repositories:"; gcloud artifacts repositories list --location="$REGION" --format='table(name.basename(),format,sizeBytes)'
 ```
-Expected: the runtime service account holds only `secretmanager.secretAccessor` on the four
-secrets and `storage.objectViewer` on the evidence bucket; no `owner-dsn` access unless the
-Phase 1B acquirer account is in use; at most 6 enabled secret versions in total.
-Paste back: the output of the batch (it contains member emails and role names, no secret values).
+The runtime SA is read from the Cloud Run service itself, so the check follows whichever account actually runs
+`trade-terminal`. Project grants are listed as direct bindings only: folder or organization grants and IAM
+conditions are not evaluated here (the ancestry line shows whether any exist).
+Expected: the runtime SA holds `roles/secretmanager.secretAccessor` on each of the four secrets and
+`roles/storage.objectViewer` on the evidence bucket and **no project-level role** (the project-roles section is empty,
+or only roles you recognise and accept); no `owner-dsn` access unless the Phase 1B acquirer account is in use; 0 user-managed keys;
+no `allUsers` / `allAuthenticatedUsers` anywhere; the evidence bucket has uniform access `True` and public access prevention `enforced`
+(an empty value there means gcloud did not expose that field, which is not a failure); at most 6 enabled secret versions in total.
+Paste back: the whole batch output (personal email local parts are already hidden).
+Stop conditions: `STOP:` line; the runtime SA is a default compute or Editor/Owner-privileged account; any `allUsers` or `allAuthenticatedUsers`;
+a project-level role such as `owner`, `editor` or `secretmanager.admin`; more than 0 user-managed keys; a version total above 6;
+an API-enablement prompt (answer `n`).
 
-**D. Backup and restore verification (requires the owner DSN; owner approval for the backup read)**
+**D. Backup and restore verification (separate authorization gate: needs the owner DSN, owner approval for the backup read, and local installs)**
+Prerequisites, run only after that approval:
+```bash
+umask 077
+git clone --depth 1 https://github.com/omerasik/investing_tradin_platform.git preflight && cd preflight
+git rev-parse HEAD                                   # record; it must equal the exact-main commit to deploy
+python3 -m pip install --user 'psycopg[binary]' alembic sqlalchemy pydantic   # the restore verifier's dependencies
+pg_dump --version; docker --version                  # pg_dump major version must be >= the server's (16, from Batch B)
+```
+Limitation to resolve before running D: `pg_dump` and the verifier take the DSN as a command argument, so it is
+visible in the process list for the duration of the command (single-user Cloud Shell; run nothing else meanwhile).
+Batches 0, A, B and C do not have this limitation.
 ```bash
 read -rs OWNER_DSN; export OWNER_DSN
 umask 077                                           # the dump holds production data: owner-only file
