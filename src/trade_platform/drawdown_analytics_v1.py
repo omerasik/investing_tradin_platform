@@ -11,7 +11,10 @@ Conventions (pinned by ``tests/test_drawdown_analytics_v1.py``; changing any nee
 * periodic simple returns, each > -1 and <= 1000, at most 30 digits / 18 decimals;
 * equity ``E_0 = 1`` (before the first period, index 0, no date) and
   ``E_t = E_{t-1} * (1 + r_t)`` for t = 1..n, in the explicit 60-digit context;
-* the running peak includes ``E_0``; ``drawdown_t = E_t / peak_t - 1`` (<= 0);
+* the running peak includes ``E_0``; ``drawdown_t = E_t / peak_t - 1`` (<= 0); because equity is
+  rounded to 60 digits after every multiply, "equal to the peak" means ``E_t >= peak * (1 - 1E-40)``
+  (relative tolerance far above the accumulated rounding of at most 1E6 periods and far below any
+  economically meaningful drawdown), so an exact mathematical return to the peak is always seen;
 * an **episode** starts at the last index where the peak was attained (``peak_index``; a tie with
   the peak counts as attaining it) and exists while ``E_t < peak``; its ``trough_index`` is the
   first index of the minimum equity inside it; it **recovers** at the first index with
@@ -24,6 +27,8 @@ Conventions (pinned by ``tests/test_drawdown_analytics_v1.py``; changing any nee
   ``current_underwater_periods`` = ``n - peak_index`` of the final running peak;
 * ``ulcer_index = sqrt(mean(drawdown_t ^ 2))`` over t = 1..n (population mean, fractional units);
   ``time_underwater_fraction`` = periods with ``E_t < peak`` divided by n;
+* equity must stay within the 60-digit / 1E-8 quantization range (about 1E52) and above the
+  arithmetic underflow limit; otherwise the request fails closed as ``arithmetic_invalid``;
 * depths are quantized to 8 decimals after detection, so a depth below 5E-9 reports 0 while the
   episode still exists; no annualization, risk-free rate or default parameter is involved.
 
@@ -44,6 +49,7 @@ from decimal import (
     DivisionByZero,
     InvalidOperation,
     Overflow,
+    Underflow,
     localcontext,
 )
 
@@ -57,9 +63,10 @@ _MAX_RETURN = Decimal(1000)
 _MAX_OBSERVATIONS = 1_000_000
 _MAX_DIGITS = 30
 _MAX_DECIMALS = 18
+_TIE_TOLERANCE = Decimal("1E-40")
 _ARITH = Context(
     prec=60, rounding=ROUND_HALF_EVEN, Emin=-999, Emax=999,
-    traps=[InvalidOperation, DivisionByZero, Overflow],
+    traps=[InvalidOperation, DivisionByZero, Overflow, Underflow],
 )
 
 
@@ -154,11 +161,11 @@ def compute_drawdown_analytics_v1(series: Sequence[tuple[date, Decimal]]) -> Dra
             underwater = 0
             for t in range(1, n + 1):
                 e = equity[t]
-                if e >= peak:
+                if e >= peak * (_ONE - _TIE_TOLERANCE):
                     if in_episode:
                         raw.append((peak_idx, trough_idx, t, equity[trough_idx] / peak - _ONE))
                         in_episode = False
-                    peak, peak_idx = e, t
+                    peak, peak_idx = max(peak, e), t
                     continue
                 if not in_episode:
                     in_episode, trough_idx = True, t

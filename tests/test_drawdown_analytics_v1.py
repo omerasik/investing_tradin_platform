@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import decimal
 import unittest
+from unittest import mock
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -103,6 +104,35 @@ class DrawdownTests(unittest.TestCase):
         finally:
             decimal.setcontext(saved)
         self.assertEqual(ref.result_hash, other.result_hash)
+
+    def test_exact_tie_with_peak_survives_60_digit_rounding(self) -> None:
+        rs = ["0.977024578892552267", "0.880572185794657841", "0.294074568487191762",
+              "0.571197764309871498", "0.518227913935318853", "0.75123555356515133", "-0.5", "1"]
+        r = compute_drawdown_analytics_v1(series(*rs))
+        e = r.episodes[0]
+        self.assertEqual((e.peak_index, e.trough_index, e.recovery_index, e.recovered), (6, 7, 8, True))
+        self.assertEqual((r.current_drawdown, r.current_underwater_periods), (D(0), 0))
+
+    def test_underflow_and_range_fail_closed(self) -> None:
+        for count, value in ((60, "-0.999999999999999999"), (18, "1000")):
+            with self.assertRaises(DrawdownAnalyticsError, msg=value) as ctx:
+                compute_drawdown_analytics_v1([(START + timedelta(days=i), D(value)) for i in range(count)])
+            self.assertEqual(str(ctx.exception), "arithmetic_invalid")
+
+    def test_golden_result_hash_prefix_and_series_limits(self) -> None:
+        r = compute_drawdown_analytics_v1(series("0.1", "-0.2", "-0.1", "0.5", "0.1"))
+        self.assertEqual(r.result_hash[:10], "42639b8c54")
+        self.assertEqual(r.calculation_version, "drawdown-analytics-v1")
+        base = compute_drawdown_analytics_v1(series("0.1", "-0.2", "-0.1", "0.5", "0.2"))
+        self.assertNotEqual(base.result_hash, r.result_hash)
+        for bad in ((x for x in series("0.1")), "abc", None):
+            with self.assertRaises(DrawdownAnalyticsError):
+                compute_drawdown_analytics_v1(bad)  # type: ignore[arg-type]
+        with mock.patch("trade_platform.drawdown_analytics_v1._MAX_OBSERVATIONS", 2):
+            with self.assertRaises(DrawdownAnalyticsError) as ctx:
+                compute_drawdown_analytics_v1(series("0.1", "0.1", "0.1"))
+            self.assertEqual(str(ctx.exception), "series_too_long")
+            self.assertEqual(compute_drawdown_analytics_v1(series("0.1", "0.1")).observations, 2)
 
     def test_overflow_is_a_stable_error(self) -> None:
         with self.assertRaises(DrawdownAnalyticsError) as ctx:
