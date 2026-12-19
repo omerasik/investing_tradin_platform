@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  formatEquityMultiple, formatExposure, formatPercent, formatPrice, readableTimestamp, signOf,
+  formatEquityMultiple, formatExposure, formatPercent, formatPrice, formatRatio, readableTimestamp, signOf,
 } from "../app/lib/format-decimal.ts";
 
 const M = "\u2212";
@@ -54,4 +54,13 @@ assert.equal(readableTimestamp("2026-01-05T14:30:07.250Z").text, "5 Jan 2026, 14
 assert.equal(readableTimestamp("2026-01-05T15:30:00+01:00").text, "5 Jan 2026, 14:30 UTC");
 assert.equal(readableTimestamp("2026-01-05T15:30:00+01:00").iso, "2026-01-05T15:30:00+01:00");
 for (const bad of ["2026-01-05", "yesterday", "2026-13-45T00:00:00Z", null, undefined, ""]) assert.equal(readableTimestamp(bad), null, String(bad));
+// ratios: two decimals, minus sign glyph, near-zero never shown as a signed zero, garbage -> null
+assert.equal(formatRatio("1.23456789"), "1.23");
+assert.equal(formatRatio("-0.5"), `${M}0.50`);
+assert.equal(formatRatio("0"), "0.00");
+assert.equal(formatRatio("-0.0021"), `${M}<0.01`);
+assert.equal(formatRatio("0.004"), "<0.01");
+assert.equal(formatRatio("21.04849396"), "21.05");
+assert.equal(formatRatio("NaN"), null);
+assert.equal(formatRatio(undefined), null);
 console.log("format-decimal: OK");

@@ -33,6 +33,7 @@ import {
   type ExplorerQuery,
   type TradeLedgerPage,
 } from "./trade-explorer";
+import { performanceBackendQuery, type PerformanceQuery, type PerformanceView } from "./performance-analytics";
 
 export type DataHealth = {
   provider: string;
@@ -1606,6 +1607,19 @@ export async function getEquityDrawdownSeries(
       : { state: "ERROR", detail: `Equity evidence refused: ${assembled.reason}` };
   }
   return { state: "AVAILABLE", value: { points: assembled.points, first: assembled.first } };
+}
+
+/** Phase C analytics of one backtest; the four rolling assumptions travel only if the operator supplied them. */
+export async function getPerformanceAnalytics(
+  ctx: WorkspaceContext,
+  params: { experimentId: string; query: PerformanceQuery },
+): Promise<EvidenceResult<PerformanceView>> {
+  const search = performanceBackendQuery(params.query);
+  return readEvidence<PerformanceView>(
+    authorityUrl(ctx.origin, `/operator-dashboard/experiments/${encodeURIComponent(params.experimentId)}/performance${search ? `?${search}` : ""}`),
+    Boolean(UUID_PATTERN.test(params.experimentId) && ctx.protectedApi),
+    "Performance analytics are unavailable.",
+  );
 }
 
 export async function getExperimentDiscovery(

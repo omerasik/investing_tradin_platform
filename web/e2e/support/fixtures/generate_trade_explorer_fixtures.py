@@ -20,6 +20,7 @@ from trade_platform.backtest_equity_drawdown_v1 import (
 )
 from trade_platform.backtest_trade_ledger_v1 import AggregateExpectationV1, build_trade_ledger_v1, ledger_view_v1
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
+from trade_platform.performance_analytics_view_v1 import build_performance_view_v1, verify_bar_calendar_v1
 from trade_platform.research import CostModel, run_vectorized_backtest
 
 OUT = Path(__file__).parent
@@ -45,6 +46,27 @@ vector = {"period_returns": [str(x) for x in result.period_returns], "equity_cur
           "max_drawdown": str(result.max_drawdown)}
 equity = equity_drawdown_view_v1(build_equity_drawdown_v1(ledger, PersistedVectorResultV1.from_wire(vector)))
 view = ledger_view_v1(ledger)
+
+# Performance analytics: the first two files are what the backend emits today (no verified per-bar timeline,
+# no benchmark); "verified" is a CONTRACT fixture for the day a hash-bound timeline and an aligned benchmark exist.
+vec = PersistedVectorResultV1.from_wire(vector)
+reconciled = build_equity_drawdown_v1(ledger, vec)
+ROLLING = {"window_length": 12, "valuation_frequency": "DAILY", "periods_per_year": 252, "risk_free_per_period": "0.0001"}
+benchmark = [D((i * 29) % 11 - 5) / D(1000) for i in range(BARS - 1)]
+
+
+def performance(**kwargs):
+    body = build_performance_view_v1(ledger=ledger, vector=vec, evidence=reconciled, **kwargs)
+    return {"experiment_id": str(EXPERIMENT), "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+            "reason": None, **body}
+
+
+(OUT / "trade-explorer.performance.json").write_text(json.dumps(performance(), indent=1, sort_keys=True))
+(OUT / "trade-explorer.performance.rolling.json").write_text(
+    json.dumps(performance(rolling_request=ROLLING), indent=1, sort_keys=True))
+(OUT / "trade-explorer.performance.verified.json").write_text(json.dumps(performance(
+    rolling_request=ROLLING, bar_calendar=verify_bar_calendar_v1(ledger, times), benchmark_returns=benchmark),
+    indent=1, sort_keys=True))
 
 candles = []
 for index, close in enumerate(closes):

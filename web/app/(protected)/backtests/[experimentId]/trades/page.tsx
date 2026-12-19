@@ -63,6 +63,10 @@ export default async function TradeExplorerPage({
         asOf={ctx.evidenceTime}
       />
 
+      <nav aria-label="Experiment evidence views" className="ui mb-3 flex flex-wrap gap-3 text-xs">
+        <Link href={`/backtests/${experimentId}/performance`} className="table-link" data-testid="open-performance-analytics">Performance analytics (drawdown, rolling, calendar) &rarr;</Link>
+      </nav>
+
       {notices.length > 0 ? (
         <StateNotice tone="warning" title="Some filters were ignored" role="note" className="mb-4">
           <ul className="m-0 list-disc pl-4">{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul>

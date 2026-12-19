@@ -90,6 +90,16 @@ export function formatEquityMultiple(text: string | null | undefined): string | 
   return `${parsed.negative && scaled !== 0n ? MINUS : ""}${render(scaled, 4, 4)}\u00d7`;
 }
 
+/** A dimensionless ratio (Sharpe, beta, correlation, capture): two decimals, signed; "-0.0021" -> "\u22120.00" is shown as "<0.01". */
+export function formatRatio(text: string | null | undefined, places = 2): string | null {
+  const parsed = parse(text);
+  if (!parsed) return null;
+  const scaled = roundScaled(parsed.digits, parsed.scale, places);
+  if (parsed.digits === 0n) return render(0n, places, places);
+  if (scaled === 0n) return `${parsed.negative ? MINUS : ""}<${render(1n, places, places)}`;
+  return `${parsed.negative ? MINUS : ""}${render(scaled, places, places)}`;
+}
+
 /** Exposure fraction without noise: "1.00000" -> "1", "-0.5000" -> "\u22120.5". */
 export function formatExposure(text: string | null | undefined): string | null {
   const parsed = parse(text);

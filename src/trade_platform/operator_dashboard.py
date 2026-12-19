@@ -43,6 +43,7 @@ from .instrument_chart_v1 import (
     list_chart_series_v1,
 )
 from .opportunity_review_v1 import OpportunityReviewPage, read_opportunity_review_v1
+from .performance_analytics_view_v1 import PerformanceViewError, build_performance_view_v1
 from .persistence import PostgresDatabase
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage, read_pit_evidence_coverage_v1
 from .real_market_data_provenance_v1 import (
@@ -194,6 +195,39 @@ class EquityDrawdownView(BaseModel):
     reconciliation: dict[str, Any] = {}
     series: list[dict[str, Any]] = []
     page: PageInfo
+
+
+class PerformanceView(BaseModel):
+    """Phase C performance analytics of one experiment, derived on read; every section states its own state."""
+
+    state: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
+    experiment_id: UUID
+    evidence_classification: str
+    reason: str | None = None
+    schema_version: str | None = None
+    ledger_id: UUID | None = None
+    equity_evidence_id: UUID | None = None
+    equity_content_hash: str | None = None
+    dataset_version: str | None = None
+    strategy_version: str | None = None
+    instrument_id: str | None = None
+    cost_model_version: str | None = None
+    evidence_tier: str | None = None
+    claim_ceiling: str | None = None
+    first_bar_at: str | None = None
+    last_bar_at: str | None = None
+    bar_count: int | None = None
+    period_count: int | None = None
+    axis: str | None = None
+    bar_calendar: dict[str, Any] = {}
+    input_quantization: dict[str, Any] = {}
+    assumptions: dict[str, Any] | None = None
+    limitations: list[str] = []
+    definitions: list[dict[str, str]] = []
+    drawdown: dict[str, Any] = {}
+    rolling: dict[str, Any] = {}
+    calendar: dict[str, Any] = {}
+    benchmark: dict[str, Any] = {}
 
 
 class TradeLedgerTradeView(BaseModel):
@@ -1929,6 +1963,42 @@ class PostgresOperatorDashboardQueries:
                       and key != "experiment_id"}
             return EquityDrawdownView(experiment_id=experiment_id, evidence_classification=classification,
                                       series=selected, page=page, **fields)
+        return self._read(operation)
+
+    def performance(self, *, experiment_id: UUID, rolling: dict[str, Any]) -> PerformanceView:
+        """Phase C analytics derived on read from the reconciled equity evidence; no timeline or benchmark is invented."""
+        def operation(cursor: _Cursor) -> PerformanceView:
+            cursor.execute(
+                "SELECT dv.version,ds.provider,e.report->'vector_result' FROM research_experiments e "
+                "JOIN dataset_versions dv USING(dataset_version_id) JOIN datasets ds ON ds.dataset_id=dv.dataset_id "
+                "WHERE e.experiment_id=%s", (experiment_id,),
+            )
+            experiment = cursor.fetchone()
+            if experiment is None:
+                raise DashboardObjectNotFound("experiment_not_found")
+            synthetic, real_verified, complete = _provenance_flags(str(experiment[1]), str(experiment[0]))
+            classification = classify_research_evidence(
+                synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete,
+            )
+
+            def unavailable(reason: str) -> PerformanceView:
+                return PerformanceView(state="UNAVAILABLE", experiment_id=experiment_id,
+                                       evidence_classification=classification, reason=reason)
+            ledger = load_ledger_v1(
+                cursor, BY_EXPERIMENT_SQL,
+                (experiment_id, TRADE_LEDGER_CALCULATION_VERSION_V1, TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1),
+            )
+            if ledger is None:
+                return unavailable("NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+            try:
+                vector = PersistedVectorResultV1.from_wire(experiment[2])
+                evidence = build_equity_drawdown_v1(ledger, vector)
+                payload = build_performance_view_v1(
+                    ledger=ledger, vector=vector, evidence=evidence, rolling_request=rolling)
+            except (EquityEvidenceError, PerformanceViewError) as error:
+                return unavailable(f"PERFORMANCE_EVIDENCE_REFUSED:{error}")
+            fields = {key: value for key, value in payload.items() if key in PerformanceView.model_fields}
+            return PerformanceView(experiment_id=experiment_id, evidence_classification=classification, **fields)
         return self._read(operation)
 
     def experiments(self, *, strategy_id: UUID | None, limit: int, offset: int) -> ExperimentDiscoveryPage:

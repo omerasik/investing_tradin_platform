@@ -51,10 +51,13 @@ const EQUITY_PAGE_CAP = 25;
 type Json = Record<string, unknown>;
 /** When false the catalogue holds no series carrying the experiment's dataset identity. */
 let chartMatches = true;
+/** When true /performance answers the verified-calendar CONTRACT fixture (the backend emits no such evidence today). */
+let performanceVerified = false;
+const STUB_ROLLING = { window_length: "12", valuation_frequency: "DAILY", periods_per_year: "252", risk_free_per_period: "0.0001" };
 const explorer = (name: string) => JSON.parse(readFileSync(join(FIXTURES, `trade-explorer.${name}.json`), "utf8"));
 
 function explorerResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
-  const match = /^\/operator-dashboard\/experiments\/([0-9a-f-]{36})(\/trade-ledger|\/equity-drawdown)?$/.exec(url.pathname);
+  const match = /^\/operator-dashboard\/experiments\/([0-9a-f-]{36})(\/trade-ledger|\/equity-drawdown|\/performance)?$/.exec(url.pathname);
   const params = url.searchParams;
   const integer = (name: string, fallback: number, min: number, max: number): number | undefined => {
     const raw = params.get(name);
@@ -89,6 +92,30 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
       } };
     }
     const classification = "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY";
+    if (kind === "/performance") {
+      const keys = Object.keys(STUB_ROLLING);
+      const given = keys.filter((k) => params.get(k) !== null);
+      const known = new Set([...keys]);
+      const pattern = /^\d{1,6}$|^[A-Z]+$|^[0-9]+(\.[0-9]{1,18})?$/;
+      if ([...params.keys()].some((k) => !known.has(k)) || given.some((k) => !pattern.test(params.get(k) ?? ""))) {
+        return { status: 422, body: { detail: "Invalid query." } };
+      }
+      if (!withLedger) {
+        return { status: 200, body: { state: "UNAVAILABLE", experiment_id: id, evidence_classification: classification,
+          reason: "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT", drawdown: {}, rolling: {}, calendar: {}, benchmark: {} } };
+      }
+      if (performanceVerified) return { status: 200, body: explorer("performance.verified") };
+      if (given.length === 0) return { status: 200, body: explorer("performance") };
+      const base = explorer("performance") as Json;
+      if (given.length < keys.length) {
+        return { status: 200, body: { ...base, rolling: { state: "UNAVAILABLE", reason: "ROLLING_ASSUMPTIONS_INCOMPLETE",
+          missing_assumptions: keys.filter((k) => !given.includes(k)) } } };
+      }
+      if (keys.every((k) => params.get(k) === STUB_ROLLING[k as keyof typeof STUB_ROLLING])) {
+        return { status: 200, body: explorer("performance.rolling") };
+      }
+      return { status: 200, body: { ...base, rolling: { state: "UNAVAILABLE", reason: "ROLLING_ANALYTICS_REFUSED:stub_serves_one_assumption_set" } } };
+    }
     if (kind === "/trade-ledger") {
       const limit = integer("limit", 200, 1, 500);
       const offset = integer("offset", 0, 0, 100_000);
@@ -153,7 +180,7 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
   return { status: 404, body: { detail: "Dashboard evidence not found." } };
 }
 
-export type StubApi = { setMode(mode: StubMode): void; setChartMatches(matches: boolean): void; requests: string[]; close(): Promise<void> };
+export type StubApi = { setMode(mode: StubMode): void; setChartMatches(matches: boolean): void; setPerformanceVerified(on: boolean): void; requests: string[]; close(): Promise<void> };
 
 export async function startStubApi(): Promise<StubApi> {
   let mode: StubMode = "populated";
@@ -182,6 +209,7 @@ export async function startStubApi(): Promise<StubApi> {
   return {
     setMode(next) { mode = next; },
     setChartMatches(matches) { chartMatches = matches; },
+    setPerformanceVerified(on) { performanceVerified = on; },
     requests,
     close: () => new Promise<void>((resolve) => { server.close(() => resolve()); }),
   };

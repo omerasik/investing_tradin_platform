@@ -278,6 +278,51 @@ class TradeLedgerPostgresTests(unittest.TestCase):
         self.assertEqual(body["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
         self.assertIsNone(body["evidence_id"])
 
+    def test_performance_is_derived_from_persisted_evidence_with_explicit_assumptions_only(self) -> None:
+        self.store.persist(self.ledger)
+        path = f"/operator-dashboard/experiments/{self.trend_run.run_id}/performance"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post(path, headers=self.headers).status_code, 405)
+        body = self.client.get(path, headers=self.headers).json()
+        self.assertEqual(body["state"], "PARTIAL", body.get("reason"))
+        self.assertEqual(body["drawdown"]["state"], "COMPLETE")
+        self.assertEqual(body["drawdown"]["axis"], "BAR_INDEX")
+        self.assertEqual(D(body["drawdown"]["max_drawdown"]).quantize(D("1E-8")),
+                         self.trend_run.vector_result.max_drawdown.quantize(D("1E-8")))
+        self.assertEqual(body["rolling"]["state"], "NOT_CONFIGURED")
+        self.assertEqual(body["calendar"]["reason"], "BAR_TIMESTAMP_MAPPING_NOT_VERIFIED")
+        self.assertEqual(body["benchmark"]["state"], "UNAVAILABLE")
+        self.assertIsNone(body["assumptions"])
+        self.assertEqual(body["bar_calendar"]["state"], "UNVERIFIED")
+        self.assertEqual(body["evidence_classification"], "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY")
+        self.assertEqual(body["ledger_id"], str(self.ledger.ledger_id))
+        rolling = self.client.get(
+            path + "?window_length=5&valuation_frequency=DAILY&periods_per_year=252&risk_free_per_period=0",
+            headers=self.headers).json()
+        self.assertEqual(rolling["rolling"]["state"], "COMPLETE", rolling["rolling"].get("reason"))
+        self.assertEqual(rolling["rolling"]["assumptions"]["verification"], "UNVERIFIED_AGAINST_DATASET")
+        self.assertEqual(rolling["drawdown"]["result_hash"], body["drawdown"]["result_hash"])
+        partial = self.client.get(path + "?window_length=5", headers=self.headers).json()
+        self.assertEqual(partial["rolling"]["reason"], "ROLLING_ASSUMPTIONS_INCOMPLETE")
+        self.assertEqual(partial["drawdown"]["state"], "COMPLETE")
+        self.assertEqual(self.client.get(path + "?window_length=1", headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.get(path + "?risk_free_per_period=abc", headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.get(f"/operator-dashboard/experiments/{uuid4()}/performance",
+                                         headers=self.headers).status_code, 404)
+
+    def test_performance_is_unavailable_without_a_ledger(self) -> None:
+        experiment = uuid4()
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO research_experiments (experiment_id,strategy_version_id,dataset_version_id,parameters,report,"
+                "content_hash,created_at) SELECT %s,strategy_version_id,dataset_version_id,'{}'::jsonb,"
+                "'{\"total_return\":\"0.01\"}'::jsonb,%s,created_at FROM research_experiments WHERE experiment_id=%s",
+                (experiment, hashlib.sha256(str(experiment).encode()).hexdigest(), self.trend_run.run_id))
+        body = self.client.get(f"/operator-dashboard/experiments/{experiment}/performance", headers=self.headers).json()
+        self.assertEqual(body["state"], "UNAVAILABLE")
+        self.assertEqual(body["reason"], "NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT")
+        self.assertEqual(body["drawdown"], {})
+
     def test_experiment_detail_is_read_from_postgres_with_persisted_values_only(self) -> None:
         self.store.persist(self.ledger)
         path = f"/operator-dashboard/experiments/{self.trend_run.run_id}"

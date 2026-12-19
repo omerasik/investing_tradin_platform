@@ -21,6 +21,9 @@ const tradeLedgerKeys = new Set(["limit", "offset", "direction", "status", "q", 
 const equityDrawdownPath = new RegExp(`^/operator-dashboard/experiments/${experimentUuid}/equity-drawdown$`);
 const equityDrawdownKeys = new Set(["limit", "offset"]);
 
+const performancePath = new RegExp(`^/operator-dashboard/experiments/${experimentUuid}/performance$`);
+const performanceKeys = new Set(["window_length", "valuation_frequency", "periods_per_year", "risk_free_per_period"]);
+
 const studyUuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const studyDetailPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}$`);
 const studyTrialPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}/trials/${studyUuid}$`);
@@ -119,6 +122,9 @@ export function allowedAuthorityTarget(target: string): boolean {
   }
   if (equityDrawdownPath.test(parsed.pathname)) {
     return [...parsed.searchParams.keys()].every((key) => equityDrawdownKeys.has(key));
+  }
+  if (performancePath.test(parsed.pathname)) {
+    return [...parsed.searchParams.keys()].every((key) => performanceKeys.has(key));
   }
   if (studyTrialsPath.test(parsed.pathname)) {
     return [...parsed.searchParams.keys()].every((key) => studyTrialsKeys.has(key));

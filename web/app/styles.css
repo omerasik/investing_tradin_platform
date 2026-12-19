@@ -1352,8 +1352,8 @@ button:not(.ui):disabled {
 .xv-details { margin-top: 0.75rem; font-size: 0.75rem; }
 .xv-details summary { cursor: pointer; color: var(--accent-fg, inherit); display: flex; align-items: center; min-height: 1.75rem; }
 .ledger-compact .table-link { display: inline-flex; align-items: center; min-height: 1.5rem; }
-.xv-details-list { display: grid; gap: 0.25rem 1rem; margin: 0.5rem 0 0; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
-.xv-details-list dt { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-subtle, inherit); }
+.xv-details-list { display: grid; gap: 0.25rem 1rem; margin: 0.5rem 0 0; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
+.xv-details-list dt { overflow-wrap: anywhere; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-subtle, inherit); }
 .xv-details-list dd { margin: 0; overflow-wrap: anywhere; display: flex; gap: 0.5rem; align-items: baseline; }
 .ts { white-space: nowrap; }
 .ledger-compact td, .ledger-compact th { padding: 0.3rem 0.5rem; }
@@ -1363,3 +1363,30 @@ button:not(.ui):disabled {
 .legend-swatch-dashed { background: repeating-linear-gradient(90deg, var(--fg-subtle) 0 3px, transparent 3px 5px); }
 /* Lightweight Charts builds its layout from a <table>; the global table margin would push the time axis out of view. */
 .equity-chart .tv-lightweight-charts table { margin: 0; }
+
+/* PERFORMANCE-ANALYTICS-1: calendar heat map, section states and metric tabs. Presentation only. */
+.perf-state-complete { border-color: var(--status-available-border); background-color: var(--status-available-bg); color: var(--status-available); }
+.perf-state-partial, .perf-state-not_configured { border-color: var(--status-warning-border); background-color: var(--status-warning-bg); color: var(--status-warning); }
+.perf-state-unavailable { border-color: var(--status-blocked-border); background-color: var(--status-blocked-bg); color: var(--status-blocked); }
+.perf-heat { border-collapse: separate; border-spacing: 2px; width: 100%; min-width: 44rem; }
+.perf-heat th, .perf-heat td { padding: 0.3rem 0.35rem; text-align: right; font-size: 0.75rem; font-variant-numeric: tabular-nums; border-radius: 3px; }
+.perf-heat thead th { color: var(--fg-subtle); font-weight: 600; text-align: center; }
+.perf-heat tbody th { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+.perf-heat td { min-width: 3.9rem; background: var(--surface-inset); color: var(--fg); }
+.perf-heat td[data-status="PARTIAL"] { outline: 1px dashed var(--warning-fg); outline-offset: -2px; }
+.perf-heat td[data-status="UNAVAILABLE"], .perf-heat td[data-empty="true"] { color: var(--fg-subtle); }
+.perf-heat td[data-sign="positive"][data-step="1"] { background: color-mix(in srgb, var(--positive) 14%, var(--surface-inset)); }
+.perf-heat td[data-sign="positive"][data-step="2"] { background: color-mix(in srgb, var(--positive) 26%, var(--surface-inset)); }
+.perf-heat td[data-sign="positive"][data-step="3"] { background: color-mix(in srgb, var(--positive) 40%, var(--surface-inset)); }
+.perf-heat td[data-sign="positive"][data-step="4"] { background: color-mix(in srgb, var(--positive) 55%, var(--surface-inset)); }
+.perf-heat td[data-sign="negative"][data-step="1"] { background: color-mix(in srgb, var(--negative) 14%, var(--surface-inset)); }
+.perf-heat td[data-sign="negative"][data-step="2"] { background: color-mix(in srgb, var(--negative) 26%, var(--surface-inset)); }
+.perf-heat td[data-sign="negative"][data-step="3"] { background: color-mix(in srgb, var(--negative) 40%, var(--surface-inset)); }
+.perf-heat td[data-sign="negative"][data-step="4"] { background: color-mix(in srgb, var(--negative) 55%, var(--surface-inset)); }
+.perf-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line-subtle); }
+.perf-tab { min-height: 24px; padding: 0.15rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--fg-muted); font-size: 0.75rem; cursor: pointer; }
+.perf-tab[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-fg, var(--fg)); border-color: var(--accent); font-weight: 600; }
+.perf-form { display: grid; gap: 0.6rem 1rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); align-items: end; }
+.perf-form label { display: grid; gap: 0.2rem; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-subtle); }
+.perf-form input, .perf-form select { min-height: 32px; text-transform: none; letter-spacing: normal; font-size: 0.8125rem; }
+.perf-chart .tv-lightweight-charts table { margin: 0; }

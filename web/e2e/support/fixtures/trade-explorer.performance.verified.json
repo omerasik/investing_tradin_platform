@@ -1,0 +1,3805 @@
+{
+ "assumptions": {
+  "periods_per_year": 252,
+  "risk_free_per_period": "0.0001",
+  "source": "OPERATOR_DECLARED",
+  "valuation_frequency": "DAILY",
+  "verification": "UNVERIFIED_AGAINST_DATASET",
+  "window_length": 12
+ },
+ "axis": "CALENDAR_DATE",
+ "bar_calendar": {
+  "checked_points": 49,
+  "state": "VERIFIED"
+ },
+ "bar_count": 64,
+ "benchmark": {
+  "axis": "CALENDAR_DATE",
+  "calculation_version": "benchmark-analytics-v1",
+  "input_hash": "ee084ad62cdc498ff6596d6ca79a15fe54cfb1640e1320e6ac4a3fd6d93001ed",
+  "metrics": {
+   "alpha_annualized": {
+    "reason": null,
+    "unit": "fraction",
+    "value": "-0.9322377"
+   },
+   "beta": {
+    "reason": null,
+    "unit": "ratio",
+    "value": "-1.65046287"
+   },
+   "correlation": {
+    "reason": null,
+    "unit": "ratio",
+    "value": "-0.0993769"
+   },
+   "down_capture": {
+    "reason": null,
+    "unit": "ratio",
+    "value": "-0.3884515"
+   },
+   "information_ratio": {
+    "reason": null,
+    "unit": "ratio",
+    "value": "-1.13125633"
+   },
+   "mean_active_return_annualized": {
+    "reason": null,
+    "unit": "fraction",
+    "value": "-0.9534414"
+   },
+   "tracking_error": {
+    "reason": null,
+    "unit": "fraction",
+    "value": "0.84281641"
+   },
+   "up_capture": {
+    "reason": null,
+    "unit": "ratio",
+    "value": "-4.37856695"
+   }
+  },
+  "observations": 63,
+  "periods_per_year": 252,
+  "result_hash": "e22455e0f15d12c3723350a66ac6bf385ddf27fa131b166f866334e94918d20a",
+  "state": "COMPLETE"
+ },
+ "calendar": {
+  "annual": [
+   {
+    "end": "2026-12-31",
+    "expected_periods": null,
+    "kind": "YEAR",
+    "label": "2026",
+    "missing_periods": 0,
+    "observed_periods": 63,
+    "reasons": [
+     "PERIOD_STARTS_BEFORE_COVERAGE",
+     "PERIOD_ENDS_AFTER_COVERAGE"
+    ],
+    "start": "2026-01-01",
+    "status": "PARTIAL",
+    "value": "-0.27791974"
+   }
+  ],
+  "as_of": "2026-03-05",
+  "as_of_basis": "LAST_PERIOD_OF_THE_EVIDENCE",
+  "axis": "CALENDAR_DATE",
+  "calculation_version": "calendar-analytics-v1",
+  "coverage_end": "2026-03-05",
+  "coverage_start": "2026-01-02",
+  "heatmap": [
+   {
+    "cells": [
+     {
+      "end": "2026-01-31",
+      "expected_periods": null,
+      "kind": "MONTH",
+      "label": "2026-01",
+      "missing_periods": 0,
+      "observed_periods": 30,
+      "reasons": [
+       "PERIOD_STARTS_BEFORE_COVERAGE"
+      ],
+      "start": "2026-01-01",
+      "status": "PARTIAL",
+      "value": "-0.19594767"
+     },
+     {
+      "end": "2026-02-28",
+      "expected_periods": null,
+      "kind": "MONTH",
+      "label": "2026-02",
+      "missing_periods": 0,
+      "observed_periods": 28,
+      "reasons": [],
+      "start": "2026-02-01",
+      "status": "COMPLETE",
+      "value": "-0.07577644"
+     },
+     {
+      "end": "2026-03-31",
+      "expected_periods": null,
+      "kind": "MONTH",
+      "label": "2026-03",
+      "missing_periods": 0,
+      "observed_periods": 5,
+      "reasons": [
+       "PERIOD_ENDS_AFTER_COVERAGE"
+      ],
+      "start": "2026-03-01",
+      "status": "PARTIAL",
+      "value": "-0.02831808"
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "year": 2026
+   }
+  ],
+  "input_hash": "2e77a8e714c3f65589d525821a56713343c99e2bbeeacf17f4092cf461b21195",
+  "monthly": [
+   {
+    "end": "2026-01-31",
+    "expected_periods": null,
+    "kind": "MONTH",
+    "label": "2026-01",
+    "missing_periods": 0,
+    "observed_periods": 30,
+    "reasons": [
+     "PERIOD_STARTS_BEFORE_COVERAGE"
+    ],
+    "start": "2026-01-01",
+    "status": "PARTIAL",
+    "value": "-0.19594767"
+   },
+   {
+    "end": "2026-02-28",
+    "expected_periods": null,
+    "kind": "MONTH",
+    "label": "2026-02",
+    "missing_periods": 0,
+    "observed_periods": 28,
+    "reasons": [],
+    "start": "2026-02-01",
+    "status": "COMPLETE",
+    "value": "-0.07577644"
+   },
+   {
+    "end": "2026-03-31",
+    "expected_periods": null,
+    "kind": "MONTH",
+    "label": "2026-03",
+    "missing_periods": 0,
+    "observed_periods": 5,
+    "reasons": [
+     "PERIOD_ENDS_AFTER_COVERAGE"
+    ],
+    "start": "2026-03-01",
+    "status": "PARTIAL",
+    "value": "-0.02831808"
+   }
+  ],
+  "observations": 63,
+  "quarterly": [
+   {
+    "end": "2026-03-31",
+    "expected_periods": null,
+    "kind": "QUARTER",
+    "label": "2026-Q1",
+    "missing_periods": 0,
+    "observed_periods": 63,
+    "reasons": [
+     "PERIOD_STARTS_BEFORE_COVERAGE",
+     "PERIOD_ENDS_AFTER_COVERAGE"
+    ],
+    "start": "2026-01-01",
+    "status": "PARTIAL",
+    "value": "-0.27791974"
+   }
+  ],
+  "result_hash": "a580f60f61a2f6e1c09ccf358e4890d29c7a50bf9edd5be6de1bf4528e408083",
+  "state": "PARTIAL",
+  "year_to_date": {
+   "end": "2026-03-05",
+   "expected_periods": null,
+   "kind": "YTD",
+   "label": "2026-YTD@2026-03-05",
+   "missing_periods": 0,
+   "observed_periods": 63,
+   "reasons": [
+    "PERIOD_STARTS_BEFORE_COVERAGE"
+   ],
+   "start": "2026-01-01",
+   "status": "PARTIAL",
+   "value": "-0.27791974"
+  }
+ },
+ "claim_ceiling": "ENGINEERING_ONLY_SYNTHETIC_FIXTURE_NOT_MARKET_DATA",
+ "cost_model_version": "fictional-cost-1",
+ "dataset_version": "synthetic-fixture-bars-1",
+ "definitions": [
+  {
+   "formula": "prod(1 + r_t) - 1 over the window's periods",
+   "name": "total_return",
+   "unit": "fraction"
+  },
+  {
+   "formula": "(1 + total_return)^(periods_per_year / n) - 1; unavailable below one year of periods",
+   "name": "annualized_return",
+   "unit": "fraction"
+  },
+  {
+   "formula": "std(r_t, ddof=0) * sqrt(periods_per_year)",
+   "name": "annualized_volatility",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_t - rf) / std(r_t - rf, ddof=0) * sqrt(periods_per_year); rf is the declared per-period rate",
+   "name": "sharpe",
+   "unit": "ratio"
+  },
+  {
+   "formula": "mean(r_t - rf) / downside_deviation * sqrt(periods_per_year); minimum acceptable return = rf, downside deviation averaged over every period of the window",
+   "name": "sortino",
+   "unit": "ratio"
+  },
+  {
+   "formula": "min over t of E_t / max(E_0..E_t) - 1 with E_0 = 1 at the window's own start (window-local)",
+   "name": "max_drawdown",
+   "unit": "fraction"
+  },
+  {
+   "formula": "std(r_p - r_b, ddof=0) * sqrt(periods_per_year)",
+   "name": "tracking_error",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_p - r_b) / std(r_p - r_b, ddof=0) * sqrt(periods_per_year)",
+   "name": "information_ratio",
+   "unit": "ratio"
+  },
+  {
+   "formula": "cov(r_p, r_b) / var(r_b), population",
+   "name": "beta",
+   "unit": "ratio"
+  },
+  {
+   "formula": "cov(r_p, r_b) / (std(r_p) * std(r_b)), population",
+   "name": "correlation",
+   "unit": "ratio"
+  },
+  {
+   "formula": "(mean(r_p) - beta * mean(r_b)) * periods_per_year; rf = 0, arithmetic annualisation",
+   "name": "alpha_annualized",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_p - r_b) * periods_per_year; arithmetic",
+   "name": "mean_active_return_annualized",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_p | r_b > 0) / mean(r_b | r_b > 0); arithmetic means",
+   "name": "up_capture",
+   "unit": "ratio"
+  },
+  {
+   "formula": "mean(r_p | r_b < 0) / mean(r_b | r_b < 0); arithmetic means",
+   "name": "down_capture",
+   "unit": "ratio"
+  },
+  {
+   "formula": "E_trough / E_peak - 1 for one episode (<= 0); the peak includes E_0 = 1",
+   "name": "drawdown_depth",
+   "unit": "fraction"
+  },
+  {
+   "formula": "the LAST bar that attains the running peak before the episode (an exact tie counts); the Trade Explorer's equity summary reports the FIRST such bar, at the same equity level",
+   "name": "episode_peak",
+   "unit": "bar index"
+  },
+  {
+   "formula": "recovery_index - peak_index (open episode: periods observed so far, a lower bound)",
+   "name": "periods_underwater",
+   "unit": "periods"
+  },
+  {
+   "formula": "sqrt(mean(drawdown_t^2)) over all periods",
+   "name": "ulcer_index",
+   "unit": "fraction"
+  },
+  {
+   "formula": "underwater periods / all periods",
+   "name": "time_underwater_fraction",
+   "unit": "fraction"
+  },
+  {
+   "formula": "prod(1 + r_t) - 1 over periods dated inside the month / quarter / year; year-to-date is truncated at the as-of date",
+   "name": "calendar_bucket_return",
+   "unit": "fraction"
+  }
+ ],
+ "drawdown": {
+  "axis": "CALENDAR_DATE",
+  "calculation_version": "drawdown-analytics-v1",
+  "current_drawdown": "-0.30515757",
+  "current_underwater_bars": 62,
+  "episode_count": 1,
+  "episodes": [
+   {
+    "bars_peak_to_trough": 58,
+    "bars_trough_to_recovery": null,
+    "bars_underwater": 62,
+    "depth": "-0.34293442",
+    "peak_bar_index": 1,
+    "peak_date": "2026-01-02",
+    "recovered": false,
+    "recovery_bar_index": null,
+    "recovery_date": null,
+    "trough_bar_index": 59,
+    "trough_date": "2026-03-01"
+   }
+  ],
+  "final_equity": "0.72208026",
+  "input_hash": "3b6d2c3870af4676ae2059d06a65877cdd5e95d4c7a83708f5ad3c4766967dc4",
+  "longest_underwater_bars": 62,
+  "max_drawdown": "-0.34293442",
+  "observations": 63,
+  "reconciled_with": "backtest-equity-drawdown-v1.summary.max_drawdown",
+  "result_hash": "1b97fe610ef6eee18b0a2e132978307ff473731156e48165d4905d9df917e262",
+  "state": "COMPLETE",
+  "time_underwater_fraction": "0.98412698",
+  "ulcer_index": "0.22280411"
+ },
+ "equity_content_hash": "d28dff710e66763281f859408f3702e596de139c9067e43e42ddd9fdf882c42e",
+ "equity_evidence_id": "8ee57381-df02-5ad7-b0b4-678e2bfb175c",
+ "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+ "evidence_tier": "T0_SYNTHETIC",
+ "experiment_id": "11111111-1111-4111-8111-111111111111",
+ "first_bar_at": "2026-01-01T00:00:00Z",
+ "input_quantization": {
+  "decimals": 18,
+  "max_abs_difference": "0.0000000000000000004957983193",
+  "rounding": "ROUND_HALF_EVEN"
+ },
+ "instrument_id": "FICTIONAL-1",
+ "last_bar_at": "2026-03-05T00:00:00Z",
+ "ledger_id": "2f18d7b5-575e-5167-bf18-1d74e16d98e9",
+ "limitations": [
+  "Close-to-close, bar-frequency analytics of one simulated strategy; intraperiod behaviour is not observable.",
+  "Returns are net of the experiment's recorded cost model; there is no account currency, position size or fill.",
+  "Population (ddof = 0) estimators; the annualised figures use the operator-declared periods per year.",
+  "Research evidence at the stated tier; not a performance guarantee and never execution authority."
+ ],
+ "period_count": 63,
+ "reason": null,
+ "rolling": {
+  "assumptions": {
+   "periods_per_year": 252,
+   "risk_free_per_period": "0.0001",
+   "source": "OPERATOR_DECLARED",
+   "valuation_frequency": "DAILY",
+   "verification": "UNVERIFIED_AGAINST_DATASET",
+   "window_length": 12
+  },
+  "axis": "CALENDAR_DATE",
+  "calculation_version": "rolling-analytics-v1",
+  "complete_windows": 52,
+  "has_benchmark": true,
+  "input_hash": "e2eeb2e41ff3d437b6f5aa6df9b50b4f4813ef0fe29df525f5e703b52f35db31",
+  "metric_names": [
+   "alpha_annualized",
+   "annualized_return",
+   "annualized_volatility",
+   "beta",
+   "correlation",
+   "down_capture",
+   "information_ratio",
+   "max_drawdown",
+   "mean_active_return_annualized",
+   "sharpe",
+   "sortino",
+   "total_return",
+   "tracking_error",
+   "up_capture"
+  ],
+  "observations": 63,
+  "result_hash": "9e0542a3634f6e8926c97c55f1ac1122ba6c70b34ba4912932c43406cbcc4ade",
+  "state": "COMPLETE",
+  "window_count": 52,
+  "window_length": 12,
+  "windows": [
+   {
+    "complete": true,
+    "end_bar_index": 12,
+    "end_date": "2026-01-13",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.71479768"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.76837336"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-3.54807368"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.2439606"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "0.73316847"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.58026028"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.13623138"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.23724994"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.7796686"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.18795116"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.07549921"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.78294061"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-8.13203781"
+     }
+    },
+    "start_bar_index": 1,
+    "start_date": "2026-01-02"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 13,
+    "end_date": "2026-01-14",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.08895202"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.73926395"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-2.04637894"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.13524236"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "3.59089129"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.96598773"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.13623138"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.21689994"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.97606822"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.52018157"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.11077294"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.7474407"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-7.20179807"
+     }
+    },
+    "start_bar_index": 2,
+    "start_date": "2026-01-03"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 14,
+    "end_date": "2026-01-15",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.43511977"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.72580921"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-1.61695567"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.10884334"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "3.16843349"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.80856891"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.13623138"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.32520763"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.91842101"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.3226365"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.07520386"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.73273826"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-5.59793525"
+     }
+    },
+    "start_bar_index": 3,
+    "start_date": "2026-01-04"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 15,
+    "end_date": "2026-01-16",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.16838122"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.69374656"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-0.36977533"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.02816025"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "6.25755796"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-3.31624217"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.13623138"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.31220763"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-3.21790084"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.72381608"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.11077294"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.69723727"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-4.19845144"
+     }
+    },
+    "start_bar_index": 4,
+    "start_date": "2026-01-05"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 16,
+    "end_date": "2026-01-17",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.61235195"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.68772493"
+     },
+     "beta": {
+      "reason": null,
+      "value": "0.51969265"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.03647034"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "6.25755796"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.3593674"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.11057489"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.6224384"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.36524567"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.78231271"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.08436025"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.68765823"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-3.44517968"
+     }
+    },
+    "start_bar_index": 5,
+    "start_date": "2026-01-06"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 17,
+    "end_date": "2026-01-18",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.29944262"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.70023397"
+     },
+     "beta": {
+      "reason": null,
+      "value": "1.15298394"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.08205221"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "7.29781206"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-3.30854394"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.11798862"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.3090806"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-3.42354227"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.93331992"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.11798862"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.69791444"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-3.62152499"
+     }
+    },
+    "start_bar_index": 6,
+    "start_date": "2026-01-07"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 18,
+    "end_date": "2026-01-19",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.80246117"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.73029101"
+     },
+     "beta": {
+      "reason": null,
+      "value": "2.74262581"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.19215665"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "8.75737447"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.29308386"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.11798862"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.6560806"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.18718373"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.62072674"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.08438818"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.72220673"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-0.85408615"
+     }
+    },
+    "start_bar_index": 7,
+    "start_date": "2026-01-08"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 19,
+    "end_date": "2026-01-20",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "1.05514873"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.62846969"
+     },
+     "beta": {
+      "reason": null,
+      "value": "6.15087274"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.47039034"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "8.75737447"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "1.73731556"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.09655856"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "1.05514873"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "1.63882006"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "2.29540311"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "0.04147689"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.60734431"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "4.91208494"
+     }
+    },
+    "start_bar_index": 8,
+    "start_date": "2026-01-09"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 20,
+    "end_date": "2026-01-21",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.78599112"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.67419759"
+     },
+     "beta": {
+      "reason": null,
+      "value": "8.16824855"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.61990704"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "11.92624802"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-3.70980843"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.12159536"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.388124"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-3.70414257"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.9876435"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.12159536"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.64373243"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "4.91208494"
+     }
+    },
+    "start_bar_index": 9,
+    "start_date": "2026-01-10"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 21,
+    "end_date": "2026-01-22",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.55662257"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.6542257"
+     },
+     "beta": {
+      "reason": null,
+      "value": "4.16605529"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.31732746"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "9.22422788"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-3.68214826"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16740269"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.35716108"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-3.54520021"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.85344018"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.113431"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.6401592"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-0.3377553"
+     }
+    },
+    "start_bar_index": 10,
+    "start_date": "2026-01-11"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 22,
+    "end_date": "2026-01-23",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.21729459"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.75275197"
+     },
+     "beta": {
+      "reason": null,
+      "value": "2.40973238"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.15449875"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "3.34110986"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.66961273"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16740269"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.24689897"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.71782875"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.14838456"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.07161171"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.74681928"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-2.80770876"
+     }
+    },
+    "start_bar_index": 11,
+    "start_date": "2026-01-12"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 23,
+    "end_date": "2026-01-24",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.03962229"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.81789478"
+     },
+     "beta": {
+      "reason": null,
+      "value": "4.47411031"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.28900717"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "5.62885193"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.98974188"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16740269"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.40440387"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-3.09893636"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.64530919"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.12756846"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.80421788"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-2.80770876"
+     }
+    },
+    "start_bar_index": 12,
+    "start_date": "2026-01-13"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 24,
+    "end_date": "2026-01-25",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.14725448"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.93508712"
+     },
+     "beta": {
+      "reason": null,
+      "value": "7.98092627"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.41699172"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "8.40603681"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.93258741"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16740269"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.85405558"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.89537708"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.20415481"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.05799342"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.91579145"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "3.07199948"
+     }
+    },
+    "start_bar_index": 13,
+    "start_date": "2026-01-14"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 25,
+    "end_date": "2026-01-26",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.48806726"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.93506659"
+     },
+     "beta": {
+      "reason": null,
+      "value": "7.88900746"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.41219815"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "7.46415013"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.84868674"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16740269"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.77740558"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.90325714"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.21471232"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.05832327"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.91601005"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "3.51159941"
+     }
+    },
+    "start_bar_index": 14,
+    "start_date": "2026-01-15"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 26,
+    "end_date": "2026-01-27",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.54576473"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.93506659"
+     },
+     "beta": {
+      "reason": null,
+      "value": "6.91770619"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.39085794"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "8.45937014"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.00949727"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16740269"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.92440558"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.90325714"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.21471232"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.05832327"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.91570884"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "2.63369956"
+     }
+    },
+    "start_bar_index": 15,
+    "start_date": "2026-01-16"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 27,
+    "end_date": "2026-01-28",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.82747685"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.00597467"
+     },
+     "beta": {
+      "reason": null,
+      "value": "7.44380095"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.3571213"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "8.45937014"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.71999261"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16986388"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.69215703"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.68034288"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.35186405"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.14135904"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.9897663"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-2.2190406"
+     }
+    },
+    "start_bar_index": 16,
+    "start_date": "2026-01-17"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 28,
+    "end_date": "2026-01-29",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.85852056"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.06864344"
+     },
+     "beta": {
+      "reason": null,
+      "value": "4.96248372"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.231407"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "3.08122115"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.0471867"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16986388"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.10815703"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.11951001"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.48720171"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.08002755"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.05822298"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-2.36697664"
+     }
+    },
+    "start_bar_index": 17,
+    "start_date": "2026-01-18"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 29,
+    "end_date": "2026-01-30",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.32031644"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.12069514"
+     },
+     "beta": {
+      "reason": null,
+      "value": "1.42016568"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.06483901"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "1.19764887"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.04285528"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.18753848"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.28502253"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.98646577"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.52871826"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.12690177"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.11854352"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-6.42332164"
+     }
+    },
+    "start_bar_index": 18,
+    "start_date": "2026-01-19"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 30,
+    "end_date": "2026-01-31",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.25765969"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.11838859"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-0.09336815"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.00401247"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "1.19764887"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.01646344"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.18753848"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.25765969"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.04120439"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.5930512"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.12917011"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.1196135"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-10.67588995"
+     }
+    },
+    "start_bar_index": 19,
+    "start_date": "2026-01-20"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 31,
+    "end_date": "2026-02-01",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-3.38410092"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.09853485"
+     },
+     "beta": {
+      "reason": null,
+      "value": "0.08895327"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.00414317"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "1.93491352"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-3.0082136"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.18753848"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-3.307573"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-3.11030005"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.8623956"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.17459258"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.09951401"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-10.67588995"
+     }
+    },
+    "start_bar_index": 20,
+    "start_date": "2026-01-21"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 32,
+    "end_date": "2026-02-02",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.97271612"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.0299198"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-2.22374302"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.10759483"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-3.89831589"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.13444306"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.10830635"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.17581193"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.10495199"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.47945352"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.07559751"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.03646624"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-8.15911183"
+     }
+    },
+    "start_bar_index": 21,
+    "start_date": "2026-01-22"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 33,
+    "end_date": "2026-02-03",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "0.54622615"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.96480212"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-0.30905586"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.0154599"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-3.62654615"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "0.59344641"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.10830635"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "0.57371633"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "0.54676116"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "0.77968191"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "0.00407218"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.96675339"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-4.47354289"
+     }
+    },
+    "start_bar_index": 22,
+    "start_date": "2026-01-23"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 34,
+    "end_date": "2026-02-04",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.21132581"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.880148"
+     },
+     "beta": {
+      "reason": null,
+      "value": "0.18073077"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.01084865"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "1.3440461"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.27706958"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.10830635"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.12530254"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.42646753"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.85566275"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.07450738"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.88115993"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-4.47354289"
+     }
+    },
+    "start_bar_index": 23,
+    "start_date": "2026-01-24"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 35,
+    "end_date": "2026-02-05",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "0.54107888"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.80707469"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-3.04531341"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.18435057"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-3.42532984"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "0.45404144"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.10830635"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "0.37117572"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "0.48071848"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "0.67659958"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "0.00407218"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.81749305"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-3.94724373"
+     }
+    },
+    "start_bar_index": 24,
+    "start_date": "2026-01-25"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 36,
+    "end_date": "2026-02-06",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.76896323"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.67482726"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-4.78587796"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.34649359"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-3.02234986"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.20109204"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.10830635"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.52595636"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.36083579"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.77834028"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.08248577"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.6932724"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-10.76285107"
+     }
+    },
+    "start_bar_index": 25,
+    "start_date": "2026-01-26"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 37,
+    "end_date": "2026-02-07",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "0.24093301"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.77486021"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-1.01130154"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.06895356"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-3.47866317"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "0.0381224"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.10759242"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "0.02974635"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "0.14137563"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "0.19104522"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.00803316"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.78028532"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-4.05808425"
+     }
+    },
+    "start_bar_index": 26,
+    "start_date": "2026-01-27"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 38,
+    "end_date": "2026-02-08",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.40219238"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.84283683"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-1.81244177"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.10378357"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-3.47866317"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.72073456"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.10759242"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.46125365"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.73871573"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.19131513"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.08243067"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.84920341"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-9.76010531"
+     }
+    },
+    "start_bar_index": 27,
+    "start_date": "2026-01-28"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 39,
+    "end_date": "2026-02-09",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "1.02559647"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.75844587"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-1.76441409"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.11592741"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-4.81755465"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "1.56661924"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08653846"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "1.19975456"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "1.46556875"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "2.08734564"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "0.04105758"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.76582397"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-4.53220294"
+     }
+    },
+    "start_bar_index": 28,
+    "start_date": "2026-01-29"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 40,
+    "end_date": "2026-02-10",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.09353553"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.79698207"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-2.76579443"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.17756451"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-1.01916081"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.98383736"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.13248836"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.40986226"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.94995627"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.43892735"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.11915502"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.80763861"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-8.49689411"
+     }
+    },
+    "start_bar_index": 29,
+    "start_date": "2026-01-30"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 41,
+    "end_date": "2026-02-11",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.15543919"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.78108757"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-0.32333613"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.01989576"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-1.01916081"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.75097338"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.15543919"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.79179859"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.29025867"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.11132941"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.78351874"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-4.99350177"
+     }
+    },
+    "start_bar_index": 30,
+    "start_date": "2026-01-31"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 42,
+    "end_date": "2026-02-12",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.40965251"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.86186803"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-3.10536305"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.18435564"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-5.19056555"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.22005258"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.06480202"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.36215984"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.77139361"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.07018725"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.87275093"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-4.99350177"
+     }
+    },
+    "start_bar_index": 31,
+    "start_date": "2026-02-01"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 43,
+    "end_date": "2026-02-13",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.02489653"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.91794035"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-5.46855565"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.29687142"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-7.82795796"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.60444659"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.43241553"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.60868315"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.21047969"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.12526754"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.93394717"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-8.43475575"
+     }
+    },
+    "start_bar_index": 32,
+    "start_date": "2026-02-02"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 44,
+    "end_date": "2026-02-14",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.8571042"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.01944511"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-7.30343101"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.34575712"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-13.12574762"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.65829536"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.68273215"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.71502834"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.97728501"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.05679423"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.03712131"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-11.00666265"
+     }
+    },
+    "start_bar_index": 33,
+    "start_date": "2026-02-03"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 45,
+    "end_date": "2026-02-15",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.35714885"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.01942938"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-6.15301624"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.3188822"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-10.4830981"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.58418358"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.60608215"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.72224929"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.98712976"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.0571245"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.03748577"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-11.00666265"
+     }
+    },
+    "start_bar_index": 34,
+    "start_date": "2026-02-04"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 46,
+    "end_date": "2026-02-16",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.41618816"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.01942938"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-7.02128557"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.33650049"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-13.97746413"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.72628866"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.75308215"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.72224929"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.98712976"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.0571245"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.03689097"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-9.71176116"
+     }
+    },
+    "start_bar_index": 35,
+    "start_date": "2026-02-05"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 47,
+    "end_date": "2026-02-17",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.33750374"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.03162357"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-7.65442848"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.36250811"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-14.28001571"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "0.02473742"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "0.02598226"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.03995425"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.05526043"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.02591692"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.05032206"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-11.00666265"
+     }
+    },
+    "start_bar_index": 36,
+    "start_date": "2026-02-06"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 48,
+    "end_date": "2026-02-18",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.09130479"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "1.04936206"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-8.05491028"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.40554095"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-16.1840178"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.97219288"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.04207037"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.91700511"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.24548579"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.06863986"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.07187617"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-10.44797944"
+     }
+    },
+    "start_bar_index": 37,
+    "start_date": "2026-02-07"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 49,
+    "end_date": "2026-02-19",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.6426722"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.98916229"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-13.06754874"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.63757992"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-16.1840178"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.89895176"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.20052129"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.93809072"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.96357135"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.51394573"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.10887418"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.02061082"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-15.97670154"
+     }
+    },
+    "start_bar_index": 38,
+    "start_date": "2026-02-08"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 50,
+    "end_date": "2026-02-20",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.60937371"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.9939198"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-9.90166231"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.49644026"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-9.13885542"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.88565431"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16455176"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.92256898"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-2.02306966"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.57996755"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.11201564"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.01957659"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-12.04181497"
+     }
+    },
+    "start_bar_index": 39,
+    "start_date": "2026-02-09"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 51,
+    "end_date": "2026-02-21",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.37252676"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.99510443"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-6.97205004"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.35848968"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-8.6642241"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-2.01284762"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.16455176"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.04217897"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.99313651"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-2.5448241"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.11089611"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "1.01457206"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-7.62036326"
+     }
+    },
+    "start_bar_index": 40,
+    "start_date": "2026-02-10"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 52,
+    "end_date": "2026-02-22",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "0.2783509"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.90845591"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-4.78575153"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.25319334"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-8.6642241"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "0.30196504"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08906409"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "0.2783509"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "0.27866063"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "0.38895021"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.00644334"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.92179841"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-3.42193054"
+     }
+    },
+    "start_bar_index": 41,
+    "start_date": "2026-02-11"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 53,
+    "end_date": "2026-02-23",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "1.58277939"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.82576369"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-3.96435862"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.24564163"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-6.81649271"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "2.38126906"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08906409"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "1.99978551"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "2.28949945"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "3.48594906"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "0.07761982"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.83979822"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-3.42193054"
+     }
+    },
+    "start_bar_index": 42,
+    "start_date": "2026-02-12"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 54,
+    "end_date": "2026-02-24",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "0.26875547"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.74196205"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-1.63444374"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.10977375"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-3.07866854"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "0.13721719"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08906409"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "0.10278551"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "0.18947804"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "0.25921798"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.00527402"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.7490717"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-2.85160878"
+     }
+    },
+    "start_bar_index": 43,
+    "start_date": "2026-02-13"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 55,
+    "end_date": "2026-02-25",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "1.78998124"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.64324711"
+     },
+     "beta": {
+      "reason": null,
+      "value": "0.41957654"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.03148048"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "-2.88625176"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "2.80040865"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08906409"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "1.80217013"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "2.7298531"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "4.26444571"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "0.07761982"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.64353827"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "1.70627459"
+     }
+    },
+    "start_bar_index": 44,
+    "start_date": "2026-02-14"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 56,
+    "end_date": "2026-02-26",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.06150825"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.49619498"
+     },
+     "beta": {
+      "reason": null,
+      "value": "0.96920064"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.10319548"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "2.32062822"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.11807211"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08906409"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.05827432"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.37983922"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.45771735"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.0137039"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.49354853"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "1.70627459"
+     }
+    },
+    "start_bar_index": 45,
+    "start_date": "2026-02-15"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 57,
+    "end_date": "2026-02-27",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "1.40813142"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.60647577"
+     },
+     "beta": {
+      "reason": null,
+      "value": "2.40858665"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.19403275"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "3.04083763"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "2.44990989"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08906409"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "1.46729206"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "2.44707559"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "3.60435719"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "0.06491355"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.59891675"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "6.14353744"
+     }
+    },
+    "start_bar_index": 46,
+    "start_date": "2026-02-16"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 58,
+    "end_date": "2026-02-28",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "0.12009808"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.70080659"
+     },
+     "beta": {
+      "reason": null,
+      "value": "3.80919883"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.2655594"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "7.02253272"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "0.00306295"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.08906409"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "0.00211173"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.09287623"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.12210776"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.01364564"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.68944308"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "6.96267577"
+     }
+    },
+    "start_bar_index": 47,
+    "start_date": "2026-02-17"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 59,
+    "end_date": "2026-03-01",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-2.55131725"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.76341504"
+     },
+     "beta": {
+      "reason": null,
+      "value": "1.06950669"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.07401541"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "10.16542409"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-3.3415461"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.14893033"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-2.54401905"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-3.22788903"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-3.78998306"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.12272082"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.76132993"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "1.16470594"
+     }
+    },
+    "start_bar_index": 48,
+    "start_date": "2026-02-18"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 60,
+    "end_date": "2026-03-02",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-1.06625328"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.75810906"
+     },
+     "beta": {
+      "reason": null,
+      "value": "3.08001444"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.19607811"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "10.16542409"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.36317578"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.14893033"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-1.02257298"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.3543869"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.66091232"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.05991666"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.75014022"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "5.73399574"
+     }
+    },
+    "start_bar_index": 49,
+    "start_date": "2026-02-19"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 61,
+    "end_date": "2026-03-03",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.92897078"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.75657426"
+     },
+     "beta": {
+      "reason": null,
+      "value": "1.65241581"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "0.10883736"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "6.68710644"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-1.28865014"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.14893033"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.97007298"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-1.39876947"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-1.71186686"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.06128093"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.75278227"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "3.87536577"
+     }
+    },
+    "start_bar_index": 50,
+    "start_date": "2026-02-20"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 62,
+    "end_date": "2026-03-04",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "0.03260161"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.68571699"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-1.25146618"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.09338111"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "2.80713643"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.2260658"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.14893033"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.15652154"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.14251002"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.18615625"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.01469777"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.69237162"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "1.34790323"
+     }
+    },
+    "start_bar_index": 51,
+    "start_date": "2026-02-21"
+   },
+   {
+    "complete": true,
+    "end_bar_index": 63,
+    "end_date": "2026-03-05",
+    "metrics": {
+     "alpha_annualized": {
+      "reason": null,
+      "value": "-0.11928597"
+     },
+     "annualized_return": {
+      "reason": "WINDOW_BELOW_ONE_YEAR",
+      "value": null
+     },
+     "annualized_volatility": {
+      "reason": null,
+      "value": "0.68331854"
+     },
+     "beta": {
+      "reason": null,
+      "value": "-2.73207766"
+     },
+     "correlation": {
+      "reason": null,
+      "value": "-0.19216568"
+     },
+     "down_capture": {
+      "reason": null,
+      "value": "2.80713643"
+     },
+     "information_ratio": {
+      "reason": null,
+      "value": "-0.17184248"
+     },
+     "max_drawdown": {
+      "reason": null,
+      "value": "-0.14893033"
+     },
+     "mean_active_return_annualized": {
+      "reason": null,
+      "value": "-0.11928597"
+     },
+     "sharpe": {
+      "reason": null,
+      "value": "-0.21144745"
+     },
+     "sortino": {
+      "reason": null,
+      "value": "-0.2752409"
+     },
+     "total_return": {
+      "reason": null,
+      "value": "-0.016816"
+     },
+     "tracking_error": {
+      "reason": null,
+      "value": "0.69415879"
+     },
+     "up_capture": {
+      "reason": null,
+      "value": "-0.68201075"
+     }
+    },
+    "start_bar_index": 52,
+    "start_date": "2026-02-22"
+   }
+  ]
+ },
+ "schema_version": "performance-analytics-view-v1",
+ "state": "PARTIAL",
+ "strategy_version": "fictional-trend-1"
+}

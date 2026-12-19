@@ -173,6 +173,9 @@ export default async function BacktestsPage({
                 <Link href={`/backtests/${selectedId}/trades`} className="table-link" data-testid="open-trade-explorer">
                   Open Trade Explorer (ledger, equity, drawdown) &rarr;
                 </Link>
+                <Link href={`/backtests/${selectedId}/performance`} className="table-link" data-testid="open-performance-analytics">
+                  Open Performance Analytics (drawdown, rolling, calendar) &rarr;
+                </Link>
                 <Link href="/strategy-lab" className="table-link">Strategy Lab</Link>
               </nav>
 

@@ -74,6 +74,7 @@ from .operator_dashboard import (
     PaperOrderDiscoveryPage,
     PaperOrderView,
     PaperReconciliationView,
+    PerformanceView,
     PortfolioConstructionDiscoveryPage,
     PortfolioConstructionView,
     PostgresOperatorDashboardQueries,
@@ -1010,6 +1011,21 @@ def build_app(
     ) -> object:
         """Read-only, paged, reconciled equity and drawdown evidence; UNAVAILABLE with a reason otherwise."""
         return read_dashboard(lambda: queries.equity_drawdown(experiment_id=experiment_id, limit=limit, offset=offset))
+
+    @app.get("/operator-dashboard/experiments/{experiment_id}/performance", response_model=PerformanceView)
+    def dashboard_experiment_performance(
+        experiment_id: UUID,
+        window_length: int | None = Query(default=None, ge=2, le=100_000),
+        valuation_frequency: Literal["DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"] | None = Query(default=None),
+        periods_per_year: int | None = Query(default=None, ge=1, le=366),
+        risk_free_per_period: str | None = Query(default=None, max_length=40, pattern=r"^[0-9]+(\.[0-9]{1,18})?$"),
+        _: None = Depends(protected_operator),
+        queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Read-only performance analytics. Rolling assumptions are explicit; nothing is defaulted or inferred."""
+        rolling = {"window_length": window_length, "valuation_frequency": valuation_frequency,
+                   "periods_per_year": periods_per_year, "risk_free_per_period": risk_free_per_period}
+        return read_dashboard(lambda: queries.performance(experiment_id=experiment_id, rolling=rolling))
 
     @app.get("/operator-dashboard/investment-theses", response_model=InvestmentThesisDiscoveryPage)
     def dashboard_investment_theses(

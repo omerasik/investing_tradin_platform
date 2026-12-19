@@ -1,0 +1,187 @@
+{
+ "assumptions": null,
+ "axis": "BAR_INDEX",
+ "bar_calendar": {
+  "reason": "NO_PER_BAR_TIMELINE_PERSISTED_FOR_THE_SEALED_DATASET",
+  "state": "UNVERIFIED"
+ },
+ "bar_count": 64,
+ "benchmark": {
+  "reason": "NO_ALIGNED_BENCHMARK_EVIDENCE_PERSISTED_FOR_THIS_EXPERIMENT",
+  "state": "UNAVAILABLE"
+ },
+ "calendar": {
+  "detail": "The persisted evidence records bar indices, the first and last bar time and trade-boundary timestamps only; no verified per-bar timeline of the sealed dataset is available.",
+  "reason": "BAR_TIMESTAMP_MAPPING_NOT_VERIFIED",
+  "state": "UNAVAILABLE"
+ },
+ "claim_ceiling": "ENGINEERING_ONLY_SYNTHETIC_FIXTURE_NOT_MARKET_DATA",
+ "cost_model_version": "fictional-cost-1",
+ "dataset_version": "synthetic-fixture-bars-1",
+ "definitions": [
+  {
+   "formula": "prod(1 + r_t) - 1 over the window's periods",
+   "name": "total_return",
+   "unit": "fraction"
+  },
+  {
+   "formula": "(1 + total_return)^(periods_per_year / n) - 1; unavailable below one year of periods",
+   "name": "annualized_return",
+   "unit": "fraction"
+  },
+  {
+   "formula": "std(r_t, ddof=0) * sqrt(periods_per_year)",
+   "name": "annualized_volatility",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_t - rf) / std(r_t - rf, ddof=0) * sqrt(periods_per_year); rf is the declared per-period rate",
+   "name": "sharpe",
+   "unit": "ratio"
+  },
+  {
+   "formula": "mean(r_t - rf) / downside_deviation * sqrt(periods_per_year); minimum acceptable return = rf, downside deviation averaged over every period of the window",
+   "name": "sortino",
+   "unit": "ratio"
+  },
+  {
+   "formula": "min over t of E_t / max(E_0..E_t) - 1 with E_0 = 1 at the window's own start (window-local)",
+   "name": "max_drawdown",
+   "unit": "fraction"
+  },
+  {
+   "formula": "std(r_p - r_b, ddof=0) * sqrt(periods_per_year)",
+   "name": "tracking_error",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_p - r_b) / std(r_p - r_b, ddof=0) * sqrt(periods_per_year)",
+   "name": "information_ratio",
+   "unit": "ratio"
+  },
+  {
+   "formula": "cov(r_p, r_b) / var(r_b), population",
+   "name": "beta",
+   "unit": "ratio"
+  },
+  {
+   "formula": "cov(r_p, r_b) / (std(r_p) * std(r_b)), population",
+   "name": "correlation",
+   "unit": "ratio"
+  },
+  {
+   "formula": "(mean(r_p) - beta * mean(r_b)) * periods_per_year; rf = 0, arithmetic annualisation",
+   "name": "alpha_annualized",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_p - r_b) * periods_per_year; arithmetic",
+   "name": "mean_active_return_annualized",
+   "unit": "fraction"
+  },
+  {
+   "formula": "mean(r_p | r_b > 0) / mean(r_b | r_b > 0); arithmetic means",
+   "name": "up_capture",
+   "unit": "ratio"
+  },
+  {
+   "formula": "mean(r_p | r_b < 0) / mean(r_b | r_b < 0); arithmetic means",
+   "name": "down_capture",
+   "unit": "ratio"
+  },
+  {
+   "formula": "E_trough / E_peak - 1 for one episode (<= 0); the peak includes E_0 = 1",
+   "name": "drawdown_depth",
+   "unit": "fraction"
+  },
+  {
+   "formula": "the LAST bar that attains the running peak before the episode (an exact tie counts); the Trade Explorer's equity summary reports the FIRST such bar, at the same equity level",
+   "name": "episode_peak",
+   "unit": "bar index"
+  },
+  {
+   "formula": "recovery_index - peak_index (open episode: periods observed so far, a lower bound)",
+   "name": "periods_underwater",
+   "unit": "periods"
+  },
+  {
+   "formula": "sqrt(mean(drawdown_t^2)) over all periods",
+   "name": "ulcer_index",
+   "unit": "fraction"
+  },
+  {
+   "formula": "underwater periods / all periods",
+   "name": "time_underwater_fraction",
+   "unit": "fraction"
+  },
+  {
+   "formula": "prod(1 + r_t) - 1 over periods dated inside the month / quarter / year; year-to-date is truncated at the as-of date",
+   "name": "calendar_bucket_return",
+   "unit": "fraction"
+  }
+ ],
+ "drawdown": {
+  "axis": "BAR_INDEX",
+  "calculation_version": "drawdown-analytics-v1",
+  "current_drawdown": "-0.30515757",
+  "current_underwater_bars": 62,
+  "episode_count": 1,
+  "episodes": [
+   {
+    "bars_peak_to_trough": 58,
+    "bars_trough_to_recovery": null,
+    "bars_underwater": 62,
+    "depth": "-0.34293442",
+    "peak_bar_index": 1,
+    "recovered": false,
+    "recovery_bar_index": null,
+    "trough_bar_index": 59
+   }
+  ],
+  "final_equity": "0.72208026",
+  "input_hash": "41c1a4f628014d6c7b9a13601ccf6b8bf40fbf6f9fa14b3f2172b6f232c0cf8d",
+  "longest_underwater_bars": 62,
+  "max_drawdown": "-0.34293442",
+  "observations": 63,
+  "reconciled_with": "backtest-equity-drawdown-v1.summary.max_drawdown",
+  "result_hash": "f551a38713254957f7b746e961f4694086723fe6677fbf69a92b200f8c2554d9",
+  "state": "COMPLETE",
+  "time_underwater_fraction": "0.98412698",
+  "ulcer_index": "0.22280411"
+ },
+ "equity_content_hash": "d28dff710e66763281f859408f3702e596de139c9067e43e42ddd9fdf882c42e",
+ "equity_evidence_id": "8ee57381-df02-5ad7-b0b4-678e2bfb175c",
+ "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+ "evidence_tier": "T0_SYNTHETIC",
+ "experiment_id": "11111111-1111-4111-8111-111111111111",
+ "first_bar_at": "2026-01-01T00:00:00Z",
+ "input_quantization": {
+  "decimals": 18,
+  "max_abs_difference": "0.0000000000000000004957983193",
+  "rounding": "ROUND_HALF_EVEN"
+ },
+ "instrument_id": "FICTIONAL-1",
+ "last_bar_at": "2026-03-05T00:00:00Z",
+ "ledger_id": "2f18d7b5-575e-5167-bf18-1d74e16d98e9",
+ "limitations": [
+  "Close-to-close, bar-frequency analytics of one simulated strategy; intraperiod behaviour is not observable.",
+  "Returns are net of the experiment's recorded cost model; there is no account currency, position size or fill.",
+  "Population (ddof = 0) estimators; the annualised figures use the operator-declared periods per year.",
+  "Research evidence at the stated tier; not a performance guarantee and never execution authority."
+ ],
+ "period_count": 63,
+ "reason": null,
+ "rolling": {
+  "reason": "ROLLING_ASSUMPTIONS_NOT_SUPPLIED",
+  "required_assumptions": [
+   "window_length",
+   "valuation_frequency",
+   "periods_per_year",
+   "risk_free_per_period"
+  ],
+  "state": "NOT_CONFIGURED"
+ },
+ "schema_version": "performance-analytics-view-v1",
+ "state": "PARTIAL",
+ "strategy_version": "fictional-trend-1"
+}

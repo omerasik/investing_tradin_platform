@@ -2,16 +2,17 @@
 
 import React, { useState } from "react";
 import {
-  formatEquityMultiple, formatExposure, formatPercent, formatPrice, signOf,
+  formatEquityMultiple, formatExposure, formatPercent, formatPrice, formatRatio, signOf,
 } from "../../lib/format-decimal";
 
-export type ExactKind = "percent" | "price" | "equity" | "exposure";
+export type ExactKind = "percent" | "price" | "equity" | "exposure" | "ratio";
 
 const FORMAT: Record<ExactKind, (value: string) => string | null> = {
   percent: (value) => formatPercent(value),
   price: formatPrice,
   equity: formatEquityMultiple,
   exposure: formatExposure,
+  ratio: (value) => formatRatio(value),
 };
 
 /**
