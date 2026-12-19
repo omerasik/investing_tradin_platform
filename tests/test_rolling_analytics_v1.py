@@ -126,6 +126,68 @@ class RollingTests(unittest.TestCase):
         annual = [(date(2022 + i, 12, 31), D("0.01")) for i in range(3)]
         self.assertEqual(run(annual, window=2, ppy=1, freq=ValuationFrequencyV1.ANNUAL).complete_windows, 2)
 
+    def test_grid_rules_at_calendar_edges(self) -> None:
+        wk = ValuationFrequencyV1.WEEKLY
+        ok = [(date(2020, 12, 31), D("0.01")), (date(2021, 1, 4), D("0.01"))]  # ISO 2020-W53 -> 2021-W01
+        self.assertEqual(run(ok, window=2, ppy=52, freq=wk).complete_windows, 1)
+        ok2 = [(date(2019, 12, 27), D("0.01")), (date(2019, 12, 30), D("0.01"))]  # 2019-W52 -> 2020-W01
+        self.assertEqual(run(ok2, window=2, ppy=52, freq=wk).complete_windows, 1)
+        bad_cases = [
+            ("weekly same week", [(date(2024, 1, 1), D("0.01")), (date(2024, 1, 5), D("0.01"))], 52, wk),
+            ("weekly skipped week 53", [(date(2020, 12, 21), D("0.01")), (date(2021, 1, 4), D("0.01"))], 52, wk),
+            ("monthly same month", [(date(2024, 1, 5), D("0.01")), (date(2024, 1, 28), D("0.01"))], 12, M),
+            ("quarterly same quarter", [(date(2024, 1, 15), D("0.01")), (date(2024, 3, 15), D("0.01"))], 4,
+             ValuationFrequencyV1.QUARTERLY),
+            ("annual same year", [(date(2023, 1, 1), D("0.01")), (date(2023, 12, 31), D("0.01"))], 1,
+             ValuationFrequencyV1.ANNUAL),
+            ("daily duplicate", [(date(2024, 1, 2), D("0.01")), (date(2024, 1, 2), D("0.01"))], 252,
+             ValuationFrequencyV1.DAILY),
+        ]
+        for label, rows, ppy, freq in bad_cases:
+            with self.assertRaises(RollingAnalyticsError, msg=label):
+                run(rows, window=2, ppy=ppy, freq=freq)
+        q_ok = [(date(2024, 2, 15), D("0.01")), (date(2024, 5, 15), D("0.01")), (date(2024, 8, 15), D("0.01"))]
+        self.assertEqual(run(q_ok, window=2, ppy=4, freq=ValuationFrequencyV1.QUARTERLY).complete_windows, 2)
+
+    def test_domain_edges_and_strict_types(self) -> None:
+        edge = run(months("-0.4", "0.1", "0.1"), window=3, rf="0.6").windows[0]  # excess exactly -1
+        self.assertEqual(edge.get("sharpe").reason, "EXCESS_RETURN_OUT_OF_DOMAIN")
+        run([(date(2024, 1, 31), D("1000")), (date(2024, 2, 29), D("0.1"))], window=2)
+        with self.assertRaises(RollingAnalyticsError):
+            run([(date(2024, 1, 31), D("1000.00000001")), (date(2024, 2, 29), D("0.1"))], window=2)
+        for kw in ({"ppy": True}, {"rf": "NaN"}, {"rf": "0.0000000000000000001"}):
+            with self.assertRaises(RollingAnalyticsError):
+                run(months("0.01", "0.02"), window=2, **kw)  # type: ignore[arg-type]
+
+        class Sub(Decimal):
+            pass
+
+        for bad in (Sub("0.1"),):
+            with self.assertRaises(RollingAnalyticsError):
+                run([(date(2024, 1, 31), bad), (date(2024, 2, 29), D("0.1"))], window=2)
+        with self.assertRaises(RollingAnalyticsError):
+            compute_rolling_analytics_v1(
+                months("0.01", "0.02"), window_length=2, valuation_frequency=M, periods_per_year=12,
+                risk_free_per_period=Sub("0"))
+        self.assertEqual(run([(date(2024, 1, 2), D("0.01")), (date(2024, 1, 3), D("0.02"))], window=2, ppy=260,
+                             freq=ValuationFrequencyV1.DAILY).complete_windows, 1)
+
+    def test_arithmetic_failure_is_per_window_not_fatal(self) -> None:
+        rows = [(date(2020, 1, 1) + timedelta(days=i), D("1000")) for i in range(80)]
+        r = run(rows, window=80, ppy=252, freq=ValuationFrequencyV1.DAILY)
+        self.assertEqual((len(r.windows), r.complete_windows), (1, 0))
+        self.assertTrue(all(m.value is None and m.reason == "ARITHMETIC_INVALID" for m in r.windows[0].metrics))
+        mixed = [(date(2020, 1, 1) + timedelta(days=i), D("1000") if i < 80 else D("0.01")) for i in range(100)]
+        m = run(mixed, window=20, ppy=252, freq=ValuationFrequencyV1.DAILY)
+        self.assertGreater(m.complete_windows, 0)
+
+    def test_benchmark_reasons_pass_through_on_complete_windows(self) -> None:
+        r = run(months("0.02", "-0.01", "0.03"), window=3, benchmark=months("0.01", "0.01", "0.01"))
+        w = r.windows[0]
+        self.assertTrue(w.complete)
+        self.assertEqual((w.get("beta").value, w.get("beta").reason), (None, "ZERO_VARIANCE_BENCHMARK"))
+        self.assertEqual(w.get("down_capture").reason, "NO_DOWN_PERIODS")
+
     def test_point_in_time_prefix_invariance(self) -> None:
         rng = random.Random(5)
         rets = [f"{rng.uniform(-0.04, 0.05):.5f}" for _ in range(20)]
@@ -167,7 +229,6 @@ class RollingTests(unittest.TestCase):
         rows = months("0.01", "0.02", "0.03")
         cases = {
             "annualization_inconsistent_with_frequency": {"ppy": 252},
-            "risk_free_per_period_invalid ": {"rf": "1"},
             "window_length_invalid": {"window": 1},
             "window_longer_than_series": {"window": 4},
             "risk_free_per_period_invalid": {"rf": "-0.001"},
@@ -175,7 +236,9 @@ class RollingTests(unittest.TestCase):
         for code, kw in cases.items():
             with self.assertRaises(RollingAnalyticsError, msg=code) as ctx:
                 run(rows, **kw)  # type: ignore[arg-type]
-            self.assertEqual(str(ctx.exception), code.strip())
+            self.assertEqual(str(ctx.exception), code)
+        with self.assertRaises(RollingAnalyticsError):
+            run(rows, rf="1")
         with self.assertRaises(RollingAnalyticsError):
             run([(date(2024, 1, 2), D("0.01")), (date(2024, 1, 3), D("0.01"))], window=2, ppy=12,
                 freq=ValuationFrequencyV1.DAILY)
@@ -229,7 +292,7 @@ class RollingTests(unittest.TestCase):
         self.assertNotEqual(ref.result_hash, run(rows, window=2).result_hash)
         self.assertNotEqual(ref.input_hash, run(months("0.02", "-0.01", "0.03", "0.02")).input_hash)
         self.assertEqual(run(months("0", "0.1", "0.2")).input_hash, run(months("-0", "0.1", "0.2")).input_hash)
-        self.assertEqual(ref.result_hash[:8], "61074f4c")
+        self.assertEqual(ref.result_hash[:8], "d8480300")
         saved = decimal.getcontext().copy()
         try:
             decimal.getcontext().prec = 5

@@ -31,6 +31,11 @@ entries must lie in consecutive calendar periods (a silently dropped period is r
 here. Any window containing a missing portfolio period (or, with a benchmark, a missing benchmark
 period) is reported with every metric UNAVAILABLE and a stable reason.
 
+A window whose delegated arithmetic is out of range (for example 80 consecutive +1000 returns) is
+reported with every metric UNAVAILABLE (``ARITHMETIC_INVALID``) and does not abort the other windows.
+The delegated module versions are bound into the input hash. Work is capped (5,000 windows and
+500,000 window-periods, roughly 12 microseconds per element, i.e. about 10 s).
+
 Point-in-time: the window ending at index ``e`` uses only entries ``e - window_length + 1 .. e``
 (pinned by a prefix-invariance test). Windows are listed for every endpoint with a full window;
 earlier endpoints have no window (there is no partial-window output).
@@ -58,15 +63,21 @@ from decimal import (
 from enum import StrEnum
 
 from trade_platform.benchmark_analytics_v1 import (
+    CALCULATION_VERSION as BENCHMARK_VERSION,
+)
+from trade_platform.benchmark_analytics_v1 import (
     BenchmarkAnalyticsError,
     compute_benchmark_analytics_v1,
+)
+from trade_platform.drawdown_analytics_v1 import (
+    CALCULATION_VERSION as DRAWDOWN_VERSION,
 )
 from trade_platform.drawdown_analytics_v1 import (
     DrawdownAnalyticsError,
     compute_drawdown_analytics_v1,
 )
 from trade_platform.strategy_lab_study_v1 import identity_hash_v1
-from trade_platform.strategy_scorecard_v2 import performance_metrics
+from trade_platform.strategy_scorecard_v2 import ScorecardV2Error, performance_metrics
 
 CALCULATION_VERSION = "rolling-analytics-v1"
 _QUANTUM = Decimal("1E-8")
@@ -75,7 +86,7 @@ _ONE = Decimal(1)
 _MAX_RETURN = Decimal(1000)
 _MAX_OBSERVATIONS = 100_000
 _MAX_WINDOWS = 5_000
-_MAX_WINDOW_WORK = 2_000_000  # windows x window_length
+_MAX_WINDOW_WORK = 500_000  # windows x window_length (about 12 us per element: <= ~10 s)
 _MAX_DIGITS = 30
 _MAX_DECIMALS = 18
 _ARITH = Context(
@@ -191,7 +202,7 @@ def _validated(
         if not (isinstance(item, tuple) and len(item) == 2):
             raise RollingAnalyticsError(f"{name}_entry_malformed")
         when, value = item
-        if not isinstance(when, date) or hasattr(when, "hour"):
+        if type(when) is not date:
             raise RollingAnalyticsError(f"{name}_period_must_be_a_date")
         if previous is not None:
             if when <= previous:
@@ -204,7 +215,7 @@ def _validated(
         if value is None:
             continue
         if (
-            not isinstance(value, Decimal) or not value.is_finite()
+            type(value) is not Decimal or not value.is_finite()
             or value <= Decimal(-1) or value > _MAX_RETURN
         ):
             raise RollingAnalyticsError(f"{name}_return_invalid")
@@ -292,18 +303,18 @@ def compute_rolling_analytics_v1(
     """Trailing-window analytics for every endpoint with a full window."""
     if not isinstance(valuation_frequency, ValuationFrequencyV1):
         raise RollingAnalyticsError("valuation_frequency_invalid")
-    if isinstance(periods_per_year, bool) or not isinstance(periods_per_year, int) or (
+    if type(periods_per_year) is not int or (
         periods_per_year not in _ANNUALIZATION[valuation_frequency]
     ):
         raise RollingAnalyticsError("annualization_inconsistent_with_frequency")
     if (
-        not isinstance(risk_free_per_period, Decimal) or not risk_free_per_period.is_finite()
+        type(risk_free_per_period) is not Decimal or not risk_free_per_period.is_finite()
         or risk_free_per_period < _ZERO or risk_free_per_period >= _ONE
         or int(risk_free_per_period.as_tuple().exponent) < -_MAX_DECIMALS
         or len(risk_free_per_period.as_tuple().digits) > _MAX_DIGITS
     ):
         raise RollingAnalyticsError("risk_free_per_period_invalid")
-    if isinstance(window_length, bool) or not isinstance(window_length, int) or window_length < 2:
+    if type(window_length) is not int or window_length < 2:
         raise RollingAnalyticsError("window_length_invalid")
     rows = _validated(portfolio, "portfolio", valuation_frequency)
     bench = None if benchmark is None else _validated(benchmark, "benchmark", valuation_frequency)
@@ -316,31 +327,37 @@ def compute_rolling_analytics_v1(
         raise RollingAnalyticsError("problem_too_large")
     rf = risk_free_per_period
     windows: list[RollingWindowV1] = []
-    try:
-        for end in range(window_length - 1, n):
-            lo = end - window_length + 1
-            chunk = rows[lo:end + 1]
-            start_date, end_date = chunk[0][0], chunk[-1][0]
-            if any(v is None for _, v in chunk):
-                windows.append(RollingWindowV1(
-                    end, start_date, end_date, False,
-                    _all_unavailable(ReasonV1.MISSING_PORTFOLIO_PERIOD_IN_WINDOW, bench is not None)))
-                continue
-            bchunk = None if bench is None else bench[lo:end + 1]
-            if bchunk is not None and any(v is None for _, v in bchunk):
-                windows.append(RollingWindowV1(
-                    end, start_date, end_date, False,
-                    _all_unavailable(ReasonV1.MISSING_BENCHMARK_PERIOD_IN_WINDOW, True)))
-                continue
-            pairs = [(d, v) for d, v in chunk if v is not None]
-            bpairs = None if bchunk is None else [(d, v) for d, v in bchunk if v is not None]
+    for end in range(window_length - 1, n):
+        lo = end - window_length + 1
+        chunk = rows[lo:end + 1]
+        start_date, end_date = chunk[0][0], chunk[-1][0]
+        if any(v is None for _, v in chunk):
             windows.append(RollingWindowV1(
-                end, start_date, end_date, True, _window_metrics(pairs, bpairs, periods_per_year, rf)))
-    except (ArithmeticError, DrawdownAnalyticsError, BenchmarkAnalyticsError):
-        raise RollingAnalyticsError("arithmetic_invalid") from None
+                end, start_date, end_date, False,
+                _all_unavailable(ReasonV1.MISSING_PORTFOLIO_PERIOD_IN_WINDOW, bench is not None)))
+            continue
+        bchunk = None if bench is None else bench[lo:end + 1]
+        if bchunk is not None and any(v is None for _, v in bchunk):
+            windows.append(RollingWindowV1(
+                end, start_date, end_date, False,
+                _all_unavailable(ReasonV1.MISSING_BENCHMARK_PERIOD_IN_WINDOW, True)))
+            continue
+        pairs = [(d, v) for d, v in chunk if v is not None]
+        bpairs = None if bchunk is None else [(d, v) for d, v in bchunk if v is not None]
+        try:
+            metrics = _window_metrics(pairs, bpairs, periods_per_year, rf)
+        except (ArithmeticError, DrawdownAnalyticsError, BenchmarkAnalyticsError, ScorecardV2Error):
+            windows.append(RollingWindowV1(
+                end, start_date, end_date, False,
+                _all_unavailable(ReasonV1.ARITHMETIC_INVALID, bench is not None)))
+            continue
+        windows.append(RollingWindowV1(end, start_date, end_date, True, metrics))
     with localcontext(_ARITH):
         input_hash = identity_hash_v1({
-            "kind": "rolling_analytics_input_v1", "window_length": window_length,
+            "kind": "rolling_analytics_input_v1", "delegates": {
+                "scorecard": "strategy_scorecard_v2.performance_metrics", "drawdown": DRAWDOWN_VERSION,
+                "benchmark": BENCHMARK_VERSION,
+            }, "window_length": window_length,
             "valuation_frequency": valuation_frequency.value, "periods_per_year": periods_per_year,
             "risk_free_per_period": _canonical(rf), "periods": [d.isoformat() for d, _ in rows],
             "portfolio": [None if v is None else _canonical(v) for _, v in rows],
