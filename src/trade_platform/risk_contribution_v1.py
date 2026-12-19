@@ -20,8 +20,11 @@ Conventions (pinned by ``tests/test_risk_contribution_v1.py``; changing any need
   ``sum(CTR_i) = sigma_p`` and ``sum(pct_i) = 1`` exactly (checked on unrounded values, refused
   otherwise); a negative contribution (diversifier) is legitimate and reported as is;
 * diversification ratio = ``sum(w_i * sigma_i) / sigma_p``;
-* a portfolio with zero variance, or too few observations, is UNAVAILABLE with a stable reason
-  -- never zero, never defaulted.
+* a portfolio with zero variance, a volatility that quantizes to zero at 8 decimals, or too few
+  observations is UNAVAILABLE with a stable reason -- never zero, never defaulted;
+* the identities hold on unrounded values; the *quantized* percentages / component contributions
+  may differ from 1 / ``sigma_p`` by up to ``assets * 5E-9``;
+* work is bounded: ``assets * observations <= 2E6`` and ``assets**2 * observations <= 2E8``.
 
 Numeric policy: ``Decimal`` only, explicit arithmetic context (precision 60, traps on), results
 quantized to 8 decimals (ROUND_HALF_EVEN) before hashing. Research analytics only; never an
@@ -57,6 +60,9 @@ _MAX_RETURN = Decimal(1000)
 _MAX_ASSETS = 500
 _MAX_OBSERVATIONS = 100_000
 _MAX_PERIODS_PER_YEAR = 366 * 24 * 60
+_MAX_CELLS = 2_000_000
+_MAX_WORK = 200_000_000
+_CONSTANT_TOLERANCE = Decimal("1E-45")
 _MAX_DIGITS = 30
 _MAX_DECIMALS = 18
 _SLUG = re.compile(r"^[a-z][a-z0-9_.-]{0,127}$")
@@ -70,9 +76,14 @@ class RiskContributionError(ValueError):
     """Malformed request (never raised for merely unavailable metrics)."""
 
 
+class _BelowResolutionError(Exception):
+    pass
+
+
 class ReasonV1(StrEnum):
     INSUFFICIENT_OBSERVATIONS = "INSUFFICIENT_OBSERVATIONS"
     ZERO_PORTFOLIO_VARIANCE = "ZERO_PORTFOLIO_VARIANCE"
+    VOLATILITY_BELOW_RESOLUTION = "VOLATILITY_BELOW_RESOLUTION"
     ARITHMETIC_INVALID = "ARITHMETIC_INVALID"
 
 
@@ -163,6 +174,9 @@ def _validated(assets: Sequence[AssetSeriesV1]) -> list[tuple[str, Decimal, tupl
         rows.append((asset.asset_id, asset.weight, tuple(dates), tuple(values)))
     if any(r[2] != rows[0][2] for r in rows):
         raise RiskContributionError("periods_must_align_across_assets")
+    cells = len(rows) * len(rows[0][3])
+    if cells > _MAX_CELLS or cells * len(rows) > _MAX_WORK:
+        raise RiskContributionError("problem_too_large")
     return rows
 
 
@@ -195,11 +209,14 @@ def compute_risk_contribution_v1(assets: Sequence[AssetSeriesV1], *, periods_per
                 means = [sum(r[3], _ZERO) / nn for r in rows]
                 dev = [[x - means[k] for x in r[3]] for k, r in enumerate(rows)]
                 m = len(rows)
-                cov = [[sum((a * b for a, b in zip(dev[i], dev[j], strict=True)), _ZERO) / nn for j in range(m)] for i in range(m)]
+                cov = [[_ZERO] * m for _ in range(m)]
+                for i in range(m):
+                    for j in range(i, m):
+                        cov[i][j] = cov[j][i] = sum((a * b for a, b in zip(dev[i], dev[j], strict=True)), _ZERO) / nn
                 sigma_w = [sum((cov[i][j] * weights[j] for j in range(m)), _ZERO) for i in range(m)]
                 variance = sum((weights[i] * sigma_w[i] for i in range(m)), _ZERO)
                 port_series = [sum((weights[k] * rows[k][3][t] for k in range(m)), _ZERO) for t in range(n)]
-                if all(x == port_series[0] for x in port_series):
+                if max(port_series) - min(port_series) <= _CONSTANT_TOLERANCE:
                     reason = ReasonV1.ZERO_PORTFOLIO_VARIANCE
                 elif variance <= _ZERO:
                     reason = ReasonV1.ARITHMETIC_INVALID
@@ -212,6 +229,8 @@ def compute_risk_contribution_v1(assets: Sequence[AssetSeriesV1], *, periods_per
                         raise RiskContributionError("risk_identity_violated")
                     vols = [cov[i][i].sqrt() for i in range(m)]
                     port_vol = _q(sigma * annual)
+                    if port_vol.is_zero():
+                        raise _BelowResolutionError
                     div_ratio = _q(sum((weights[i] * vols[i] for i in range(m)), _ZERO) / sigma)
                     out = [
                         AssetContributionV1(
@@ -220,6 +239,10 @@ def compute_risk_contribution_v1(assets: Sequence[AssetSeriesV1], *, periods_per
                         )
                         for i in range(m)
                     ]
+            except _BelowResolutionError:
+                reason = ReasonV1.VOLATILITY_BELOW_RESOLUTION
+                port_vol = div_ratio = None
+                out = []
             except ArithmeticError:
                 reason = ReasonV1.ARITHMETIC_INVALID
                 port_vol = div_ratio = None

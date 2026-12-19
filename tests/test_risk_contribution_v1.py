@@ -103,6 +103,40 @@ class RiskContributionTests(unittest.TestCase):
         self.assertIsNone(ok.reason)
         self.assertEqual(ok.assets[1].percentage_contribution, D(0))
 
+    def test_offsetting_constant_portfolio_is_zero_variance_not_arithmetic_error(self) -> None:
+        a = ["0.01", "0.02", "-0.01", "0.00"]
+        b = ["0.02", "-0.01", "0.00", "0.01"]
+        c = [str(-(D(x) + D(y))) for x, y in zip(a, b, strict=True)]
+        w = "0.333333333333333333"  # sum = 1 - 1e-18, inside the tolerance
+        r = compute_risk_contribution_v1([asset("a", w, a), asset("b", w, b), asset("c", w, c)], periods_per_year=252)
+        self.assertEqual(r.reason, ReasonV1.ZERO_PORTFOLIO_VARIANCE)
+
+    def test_volatility_below_resolution_is_unavailable_not_zero(self) -> None:
+        tiny = ["1E-18", "0", "1E-18", "0"]
+        r = compute_risk_contribution_v1([asset("a", "1", tiny)], periods_per_year=252)
+        self.assertEqual((r.reason, r.portfolio_volatility_annualized, r.diversification_ratio, r.assets),
+                         (ReasonV1.VOLATILITY_BELOW_RESOLUTION, None, None, ()))
+
+    def test_size_and_shape_limits(self) -> None:
+        too_many = [asset(f"a{i}", "0.002", A) for i in range(501)]
+        with self.assertRaises(RiskContributionError) as ctx:
+            compute_risk_contribution_v1(too_many, periods_per_year=1)
+        self.assertEqual(str(ctx.exception), "assets_required")
+        with self.assertRaises(RiskContributionError) as ctx:
+            compute_risk_contribution_v1([asset(f"a{i}", "0.01", ["0.01", "0.02"] * 6000) for i in range(150)], periods_per_year=1)
+        self.assertEqual(str(ctx.exception), "problem_too_large")
+        from datetime import datetime
+        for bad, code in (
+            (AssetSeriesV1("a", D(1), ((datetime(2026, 1, 5), D("0.1")), (datetime(2026, 1, 6), D("0.2")))), "period_must_be_a_date"),  # type: ignore[arg-type]
+            (asset("a", "1", ["-1", "0.1"]), "return_invalid"),
+            (asset("a", "1", ["1001", "0.1"]), "return_invalid"),
+            (AssetSeriesV1("a", D(1), ((START, True), (START + timedelta(days=1), D("0.2")))), "return_invalid"),  # type: ignore[arg-type]
+            (AssetSeriesV1("a", True, series(A)), "weight_invalid"),  # type: ignore[arg-type]
+        ):
+            with self.assertRaises(RiskContributionError, msg=code) as ctx:
+                compute_risk_contribution_v1([bad], periods_per_year=1)
+            self.assertEqual(str(ctx.exception), code)
+
     def test_invalid_inputs_fail_closed_with_stable_codes(self) -> None:
         bad_date = AssetSeriesV1("a", D(1), ((START, D("0.1")), (START, D("0.2"))))
         cases = {
