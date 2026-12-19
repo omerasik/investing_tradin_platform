@@ -105,7 +105,7 @@ export type PerformanceView = {
   bar_count: number | null;
   period_count: number | null;
   axis: Axis | null;
-  bar_calendar: { state?: string; reason?: string; checked_points?: number };
+  bar_calendar: { state?: string; reason?: string; checked_points?: number; timeline_hash?: string };
   input_quantization: { decimals?: number; rounding?: string; max_abs_difference?: string };
   assumptions: Assumptions | null;
   limitations: string[];

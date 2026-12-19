@@ -22,8 +22,9 @@ from trade_platform.drawdown_analytics_v1 import compute_drawdown_analytics_v1
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
 from trade_platform.performance_analytics_view_v1 import (
     PerformanceViewError,
+    bar_timeline_hash_v1,
+    bind_bar_calendar_v1,
     build_performance_view_v1,
-    verify_bar_calendar_v1,
 )
 from trade_platform.research import run_vectorized_backtest
 from trade_platform.rolling_analytics_v1 import ValuationFrequencyV1, compute_rolling_analytics_v1
@@ -169,12 +170,17 @@ class ReconciliationTests(unittest.TestCase):
                 self.assertEqual(shown["metrics"][metric.name]["reason"], metric.reason)
 
 
+def bind(ledger, times):  # type: ignore[no-untyped-def]
+    """Stands in for an independently sealed hash; production has none persisted yet."""
+    return bind_bar_calendar_v1(ledger, times, bar_timeline_hash_v1(ledger, times))
+
+
 class VerifiedCalendarTests(unittest.TestCase):
     def setUp(self) -> None:
         self.ledger, self.vector, self.evidence = fixture()
 
     def test_a_timeline_that_agrees_with_every_persisted_timestamp_is_accepted(self) -> None:
-        calendar = verify_bar_calendar_v1(self.ledger, TIMES)
+        calendar = bind(self.ledger, TIMES)
         self.assertEqual(len(calendar.dates), N)
         self.assertGreater(calendar.checked_points, 2)
 
@@ -191,19 +197,19 @@ class VerifiedCalendarTests(unittest.TestCase):
         }
         for code, times in cases.items():
             with self.assertRaisesRegex(PerformanceViewError, code):
-                verify_bar_calendar_v1(self.ledger, times)
+                bind(self.ledger, times)
 
     def test_several_bars_on_one_date_cannot_be_date_keyed(self) -> None:
         hourly = [START + timedelta(hours=i) for i in range(N)]
         ledger, _, _ = fixture(hourly)
         with self.assertRaisesRegex(PerformanceViewError, "bar_calendar_has_several_bars_per_date"):
-            verify_bar_calendar_v1(ledger, hourly)
+            bind(ledger, hourly)
 
     def test_calendar_and_rolling_use_real_dates_only_with_a_verified_timeline(self) -> None:
-        calendar = verify_bar_calendar_v1(self.ledger, TIMES)
+        calendar = bind(self.ledger, TIMES)
         body = build_performance_view_v1(
             ledger=self.ledger, vector=self.vector, evidence=self.evidence, bar_calendar=calendar, rolling_request=ROLLING)
-        self.assertEqual((body["axis"], body["bar_calendar"]["state"]), ("CALENDAR_DATE", "VERIFIED"))
+        self.assertEqual((body["axis"], body["bar_calendar"]["state"]), ("CALENDAR_DATE", "BOUND_TO_SEALED_TIMELINE_HASH"))
         returns = tuple(r.quantize(D("1E-18"), rounding=ROUND_HALF_EVEN) for r in self.vector.period_returns)
         dates = calendar.dates[1:]
         direct = compute_calendar_analytics_v1(
@@ -220,9 +226,47 @@ class VerifiedCalendarTests(unittest.TestCase):
         self.assertIn("start_date", body["rolling"]["windows"][0])
         self.assertIn("peak_date", body["drawdown"]["episodes"][0])
 
+    def test_matching_count_endpoints_and_trade_boundaries_do_not_establish_identity(self) -> None:
+        trade_indices = {t.entry_bar_index for t in self.ledger.trades} | {t.last_held_bar_index for t in self.ledger.trades}
+        free = [i for i in range(1, N - 1) if i not in trade_indices]
+        self.assertTrue(free)
+        # a different timeline that agrees with count, first/last and every trade timestamp
+        other = list(TIMES)
+        other[free[0]] = other[free[0]] + timedelta(hours=1)
+        self.assertEqual(module._check_timeline_necessary_conditions(self.ledger, other),
+                         module._check_timeline_necessary_conditions(self.ledger, TIMES))
+        sealed = bar_timeline_hash_v1(self.ledger, TIMES)
+        self.assertNotEqual(bar_timeline_hash_v1(self.ledger, other), sealed)
+        with self.assertRaisesRegex(PerformanceViewError, "bar_calendar_differs_from_sealed_timeline_hash"):
+            bind_bar_calendar_v1(self.ledger, other, sealed)
+        for missing in (None, ""):
+            with self.assertRaisesRegex(PerformanceViewError, "bar_calendar_requires_sealed_timeline_hash"):
+                bind_bar_calendar_v1(self.ledger, TIMES, missing)
+
+    def test_a_hand_built_calendar_without_the_binding_proof_is_refused(self) -> None:
+        forged = module.VerifiedBarCalendarV1(
+            dates=tuple(t.date() for t in TIMES), checked_points=99, timeline_hash="0" * 64)
+        with self.assertRaisesRegex(PerformanceViewError, "bar_calendar_not_bound_to_sealed_timeline"):
+            build_performance_view_v1(ledger=self.ledger, vector=self.vector, evidence=self.evidence, bar_calendar=forged)
+
+    def test_calendar_stays_unavailable_when_no_timeline_is_bound(self) -> None:
+        body = build_performance_view_v1(ledger=self.ledger, vector=self.vector, evidence=self.evidence,
+                                         rolling_request=ROLLING)
+        self.assertEqual(body["calendar"]["state"], "UNAVAILABLE")
+        self.assertEqual(body["bar_calendar"]["state"], "UNVERIFIED")
+
+    def test_declared_rolling_assumptions_stay_declared_even_with_a_bound_timeline(self) -> None:
+        for calendar in (None, bind(self.ledger, TIMES)):
+            body = build_performance_view_v1(ledger=self.ledger, vector=self.vector, evidence=self.evidence,
+                                             bar_calendar=calendar, rolling_request=ROLLING)
+            for carrier in (body["assumptions"], body["rolling"]["assumptions"]):
+                self.assertEqual((carrier["source"], carrier["verification"]),
+                                 ("OPERATOR_DECLARED", "UNVERIFIED_AGAINST_DATASET"))
+
     def test_a_misaligned_timeline_length_is_refused(self) -> None:
-        calendar = verify_bar_calendar_v1(self.ledger, TIMES)
-        short = module.VerifiedBarCalendarV1(dates=calendar.dates[:-1], checked_points=1)
+        calendar = bind(self.ledger, TIMES)
+        short = module.VerifiedBarCalendarV1(
+            dates=calendar.dates[:-1], checked_points=1, timeline_hash="x", _proof=module._BINDING_PROOF)
         with self.assertRaisesRegex(PerformanceViewError, "bar_calendar_length_differs_from_period_count"):
             build_performance_view_v1(ledger=self.ledger, vector=self.vector, evidence=self.evidence, bar_calendar=short)
 
@@ -275,7 +319,7 @@ def reference_benchmark_metrics(p: list[D], b: list[D], ppy: int) -> dict[str, D
 class BenchmarkReferenceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.ledger, self.vector, self.evidence = fixture()
-        self.calendar = verify_bar_calendar_v1(self.ledger, TIMES)
+        self.calendar = bind(self.ledger, TIMES)
         self.returns = [r.quantize(D("1E-18"), rounding=ROUND_HALF_EVEN) for r in self.vector.period_returns]
         # a deterministic, deliberately different benchmark with both up and down periods
         self.benchmark = [D((i * 53) % 17 - 8) / D(1000) for i in range(len(self.returns))]
@@ -338,7 +382,7 @@ class ModuleBoundaryTests(unittest.TestCase):
     def test_every_exposed_metric_is_defined(self) -> None:
         defined = {d["name"] for d in module.DEFINITIONS_V1}
         ledger, vector, evidence = fixture()
-        calendar = verify_bar_calendar_v1(ledger, TIMES)
+        calendar = bind(ledger, TIMES)
         body = build_performance_view_v1(
             ledger=ledger, vector=vector, evidence=evidence, bar_calendar=calendar,
             benchmark_returns=[D("0.001")] * (N - 1), rolling_request=ROLLING)

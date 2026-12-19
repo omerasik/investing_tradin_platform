@@ -20,10 +20,11 @@ sections are unaffected):
 ``bar timestamps``
     The persisted evidence records bar *indices* plus the first and last bar time and the timestamps of
     trade-boundary bars. It does not record every bar's time. Dates are therefore used only through
-    :func:`verify_bar_calendar_v1`, which accepts a candidate per-bar timeline solely when it agrees with
-    every persisted timestamp (count, first, last, every trade entry / last-held / exit) and has one bar per
-    UTC date. No such timeline is persisted today, so the dashboard passes none and the calendar section is
-    ``UNAVAILABLE``; drawdown and rolling analytics are then expressed on the bar-index axis.
+    :func:`bind_bar_calendar_v1`. Agreement with the persisted count, first / last time and trade-boundary
+    timestamps is necessary but never sufficient (many different timelines share them), so a timeline is
+    accepted only when, in addition, its canonical hash equals a ``sealed_timeline_hash`` obtained
+    independently from the experiment's sealed evidence (never derived from the candidate). No such hash is
+    persisted today, so the dashboard passes none and the calendar section is ``UNAVAILABLE``; drawdown and rolling analytics are then expressed on the bar-index axis.
 ``valuation frequency, annualisation, risk-free rate, window length``
     Supplied by the operator as explicit query parameters and echoed back as ``assumptions``; nothing is
     defaulted. Without a verified bar calendar only ``DAILY`` is accepted (the bar-index axis stands in for a
@@ -42,8 +43,10 @@ against the equity/drawdown evidence and refused if they disagree by more than t
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from itertools import pairwise
@@ -149,18 +152,31 @@ class RollingAssumptionsV1:
 
 @dataclass(frozen=True, slots=True)
 class VerifiedBarCalendarV1:
-    """One UTC date per bar, accepted only after agreeing with every persisted timestamp."""
+    """One UTC date per bar, produced only by :func:`bind_bar_calendar_v1` (the proof field is not forgeable
+    by callers: the view builder refuses an instance that lacks the module-private proof)."""
 
     dates: tuple[date, ...]
     checked_points: int
+    timeline_hash: str = ""
+    _proof: object = field(default=None, repr=False, compare=False)
+
+
+_BINDING_PROOF: Final = object()
 
 
 def _unavailable(reason: str, **extra: Any) -> dict[str, Any]:
     return {"state": "UNAVAILABLE", "reason": reason, **extra}
 
 
-def verify_bar_calendar_v1(ledger: TradeLedgerV1, bar_times: Sequence[datetime]) -> VerifiedBarCalendarV1:
-    """Accept a candidate per-bar timeline only if it agrees with the persisted ledger at every known point."""
+def bar_timeline_hash_v1(ledger: TradeLedgerV1, bar_times: Sequence[datetime]) -> str:
+    """Canonical SHA-256 of the full per-bar UTC timeline of one sealed dataset version."""
+    body = {"schema": "bar_timeline_v1", "dataset_version": ledger.dataset_version,
+            "bars": [b.astimezone(UTC).isoformat() for b in bar_times]}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _check_timeline_necessary_conditions(ledger: TradeLedgerV1, bar_times: Sequence[datetime]) -> int:
+    """Necessary (never sufficient) agreement with the persisted ledger; returns the points checked."""
     if len(bar_times) != ledger.bar_count:
         raise PerformanceViewError("bar_calendar_count_differs_from_ledger")
     if any(b.tzinfo is None or b.utcoffset() is None for b in bar_times):
@@ -178,10 +194,28 @@ def verify_bar_calendar_v1(ledger: TradeLedgerV1, bar_times: Sequence[datetime])
             if not 0 <= index < len(bar_times) or bar_times[index] != stamp:
                 raise PerformanceViewError("bar_calendar_differs_from_trade_timestamps")
             checked += 1
+    return checked
+
+
+def bind_bar_calendar_v1(
+    ledger: TradeLedgerV1, bar_times: Sequence[datetime], sealed_timeline_hash: str | None,
+) -> VerifiedBarCalendarV1:
+    """Accept a per-bar timeline only when it is bound to independently sealed evidence.
+
+    ``sealed_timeline_hash`` must come from the experiment's sealed evidence, not from ``bar_times``.
+    Matching count, endpoints and trade boundaries alone cannot establish per-bar identity and are refused
+    without that binding.
+    """
+    if not sealed_timeline_hash:
+        raise PerformanceViewError("bar_calendar_requires_sealed_timeline_hash")
+    checked = _check_timeline_necessary_conditions(ledger, bar_times)
+    actual = bar_timeline_hash_v1(ledger, bar_times)
+    if actual != sealed_timeline_hash:
+        raise PerformanceViewError("bar_calendar_differs_from_sealed_timeline_hash")
     days = tuple(b.astimezone(UTC).date() for b in bar_times)
     if any(later <= earlier for earlier, later in pairwise(days)):
         raise PerformanceViewError("bar_calendar_has_several_bars_per_date")
-    return VerifiedBarCalendarV1(dates=days, checked_points=checked)
+    return VerifiedBarCalendarV1(dates=days, checked_points=checked, timeline_hash=actual, _proof=_BINDING_PROOF)
 
 
 def _quantize_returns(returns: Sequence[Decimal]) -> tuple[tuple[Decimal, ...], Decimal]:
@@ -370,6 +404,8 @@ def build_performance_view_v1(
         raise PerformanceViewError("equity_evidence_is_not_for_this_ledger")
     returns, worst = _quantize_returns(vector.period_returns)
     n = len(returns)
+    if bar_calendar is not None and bar_calendar._proof is not _BINDING_PROOF:
+        raise PerformanceViewError("bar_calendar_not_bound_to_sealed_timeline")
     calendar = bar_calendar is not None
     if calendar and len(bar_calendar.dates) != n + 1:  # type: ignore[union-attr]
         raise PerformanceViewError("bar_calendar_length_differs_from_period_count")
@@ -400,7 +436,8 @@ def build_performance_view_v1(
         "first_bar_at": evidence.first_bar_at, "last_bar_at": evidence.last_bar_at, "bar_count": ledger.bar_count,
         "period_count": n,
         "axis": AXIS_CALENDAR if calendar else AXIS_BAR_INDEX,
-        "bar_calendar": ({"state": "VERIFIED", "checked_points": bar_calendar.checked_points} if bar_calendar
+        "bar_calendar": ({"state": "BOUND_TO_SEALED_TIMELINE_HASH", "timeline_hash": bar_calendar.timeline_hash,
+                                                "checked_points": bar_calendar.checked_points} if bar_calendar
                          else {"state": "UNVERIFIED", "reason": "NO_PER_BAR_TIMELINE_PERSISTED_FOR_THE_SEALED_DATASET"}),
         "input_quantization": {"decimals": INPUT_DECIMALS_V1, "rounding": "ROUND_HALF_EVEN",
                                "max_abs_difference": canonical_decimal_text(worst)},

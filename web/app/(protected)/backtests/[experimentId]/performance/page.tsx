@@ -117,7 +117,7 @@ export default async function PerformanceAnalyticsPage({
                 <li key={name} className="flex items-center gap-2" data-section={name.toLowerCase()}><span className="font-medium text-fg-muted">{name}</span><SectionBadge state={state ?? "UNAVAILABLE"} /></li>
               ))}
               <li className="flex items-center gap-2"><span className="font-medium text-fg-muted">Time axis</span>
-                <span className="badge" data-testid="axis-badge">{view.axis === "CALENDAR_DATE" ? "Verified dates" : "Bar index (no verified timeline)"}</span></li>
+                <span className="badge" data-testid="axis-badge">{view.axis === "CALENDAR_DATE" ? "Dates bound to sealed timeline" : "Bar index (no verified timeline)"}</span></li>
             </ul>
           </Panel>
 

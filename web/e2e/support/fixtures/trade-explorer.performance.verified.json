@@ -10,7 +10,8 @@
  "axis": "CALENDAR_DATE",
  "bar_calendar": {
   "checked_points": 49,
-  "state": "VERIFIED"
+  "state": "BOUND_TO_SEALED_TIMELINE_HASH",
+  "timeline_hash": "5cac8ffa350a393699533d617907e4105acaa596ec69ec2ccaffde37a8c7bc88"
  },
  "bar_count": 64,
  "benchmark": {

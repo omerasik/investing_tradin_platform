@@ -39,8 +39,9 @@ Formulas (r = period return, rf = declared per-period risk-free rate, P = period
 - calendar bucket return = prod(1 + r) - 1 over periods dated inside the month/quarter/year; year-to-date stops at the
   as-of date (the last period of the evidence); a bucket not wholly inside the evidence's coverage is `PARTIAL`.
 
-Never invented: dates are used only through `verify_bar_calendar_v1`, which accepts a per-bar timeline solely if it agrees
-with the persisted count, first/last bar and every trade timestamp and has one bar per UTC date. No per-bar timeline or
+Never invented: dates are used only through `bind_bar_calendar_v1`, which accepts a per-bar timeline only if it agrees
+with the persisted count, first/last bar and every trade timestamp (necessary, never sufficient), has one bar per UTC date,
+and its canonical hash equals a `sealed_timeline_hash` obtained independently from the experiment's sealed evidence. No sealed timeline hash, per-bar timeline or
 benchmark is persisted today, so calendar and benchmark sections are `UNAVAILABLE` and drawdown/rolling use the bar-index
 axis. Window length, valuation frequency, periods per year and risk-free rate are operator query parameters with no default;
 without a verified timeline only `DAILY` is evaluated, checked solely against the necessary condition that the recorded

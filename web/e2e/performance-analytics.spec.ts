@@ -169,7 +169,7 @@ test("verified-calendar contract: heat map, period tables, benchmark-relative me
   const availability = page.getByTestId("availability");
   await expect(availability.locator('[data-section="calendar"]')).toContainText("PARTIAL");
   await expect(availability.locator('[data-section="benchmark"]')).toContainText("COMPLETE");
-  await expect(page.getByTestId("axis-badge")).toContainText("Verified dates");
+  await expect(page.getByTestId("axis-badge")).toContainText("Dates bound to sealed timeline");
   const heatmap = page.getByTestId("monthly-heatmap");
   await expect(heatmap).toBeVisible();
   await expect(heatmap.locator("tbody th")).toHaveText(["2026"]);

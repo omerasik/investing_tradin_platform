@@ -18,9 +18,17 @@ from trade_platform.backtest_equity_drawdown_v1 import (
     build_equity_drawdown_v1,
     equity_drawdown_view_v1,
 )
-from trade_platform.backtest_trade_ledger_v1 import AggregateExpectationV1, build_trade_ledger_v1, ledger_view_v1
+from trade_platform.backtest_trade_ledger_v1 import (
+    AggregateExpectationV1,
+    build_trade_ledger_v1,
+    ledger_view_v1,
+)
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
-from trade_platform.performance_analytics_view_v1 import build_performance_view_v1, verify_bar_calendar_v1
+from trade_platform.performance_analytics_view_v1 import (
+    bar_timeline_hash_v1,
+    bind_bar_calendar_v1,
+    build_performance_view_v1,
+)
 from trade_platform.research import CostModel, run_vectorized_backtest
 
 OUT = Path(__file__).parent
@@ -65,7 +73,7 @@ def performance(**kwargs):
 (OUT / "trade-explorer.performance.rolling.json").write_text(
     json.dumps(performance(rolling_request=ROLLING), indent=1, sort_keys=True))
 (OUT / "trade-explorer.performance.verified.json").write_text(json.dumps(performance(
-    rolling_request=ROLLING, bar_calendar=verify_bar_calendar_v1(ledger, times), benchmark_returns=benchmark),
+    rolling_request=ROLLING, bar_calendar=bind_bar_calendar_v1(ledger, times, bar_timeline_hash_v1(ledger, times)), benchmark_returns=benchmark),
     indent=1, sort_keys=True))
 
 candles = []
