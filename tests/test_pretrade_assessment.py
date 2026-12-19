@@ -61,7 +61,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         self.instruments.append_risk_profile(InstrumentRiskProfile("TEST:SPY", "INDEX", "US", "US_INDEX", Decimal("1"), Decimal("1"), {"market": Decimal("1")}, self.now, self.now))
         self.instruments.register(Instrument("TEST:QQQ", "QQQ", "TEST", AssetClass.ETF, "USD", Decimal("0.01"), Decimal("1")))
         self.instruments.append_risk_profile(InstrumentRiskProfile("TEST:QQQ", "QQQ", "US", "US_INDEX", Decimal("1"), Decimal("1"), {"market": Decimal("1")}, self.now, self.now))
-        self.instruments.add_trading_session(TradingSession("TEST", self.now.weekday(), time(0), time(23, 59), "UTC"))
+        self.instruments.add_trading_session(TradingSession("TEST", self.now.weekday(), time(0), time.max, "UTC"))
         self.models = SQLiteModelRegistry(); self.model = ModelVersion.create(name="direction", version="v1", task="direction", feature_version="features:v1", dataset_version="bars:v1", artifact_reference="local://model")
         self.models.register(self.model)
         validation = ModelValidation.create(model_id=self.model.model_id, metrics={"brier": Decimal("0.1")}, economic_value_after_cost=Decimal("0.01"), evidence_reference="research://one")
