@@ -69,6 +69,43 @@ justification.
   missing-data behaviour, applicability) in the policy docs.
 * Resources: pure computation. Rollback: remove read-model route.
 
+### Phase C completion status (2026-12-19)
+
+The pure, offline calculation layer is complete; it is **not yet exposed** to the terminal. The
+planned single `performance_analytics_v1.py` was delivered as focused modules, each reusing the
+existing metric contracts instead of duplicating formulas.
+
+| Slice | Module (`src/trade_platform/`) | PR | Merge commit |
+| :--- | :--- | :--- | :--- |
+| C1 benchmark-relative (alpha/beta, tracking error, information ratio, capture) | `benchmark_analytics_v1.py` | #369 | `4e7e712` |
+| C2 Brinson-Fachler single-period attribution | `attribution_v1.py` | #371 | `4c5a706` |
+| C3 risk contribution | `risk_contribution_v1.py` | #374 | `c6f351c` |
+| C4 Carino multi-period attribution linking | `carino_linking_v1.py` | #375 | `7d24130` |
+| C5 concentration and allocation drift | `portfolio_concentration_v1.py` | #376 | `efa0333` |
+| C6 drawdown episodes (exact peak/trough classification, no tolerance) | `drawdown_analytics_v1.py` | #377 | `6629679` |
+| C7 rolling return, volatility, Sharpe, Sortino, drawdown, benchmark-relative | `rolling_analytics_v1.py` | #379 | `e6b5af8` |
+| C8 monthly/quarterly/annual/YTD returns, monthly heatmap, coverage status | `calendar_analytics_v1.py` | #380 | `da09416` |
+
+Conventions common to all modules: `Decimal` in an explicit 60-digit context, results quantized to
+8 decimals before hashing, population (ddof 0) estimators, caller-supplied `periods_per_year`,
+stable error codes, missing periods never filled or zero-filled, `UNAVAILABLE` with a reason code
+instead of a default, input and result identity hashes. The reconciled bar-close equity curve
+remains in `backtest_equity_drawdown_v1.py` (TL-2); C6 re-derives drawdown from a return series and
+does not replace it.
+
+Terminal exposure today:
+
+* Accessible: only the earlier per-experiment equity and drawdown view
+  (`GET /operator-dashboard/experiments/{id}/equity-drawdown`, `backtest_equity_drawdown_v1.py`,
+  consumed by the backtest trade explorer in `web/`), and whatever `strategy_scorecard_v2` metrics
+  the existing dashboard already surfaces.
+* Offline-only (no API route, no read model, no `web/` consumer): C1-C8 above, plus
+  `provider_capability_v1.py` and `fundamentals_ratio_engine_v1.py` from Phases A and B.
+
+Remaining Phase C requirement: a read-model and API route per analytic, a workspace panel, and the
+per-metric formula documentation in the policy docs (formula, assumptions, inputs, annualization,
+missing-data behaviour, applicability); module docstrings currently carry the formulas.
+
 ## Phase D — Strategy validation and independent parity
 
 * Scope: (1) clean-room volatility-targeting and forecast-scaling research layer, specified from
