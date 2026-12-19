@@ -330,7 +330,12 @@ class PostgresIntegrationTests(unittest.TestCase):
         instruments.append_risk_profile(profile)
         instruments.add_trading_session(
             TradingSession(
-                runtime_venue, self.now.weekday(), time(0), time(23, 59), "UTC"
+                # The fixture clock is wall-clock time, so the session must cover the whole
+                # UTC weekday (the predicate is half-open: opens_at <= t < closes_at). A
+                # 23:59 close rejected valid orders during the last minute of the UTC day.
+                # Enforcement (venue, weekday, half-open bound) is unchanged and asserted in
+                # test_fixture_session_covers_the_whole_weekday_only.
+                runtime_venue, self.now.weekday(), time(0), time.max, "UTC"
             )
         )
         proposal = SignalProposal.create(
@@ -426,6 +431,29 @@ class PostgresIntegrationTests(unittest.TestCase):
             recovered_signals.risk_signal(proposal.signal_id, as_of=proposal.expires_at)
         self.assertTrue(PostgresModelRegistry(restarted).is_approved(model.model_id))
         restarted.close()
+
+    def test_fixture_session_covers_the_whole_weekday_only(self) -> None:
+        from trade_platform.instruments import TradingSession
+        from trade_platform.persistence import PostgresDatabase
+        from trade_platform.postgres_decision_authorities import PostgresInstrumentStore
+
+        venue = f"CLOCK-{uuid4().hex[:8]}"
+        monday = datetime(2026, 12, 14, tzinfo=UTC)  # deterministic, a Monday
+        database = PostgresDatabase(os.environ["POSTGRES_TEST_DSN"])
+        try:
+            store = PostgresInstrumentStore(database)
+            store.add_trading_session(TradingSession(venue, 0, time(0), time.max, "UTC"))
+            for probe in (
+                monday,
+                monday.replace(hour=23, minute=59, second=30),
+                monday.replace(hour=23, minute=59, second=59, microsecond=999998),
+            ):
+                self.assertTrue(store.is_trading_session(venue, probe), probe.isoformat())
+            self.assertFalse(store.is_trading_session(venue, monday.replace(hour=23, minute=59, second=59, microsecond=999999)))
+            self.assertFalse(store.is_trading_session(venue, monday + timedelta(days=1)))  # Tuesday: not a session
+            self.assertFalse(store.is_trading_session("OTHER-VENUE", monday))
+        finally:
+            database.close()
 
     def test_configured_postgres_assessment_reserves_before_paper_oms(self) -> None:
         from unittest.mock import patch
