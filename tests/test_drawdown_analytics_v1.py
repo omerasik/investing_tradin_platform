@@ -113,6 +113,86 @@ class DrawdownTests(unittest.TestCase):
         self.assertEqual((e.peak_index, e.trough_index, e.recovery_index, e.recovered), (6, 7, 8, True))
         self.assertEqual((r.current_drawdown, r.current_underwater_periods), (D(0), 0))
 
+    def test_exact_policy_matches_fast_path_on_random_and_tie_prone_series(self) -> None:
+        import random
+        rng = random.Random(20261219)
+        pool = ["0", "-0.5", "1", "0.25", "-0.2", "0.1", "-0.1", "0.000000000000000001", "-0.000000000000000001"]
+        for _ in range(300):
+            s = series(*(rng.choice(pool) if rng.random() < 0.7 else f"{rng.uniform(-0.3, 0.3):.18f}"
+                         for _ in range(rng.randint(1, 14))))
+            ref = compute_drawdown_analytics_v1(s)
+            with mock.patch("trade_platform.drawdown_analytics_v1._GUARD", D(10)):
+                forced = compute_drawdown_analytics_v1(s)  # every comparison decided exactly
+            self.assertEqual(ref.result_hash, forced.result_hash)
+
+    def test_sub_1e_minus_40_shortfall_is_underwater_and_exact_return_recovers(self) -> None:
+        # +1e-18 then -1e-18 leaves equity exactly 1 - 1e-36 below the peak 1 + 1e-18: underwater
+        r = compute_drawdown_analytics_v1(series("0.000000000000000001", "-0.000000000000000001"))
+        self.assertEqual((len(r.episodes), r.episodes[0].recovered, r.current_underwater_periods), (1, False, 1))
+        self.assertEqual(r.episodes[0].depth, D(0))
+        self.assertEqual(r.time_underwater_fraction, D("0.5"))
+        # an exact return (x0.8 then x1.25 = 1 exactly) is a recovery, however long the history
+        rec = compute_drawdown_analytics_v1(series("-0.2", "0.25"))
+        self.assertEqual((rec.episodes[0].recovered, rec.episodes[0].recovery_index, rec.current_drawdown), (True, 2, D(0)))
+
+    def test_metrics_reconcile_with_an_exact_fraction_oracle(self) -> None:
+        import random
+        from fractions import Fraction
+        rng = random.Random(7)
+        pool = ["0.1", "-0.1", "0.25", "-0.2", "0", "-0.5", "1", "0.000000000000000001", "-0.000000000000000001"]
+        for _ in range(200):
+            rets = [rng.choice(pool) for _ in range(rng.randint(1, 16))]
+            r = compute_drawdown_analytics_v1(series(*rets))
+            eq = [Fraction(1)]
+            for x in rets:
+                eq.append(eq[-1] * (1 + Fraction(x)))
+            n, peak, trough, eps, under = len(rets), 0, 0, [], 0
+            in_ep = False
+            for t in range(1, n + 1):
+                if eq[t] >= eq[peak]:
+                    if in_ep:
+                        eps.append((peak, trough, t))
+                        in_ep = False
+                    peak = t
+                    continue
+                if not in_ep:
+                    in_ep, trough = True, t
+                elif eq[t] < eq[trough]:
+                    trough = t
+                under += 1
+            if in_ep:
+                eps.append((peak, trough, None))
+            self.assertEqual([(e.peak_index, e.trough_index, e.recovery_index) for e in r.episodes], eps)
+            self.assertEqual(r.time_underwater_fraction, (D(under) / D(n)).quantize(D("1E-8")))
+            self.assertEqual(
+                sum(e.periods_underwater - (1 if e.recovered else 0) for e in r.episodes), under)
+            self.assertEqual(r.current_underwater_periods, n - peak)
+            self.assertEqual(bool(eps and eps[-1][2] is None), r.current_underwater_periods > 0)
+            self.assertEqual(r.longest_underwater_periods, max((e.periods_underwater for e in r.episodes), default=0))
+            self.assertEqual(r.max_drawdown, min((e.depth for e in r.episodes), default=D(0)))
+
+    def test_exactness_budget_is_quadratic_and_boundary_exact(self) -> None:
+        mod = "trade_platform.drawdown_analytics_v1"
+        down = series(*["-0.01"] * 3)  # forced-exact comparisons
+        for limit, ok in ((16, True), (15, False)):  # peak and trough comparisons: sum m^2 = 16
+            with mock.patch(f"{mod}._GUARD", D(10)), mock.patch(f"{mod}._EXACT_WORK_LIMIT", limit):
+                if ok:
+                    self.assertEqual(compute_drawdown_analytics_v1(down).observations, 3)
+                else:
+                    with self.assertRaises(DrawdownAnalyticsError) as ctx:
+                        compute_drawdown_analytics_v1(down)
+                    self.assertEqual(str(ctx.exception), "exactness_budget_exceeded")
+        with (
+            mock.patch(f"{mod}._GUARD", D(10)), mock.patch(f"{mod}._EXACT_WORK_LIMIT", 20),
+            self.assertRaises(DrawdownAnalyticsError),
+        ):
+            compute_drawdown_analytics_v1(series(*["-0.01"] * 4))  # sum m^2 = 33 (sum m would be 13)
+
+    def test_depth_is_clamped_at_zero(self) -> None:
+        from trade_platform.drawdown_analytics_v1 import _depth
+        self.assertEqual(_depth(D("1.0000000001"), D(1)), D(0))
+        self.assertEqual(_depth(D("0.5"), D(1)), D("-0.5"))
+
     def test_underflow_and_range_fail_closed(self) -> None:
         for count, value in ((60, "-0.999999999999999999"), (18, "1000")):
             with self.assertRaises(DrawdownAnalyticsError, msg=value) as ctx:

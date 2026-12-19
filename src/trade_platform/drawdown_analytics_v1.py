@@ -11,22 +11,32 @@ Conventions (pinned by ``tests/test_drawdown_analytics_v1.py``; changing any nee
 * periodic simple returns, each > -1 and <= 1000, at most 30 digits / 18 decimals;
 * equity ``E_0 = 1`` (before the first period, index 0, no date) and
   ``E_t = E_{t-1} * (1 + r_t)`` for t = 1..n, in the explicit 60-digit context;
-* the running peak includes ``E_0``; ``drawdown_t = E_t / peak_t - 1`` (<= 0); because equity is
-  rounded to 60 digits after every multiply, "equal to the peak" means ``E_t >= peak * (1 - 1E-40)``
-  (relative tolerance far above the accumulated rounding of at most 1E6 periods and far below any
-  economically meaningful drawdown), so an exact mathematical return to the peak is always seen;
-* an **episode** starts at the last index where the peak was attained (``peak_index``; a tie with
-  the peak counts as attaining it) and exists while ``E_t < peak``; its ``trough_index`` is the
-  first index of the minimum equity inside it; it **recovers** at the first index with
-  ``E_t >= peak`` (``recovery_index``), otherwise it is open (``recovered = False``);
+* **classification policy (exact):** the running peak includes ``E_0``. "Attains the peak",
+  "is underwater" and "is a new trough" are decided on the *exact* decimal-compounded equity
+  (every return has at most 18 decimals, so the exact equity is a rational with a power-of-ten
+  denominator), never on rounded values. A 60-digit rounded equity path is used only as a filter:
+  when ``|E_t / E_ref - 1| >= 1E-30`` the sign is certain (the accumulated rounding is at most
+  ``n x 5E-60 <= 5E-54``); otherwise the sign of ``prod(1 + r_k) - 1`` over the periods between the
+  two points is evaluated in exact integer arithmetic. There is no tolerance: any exact shortfall
+  below the peak, however small, is underwater, and an exact return to the peak is a recovery. The exact work is bounded (``sum m^2 <= 1E8`` over all evaluations, m = the
+  number of periods compared, about 3 s worst case); beyond it the request fails closed as
+  ``exactness_budget_exceeded``;
+* ``drawdown_t = E_t / E_peak - 1`` (<= 0) is the 60-digit rounded value, reported only for
+  underwater periods and clamped at 0; a period classified at-peak has drawdown exactly 0;
+* an **episode** starts at the last index where the peak was attained (``peak_index``; an exact tie
+  counts as attaining it) and exists while ``E_t < E_peak``; its ``trough_index`` is the first
+  index of the exact minimum equity inside it; it **recovers** at the first index with
+  ``E_t >= E_peak`` (``recovery_index``), otherwise it is open (``recovered = False``);
 * ``periods_peak_to_trough = trough - peak``; ``periods_trough_to_recovery = recovery - trough``
   (None when open); ``periods_underwater = recovery - peak`` (open: ``n - peak``, i.e. observed
   so far, a lower bound);
 * ``max_drawdown`` = the deepest episode depth (0 with no episode); ``longest_underwater_periods``
-  = the largest ``periods_underwater``; ``current_drawdown = E_n / peak_n - 1``;
-  ``current_underwater_periods`` = ``n - peak_index`` of the final running peak;
-* ``ulcer_index = sqrt(mean(drawdown_t ^ 2))`` over t = 1..n (population mean, fractional units);
-  ``time_underwater_fraction`` = periods with ``E_t < peak`` divided by n;
+  = the largest ``periods_underwater``; ``current_drawdown`` = drawdown of period n (0 when it
+  attains the peak); ``current_underwater_periods`` = ``n - peak_index`` of the final running peak;
+* ``ulcer_index = sqrt(mean(drawdown_t ^ 2))`` over t = 1..n (population mean, fractional units;
+  at-peak periods contribute 0); ``time_underwater_fraction`` = underwater periods / n, so it is
+  positive exactly when an episode exists and equals the sum of the episodes' underwater periods
+  divided by n (an open episode counts the periods observed so far);
 * equity must stay within the 60-digit / 1E-8 quantization range (about 1E52) and above the
   arithmetic underflow limit; otherwise the request fails closed as ``arithmetic_invalid``;
 * depths are quantized to 8 decimals after detection, so a depth below 5E-9 reports 0 while the
@@ -63,7 +73,9 @@ _MAX_RETURN = Decimal(1000)
 _MAX_OBSERVATIONS = 1_000_000
 _MAX_DIGITS = 30
 _MAX_DECIMALS = 18
-_TIE_TOLERANCE = Decimal("1E-40")
+_GUARD = Decimal("1E-30")
+_SCALE = 10**18
+_EXACT_WORK_LIMIT = 100_000_000
 _ARITH = Context(
     prec=60, rounding=ROUND_HALF_EVEN, Emin=-999, Emax=999,
     traps=[InvalidOperation, DivisionByZero, Overflow, Underflow],
@@ -116,6 +128,10 @@ def _q(value: Decimal) -> Decimal:
     return abs(quantized) if quantized.is_zero() else quantized
 
 
+def _depth(value: Decimal, peak: Decimal) -> Decimal:
+    return min(value / peak - _ONE, _ZERO)
+
+
 def _validated(series: Sequence[tuple[date, Decimal]]) -> tuple[tuple[date, Decimal], ...]:
     if not isinstance(series, (tuple, list)) or not series:
         raise DrawdownAnalyticsError("series_required")
@@ -149,34 +165,54 @@ def compute_drawdown_analytics_v1(series: Sequence[tuple[date, Decimal]]) -> Dra
     dates = [d for d, _ in rows]
     try:
         with localcontext(_ARITH):
+            scaled = [int(r * _SCALE) for _, r in rows]
+            work = [0]
+
+            def exact_sign(i: int, j: int) -> int:
+                """Sign of E_j - E_i (i < j) from the exact product of the periods between them."""
+                m = j - i
+                work[0] += m * m
+                if work[0] > _EXACT_WORK_LIMIT:
+                    raise DrawdownAnalyticsError("exactness_budget_exceeded")
+                num = 1
+                for k in range(i, j):
+                    num *= _SCALE + scaled[k]
+                den = _SCALE**m
+                return (num > den) - (num < den)
+
+            def sign_vs(i: int, j: int) -> int:
+                """Sign of E_j - E_i, exact; the rounded path only filters certain cases."""
+                rel = equity[j] / equity[i] - _ONE
+                if abs(rel) >= _GUARD:
+                    return -1 if rel < 0 else 1
+                return exact_sign(i, j)
+
             equity = [_ONE]
             for _, r in rows:
                 equity.append(equity[-1] * (_ONE + r))
             raw: list[tuple[int, int, int | None, Decimal]] = []
             peak_idx = 0
-            peak = equity[0]
             trough_idx = 0
             in_episode = False
             squares = _ZERO
             underwater = 0
             for t in range(1, n + 1):
-                e = equity[t]
-                if e >= peak * (_ONE - _TIE_TOLERANCE):
+                if sign_vs(peak_idx, t) >= 0:
                     if in_episode:
-                        raw.append((peak_idx, trough_idx, t, equity[trough_idx] / peak - _ONE))
+                        raw.append((peak_idx, trough_idx, t, _depth(equity[trough_idx], equity[peak_idx])))
                         in_episode = False
-                    peak, peak_idx = max(peak, e), t
+                    peak_idx = t
                     continue
                 if not in_episode:
                     in_episode, trough_idx = True, t
-                elif e < equity[trough_idx]:
+                elif sign_vs(trough_idx, t) < 0:
                     trough_idx = t
-                dd = e / peak - _ONE
+                dd = _depth(equity[t], equity[peak_idx])
                 squares += dd * dd
                 underwater += 1
             if in_episode:
-                raw.append((peak_idx, trough_idx, None, equity[trough_idx] / peak - _ONE))
-            final_dd = equity[n] / peak - _ONE
+                raw.append((peak_idx, trough_idx, None, _depth(equity[trough_idx], equity[peak_idx])))
+            final_dd = _depth(equity[n], equity[peak_idx]) if in_episode else _ZERO
             ulcer = (squares / Decimal(n)).sqrt()
             fraction = Decimal(underwater) / Decimal(n)
             episodes = tuple(
