@@ -116,7 +116,7 @@ test("rolling analytics are computed only from the assumptions the operator decl
     await expect(tab).toHaveText(label);
     await tab.click();
     await expect(tab).toHaveAttribute("aria-pressed", "true");
-    await expect(chart.getByRole("img")).toHaveAttribute("aria-label", new RegExp(`Rolling ${label.replace(/[()]/g, "\\$&")},`));
+    expect(await chart.getByRole("img").getAttribute("aria-label")).toContain(`Rolling ${label},`);
   }
   // exact values: the readout is formatted, the exact canonical text is on hover/in the table
   await chart.locator('[data-metric="sharpe"]').click();
