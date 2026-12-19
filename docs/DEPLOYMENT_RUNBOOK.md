@@ -492,6 +492,19 @@ performed by CI or by a pull request; every hosted step needs the owner's approv
 Nothing here migrates or deploys. Run in **Google Cloud Shell**; every command only reads,
 and no secret value is printed (secrets are consumed inside `$(…)` or `read -rs`).
 
+**Batch 0. Prerequisites (Cloud Shell; read-only; run once)**
+```bash
+umask 077                                            # every file created below is owner-only
+git clone --depth 1 https://github.com/omerasik/investing_tradin_platform.git preflight && cd preflight
+git rev-parse HEAD                                   # record this; it must equal the exact-main commit to deploy
+python3 -m pip install --user 'psycopg[binary]' alembic sqlalchemy pydantic   # only needed for section D's verifier
+psql --version; pg_dump --version; docker --version  # pg_dump major version must be >= the server's (16)
+```
+Secret-safety rules for every batch: never `echo`, `cat`, `set -x` or paste a DSN, token or password;
+secrets stay inside `$(…)` or a `read -rs` variable; DSNs are visible in the process list for the
+duration of a command (Cloud Shell is single-user), so run nothing else there meanwhile; do not paste
+raw output that contains a `postgresql://` string. Send back only what each batch's "paste back" line asks for.
+
 **A. Identify the project and inspect Cloud Run**
 ```bash
 gcloud config get-value project                      # the active project (empty = none selected)
@@ -503,10 +516,13 @@ gcloud run services describe trade-terminal --region=$REGION \
   --format='yaml(spec.template.spec.serviceAccountName,spec.template.metadata.annotations,spec.template.spec.containers[0].image,spec.template.spec.containers[0].resources,spec.traffic,status.conditions)'
 gcloud run revisions list --service=trade-terminal --region=$REGION --format='table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)'
 gcloud run jobs list --region=$REGION --format='table(metadata.name,status.latestCreatedExecution.name)'
-# Env var NAMES and secret references only (values of --set-env-vars are non-secret config; secrets show as references):
-gcloud run services describe trade-terminal --region=$REGION --format='yaml(spec.template.spec.containers[0].env)'
+# Env var NAMES only (never values: a value set with --set-env-vars would be printed in clear text):
+gcloud run services describe trade-terminal --region=$REGION --format='value(spec.template.spec.containers[0].env[].name)'
+# Which secrets are mounted, by reference name (not content):
+gcloud run services describe trade-terminal --region=$REGION --format='value(spec.template.spec.containers[0].env[].valueFrom.secretKeyRef.name)'
 ```
 Record the deployed image digest and revision name; the migration must use the exact-main image digest.
+Paste back: project id (not a secret), the `services list` and `revisions list` tables, the image digest, the env var names and the secret reference names.
 
 **B. Database state (reader credential; SELECT-only; value never printed)**
 ```bash
@@ -517,6 +533,7 @@ psql "$R" -Atc "SELECT current_user, has_database_privilege(current_user,current
 psql "$R" -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE grantee=current_user AND privilege_type <> 'SELECT'"  # must be 0
 unset R
 ```
+Paste back: the four `psql` results only (`20261020_0067`, `t|t`, `f|f`, `0`).
 After migrating, the reader must hold `SELECT` on both new tables:
 `SELECT has_table_privilege(current_user,'backtest_trade_ledgers','SELECT'), has_table_privilege(current_user,'backtest_trades','SELECT')` must print `t|t`. If `f`, the owner applies
 `GRANT SELECT ON backtest_trade_ledgers, backtest_trades TO lite_reader;` (owner approval required).
@@ -536,11 +553,13 @@ gcloud artifacts repositories list --location=$REGION --format='table(name,sizeB
 Expected: the runtime service account holds only `secretmanager.secretAccessor` on the four
 secrets and `storage.objectViewer` on the evidence bucket; no `owner-dsn` access unless the
 Phase 1B acquirer account is in use; at most 6 enabled secret versions in total.
+Paste back: the output of the batch (it contains member emails and role names, no secret values).
 
 **D. Backup and restore verification (requires the owner DSN; owner approval for the backup read)**
 ```bash
 read -rs OWNER_DSN; export OWNER_DSN
-pg_dump --format=custom --no-owner --file=pre-0068.dump "$OWNER_DSN" && sha256sum pre-0068.dump
+umask 077                                           # the dump holds production data: owner-only file
+pg_dump --format=custom --no-owner --file=pre-0068.dump "$OWNER_DSN" && sha256sum pre-0068.dump && ls -l pre-0068.dump
 export PGPASSWORD=$(openssl rand -hex 12)   # throwaway password for the disposable container
 docker run -d --name scratch -e POSTGRES_PASSWORD=$PGPASSWORD -p 55432:5432 postgres:16 && sleep 8
 createdb -h 127.0.0.1 -p 55432 -U postgres restore_drill_scratch   # safe, disposable name
@@ -549,6 +568,8 @@ PYTHONPATH=src python scripts/verify_postgres_restore.py --profile evidence --ex
   --source-dsn "$OWNER_DSN" --restored-dsn "host=127.0.0.1 port=55432 dbname=restore_drill_scratch user=postgres password=$PGPASSWORD"
 docker rm -f scratch; unset OWNER_DSN PGPASSWORD
 ```
+Paste back: the `sha256sum` line, the dump size, and the verifier's JSON (it prints table names, row counts and hashes, never a DSN).
+Keep `pre-0068.dump` private (do not upload it anywhere public or commit it); delete it from Cloud Shell only after the owner has stored a copy in a location the owner controls.
 Pass criteria: `reconciliation: MATCHED`, `alembic_revision: 20261020_0067`, every table `RECONCILED`
 except the two ledger tables, which must read `NOT_APPLICABLE_AT_REVISION`. The Neon plan's own
 point-in-time-restore window and retention are **UNVERIFIED** here (provider console only); the
