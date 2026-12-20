@@ -6,6 +6,7 @@ import {
   PERFORMANCE_PERIODS_PER_YEAR, PERFORMANCE_WINDOWS, reasonText, type Episode, type PerformanceAssumptions, type PerformanceView,
 } from "../../../lib/performance-analytics";
 import { ExactValue } from "../exact-value";
+import { BenchmarkSectionView } from "./benchmark-section";
 import { BucketTable, CalendarHeatmap, StatusChip } from "./calendar-views";
 import { RollingChart } from "./rolling-chart";
 
@@ -171,9 +172,7 @@ export function PerformanceWorkspace({ view, assumptions, formAction, formHidden
 
       <section aria-label="Benchmark-relative metrics" className="grid gap-2" id="performance-benchmark">
         <h3 className="m-0 text-sm font-semibold text-fg">Benchmark-relative</h3>
-        <StateNotice tone="neutral" title="Not available" role="note" className="pa-unavailable">
-          <span data-testid="benchmark-reason">{reasonText(benchmark.reason)}. Alpha, beta, tracking error and capture ratios are not computed without aligned persisted benchmark observations.</span>
-        </StateNotice>
+        <BenchmarkSectionView benchmark={benchmark} />
       </section>
 
       <TechnicalDetails summary="Assumptions, definitions and evidence">

@@ -487,6 +487,41 @@ performed by CI or by a pull request; every hosted step needs the owner's approv
 8. **Stop conditions.** Preflight mismatch, failed restore drill, failed post-migration
    check or missing reader grant stops the rollout; no step is retried unattended.
 
+### Schema revision `20261021_0069` (experiment benchmark associations) — migration runbook
+
+Additive only: creates `experiment_benchmark_associations` (immutable trigger, CHECKs, FKs to `research_experiments` and
+`dataset_versions`, `UNIQUE(experiment_id)`). No existing table, column or row is altered. It stores identity and declared
+conventions only; no benchmark return is stored. Nothing below is performed by CI or by a pull request; every hosted step
+needs the owner's approval. The sequence is strictly `20261020_0067` -> `20261021_0068` -> `20261021_0069`.
+
+1. **Preflight (read-only).** `SELECT version_num FROM alembic_version;` must be exactly `20261021_0068`. At `20261020_0067`
+   apply the 0068 procedure above first and stop; anything else stops the procedure.
+2. **Backup and restore readiness.** `pg_dump -Fc`, restore into a scratch database and run
+   `scripts/verify_postgres_restore.py --profile evidence --expected-revision 20261021_0068 --source-dsn … --restored-dsn …`
+   (at `20261021_0068` the new table is reported `NOT_APPLICABLE_AT_REVISION`).
+3. **Migrate (owner-approved window).** Exact-main image by digest; `alembic upgrade head` once with the migration credential,
+   before any application image that expects `20261021_0069` starts. Forward-only in hosted environments.
+4. **Post-migration verification.** `alembic_version` = `20261021_0069`; the table exists with zero rows and one
+   `experiment_benchmark_associations_immutable` trigger; re-run the restore verifier with
+   `--expected-revision 20261021_0069` against a fresh restore.
+5. **Reader permissions.** The read-only reader needs `SELECT` on the new table
+   (`SELECT has_table_privilege('<reader>','experiment_benchmark_associations','SELECT');`); grant under owner approval if
+   false. The reader must still have no `CREATE` and no write grants.
+6. **Application compatibility.** Old and new application versions do **not** both support both revisions. The performance
+   read path of this revision queries the new table, so an image built from it needs `20261021_0069`; the Lite reader and
+   Cloud Run jobs still pin `20261021_0068` exactly (`terminal_lite_v1`, `scripts/terminal_lite_research.py`,
+   `deploy/cloudrun/acquire_phase1b.py`) and refuse a `20261021_0069` database. Those hosted pins are deliberately **not**
+   changed by this slice: raising them is a coordinated change with the separate hosted deployment, to be made together with
+   the migration window. Migrate first, then deploy the matching pinned image; never run mixed versions on one database.
+7. **Associations are explicit.** Nothing populates the table. An association is written only through
+   `PostgresBenchmarkAssociationStoreV1.associate` with every field explicit; a conflicting association for the same
+   experiment is refused, never replaced. An experiment without one is unchanged (`NO_PERSISTED_BENCHMARK_EVIDENCE_FOR_THIS_EXPERIMENT`).
+8. **Rollback constraints.** An application rollback does not roll the schema back: a `20261021_0068`-pinned image refuses a
+   `20261021_0069` database. Re-pin to `20261021_0069` code or restore the step-2 backup. `alembic downgrade 20261021_0068`
+   drops the table (and any association) and is for disposable databases only.
+9. **Stop conditions.** Preflight mismatch, failed restore drill, failed post-migration check or missing reader grant stops
+   the rollout; no step is retried unattended.
+
 ### Hosted preflight pack for `20261021_0068` (read-only until the owner authorizes)
 
 Nothing here migrates, deploys, backs up, changes IAM, enables an API or changes billing. Run in

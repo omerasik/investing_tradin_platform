@@ -27,6 +27,8 @@ _spec.loader.exec_module(vr)
 
 REVISION_0067 = "20261020_0067"
 REVISION_0068 = "20261021_0068"
+REVISION_0069 = "20261021_0069"
+BENCHMARK_TABLE = "experiment_benchmark_associations"
 
 
 class RevisionTableMapTests(unittest.TestCase):
@@ -60,11 +62,14 @@ class RevisionTableMapTests(unittest.TestCase):
     def test_applicable_tables_split_by_revision(self) -> None:
         known = vr.known_revisions()
         present, absent = vr.applicable_tables(REVISION_0067, known)
-        self.assertEqual(set(absent), {"backtest_trade_ledgers", "backtest_trades"})
+        self.assertEqual(set(absent), {"backtest_trade_ledgers", "backtest_trades", BENCHMARK_TABLE})
         self.assertIn("runner_consumed_live_bars", present)
         present, absent = vr.applicable_tables(REVISION_0068, known)
-        self.assertEqual(absent, ())
+        self.assertEqual(absent, (BENCHMARK_TABLE,))
         self.assertIn("backtest_trades", present)
+        present, absent = vr.applicable_tables(REVISION_0069, known)
+        self.assertEqual(absent, ())
+        self.assertIn(BENCHMARK_TABLE, present)
         with self.assertRaises(RuntimeError) as raised:
             vr.applicable_tables("99999999_9999", known)
         self.assertEqual(str(raised.exception), "restore_unknown_alembic_revision")
@@ -81,6 +86,7 @@ class RestoreVerifierRevisionPostgresTests(unittest.TestCase):
         cls.created: list[str] = []
         cls.head_source = cls._migrated("head", seed=True)
         cls.old_source = cls._migrated(REVISION_0067, seed=False)
+        cls.mid_source = cls._migrated(REVISION_0068, seed=False)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -118,13 +124,14 @@ class RestoreVerifierRevisionPostgresTests(unittest.TestCase):
 
     def test_head_source_with_evidence_reconciles_every_table(self) -> None:
         restored = self._restore_of(self.head_source, "ok")
-        result = vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=REVISION_0068)
-        self.assertEqual(result["alembic_revision"], REVISION_0068)
+        result = vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=REVISION_0069)
+        self.assertEqual(result["alembic_revision"], REVISION_0069)
         self.assertEqual(result["profile"], "evidence")
         self.assertEqual(result["reconciliation"], "MATCHED")
         self.assertTrue(all(entry["state"] == "RECONCILED" for entry in result["tables"].values()))
         self.assertGreater(result["tables"]["research_experiments"]["rows"], 0)
         self.assertIn("backtest_trade_ledgers", result["tables"])
+        self.assertEqual(result["tables"][BENCHMARK_TABLE]["state"], "RECONCILED")
 
     def test_full_profile_still_requires_paper_oms_state(self) -> None:
         restored = self._restore_of(self.head_source, "full")
@@ -139,7 +146,53 @@ class RestoreVerifierRevisionPostgresTests(unittest.TestCase):
         for table in ("backtest_trade_ledgers", "backtest_trades"):
             self.assertEqual(result["tables"][table]["state"], "NOT_APPLICABLE_AT_REVISION")
             self.assertEqual(result["tables"][table]["introduced_at"], REVISION_0068)
+        self.assertEqual(result["tables"][BENCHMARK_TABLE]["state"], "NOT_APPLICABLE_AT_REVISION")
+        self.assertEqual(result["tables"][BENCHMARK_TABLE]["introduced_at"], REVISION_0069)
         self.assertEqual(result["tables"]["runner_consumed_live_bars"]["state"], "RECONCILED")
+
+    def test_pre_benchmark_revision_restore_marks_only_the_association_table_not_applicable(self) -> None:
+        restored = self._restore_of(self.mid_source, "mid")
+        result = vr.verify_restore(self.mid_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=REVISION_0068)
+        self.assertEqual(result["alembic_revision"], REVISION_0068)
+        self.assertEqual(result["tables"][BENCHMARK_TABLE]["state"], "NOT_APPLICABLE_AT_REVISION")
+        for table in ("backtest_trade_ledgers", "backtest_trades"):
+            self.assertEqual(result["tables"][table]["state"], "RECONCILED")
+        with self.assertRaises(RuntimeError) as raised:
+            vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE)
+        self.assertEqual(str(raised.exception), "restore_alembic_revision_mismatch")
+
+    def test_benchmark_migration_is_additive_and_reversible(self) -> None:
+        dsn = self._create(f"restore_verify_{os.getpid()}_bench_cycle")
+        env = {**os.environ, "POSTGRES_TEST_DSN": dsn, "PYTHONPATH": str(ROOT / "src")}
+
+        def alembic(*args: str) -> None:
+            subprocess.run([sys.executable, "-m", "alembic", "-c", str(ROOT / "alembic.ini"), *args],  # nosec B603
+                           check=True, env=env, cwd=ROOT, capture_output=True)
+
+        def has_table() -> bool:
+            with psycopg.connect(dsn, autocommit=True) as connection, connection.cursor() as cursor:
+                cursor.execute("SELECT to_regclass('public.experiment_benchmark_associations') IS NOT NULL")
+                return bool(cursor.fetchone()[0])
+        alembic("upgrade", REVISION_0068)
+        self.assertFalse(has_table())
+        alembic("upgrade", REVISION_0069)
+        self.assertTrue(has_table())
+        with psycopg.connect(dsn, autocommit=True) as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT tgname FROM pg_trigger WHERE tgrelid='experiment_benchmark_associations'::regclass "
+                           "AND NOT tgisinternal")
+            self.assertEqual([row[0] for row in cursor.fetchall()], ["experiment_benchmark_associations_immutable"])
+        alembic("downgrade", REVISION_0068)
+        self.assertFalse(has_table())
+        alembic("upgrade", "head")
+        self.assertTrue(has_table())
+
+    def test_benchmark_table_before_its_revision_fails_closed(self) -> None:
+        restored = self._restore_of(self.mid_source, "earlybench")
+        with psycopg.connect(restored, autocommit=True) as connection, connection.cursor() as cursor:
+            cursor.execute(f"CREATE TABLE {BENCHMARK_TABLE} (x integer)")
+        with self.assertRaises(RuntimeError) as raised:
+            vr.verify_restore(self.mid_source, restored, profile=vr.PROFILE_EVIDENCE)
+        self.assertEqual(str(raised.exception), f"restore_table_present_before_its_revision:{BENCHMARK_TABLE}")
 
     def test_ledger_table_before_its_revision_fails_closed(self) -> None:
         restored = self._restore_of(self.old_source, "early")
@@ -168,7 +221,7 @@ class RestoreVerifierRevisionPostgresTests(unittest.TestCase):
     def test_unknown_revision_and_unexpected_revision_fail_closed(self) -> None:
         restored = self._restore_of(self.head_source, "rev")
         with self.assertRaises(RuntimeError) as raised:
-            vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=REVISION_0067)
+            vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=REVISION_0068)
         self.assertEqual(str(raised.exception), "restore_alembic_revision_not_expected")
         for dsn in (self.head_source, restored):
             with psycopg.connect(dsn, autocommit=True) as connection, connection.cursor() as cursor:
@@ -179,7 +232,7 @@ class RestoreVerifierRevisionPostgresTests(unittest.TestCase):
             self.assertEqual(str(raised.exception), "restore_unknown_alembic_revision")
         finally:
             with psycopg.connect(self.head_source, autocommit=True) as connection, connection.cursor() as cursor:
-                cursor.execute("UPDATE alembic_version SET version_num = %s", (REVISION_0068,))
+                cursor.execute("UPDATE alembic_version SET version_num = %s", (REVISION_0069,))
 
     def test_revision_mismatch_between_source_and_restore_fails_closed(self) -> None:
         restored = self._restore_of(self.old_source, "mismatch")

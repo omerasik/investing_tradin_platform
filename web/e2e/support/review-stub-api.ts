@@ -45,6 +45,10 @@ export const EXPLORER_EXPERIMENT = "11111111-1111-4111-8111-111111111111";
 export const EXPLORER_EXPERIMENT_NO_LEDGER = "55555555-5555-4555-8555-555555555555";
 /** A ledger exists but the sealed dataset's bar times cannot be recovered: calendar and rolling are UNAVAILABLE. */
 export const EXPLORER_EXPERIMENT_NO_TIMES = "88888888-8888-4888-8888-888888888888";
+/** A ledger, verified times and an explicit synthetic benchmark association whose bars align exactly. */
+export const EXPLORER_EXPERIMENT_BENCHMARK = "99999999-9999-4999-8999-999999999999";
+/** The same, but the declared benchmark's bars are one day late: the benchmark section is UNAVAILABLE. */
+export const EXPLORER_EXPERIMENT_BENCHMARK_MISALIGNED = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const EXPLORER_CHART_HASH = "c".repeat(64);
 export const EXPLORER_OTHER_CHART_HASH = "d".repeat(64);
 /** The stub serves at most this many equity points per page whatever limit is asked, exercising paging. */
@@ -80,7 +84,8 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
   if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
   if (match) {
     const [, id, kind] = match;
-    const known = id === EXPLORER_EXPERIMENT || id === EXPLORER_EXPERIMENT_NO_LEDGER || id === EXPLORER_EXPERIMENT_NO_TIMES;
+    const known = id === EXPLORER_EXPERIMENT || id === EXPLORER_EXPERIMENT_NO_LEDGER || id === EXPLORER_EXPERIMENT_NO_TIMES
+      || id === EXPLORER_EXPERIMENT_BENCHMARK || id === EXPLORER_EXPERIMENT_BENCHMARK_MISALIGNED;
     if (!known) return { status: 404, body: { detail: "Dashboard evidence not found." } };
     const withLedger = id !== EXPLORER_EXPERIMENT_NO_LEDGER;
     const experiment = explorer("experiment") as Json;
@@ -98,6 +103,14 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
       const supplied = keys.filter((key) => params.has(key));
       if ([...params.keys()].some((key) => !keys.includes(key))) return { status: 422, body: { detail: "Invalid query." } };
       if (!withLedger) return { status: 200, body: { ...performance.unavailable, experiment_id: id } };
+      const benchmarkPrefix = id === EXPLORER_EXPERIMENT_BENCHMARK ? "bench-" : null;
+      if (id === EXPLORER_EXPERIMENT_BENCHMARK_MISALIGNED) return { status: 200, body: { ...performance["bench-misaligned"], experiment_id: id } };
+      if (benchmarkPrefix) {
+        const benchKey = supplied.length === 0 ? "bench-bare"
+          : `${benchmarkPrefix}${params.get("window_length")}-${params.get("periods_per_year")}-${params.get("risk_free_per_period")}`;
+        if (supplied.length !== 0 && (supplied.length !== 3 || !performance[benchKey])) return { status: 422, body: { detail: "Unsupported assumptions in the stub." } };
+        return { status: 200, body: { ...performance[benchKey], experiment_id: id } };
+      }
       if (supplied.length === 0) {
         return { status: 200, body: { ...(id === EXPLORER_EXPERIMENT_NO_TIMES ? performance["no-times"] : performance.bare), experiment_id: id } };
       }
