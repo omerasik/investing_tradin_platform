@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  formatEquityMultiple, formatExposure, formatPercent, formatPrice, readableTimestamp, signOf,
+  formatCompactAmount, formatEquityMultiple, formatExposure, formatMultiple, formatPercent, formatPrice, readableTimestamp, signOf,
 } from "../app/lib/format-decimal.ts";
 
 const M = "\u2212";
@@ -55,3 +55,19 @@ assert.equal(readableTimestamp("2026-01-05T15:30:00+01:00").text, "5 Jan 2026, 1
 assert.equal(readableTimestamp("2026-01-05T15:30:00+01:00").iso, "2026-01-05T15:30:00+01:00");
 for (const bad of ["2026-01-05", "yesterday", "2026-13-45T00:00:00Z", null, undefined, ""]) assert.equal(readableTimestamp(bad), null, String(bad));
 console.log("format-decimal: OK");
+
+// fundamentals: compact monetary amounts and multiples (exact, single half-even rounding, no float)
+assert.equal(formatCompactAmount("999"), "999.00");
+assert.equal(formatCompactAmount("1234567890"), "1.23B");
+assert.equal(formatCompactAmount("-2500"), `${M}2.50K`);
+assert.equal(formatCompactAmount("1500.000000000000"), "1.50K");
+assert.equal(formatCompactAmount("383285000000"), "383.28B"); // exact tie, half-even
+assert.equal(formatCompactAmount("383295000000"), "383.30B");
+assert.equal(formatCompactAmount("2500000000000"), "2.50T");
+assert.equal(formatCompactAmount("0"), "0.00");
+assert.equal(formatCompactAmount("-0.001"), "0.00");
+assert.equal(formatCompactAmount("1000"), "1.00K");
+for (const bad of ["", "abc", "1e3", null, undefined, "1".repeat(90)]) assert.equal(formatCompactAmount(bad), null, String(bad));
+assert.equal(formatMultiple("1.2345"), "1.23\u00d7");
+assert.equal(formatMultiple("-0.5"), `${M}0.50\u00d7`);
+assert.equal(formatMultiple("abc"), null);

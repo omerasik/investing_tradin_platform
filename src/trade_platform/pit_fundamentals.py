@@ -240,6 +240,19 @@ class PostgresPitFundamentalStore:
             return None
         return self._filing_by_record_id(UUID(str(row[0])))
 
+    @staticmethod
+    def filing_from_row(row: tuple[object, ...]) -> FundamentalFiling:
+        """A filing from its 17 leading columns, in the order of ``_FILING_COLUMNS`` (extra columns ignored)."""
+        return FundamentalFiling(
+            source_id=UUID(str(row[1])), instrument_id=str(row[2]), filing_id=str(row[3]),
+            form_type=str(row[4]), filing_at=cast(datetime, row[5]), accepted_at=cast(datetime, row[6]),
+            reporting_period_start=cast(date, row[7]), reporting_period_end=cast(date, row[8]),
+            fiscal_year=int(str(row[9])), fiscal_period=str(row[10]), revision=int(str(row[11])),
+            ingested_at=cast(datetime, row[12]), provenance_uri=str(row[13]), raw_payload_sha256=str(row[14]),
+            research_available_at=cast(datetime, row[15]), availability_policy_version=str(row[16]),
+            filing_record_id=UUID(str(row[0])),
+        )
+
     def _filing_by_record_id(self, filing_record_id: UUID) -> FundamentalFiling:
         with self._database.transaction() as connection, connection.cursor() as cursor:
             cursor.execute(
@@ -252,15 +265,7 @@ class PostgresPitFundamentalStore:
             row = cursor.fetchone()
         if row is None:
             raise PitFundamentalError(f"filing_not_found:{filing_record_id}")
-        return FundamentalFiling(
-            source_id=UUID(str(row[1])), instrument_id=str(row[2]), filing_id=str(row[3]),
-            form_type=str(row[4]), filing_at=cast(datetime, row[5]), accepted_at=cast(datetime, row[6]),
-            reporting_period_start=cast(date, row[7]), reporting_period_end=cast(date, row[8]),
-            fiscal_year=int(str(row[9])), fiscal_period=str(row[10]), revision=int(str(row[11])),
-            ingested_at=cast(datetime, row[12]), provenance_uri=str(row[13]), raw_payload_sha256=str(row[14]),
-            research_available_at=cast(datetime, row[15]), availability_policy_version=str(row[16]),
-            filing_record_id=UUID(str(row[0])),
-        )
+        return self.filing_from_row(row)
 
     def latest_revision_for_reporting_period(
         self, source_id: UUID, instrument_id: str, form_type: str, reporting_period_end: date,
@@ -304,6 +309,10 @@ class PostgresPitFundamentalStore:
         "x.unit", "x.currency", "x.standardized_metric", "x.standardized_value",
         "x.standardization_version", "x.dimensions",
     )
+
+    #: Public handles for read-only readers that must share the store's column order (see ``_from_row``).
+    PIT_FILING_COLUMNS = _FILING_COLUMNS
+    PIT_FACT_COLUMNS = _FACT_COLUMNS
 
     @staticmethod
     def _bare(column: str) -> str:
@@ -395,15 +404,7 @@ class PostgresPitFundamentalStore:
 
     @staticmethod
     def _from_row(row: tuple[object, ...]) -> AvailableFilingFact:
-        filing = FundamentalFiling(
-            source_id=UUID(str(row[1])), instrument_id=str(row[2]), filing_id=str(row[3]),
-            form_type=str(row[4]), filing_at=cast(datetime, row[5]), accepted_at=cast(datetime, row[6]),
-            reporting_period_start=cast(date, row[7]), reporting_period_end=cast(date, row[8]),
-            fiscal_year=int(str(row[9])), fiscal_period=str(row[10]), revision=int(str(row[11])),
-            ingested_at=cast(datetime, row[12]), provenance_uri=str(row[13]), raw_payload_sha256=str(row[14]),
-            research_available_at=cast(datetime, row[15]), availability_policy_version=str(row[16]),
-            filing_record_id=UUID(str(row[0])),
-        )
+        filing = PostgresPitFundamentalStore.filing_from_row(row)
         fact = FilingFact(
             # x.filing_record_id is never selected separately -- the JOIN condition
             # (x.filing_record_id = f.filing_record_id) already guarantees it equals
@@ -417,3 +418,5 @@ class PostgresPitFundamentalStore:
             dimensions=cast(dict[str, object], row[27]), fact_id=UUID(str(row[17])),
         )
         return AvailableFilingFact(filing, fact)
+
+    available_fact_from_row = _from_row

@@ -1027,3 +1027,52 @@ def compute_ratio_set_v1(
         instrument_id, period_end, duration_class, effective_at, known_at, set_tier,
         CALCULATION_VERSION, CONCEPT_MAP_VERSION, results, set_hash,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class LineItemResolutionV1:
+    """One line item of one reporting period, resolved exactly as the ratio engine resolves it."""
+
+    line_item: LineItemV1
+    statement: StatementType
+    flow: bool
+    resolved: RatioInputV1 | None
+    reason: ReasonV1 | None
+
+
+def resolve_line_items_v1(
+    facts: Iterable[AvailableFilingFact],
+    *,
+    instrument_id: str,
+    period_end: date,
+    duration_class: DurationClassV1,
+    effective_at: datetime,
+    known_at: datetime,
+) -> tuple[LineItemResolutionV1, ...]:
+    """Every mapped line item for one period under the engine's own visibility and selection rules.
+
+    This is the engine's ``_resolve`` (restatement ranking, conflict refusal, unit and sign validation)
+    exposed read-only so a statement history reconciles with the ratios by construction. It computes no
+    value of its own; an unresolvable item carries its stable reason and is never defaulted.
+    """
+    _aware(effective_at, "effective_at")
+    _aware(known_at, "known_at")
+    if known_at < effective_at:
+        raise FundamentalsRatioError("known_before_effective")
+    if not instrument_id:
+        raise FundamentalsRatioError("instrument_id_required")
+    pool = tuple(facts)
+    if any(af.filing.instrument_id != instrument_id for af in pool):
+        raise FundamentalsRatioError("facts_from_other_instrument_refused")
+    visible = tuple(
+        af for af in pool
+        if af.filing.research_available_at <= effective_at and af.filing.ingested_at <= known_at
+    )
+    out: list[LineItemResolutionV1] = []
+    for item, spec in CONCEPT_MAP.items():
+        try:
+            out.append(LineItemResolutionV1(
+                item, spec.statement, spec.flow, _resolve(item, visible, period_end, duration_class), None))
+        except _Unavailable as exc:
+            out.append(LineItemResolutionV1(item, spec.statement, spec.flow, None, exc.reason))
+    return tuple(out)

@@ -1,0 +1,122 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { FUNDAMENTALS_CRYPTO, FUNDAMENTALS_EQUITY, FUNDAMENTALS_EQUITY_NO_FILINGS, startStubApi, type StubApi } from "./support/review-stub-api";
+
+// Company fundamentals workspace against the stub of the protected API. The fixtures are real
+// build_fundamentals_workspace_v1 output over the ratio engine's fictional test filings, so the browser exercises the real
+// contract and every displayed value is compared with the server's exact text. Nothing here is real company data.
+
+const viewToken = "review-stub-view-token"; // pragma: allowlist secret
+const FIXTURE = JSON.parse(readFileSync(join(__dirname, "support", "fixtures", "fundamentals.workspace.json"), "utf8"));
+const SCREENSHOTS = "test-results/fundamentals-screens";
+const url = (id: string, query = "") => `/instruments/${encodeURIComponent(id)}/fundamentals${query}`;
+
+let stub: StubApi;
+test.beforeAll(async () => {
+  stub = await startStubApi();
+  mkdirSync(SCREENSHOTS, { recursive: true });
+});
+test.afterAll(async () => {
+  await stub.close();
+});
+test.beforeEach(() => stub.setMode("populated"));
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Operator Access Credential").fill(viewToken);
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+}
+
+test("navigates from an equity instrument to its fundamentals; non-equities get no link", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/instruments?selected=${encodeURIComponent(FUNDAMENTALS_EQUITY)}`);
+  await page.getByTestId("open-fundamentals").click();
+  await expect(page.getByTestId("fundamentals-workspace")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp("/instruments/.+/fundamentals"));
+  await page.goto(`/instruments?selected=${encodeURIComponent(FUNDAMENTALS_CRYPTO)}`);
+  await expect(page.getByTestId("open-fundamentals")).toHaveCount(0);
+  await expect(page.getByTestId("company-research")).toContainText("equities only");
+});
+
+test("values equal the server's exact text; fixture provenance is labelled, valuation is unavailable", async ({ page }) => {
+  await signIn(page);
+  await page.goto(url(FUNDAMENTALS_EQUITY));
+  await expect(page.getByTestId("evidence-classification")).toHaveText("FIXTURE_OR_UNVERIFIED");
+  await expect(page.getByText("not real-company evidence")).toBeVisible();
+  const annual = FIXTURE.current.periods.annual;
+  const revenue = annual[0].line_items.find((i: { line_item: string }) => i.line_item === "REVENUE");
+  const row = page.locator('[data-testid="statement-INCOME_STATEMENT"] tr[data-line-item="REVENUE"]');
+  await expect(row.locator("td").first()).toHaveAttribute("data-exact", revenue.value);
+  const margin = annual[0].ratios.find((r: { ratio_id: string }) => r.ratio_id === "operating_margin");
+  await expect(page.locator('[data-testid="ratios-profitability"] tr[data-ratio="operating_margin"] td').first()).toHaveAttribute("data-exact", margin.value);
+  for (const id of ["pe_annual", "ps_annual", "pb_annual", "ev_ebitda_annual"]) {
+    const cells = page.locator(`[data-testid="ratios-valuation"] tr[data-ratio="${id}"] td`);
+    await expect(cells).toHaveCount(annual.length);
+    for (const cell of await cells.all()) await expect(cell).toContainText("Unavailable");
+  }
+  await expect(page.getByText("Market evidence: UNAVAILABLE")).toBeVisible();
+  await expect(page.getByTestId("provenance-table").getByText("Not a declared real source").first()).toBeVisible();
+  await expect(page.getByTestId("filing-row")).toHaveCount(FIXTURE.current.filings.length);
+});
+
+test("restatement is shown only from its availability date", async ({ page }) => {
+  await signIn(page);
+  const fy24 = (view: { periods: { annual: { period_end: string; line_items: { line_item: string; value: string }[] }[] } }) =>
+    view.periods.annual.find((p) => p.period_end === "2024-12-31")!.line_items.find((i) => i.line_item === "REVENUE")!.value;
+  const selector = '[data-testid="statement-INCOME_STATEMENT"] tr[data-line-item="REVENUE"] td';
+  await page.goto(url(FUNDAMENTALS_EQUITY));
+  await expect(page.locator(selector).nth(1)).toHaveAttribute("data-exact", fy24(FIXTURE.current));
+  await expect(page.locator('[data-testid="statement-INCOME_STATEMENT"] th .fw-restated')).toHaveCount(1);
+  await page.goto(url(FUNDAMENTALS_EQUITY, "?as_of=2025-08-01"));
+  await expect(page.locator(selector).nth(0)).toHaveAttribute("data-exact", fy24(FIXTURE["before-restatement"]));
+  expect(fy24(FIXTURE["before-restatement"])).not.toBe(fy24(FIXTURE.current));
+  await expect(page.locator('[data-testid="statement-INCOME_STATEMENT"] th .fw-restated')).toHaveCount(0);
+});
+
+test("quarterly basis lists the 10-Q period and refuses annual-only ratios explicitly", async ({ page }) => {
+  await signIn(page);
+  await page.goto(url(FUNDAMENTALS_EQUITY, "?basis=quarterly"));
+  await expect(page.getByTestId("basis-quarterly")).toHaveAttribute("aria-current", "true");
+  const roe = page.locator('[data-testid="ratios-profitability"] tr[data-ratio="roe_annual_ending_equity"] td').first();
+  await expect(roe).toContainText("Unavailable");
+  await expect(roe.locator(".fw-na")).toHaveAttribute("title", /ANNUAL_PERIOD_REQUIRED/);
+});
+
+test("empty, non-applicable and backend-failure states are explicit, never a blank or fixture page", async ({ page }) => {
+  await signIn(page);
+  await page.goto(url(FUNDAMENTALS_EQUITY_NO_FILINGS));
+  await expect(page.getByTestId("unavailable-reason")).toContainText("NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF");
+  await expect(page.getByText("owner-authorized, bounded SEC EDGAR acquisition")).toBeVisible();
+  await expect(page.getByTestId("statement-INCOME_STATEMENT")).toHaveCount(0);
+  await page.goto(url(FUNDAMENTALS_CRYPTO));
+  await expect(page.getByTestId("unavailable-reason")).toContainText("equities only");
+  await page.goto(url("US:XNAS:UNKNOWN"));
+  await expect(page.getByTestId("evidence-problem")).toBeVisible();
+  stub.setMode("unavailable");
+  await page.goto(url(FUNDAMENTALS_EQUITY));
+  await expect(page.getByTestId("evidence-problem")).toBeVisible();
+  stub.setMode("invalid");
+  await page.goto(url(FUNDAMENTALS_EQUITY));
+  await expect(page.getByTestId("evidence-problem")).toContainText("refused");
+});
+
+for (const theme of ["dark", "light"] as const) {
+  for (const [name, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]] as const) {
+    test(`workspace is usable and accessible: ${theme} ${name}`, async ({ page, context, baseURL }) => {
+      await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
+      await page.setViewportSize({ width, height });
+      await signIn(page);
+      await page.goto(url(FUNDAMENTALS_EQUITY));
+      await expect(page.getByTestId("fundamentals-workspace")).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1); // wide tables scroll inside their own region, not the page
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(results.violations).toEqual([]);
+      await page.screenshot({ path: `${SCREENSHOTS}/fundamentals-${theme}-${name}.png`, fullPage: true });
+    });
+  }
+}

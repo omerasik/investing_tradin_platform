@@ -134,3 +134,29 @@ export function readableTimestamp(value: string | null | undefined): ReadableTim
   const clock = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}${second ? `:${String(second).padStart(2, "0")}` : ""}`;
   return { text: `${date}, ${clock} UTC`, iso: value };
 }
+
+/** A multiple such as a coverage or valuation ratio: "1.2345" -> "1.23×". */
+export function formatMultiple(text: string | null | undefined, places = 2): string | null {
+  const shown = formatRatio(text, places);
+  return shown === null ? null : `${shown}\u00d7`;
+}
+
+const SCALES: readonly [number, string][] = [[12, "T"], [9, "B"], [6, "M"], [3, "K"]];
+
+/**
+ * A monetary amount in readable form without its currency (the caller shows the currency code beside it):
+ * "1234567890" -> "1.23B", "-2500" -> "\u22122.50K", "999" -> "999.00". Exact integer arithmetic with a single
+ * half-even rounding; the canonical string stays authoritative in the caller's tooltip/data attribute.
+ */
+export function formatCompactAmount(text: string | null | undefined): string | null {
+  const parsed = parse(text);
+  if (!parsed) return null;
+  let exponent = 0;
+  let suffix = "";
+  for (const [candidate, label] of SCALES) {
+    // |value| >= 10^candidate  <=>  digits >= 10^(candidate + scale)
+    if (parsed.digits >= 10n ** BigInt(candidate + parsed.scale)) { exponent = candidate; suffix = label; break; }
+  }
+  const scaled = roundScaled(parsed.digits, parsed.scale + exponent, 2);
+  return `${parsed.negative && scaled !== 0n ? MINUS : ""}${render(scaled, 2, 2)}${suffix}`;
+}

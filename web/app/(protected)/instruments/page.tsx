@@ -177,6 +177,15 @@ export default async function InstrumentsPage({
                             <DatasetVersionBadge version={item.latest_dataset_version} />
                           </td>
                           <td className="cell-action">
+                            {item.asset_class === "EQUITY" ? (
+                              <Link
+                                href={`/instruments/${encodeURIComponent(item.instrument_id)}/fundamentals`}
+                                className="table-link"
+                                aria-label={`Fundamentals for ${item.canonical_symbol}`}
+                              >
+                                Fundamentals &rarr;{" "}
+                              </Link>
+                            ) : null}
                             <Link
                               href={`/instruments?${inspectParams.toString()}`}
                               className="table-link"
@@ -228,6 +237,21 @@ export default async function InstrumentsPage({
                   <code className="inspector-id-code">{selectedDetail.instrument_id}</code>
                 </div>
               </header>
+
+              <div className="inspector-section inspector-section-first" data-testid="company-research">
+                <span className="inspector-section-title">Company research</span>
+                {selectedDetail.asset_class === "EQUITY" ? (
+                  <Link
+                    href={`/instruments/${encodeURIComponent(selectedDetail.instrument_id)}/fundamentals`}
+                    className="table-link"
+                    data-testid="open-fundamentals"
+                  >
+                    Open fundamentals workspace &rarr;
+                  </Link>
+                ) : (
+                  <p className="empty-notice">Company fundamentals apply to equities only ({selectedDetail.asset_class}).</p>
+                )}
+              </div>
 
               {/* Canonical Specifications */}
               <div className="inspector-section inspector-section-first">

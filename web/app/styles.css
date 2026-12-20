@@ -1416,3 +1416,26 @@ button:not(.ui):disabled {
 .pa-table th, .pa-table td { white-space: nowrap; }
 .pa-table td:last-child { white-space: normal; min-width: 12rem; }
 [data-testid="episode-table"].pa-table { min-width: 46rem; }
+
+/* ---- Company fundamentals workspace ---- */
+.fw-nav { display: flex; gap: 0.25rem 0.75rem; overflow-x: auto; white-space: nowrap; padding-bottom: 0.25rem; border-bottom: 1px solid var(--line-subtle); font-size: 0.75rem; }
+.fw-nav a { color: var(--accent-fg); padding: 0.25rem 0.1rem; }
+.fw-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 1rem; font-size: 0.75rem; color: var(--fg-muted); }
+.fw-controls label { display: flex; flex-direction: column; gap: 0.15rem; }
+.fw-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.fw-toggle a { padding: 0.35rem 0.7rem; color: var(--fg-muted); }
+.fw-toggle a[aria-current="true"] { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+.fw-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--line-subtle); border-radius: 6px; }
+.fw-table { min-width: 100%; font-size: 0.75rem; }
+.fw-table th[scope="row"], .fw-table thead th:first-child { position: sticky; left: 0; background: var(--surface); text-align: left; z-index: 1; min-width: 9rem; }
+.fw-table td, .fw-table th { white-space: nowrap; }
+.fw-sub { font-size: 0.6875rem; font-weight: 400; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22rem; }
+.fw-h3 { margin: 0 0 0.35rem; font-size: 0.75rem; font-weight: 600; color: var(--fg-muted); text-transform: none; letter-spacing: 0; }
+.fw-na { color: var(--fg-subtle); font-style: italic; font-size: 0.6875rem; border-bottom: 1px dotted var(--fg-subtle); cursor: help; }
+.fw-amended { color: var(--warning-fg); }
+.fw-restated, .fw-chip { display: inline-block; padding: 0 0.35rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.625rem; font-weight: 600; line-height: 1.4; color: var(--fg-muted); }
+.fw-restated { color: var(--warning-fg); background: var(--warning-soft); border-color: transparent; }
+.fw-chip[data-class="NOT_DECLARED_REAL_SOURCE"] { color: var(--warning-fg); background: var(--warning-soft); border-color: transparent; }
+.fw-chip[data-class="SEC_EDGAR_DECLARED"] { color: var(--positive-fg); background: var(--positive-soft); border-color: transparent; }
+.fw-spark { color: var(--accent-fg); display: block; }
+@media (max-width: 640px) { .fw-table th[scope="row"], .fw-table thead th:first-child { min-width: 7rem; } }

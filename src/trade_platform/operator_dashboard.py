@@ -36,6 +36,14 @@ from .backtest_trade_ledger_v1 import (
 )
 from .evidence_catalog_v1 import EvidenceCatalogView, read_evidence_catalog_v1
 from .experiment_benchmark_association_v1 import load_benchmark_input_v1
+from .fundamentals_ratio_engine_v1 import CONCEPT_MAP
+from .fundamentals_workspace_view_v1 import (
+    MAX_FACTS_READ,
+    MAX_FILINGS_READ,
+    FilingEvidenceRowV1,
+    build_fundamentals_workspace_v1,
+    fundamentals_unavailable_view_v1,
+)
 from .instrument_chart_v1 import (
     ChartSeriesNotFound,
     ChartSeriesRefPage,
@@ -51,6 +59,7 @@ from .performance_analytics_view_v1 import (
 )
 from .persistence import PostgresDatabase
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage, read_pit_evidence_coverage_v1
+from .pit_fundamentals import PostgresPitFundamentalStore
 from .real_market_data_provenance_v1 import (
     STATUS_SYNTHETIC as PROVENANCE_STATUS_SYNTHETIC,
 )
@@ -221,6 +230,31 @@ class PerformanceAnalyticsView(BaseModel):
     assumptions: list[str] = []
     definitions: dict[str, str] = {}
     limitations: list[str] = []
+
+
+class FundamentalsWorkspaceView(BaseModel):
+    """Read-only company fundamentals of one instrument; ratios and line items are the ratio engine's own."""
+
+    schema_version: str
+    state: Literal["AVAILABLE", "UNAVAILABLE"]
+    reason: str | None = None
+    instrument_id: str
+    symbol: str | None = None
+    asset_class: str | None = None
+    synthetic_demo: bool = False
+    as_of: datetime
+    evidence_classification: str
+    calculation_version: str
+    concept_map_version: str
+    coverage: dict[str, Any] = {}
+    filings: list[dict[str, Any]] = []
+    periods: dict[str, list[dict[str, Any]]] = {}
+    ratio_groups: dict[str, list[str]] = {}
+    definitions: dict[str, dict[str, Any]] = {}
+    market: dict[str, Any] = {}
+    truncated: dict[str, bool] = {}
+    limitations: list[str] = []
+    content_hash: str
 
 
 class TradeLedgerTradeView(BaseModel):
@@ -2031,6 +2065,67 @@ class PostgresOperatorDashboardQueries:
                 benchmark_input=benchmark_input,
             )
             return PerformanceAnalyticsView(experiment_id=experiment_id, evidence_classification=classification, **payload)
+        return self._read(operation)
+
+    def fundamentals_workspace(self, *, instrument_id: str, as_of: datetime) -> FundamentalsWorkspaceView:
+        """Company fundamentals derived on read from admitted PIT filing facts (both clocks at ``as_of``)."""
+        def operation(cursor: _Cursor) -> FundamentalsWorkspaceView:
+            cursor.execute(
+                "SELECT p.canonical_symbol,p.asset_class,"
+                "(STARTS_WITH(p.instrument_id,'DEMO:') OR STARTS_WITH(p.canonical_symbol,'DEMO_')) "
+                "FROM professional_instruments p WHERE p.instrument_id=%s", (instrument_id,),
+            )
+            instrument = cursor.fetchone()
+            if instrument is None:
+                raise DashboardObjectNotFound("instrument_not_found")
+            symbol, asset_class, demo = str(instrument[0]), str(instrument[1]), bool(instrument[2])
+
+            def unavailable(reason: str) -> FundamentalsWorkspaceView:
+                return FundamentalsWorkspaceView(**fundamentals_unavailable_view_v1(
+                    instrument_id=instrument_id, symbol=symbol, asset_class=asset_class, as_of=as_of,
+                    reason=reason, synthetic_demo=demo))
+            if asset_class != "EQUITY":
+                return unavailable(f"COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:{asset_class}")
+            cursor.execute(
+                "SELECT f.filing_record_id,f.source_id,f.instrument_id,f.filing_id,f.form_type,f.filing_at,"
+                "f.accepted_at,f.reporting_period_start,f.reporting_period_end,f.fiscal_year,f.fiscal_period,"
+                "f.revision,f.ingested_at,f.provenance_uri,f.raw_payload_sha256,f.research_available_at,"
+                "f.availability_policy_version,s.provider,s.terms_version,s.authorization_reference,"
+                "(SELECT count(*) FROM pit_fundamental_facts x WHERE x.filing_record_id=f.filing_record_id) "
+                "FROM pit_fundamental_filings f JOIN pit_fundamental_sources s ON s.source_id=f.source_id "
+                "WHERE f.instrument_id=%s AND f.research_available_at<=%s AND f.ingested_at<=%s "
+                "ORDER BY f.research_available_at DESC,f.filing_id,f.revision LIMIT %s",
+                (instrument_id, as_of, as_of, MAX_FILINGS_READ + 1),
+            )
+            filing_rows = cursor.fetchall()
+            if len(filing_rows) > MAX_FILINGS_READ:
+                return unavailable("FILING_VOLUME_EXCEEDS_READ_BOUND")
+            filings = [
+                FilingEvidenceRowV1(
+                    filing=PostgresPitFundamentalStore.filing_from_row(row),
+                    fact_count=int(row[20]), provider=str(row[17]), terms_version=str(row[18]),
+                    authorization_reference=str(row[19]))
+                for row in filing_rows
+            ]
+            facts: tuple[Any, ...] = ()
+            if filings:
+                inner = ",".join(PostgresPitFundamentalStore.PIT_FILING_COLUMNS + PostgresPitFundamentalStore.PIT_FACT_COLUMNS)
+                cursor.execute(
+                    f"SELECT {inner} FROM pit_fundamental_filings f "  # nosec B608 - fixed internal column allow-list
+                    "JOIN pit_fundamental_facts x ON x.filing_record_id=f.filing_record_id "
+                    "WHERE f.instrument_id=%s AND f.research_available_at<=%s AND f.ingested_at<=%s "
+                    "AND x.dimensions='{}'::jsonb AND x.concept=ANY(%s) "
+                    "ORDER BY f.reporting_period_end,x.concept,x.fact_id LIMIT %s",
+                    (instrument_id, as_of, as_of, sorted({c for spec in CONCEPT_MAP.values() for _, c in spec.concepts}),
+                     MAX_FACTS_READ + 1),
+                )
+                fact_rows = cursor.fetchall()
+                if len(fact_rows) > MAX_FACTS_READ:
+                    return unavailable("FACT_VOLUME_EXCEEDS_READ_BOUND")
+                facts = tuple(PostgresPitFundamentalStore.available_fact_from_row(row) for row in fact_rows)
+            return FundamentalsWorkspaceView(**build_fundamentals_workspace_v1(
+                instrument_id=instrument_id, symbol=symbol, asset_class=asset_class, synthetic_demo=demo,
+                as_of=as_of, filings=filings, facts=facts))
         return self._read(operation)
 
     def experiments(self, *, strategy_id: UUID | None, limit: int, offset: int) -> ExperimentDiscoveryPage:
