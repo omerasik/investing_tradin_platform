@@ -46,9 +46,9 @@ export const EXPLORER_EXPERIMENT_NO_LEDGER = "55555555-5555-4555-8555-5555555555
 /** A ledger exists but the sealed dataset's bar times cannot be recovered: calendar and rolling are UNAVAILABLE. */
 export const EXPLORER_EXPERIMENT_NO_TIMES = "88888888-8888-4888-8888-888888888888";
 /** A ledger, verified times and an explicit synthetic benchmark association whose bars align exactly. */
-export const EXPLORER_EXPERIMENT_BENCHMARK = "99999999-9999-4999-8999-999999999999";
+export const EXPLORER_EXPERIMENT_BENCHMARK = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 /** The same, but the declared benchmark's bars are one day late: the benchmark section is UNAVAILABLE. */
-export const EXPLORER_EXPERIMENT_BENCHMARK_MISALIGNED = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+export const EXPLORER_EXPERIMENT_BENCHMARK_MISALIGNED = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 export const EXPLORER_CHART_HASH = "c".repeat(64);
 export const EXPLORER_OTHER_CHART_HASH = "d".repeat(64);
 /** The stub serves at most this many equity points per page whatever limit is asked, exercising paging. */
