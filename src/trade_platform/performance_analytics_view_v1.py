@@ -17,12 +17,19 @@ Evidence rules (fail closed, nothing is invented)
   ledger exactly -- same bar count, same first and last bar time, strictly increasing, and every
   trade's entry bar and last-held bar fall on the recovered time of its own bar index. Otherwise the
   time mapping is UNAVAILABLE with a stable reason and every calendar-dependent section follows.
+  Those agreements are necessary, never sufficient: intermediate bars are not persisted, so a substituted
+  intermediate timestamp is invisible to them. The binding that excludes substitution is the experiment's
+  own sealed dataset identity: the times are read only from the members of the SEALED historical dataset
+  whose id *and* content hash equal the experiment's research dataset (``dataset_versions``), and the
+  caller supplies ``sealed_identity_reason`` when that equality does not hold.
 * Valuation frequency is not persisted either. It is reported ``DAILY`` only when the recovered times
   prove it: every consecutive pair of bars is exactly 24 hours apart (a gap-free calendar-daily grid).
   Observation counts are never used to infer completeness. Anything else leaves rolling and calendar
   analytics UNAVAILABLE (``BAR_GRID_NOT_PROVEN_CONTIGUOUS_DAILY``): a session calendar is not recorded.
 * Rolling analytics need three explicit caller assumptions -- window length, periods per year and the
-  per-period risk-free rate. There are no defaults; a missing one is reported, never filled.
+  per-period risk-free rate. There are no defaults; a missing one is reported, never filled. The echoed
+  assumptions carry ``source=OPERATOR_DECLARED`` and ``verification=NOT_A_PROPERTY_OF_THE_SEALED_DATASET``;
+  only the valuation frequency is verified (from the recovered times), and it is reported separately.
 * Drawdown analytics need no calendar: without recovered dates the series is carried on ordinal
   placeholder dates that are **discarded** from the output (indices only).
 * Persisted returns are quantized to 18 decimals (ROUND_HALF_EVEN), the analytics input contract; the
@@ -81,6 +88,11 @@ MAX_WINDOW_V1: Final = 1000
 _ARITH: Final = Context(prec=60, rounding=ROUND_HALF_EVEN)
 _DAY: Final = timedelta(days=1)
 _ORDINAL_CARRIER_START: Final = date(2000, 1, 1)
+
+# Rolling parameters are chosen by the reader. They are never a property of the sealed dataset and the echo says so
+# machine-readably, so no consumer can mistake a declared annualisation for a verified one.
+ASSUMPTION_SOURCE_V1: Final = "OPERATOR_DECLARED"
+ASSUMPTION_VERIFICATION_V1: Final = "NOT_A_PROPERTY_OF_THE_SEALED_DATASET"
 
 NO_BENCHMARK_REASON_V1: Final = "NO_PERSISTED_BENCHMARK_EVIDENCE_FOR_THIS_EXPERIMENT"
 
@@ -238,7 +250,8 @@ def parse_assumptions_v1(
     """Echo of the caller's assumptions and the names of those not supplied. Malformed values raise ValueError."""
     missing: list[str] = []
     echo: dict[str, Any] = {"window_length": window_length, "periods_per_year": periods_per_year,
-                            "risk_free_per_period": None}
+                            "risk_free_per_period": None, "source": ASSUMPTION_SOURCE_V1,
+                            "verification": ASSUMPTION_VERIFICATION_V1}
     if window_length is None:
         missing.append("window_length")
     elif type(window_length) is not int or not MIN_WINDOW_V1 <= window_length <= MAX_WINDOW_V1:
@@ -327,12 +340,19 @@ def _calendar_section(returns: Sequence[Decimal], dates: Sequence[date]) -> dict
 def build_performance_view_v1(
     *, evidence: EquityDrawdownEvidenceV1, ledger: TradeLedgerV1, vector: PersistedVectorResultV1,
     observed_bar_times: Sequence[datetime], window_length: int | None, periods_per_year: int | None,
-    risk_free_per_period: str | None,
+    risk_free_per_period: str | None, sealed_identity_reason: str | None = None,
 ) -> dict[str, Any]:
-    """The read model of one reconciled experiment; every section carries its own state and reason."""
+    """The read model of one reconciled experiment; every section carries its own state and reason.
+
+    ``sealed_identity_reason`` is set by the caller when the observed times could not be tied to the experiment's own
+    dataset identity; the time mapping is then refused whatever the times look like.
+    """
     assumptions, missing = parse_assumptions_v1(window_length, periods_per_year, risk_free_per_period)
     returns, worst = _quantize(vector.period_returns)
-    mapping, mapping_reason = recover_bar_times_v1(ledger, observed_bar_times)
+    if sealed_identity_reason is not None:
+        mapping, mapping_reason = None, sealed_identity_reason
+    else:
+        mapping, mapping_reason = recover_bar_times_v1(ledger, observed_bar_times)
 
     frequency: str | None = None
     frequency_reason = "BAR_TIMES_NOT_RECOVERED"

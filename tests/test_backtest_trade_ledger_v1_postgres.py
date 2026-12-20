@@ -344,6 +344,33 @@ class TradeLedgerPostgresTests(unittest.TestCase):
         # the same request twice is byte-identical evidence
         self.assertEqual(self._performance().json()["content_hash"], body["content_hash"])
 
+    def test_performance_refuses_sealed_members_of_a_dataset_whose_hash_differs_from_the_experiment_dataset(self) -> None:
+        self.store.persist(self.ledger)
+        self._clear_members()
+        self._seal_members()
+        dataset_id = dataset().dataset_version_id
+
+        def set_sealed_hash(value: str) -> None:
+            with self.database.transaction() as connection, connection.cursor() as cursor:
+                cursor.execute("ALTER TABLE historical_dataset_versions DISABLE TRIGGER ALL")
+                cursor.execute("UPDATE historical_dataset_versions SET content_hash=%s WHERE dataset_version_id=%s",
+                               (value, dataset_id))
+                cursor.execute("ALTER TABLE historical_dataset_versions ENABLE TRIGGER ALL")
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT content_hash FROM dataset_versions WHERE dataset_version_id=%s", (dataset_id,))
+            genuine = str(cursor.fetchone()[0])
+        try:
+            self.assertEqual(self._performance().json()["time_mapping"]["state"], "VERIFIED")
+            set_sealed_hash(hashlib.sha256(b"a different sealed dataset").hexdigest())
+            body = self._performance().json()
+            self.assertEqual(body["time_mapping"]["state"], "UNAVAILABLE")
+            self.assertEqual(body["time_mapping"]["reason"], "SEALED_DATASET_CONTENT_HASH_DIFFERS_FROM_THE_EXPERIMENT_DATASET")
+            self.assertEqual(body["sections"]["calendar"], "UNAVAILABLE")
+            self.assertEqual(body["drawdown"]["dates"], "BAR_INDEX_ONLY")
+        finally:
+            set_sealed_hash(genuine)
+            self._clear_members()
+
     def test_performance_refuses_ambiguous_or_incomplete_sealed_members(self) -> None:
         self.store.persist(self.ledger)
         self._clear_members()

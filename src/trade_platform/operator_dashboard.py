@@ -1992,6 +1992,19 @@ class PostgresOperatorDashboardQueries:
                 evidence = build_equity_drawdown_v1(ledger, vector)
             except EquityEvidenceError as error:
                 return unavailable(f"EQUITY_EVIDENCE_REFUSED:{error}")
+            # The research dataset and the sealed historical dataset are separate authorities joined by id; the
+            # content hash must agree too, otherwise the sealed members are not this experiment's dataset.
+            cursor.execute(
+                "SELECT h.content_hash,dv.content_hash FROM dataset_versions dv "
+                "LEFT JOIN historical_dataset_versions h ON h.dataset_version_id=dv.dataset_version_id AND h.status='SEALED' "
+                "WHERE dv.dataset_version_id=%s", (ledger.dataset_version_id,),
+            )
+            identity = cursor.fetchone()
+            identity_reason: str | None = None
+            if identity is None or identity[0] is None:
+                identity_reason = "NO_SEALED_DATASET_BAR_TIMES_FOR_THIS_EXPERIMENT"
+            elif str(identity[0]) != str(identity[1]):
+                identity_reason = "SEALED_DATASET_CONTENT_HASH_DIFFERS_FROM_THE_EXPERIMENT_DATASET"
             # Sealed dataset members of this experiment's dataset for the ledger's instrument: validated OHLCV event
             # times only. Duplicated times (revisions) are returned as duplicates so the mapping refuses them.
             cursor.execute(
@@ -2004,11 +2017,11 @@ class PostgresOperatorDashboardQueries:
                 "ORDER BY r.event_at LIMIT %s",
                 (ledger.dataset_version_id, ledger.instrument_id, ledger.bar_count + 1),
             )
-            observed = [row[0] for row in cursor.fetchall()]
+            observed = [] if identity_reason is not None else [row[0] for row in cursor.fetchall()]
             payload = build_performance_view_v1(
                 evidence=evidence, ledger=ledger, vector=vector, observed_bar_times=observed,
                 window_length=window_length, periods_per_year=periods_per_year,
-                risk_free_per_period=risk_free_per_period,
+                risk_free_per_period=risk_free_per_period, sealed_identity_reason=identity_reason,
             )
             return PerformanceAnalyticsView(experiment_id=experiment_id, evidence_classification=classification, **payload)
         return self._read(operation)
