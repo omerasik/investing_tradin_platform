@@ -62,6 +62,7 @@ from zoneinfo import ZoneInfo
 
 from .audit import AuditStore
 from .fundamentals import StatementType
+from .fundamentals_ratio_engine_v1 import CONCEPT_MAP, DurationClassV1, _duration_class, _Unit
 from .pit_fundamentals import (
     FilingFact,
     FundamentalFiling,
@@ -86,7 +87,12 @@ SUPPORTED_FACT_FORMS = frozenset({"10-K", "10-K/A", "10-Q", "10-Q/A"})
 
 RESEARCH_AVAILABILITY_POLICY_VERSION = "sec-research-availability-v1"
 AMENDMENT_LINEAGE_POLICY_VERSION = "sec-amendment-lineage-v1"
-CONCEPT_STANDARDIZATION_VERSION = "sec-us-gaap-standardization-v1"
+#: v2: statement typing is derived from the ratio engine's own ``CONCEPT_MAP`` (so the two
+#: cannot drift) and is unit-aware. v1 typed six concepts and left everything else OTHER.
+CONCEPT_STANDARDIZATION_VERSION = "sec-us-gaap-standardization-v2"
+#: Fact-to-filing period alignment: a fact is admitted to a filing only if it belongs to that
+#: filing's own reporting period (see ``select_filing_period_facts``).
+FACT_PERIOD_POLICY_VERSION = "sec-fact-period-alignment-v1"
 
 _EASTERN = ZoneInfo("America/New_York")
 #: SEC's own documented cutoff: submissions accepted at/after this local ET time
@@ -97,24 +103,42 @@ _SEC_AFTER_HOURS_CUTOFF_ET = time_of_day(17, 30)
 _REGULAR_SESSION_OPEN_ET = time_of_day(9, 30)
 _MAX_BUSINESS_DAY_SCAN_DAYS = 10
 
-#: Minimal, explicit, versioned concept->(statement_type, standardized_metric) map.
-#: Concepts NOT listed here are still captured faithfully (raw value, unit, dimensions)
-#: with statement_type=OTHER and no standardized_metric -- never guessed.
-_CONCEPT_STANDARDIZATION: dict[tuple[str, str], tuple[StatementType, str]] = {
-    ("us-gaap", "Revenues"): (StatementType.INCOME_STATEMENT, "revenue"),
-    ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"): (
-        StatementType.INCOME_STATEMENT, "revenue",
-    ),
-    ("us-gaap", "OperatingIncomeLoss"): (StatementType.INCOME_STATEMENT, "operating_income"),
-    ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"): (
-        StatementType.CASH_FLOW, "operating_cash_flow",
-    ),
-    ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"): (
-        StatementType.CASH_FLOW, "capital_expenditures",
-    ),
-    ("us-gaap", "PaymentsOfDividends"): (StatementType.CASH_FLOW, "dividends_paid"),
-    ("us-gaap", "PaymentsForRepurchaseOfCommonStock"): (StatementType.CASH_FLOW, "share_repurchases"),
+_CURRENCIES = frozenset({"USD", "EUR", "GBP", "JPY"})
+
+#: Concept -> (statement_type, standardized_metric, expected unit kind), versioned by
+#: ``CONCEPT_STANDARDIZATION_VERSION``. Derived from the ratio engine's ``CONCEPT_MAP`` so that
+#: every input the engine can consume is typed the way the engine requires, plus two cash-flow
+#: concepts that are standardized but not engine inputs. Concepts NOT listed here are still
+#: captured faithfully (raw value, unit) with statement_type=OTHER and no standardized_metric --
+#: never guessed. ``dei`` cover-page facts (e.g. shares outstanding) are deliberately not mapped:
+#: their ``end`` is the cover date, not the reporting-period end, and the fact table has no column
+#: to carry that date, so admitting them would silently re-date them.
+_CONCEPT_STANDARDIZATION: dict[tuple[str, str], tuple[StatementType, str, _Unit]] = {
+    key: (spec.statement, item.value.lower(), spec.unit)
+    for item, spec in CONCEPT_MAP.items()
+    for key in spec.concepts
+    if key[0] != "dei"
 }
+_CONCEPT_STANDARDIZATION[("us-gaap", "PaymentsOfDividends")] = (
+    StatementType.CASH_FLOW, "dividends_paid", _Unit.MONETARY)
+_CONCEPT_STANDARDIZATION[("us-gaap", "PaymentsForRepurchaseOfCommonStock")] = (
+    StatementType.CASH_FLOW, "share_repurchases", _Unit.MONETARY)
+
+
+def _unit_matches(kind: _Unit, unit: str) -> bool:
+    if kind is _Unit.MONETARY:
+        return unit in _CURRENCIES
+    if kind is _Unit.SHARES:
+        return unit == "shares"
+    return unit.endswith("/shares") and unit[: -len("/shares")] in _CURRENCIES
+
+
+def _currency_of_unit(unit: str) -> str | None:
+    if unit in _CURRENCIES:
+        return unit
+    if unit.endswith("/shares") and unit[: -len("/shares")] in _CURRENCIES:
+        return unit[: -len("/shares")]
+    return None
 
 
 class SecEdgarError(ValueError):
@@ -273,6 +297,11 @@ def parse_company_facts_response(payload: dict[str, Any]) -> tuple[SecXbrlFact, 
             units = concept_body.get("units", {}) if isinstance(concept_body, dict) else {}
             for unit, entries in units.items():
                 for entry in entries:
+                    # Real company-facts payloads also carry 8-K (and other) entries whose
+                    # fy/fp are null. Only forms whose facts this module ingests are parsed;
+                    # a supported-form entry that is malformed still fails closed below.
+                    if isinstance(entry, dict) and entry.get("form") not in SUPPORTED_FACT_FORMS:
+                        continue
                     try:
                         facts.append(
                             SecXbrlFact(
@@ -447,15 +476,16 @@ def compute_research_available_at(
 
 
 def standardize_xbrl_fact(fact: SecXbrlFact) -> tuple[StatementType, str | None, Decimal | None, str | None]:
-    """Best-effort, explicit, versioned standardization for a small known set of
-    us-gaap concepts. Unmapped concepts are NOT guessed -- they return
+    """Explicit, versioned, unit-aware standardization (``CONCEPT_STANDARDIZATION_VERSION``).
+
+    Unmapped concepts -- and mapped concepts reported in a unit the concept's semantics do not
+    allow (e.g. a monetary concept in ``shares``) -- are NOT guessed: they return
     (OTHER, None, None, None), preserved as raw facts only.
     """
     mapped = _CONCEPT_STANDARDIZATION.get((fact.taxonomy, fact.concept))
-    if mapped is None:
+    if mapped is None or not _unit_matches(mapped[2], fact.unit):
         return StatementType.OTHER, None, None, None
-    statement_type, standardized_metric = mapped
-    return statement_type, standardized_metric, fact.value, CONCEPT_STANDARDIZATION_VERSION
+    return mapped[0], mapped[1], fact.value, CONCEPT_STANDARDIZATION_VERSION
 
 
 def build_filing_fact(fact: SecXbrlFact, filing_record_id: UUID) -> FilingFact:
@@ -469,20 +499,68 @@ def build_filing_fact(fact: SecXbrlFact, filing_record_id: UUID) -> FilingFact:
         statement_type=statement_type,
         as_reported_value=fact.value,
         unit=fact.unit,
-        currency=fact.unit if fact.unit in {"USD", "EUR", "GBP", "JPY"} else None,
+        currency=_currency_of_unit(fact.unit),
         standardized_metric=standardized_metric,
         standardized_value=standardized_value,
         standardization_version=standardization_version,
-        dimensions={
-            "start": fact.start.isoformat() if fact.start else None,
-            "end": fact.end.isoformat(),
-            "frame": fact.frame,
-            "fiscal_year": fact.fiscal_year,
-            "fiscal_period": fact.fiscal_period,
-            "form": fact.form,
-            "filed": fact.filed.isoformat(),
-        },
+        # companyfacts carries only consolidated (undimensioned) facts, and ``select_filing_period_facts``
+        # admits only facts whose interval IS the filing's own reporting period, so the period lives
+        # on the filing row and ``dimensions`` stays empty (non-empty means a segment/axis fact).
+        dimensions={},
     )
+
+
+def select_filing_period_facts(
+    filing_header: SecFilingHeader, facts: tuple[SecXbrlFact, ...],
+) -> tuple[date | None, tuple[SecXbrlFact, ...]]:
+    """Facts that belong to ``filing_header``'s own reporting period, and that period's start.
+
+    A company-facts entry carries the accession of the filing that *reported* it, and a 10-K/10-Q
+    also reports comparative figures (prior year, prior quarter, year-to-date) under its own
+    accession. Those must not be attached to this filing's period. A fact is admitted only if:
+
+    - its accession is this filing's and its form matches the header's form;
+    - it ends on the filing's ``report_date``;
+    - it is an instant (no start), or a duration whose length is the filing form's own class
+      (annual for 10-K family, quarter for 10-Q family -- the ratio engine's own bounds), so
+      year-to-date and prior-period durations ending on the same date are excluded.
+
+    The period start is **taken from the admitted duration facts**, never inferred from the form.
+    Facts that disagree on the start are refused, as is a filing with admitted facts but no
+    duration fact to read the start from. Comparatives are not lost: each belongs to the earlier
+    filing that reported that period as its own. A later restatement of a comparative is not
+    captured here (it needs a per-fact period the fact table cannot hold); a restated period is
+    admitted through its own amendment filing and the existing revision lineage.
+    ``dei`` cover-page facts are not admitted (see ``_CONCEPT_STANDARDIZATION``).
+    """
+    if filing_header.report_date is None:
+        raise SecEdgarError(f"filing_missing_report_date:{filing_header.accession_number}")
+    wanted_class = DurationClassV1.ANNUAL if filing_header.form.startswith("10-K") else DurationClassV1.QUARTER
+    admitted: list[SecXbrlFact] = []
+    seen: set[tuple[object, ...]] = set()
+    for fact in facts:
+        if fact.accession_number != filing_header.accession_number or fact.form != filing_header.form:
+            continue
+        if fact.taxonomy == "dei" or fact.end != filing_header.report_date:
+            continue
+        if fact.start is not None and _duration_class(fact.start, fact.end) is not wanted_class:
+            continue
+        key = (fact.taxonomy, fact.concept, fact.unit, fact.start, fact.end, fact.value)
+        if key in seen:
+            continue  # exact duplicate listing of the same fact
+        seen.add(key)
+        admitted.append(fact)
+    if not admitted:
+        return None, ()
+    starts = {fact.start for fact in admitted if fact.start is not None}
+    if not starts:
+        raise SecEdgarError(f"filing_period_start_not_derivable:{filing_header.accession_number}")
+    if len(starts) > 1:
+        raise SecEdgarError(f"filing_period_start_ambiguous:{filing_header.accession_number}")
+    fiscal = {(fact.fiscal_year, fact.fiscal_period) for fact in admitted}
+    if len(fiscal) > 1:
+        raise SecEdgarError(f"filing_fiscal_period_ambiguous:{filing_header.accession_number}")
+    return next(iter(starts)), tuple(admitted)
 
 
 def ingest_filing_from_company_facts(
@@ -519,19 +597,22 @@ def ingest_filing_from_company_facts(
         raise SecAccessionMismatchError(
             f"fact_accession_mismatch:{filing_header.accession_number}"
         )
-    if not facts_for_this_accession:
+    if any(fact.form != filing_header.form for fact in facts_for_this_accession):
+        raise SecAccessionMismatchError(f"fact_form_mismatch:{filing_header.accession_number}")
+    reporting_period_start, own_period_facts = select_filing_period_facts(
+        filing_header, facts_for_this_accession
+    )
+    if not own_period_facts or reporting_period_start is None:
         return None
 
     existing = fundamental_store.find_by_accession(source_id, filing_header.accession_number)
     if existing is not None:
         return existing
 
-    if filing_header.report_date is None:
-        raise SecEdgarError(f"filing_missing_report_date:{filing_header.accession_number}")
     reporting_period_end = filing_header.report_date
-    reporting_period_start = _infer_period_start(filing_header.form, reporting_period_end)
-    fiscal_year = facts_for_this_accession[0].fiscal_year
-    fiscal_period = facts_for_this_accession[0].fiscal_period
+    assert reporting_period_end is not None  # nosec B101 - select_filing_period_facts refused None
+    fiscal_year = own_period_facts[0].fiscal_year
+    fiscal_period = own_period_facts[0].fiscal_period
 
     prior_revision = fundamental_store.latest_revision_for_reporting_period(
         source_id, instrument_id, filing_header.form, reporting_period_end
@@ -566,7 +647,7 @@ def ingest_filing_from_company_facts(
         research_available_at=research_available_at,
         availability_policy_version=RESEARCH_AVAILABILITY_POLICY_VERSION,
     )
-    facts = tuple(build_filing_fact(fact, filing.filing_record_id) for fact in facts_for_this_accession)
+    facts = tuple(build_filing_fact(fact, filing.filing_record_id) for fact in own_period_facts)
     fundamental_store.ingest(filing, facts)
     audit_store.append(
         event_type="sec_edgar_filing_ingested",
@@ -582,22 +663,10 @@ def ingest_filing_from_company_facts(
             "companyfacts_response_content_hash": companyfacts_response_hash,
             "companyfacts_source_uri": companyfacts_source_uri,
             "fact_count": len(facts),
+            "fact_period_policy_version": FACT_PERIOD_POLICY_VERSION,
+            "concept_standardization_version": CONCEPT_STANDARDIZATION_VERSION,
+            "facts_offered": len(facts_for_this_accession),
             "ingested_at": ingested_at.isoformat(),
         },
     )
     return filing
-
-
-def _infer_period_start(form: str, reporting_period_end: date) -> date:
-    """A conservative, versioned floor for reporting_period_start.
-
-    The submissions API's reportDate is a single point-in-time (period end);
-    it does not itself state the period's start. ``FundamentalFiling`` requires
-    both, so this derives a safe (never-later-than-the-true-start) floor from
-    the form family alone -- a quarter for 10-Q, a year for 10-K -- which is
-    conservative for any downstream duration-based consumer even when the
-    exact fiscal boundary differs. Not an SEC-asserted period-start fact.
-    """
-    if form.startswith("10-K"):
-        return reporting_period_end - timedelta(days=366)
-    return reporting_period_end - timedelta(days=100)
