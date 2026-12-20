@@ -35,5 +35,28 @@ OPERATOR_DECLARED`, `verification = NOT_A_PROPERTY_OF_THE_SEALED_DATASET`) and h
 only dataset property reported, and only when the recovered bar times prove a gap-free 24 h grid. Bar times are accepted only
 from the members of the SEALED historical dataset whose id and content hash equal the experiment's research dataset; matching
 count, first/last bar and trade-boundary times are necessary but cannot detect a substituted intermediate timestamp, so a hash
-mismatch makes the time mapping, rolling and calendar sections `UNAVAILABLE`. No benchmark is persisted, so no
-benchmark-relative metric is exposed. Research evidence only; never execution authority.
+mismatch makes the time mapping, rolling and calendar sections `UNAVAILABLE`. Research evidence only; never execution
+authority.
+
+### Benchmark-relative section (`benchmark`)
+
+A benchmark exists only if the operator persisted an explicit, immutable association (`experiment_benchmark_associations`,
+migration `20261021_0069`, one per experiment, no automatic selection). It names a SEALED benchmark dataset version and
+instrument and declares currency, `SIMPLE_CLOSE_TO_CLOSE`, `DAILY` and `EXACT_TIMESTAMP_MATCH_NO_FILL`. Returns are derived on
+read: b_t = close_t / close_(t-1) - 1 on the sealed raw closes, rounded half-even to 18 decimals. The section is `AVAILABLE`
+only if (all else gives a stable reason and no metric): the benchmark's sealed hash equals its research dataset hash; the
+instrument master's quote currency of both the benchmark and the strategy instrument equals the declared currency; every
+observation is `1d` with one single non-`LATEST_ADJUSTED` adjustment status; and the benchmark bar instants equal the
+experiment's verified bar times exactly (same count, strictly increasing, no duplicate or revised bar, no fill, no shift).
+Return j of both series is dated by the instant of bar j + 1; the first benchmark return is never assumed to match the first
+strategy return. With p = strategy return, active a = p - b, P declared periods per year, population estimators and rf = 0:
+
+- tracking error = std(a) * sqrt(P); information ratio = mean(a) / std(a) * sqrt(P); beta = cov(p, b) / var(b);
+  correlation = cov(p, b) / (std(p) * std(b)); alpha = (mean(p) - beta * mean(b)) * P; active return = mean(a) * P;
+  up (down) capture = mean(p | b > 0 (< 0)) / mean(b | b > 0 (< 0)). A zero denominator yields a reason, never 0.
+- strategy / benchmark total return = prod(1 + r) - 1; excess total return = strategy growth - benchmark growth.
+- chart: growth of 1 at the first bar for both series, compounded from the aligned returns (12 decimals).
+
+Every exposed figure has an exact-rational reference test (`tests/test_experiment_benchmark_association_v1.py`) that does
+not call the analytics module. The association currency is checked against the instrument master, not against a quoted
+price series; price benchmarks ignore distributions unless the sealed series is itself total-return.

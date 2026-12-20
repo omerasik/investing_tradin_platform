@@ -92,6 +92,33 @@ export type Episode = {
   recovered: boolean;
 };
 
+export type BenchmarkMetric = { value: string | null; unit: string; reason: string | null };
+export type BenchmarkPoint = { bar_index: number; time: string; strategy: string; benchmark: string };
+export type BenchmarkSection = {
+  state: SectionState; reason?: string | null; exposed_metrics?: string[];
+  association?: Record<string, string>;
+  verification?: Record<string, string | number>;
+  relative?: { state: SectionState; reason?: string; calculation_version?: string; result_hash?: string; input_hash?: string; periods_per_year?: number };
+  metrics?: Record<string, BenchmarkMetric>;
+  chart?: { basis: string; quantum: string; points: BenchmarkPoint[] };
+};
+
+export const BENCHMARK_TOTALS = [
+  { name: "strategy_total_return", label: "Strategy total return", kind: "percent" },
+  { name: "benchmark_total_return", label: "Benchmark total return", kind: "percent" },
+  { name: "excess_total_return", label: "Excess total return", kind: "percent" },
+] as const;
+export const BENCHMARK_RELATIVE = [
+  { name: "alpha_annualized", label: "Alpha (annualized)", kind: "percent" },
+  { name: "beta", label: "Beta", kind: "ratio" },
+  { name: "correlation", label: "Correlation", kind: "ratio" },
+  { name: "tracking_error", label: "Tracking error", kind: "percent" },
+  { name: "information_ratio", label: "Information ratio", kind: "ratio" },
+  { name: "mean_active_return_annualized", label: "Active return (annualized)", kind: "percent" },
+  { name: "up_capture", label: "Up capture", kind: "ratio" },
+  { name: "down_capture", label: "Down capture", kind: "ratio" },
+] as const;
+
 export type PerformanceView = {
   schema_version: string;
   state: SectionState;
@@ -115,7 +142,7 @@ export type PerformanceView = {
     as_of?: string; monthly?: Bucket[]; quarterly?: Bucket[]; annual?: Bucket[]; year_to_date?: Bucket;
     heatmap?: { year: number; cells: (Bucket | null)[] }[];
   };
-  benchmark: { state: SectionState; reason?: string; exposed_metrics?: string[] };
+  benchmark: BenchmarkSection;
   assumptions: string[];
   definitions: Record<string, string>;
   limitations: string[];
@@ -140,6 +167,21 @@ export function validatePerformanceView(body: unknown): { ok: true; view: Perfor
   const benchmark = body.benchmark as Record<string, unknown>;
   if (Array.isArray(benchmark.exposed_metrics) && benchmark.exposed_metrics.length > 0 && benchmark.state !== "AVAILABLE") {
     return { ok: false, reason: "PERFORMANCE_BENCHMARK_METRICS_WITHOUT_EVIDENCE" };
+  }
+  if (benchmark.state === "AVAILABLE") {
+    const chart = benchmark.chart as Record<string, unknown> | undefined;
+    if (!isRecord(benchmark.association) || !isRecord(benchmark.verification) || !isRecord(benchmark.metrics)
+      || !isRecord(chart) || !Array.isArray(chart.points) || chart.points.length < 2) {
+      return { ok: false, reason: "PERFORMANCE_BENCHMARK_EVIDENCE_INCOMPLETE" };
+    }
+    const exposed = benchmark.exposed_metrics;
+    if (!Array.isArray(exposed) || exposed.some((name) => typeof name !== "string" || !(name in (benchmark.metrics as object)))) {
+      return { ok: false, reason: "PERFORMANCE_BENCHMARK_EXPOSED_METRIC_MISSING" };
+    }
+    if (!chart.points.every((point) => isRecord(point) && typeof point.time === "string" && plotNumber(point.strategy as string) !== null
+      && plotNumber(point.benchmark as string) !== null)) {
+      return { ok: false, reason: "PERFORMANCE_BENCHMARK_CHART_POINT_INVALID" };
+    }
   }
   const rolling = body.rolling as Record<string, unknown>;
   if (rolling.state === "AVAILABLE" && !Array.isArray(rolling.windows)) return { ok: false, reason: "PERFORMANCE_ROLLING_WINDOWS_MISSING" };
@@ -197,9 +239,18 @@ export function reasonText(code: string | null | undefined): string {
     BAR_GRID_NOT_PROVEN_CONTIGUOUS_DAILY: "Bars are not proven to be a gap-free daily grid",
     NO_SEALED_DATASET_BAR_TIMES_FOR_THIS_EXPERIMENT: "The sealed dataset's bar times are not recorded for this experiment",
     NO_PERSISTED_BENCHMARK_EVIDENCE_FOR_THIS_EXPERIMENT: "No benchmark is persisted for this experiment",
+    BENCHMARK_BAR_TIMES_NOT_EXACTLY_ALIGNED_TO_THE_EXPERIMENT: "The benchmark's bar times do not match the experiment's bars exactly",
+    BENCHMARK_BAR_COUNT_DIFFERS_FROM_THE_EXPERIMENT: "The benchmark has a different number of bars than the experiment",
+    BENCHMARK_BAR_TIMES_DUPLICATED_OR_REVISED_OR_NOT_INCREASING: "The benchmark has a duplicated, revised or out-of-order bar",
+    BENCHMARK_QUOTE_CURRENCY_DIFFERS_FROM_THE_DECLARED_CURRENCY: "The benchmark's quote currency differs from the declared currency",
+    STRATEGY_QUOTE_CURRENCY_DIFFERS_FROM_THE_DECLARED_CURRENCY: "The strategy instrument's quote currency differs from the declared currency",
+    BENCHMARK_DATASET_NOT_SEALED: "The benchmark dataset is not sealed",
+    BENCHMARK_OBSERVATION_INTERVAL_NOT_DAILY: "The benchmark observations are not daily",
+    NO_SEALED_BENCHMARK_OBSERVATIONS: "No sealed benchmark observation exists",
   };
   if (known[code]) return known[code];
   if (code.startsWith("ASSUMPTIONS_NOT_SUPPLIED:")) return `Not chosen yet: ${code.slice("ASSUMPTIONS_NOT_SUPPLIED:".length).replaceAll("_", " ").replaceAll(",", ", ")}`;
+  if (code.startsWith("BENCHMARK_REQUIRES_VERIFIED_DAILY_TIME_MAPPING:")) return `Needs a verified daily time mapping: ${reasonText(code.slice("BENCHMARK_REQUIRES_VERIFIED_DAILY_TIME_MAPPING:".length))}`;
   if (code.startsWith("TIME_MAPPING_UNAVAILABLE:")) return reasonText(code.slice("TIME_MAPPING_UNAVAILABLE:".length));
   return code.replaceAll("_", " ").toLowerCase();
 }

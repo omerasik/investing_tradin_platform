@@ -1552,6 +1552,3094 @@
    "valuation_frequency": "DAILY"
   }
  },
+ "bench-30-365-0.0001": {
+  "assumptions": [
+   "Returns are the engine's persisted close-to-close period returns of the simulated strategy; there is no account currency, position size, margin or fill.",
+   "Bars are valued at their close only (BAR_CLOSE); loss inside a bar is not observable.",
+   "Each period return is dated by the UTC calendar date of its bar's recovered event time; whether that time is the bar open or close is not recorded, so a day boundary can shift by one bar.",
+   "Persisted returns are quantized to 18 decimals (ROUND_HALF_EVEN) before analytics.",
+   "Rolling windows, periods per year and the per-period risk-free rate are caller-supplied assumptions, not evidence; none has a default.",
+   "Research evidence at the stated tier; not a performance claim and never execution authority.",
+   "The benchmark is the operator's explicit, immutable declaration; returns are simple close-to-close returns of its sealed raw closes and its currency is checked only against the instrument master's quote currency.",
+   "Relative statistics use population estimators, a zero risk-free rate and the declared periods per year; total returns are compounded from the same 18-decimal returns as the chart."
+  ],
+  "benchmark": {
+   "association": {
+    "alignment": "EXACT_TIMESTAMP_MATCH_NO_FILL",
+    "association_id": "29e9d21c-5d2e-5ace-970f-d3a7606448f7",
+    "benchmark_dataset_version_id": "77777777-7777-4777-8777-777777777777",
+    "benchmark_instrument_id": "FICTIONAL-BENCH",
+    "benchmark_label": "Fictional benchmark",
+    "content_hash": "d3da804840e479a5f9d17ab313b1d7beffe232d916db9a068468d30e5727a2b8",
+    "currency": "USD",
+    "return_convention": "SIMPLE_CLOSE_TO_CLOSE",
+    "source": "OPERATOR_DECLARED_ASSOCIATION",
+    "valuation_frequency": "DAILY"
+   },
+   "chart": {
+    "basis": "GROWTH_OF_1_AT_FIRST_BAR",
+    "points": [
+     {
+      "bar_index": 0,
+      "benchmark": "1.000000000000",
+      "strategy": "1.000000000000",
+      "time": "2026-01-01T00:00:00Z"
+     },
+     {
+      "bar_index": 1,
+      "benchmark": "1.079500000000",
+      "strategy": "1.039200000000",
+      "time": "2026-01-02T00:00:00Z"
+     },
+     {
+      "bar_index": 2,
+      "benchmark": "1.159000000000",
+      "strategy": "0.999230769231",
+      "time": "2026-01-03T00:00:00Z"
+     },
+     {
+      "bar_index": 3,
+      "benchmark": "1.067500000000",
+      "strategy": "1.039200000000",
+      "time": "2026-01-04T00:00:00Z"
+     },
+     {
+      "bar_index": 4,
+      "benchmark": "1.147000000000",
+      "strategy": "1.009223076923",
+      "time": "2026-01-05T00:00:00Z"
+     },
+     {
+      "bar_index": 5,
+      "benchmark": "1.055500000000",
+      "strategy": "1.008415698462",
+      "time": "2026-01-06T00:00:00Z"
+     },
+     {
+      "bar_index": 6,
+      "benchmark": "1.135000000000",
+      "strategy": "1.008415698462",
+      "time": "2026-01-07T00:00:00Z"
+     },
+     {
+      "bar_index": 7,
+      "benchmark": "1.043500000000",
+      "strategy": "0.917750141287",
+      "time": "2026-01-08T00:00:00Z"
+     },
+     {
+      "bar_index": 8,
+      "benchmark": "1.123000000000",
+      "strategy": "0.984495606108",
+      "time": "2026-01-09T00:00:00Z"
+     },
+     {
+      "bar_index": 9,
+      "benchmark": "1.059500000000",
+      "strategy": "0.897628346746",
+      "time": "2026-01-10T00:00:00Z"
+     },
+     {
+      "bar_index": 10,
+      "benchmark": "1.111000000000",
+      "strategy": "0.929975314196",
+      "time": "2026-01-11T00:00:00Z"
+     },
+     {
+      "bar_index": 11,
+      "benchmark": "1.047500000000",
+      "strategy": "0.912174109152",
+      "time": "2026-01-12T00:00:00Z"
+     },
+     {
+      "bar_index": 12,
+      "benchmark": "1.099000000000",
+      "strategy": "0.924500786302",
+      "time": "2026-01-13T00:00:00Z"
+     },
+     {
+      "bar_index": 13,
+      "benchmark": "1.178500000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-14T00:00:00Z"
+     },
+     {
+      "bar_index": 14,
+      "benchmark": "1.087000000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-15T00:00:00Z"
+     },
+     {
+      "bar_index": 15,
+      "benchmark": "1.166500000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-16T00:00:00Z"
+     },
+     {
+      "bar_index": 16,
+      "benchmark": "1.103000000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-17T00:00:00Z"
+     },
+     {
+      "bar_index": 17,
+      "benchmark": "1.154500000000",
+      "strategy": "0.889434125765",
+      "time": "2026-01-18T00:00:00Z"
+     },
+     {
+      "bar_index": 18,
+      "benchmark": "1.091000000000",
+      "strategy": "0.923317330556",
+      "time": "2026-01-19T00:00:00Z"
+     },
+     {
+      "bar_index": 19,
+      "benchmark": "1.142500000000",
+      "strategy": "0.955815559352",
+      "time": "2026-01-20T00:00:00Z"
+     },
+     {
+      "bar_index": 20,
+      "benchmark": "1.079000000000",
+      "strategy": "0.864785506080",
+      "time": "2026-01-21T00:00:00Z"
+     },
+     {
+      "bar_index": 21,
+      "benchmark": "1.130500000000",
+      "strategy": "0.795809462128",
+      "time": "2026-01-22T00:00:00Z"
+     },
+     {
+      "bar_index": 22,
+      "benchmark": "1.067000000000",
+      "strategy": "0.863378190044",
+      "time": "2026-01-23T00:00:00Z"
+     },
+     {
+      "bar_index": 23,
+      "benchmark": "1.146500000000",
+      "strategy": "0.795809462128",
+      "time": "2026-01-24T00:00:00Z"
+     },
+     {
+      "bar_index": 24,
+      "benchmark": "1.198000000000",
+      "strategy": "0.870885826479",
+      "time": "2026-01-25T00:00:00Z"
+     },
+     {
+      "bar_index": 25,
+      "benchmark": "1.134500000000",
+      "strategy": "0.870189117818",
+      "time": "2026-01-26T00:00:00Z"
+     },
+     {
+      "bar_index": 26,
+      "benchmark": "1.186000000000",
+      "strategy": "0.870189117818",
+      "time": "2026-01-27T00:00:00Z"
+     },
+     {
+      "bar_index": 27,
+      "benchmark": "1.122500000000",
+      "strategy": "0.793457024190",
+      "time": "2026-01-28T00:00:00Z"
+     },
+     {
+      "bar_index": 28,
+      "benchmark": "1.174000000000",
+      "strategy": "0.850132525918",
+      "time": "2026-01-29T00:00:00Z"
+     },
+     {
+      "bar_index": 29,
+      "benchmark": "1.110500000000",
+      "strategy": "0.776563365021",
+      "time": "2026-01-30T00:00:00Z"
+     },
+     {
+      "bar_index": 30,
+      "benchmark": "1.190000000000",
+      "strategy": "0.804052333695",
+      "time": "2026-01-31T00:00:00Z"
+     },
+     {
+      "bar_index": 31,
+      "benchmark": "1.098500000000",
+      "strategy": "0.788937256315",
+      "time": "2026-02-01T00:00:00Z"
+     },
+     {
+      "bar_index": 32,
+      "benchmark": "1.178000000000",
+      "strategy": "0.799409874762",
+      "time": "2026-02-02T00:00:00Z"
+     },
+     {
+      "bar_index": 33,
+      "benchmark": "1.086500000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-03T00:00:00Z"
+     },
+     {
+      "bar_index": 34,
+      "benchmark": "1.166000000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-04T00:00:00Z"
+     },
+     {
+      "bar_index": 35,
+      "benchmark": "1.217500000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-05T00:00:00Z"
+     },
+     {
+      "bar_index": 36,
+      "benchmark": "1.154000000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-06T00:00:00Z"
+     },
+     {
+      "bar_index": 37,
+      "benchmark": "1.233500000000",
+      "strategy": "0.863198749421",
+      "time": "2026-02-07T00:00:00Z"
+     },
+     {
+      "bar_index": 38,
+      "benchmark": "1.142000000000",
+      "strategy": "0.798458843215",
+      "time": "2026-02-08T00:00:00Z"
+     },
+     {
+      "bar_index": 39,
+      "benchmark": "1.221500000000",
+      "strategy": "0.826034446597",
+      "time": "2026-02-09T00:00:00Z"
+     },
+     {
+      "bar_index": 40,
+      "benchmark": "1.130000000000",
+      "strategy": "0.748834965607",
+      "time": "2026-02-10T00:00:00Z"
+     },
+     {
+      "bar_index": 41,
+      "benchmark": "1.209500000000",
+      "strategy": "0.690109023496",
+      "time": "2026-02-11T00:00:00Z"
+     },
+     {
+      "bar_index": 42,
+      "benchmark": "1.118000000000",
+      "strategy": "0.747618108788",
+      "time": "2026-02-12T00:00:00Z"
+     },
+     {
+      "bar_index": 43,
+      "benchmark": "1.197500000000",
+      "strategy": "0.690109023496",
+      "time": "2026-02-13T00:00:00Z"
+     },
+     {
+      "bar_index": 44,
+      "benchmark": "1.134000000000",
+      "strategy": "0.754008007153",
+      "time": "2026-02-14T00:00:00Z"
+     },
+     {
+      "bar_index": 45,
+      "benchmark": "1.185500000000",
+      "strategy": "0.753404800748",
+      "time": "2026-02-15T00:00:00Z"
+     },
+     {
+      "bar_index": 46,
+      "benchmark": "1.265000000000",
+      "strategy": "0.753404800748",
+      "time": "2026-02-16T00:00:00Z"
+     },
+     {
+      "bar_index": 47,
+      "benchmark": "1.173500000000",
+      "strategy": "0.778341222695",
+      "time": "2026-02-17T00:00:00Z"
+     },
+     {
+      "bar_index": 48,
+      "benchmark": "1.253000000000",
+      "strategy": "0.744203449770",
+      "time": "2026-02-18T00:00:00Z"
+     },
+     {
+      "bar_index": 49,
+      "benchmark": "1.161500000000",
+      "strategy": "0.769218691779",
+      "time": "2026-02-19T00:00:00Z"
+     },
+     {
+      "bar_index": 50,
+      "benchmark": "1.241000000000",
+      "strategy": "0.709018968074",
+      "time": "2026-02-20T00:00:00Z"
+     },
+     {
+      "bar_index": 51,
+      "benchmark": "1.177500000000",
+      "strategy": "0.734430436606",
+      "time": "2026-02-21T00:00:00Z"
+     },
+     {
+      "bar_index": 52,
+      "benchmark": "1.229000000000",
+      "strategy": "0.744009964040",
+      "time": "2026-02-22T00:00:00Z"
+     },
+     {
+      "bar_index": 53,
+      "benchmark": "1.165500000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-23T00:00:00Z"
+     },
+     {
+      "bar_index": 54,
+      "benchmark": "1.217000000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-24T00:00:00Z"
+     },
+     {
+      "bar_index": 55,
+      "benchmark": "1.153500000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-25T00:00:00Z"
+     },
+     {
+      "bar_index": 56,
+      "benchmark": "1.205000000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-26T00:00:00Z"
+     },
+     {
+      "bar_index": 57,
+      "benchmark": "1.284500000000",
+      "strategy": "0.802310984349",
+      "time": "2026-02-27T00:00:00Z"
+     },
+     {
+      "bar_index": 58,
+      "benchmark": "1.221000000000",
+      "strategy": "0.743124108454",
+      "time": "2026-02-28T00:00:00Z"
+     },
+     {
+      "bar_index": 59,
+      "benchmark": "1.272500000000",
+      "strategy": "0.682822546397",
+      "time": "2026-03-01T00:00:00Z"
+     },
+     {
+      "bar_index": 60,
+      "benchmark": "1.209000000000",
+      "strategy": "0.699613264751",
+      "time": "2026-03-02T00:00:00Z"
+     },
+     {
+      "bar_index": 61,
+      "benchmark": "1.260500000000",
+      "strategy": "0.722080257115",
+      "time": "2026-03-03T00:00:00Z"
+     },
+     {
+      "bar_index": 62,
+      "benchmark": "1.197000000000",
+      "strategy": "0.698597972330",
+      "time": "2026-03-04T00:00:00Z"
+     },
+     {
+      "bar_index": 63,
+      "benchmark": "1.248500000000",
+      "strategy": "0.722080257115",
+      "time": "2026-03-05T00:00:00Z"
+     }
+    ],
+    "quantum": "0.000000000001"
+   },
+   "exposed_metrics": [
+    "alpha_annualized",
+    "benchmark_total_return",
+    "beta",
+    "correlation",
+    "down_capture",
+    "excess_total_return",
+    "information_ratio",
+    "mean_active_return_annualized",
+    "strategy_total_return",
+    "tracking_error",
+    "up_capture"
+   ],
+   "metrics": {
+    "alpha_annualized": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "-1.53982888"
+    },
+    "benchmark_total_return": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "0.24850000"
+    },
+    "beta": {
+     "reason": null,
+     "unit": "ratio",
+     "value": "0.08554193"
+    },
+    "correlation": {
+     "reason": null,
+     "unit": "ratio",
+     "value": "0.10067785"
+    },
+    "down_capture": {
+     "reason": null,
+     "unit": "ratio",
+     "value": "0.17012412"
+    },
+    "excess_total_return": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "-0.52641974"
+    },
+    "information_ratio": {
+     "reason": null,
+     "unit": "ratio",
+     "value": "-2.27888181"
+    },
+    "mean_active_return_annualized": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "-3.36185721"
+    },
+    "strategy_total_return": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "-0.27791974"
+    },
+    "tracking_error": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "1.47522228"
+    },
+    "up_capture": {
+     "reason": null,
+     "unit": "ratio",
+     "value": "0.02910549"
+    }
+   },
+   "reason": null,
+   "relative": {
+    "assumption_source": "OPERATOR_DECLARED",
+    "assumption_verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
+    "calculation_version": "benchmark-analytics-v1",
+    "input_hash": "fa0ec6a6db27782dfe466f50d40fc94027328e01d10e406af674becdcc487e67",
+    "periods_per_year": 365,
+    "result_hash": "acc847291a97e43c06ec64233fcd9c3d2810035f5113abf8b54b54bffd7c7cf5",
+    "state": "AVAILABLE"
+   },
+   "state": "AVAILABLE",
+   "verification": {
+    "adjustment_status": "RAW",
+    "aligned_observations": 64,
+    "aligned_periods": 63,
+    "alignment": "EXACT_TIMESTAMP_MATCH_NO_FILL",
+    "benchmark_closes_hash": "db19080675ec47d8074dafc7c06eb6a35f91841023666c5b6e2219016b44744d",
+    "currency": "USD",
+    "currency_source": "INSTRUMENT_MASTER_QUOTE_CURRENCY",
+    "first_return_date": "2026-01-02",
+    "frequency": "DAILY",
+    "last_return_date": "2026-03-05",
+    "return_convention": "SIMPLE_CLOSE_TO_CLOSE",
+    "time_mapping_hash": "a5059051515a3d6e42747aa97710da37d2c031defa0aac5b0fae2931c79d9fda"
+   }
+  },
+  "calendar": {
+   "annual": [
+    {
+     "end": "2026-12-31",
+     "expected_periods": null,
+     "kind": "YEAR",
+     "label": "2026",
+     "missing_periods": 0,
+     "observed_periods": 63,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE",
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.27791974"
+    }
+   ],
+   "as_of": "2026-03-05",
+   "calculation_version": "calendar-analytics-v1",
+   "coverage_end": "2026-03-05",
+   "coverage_start": "2026-01-02",
+   "frequency": "DAILY",
+   "heatmap": [
+    {
+     "cells": [
+      {
+       "end": "2026-01-31",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-01",
+       "missing_periods": 0,
+       "observed_periods": 30,
+       "reasons": [
+        "PERIOD_STARTS_BEFORE_COVERAGE"
+       ],
+       "start": "2026-01-01",
+       "status": "PARTIAL",
+       "value": "-0.19594767"
+      },
+      {
+       "end": "2026-02-28",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-02",
+       "missing_periods": 0,
+       "observed_periods": 28,
+       "reasons": [],
+       "start": "2026-02-01",
+       "status": "COMPLETE",
+       "value": "-0.07577644"
+      },
+      {
+       "end": "2026-03-31",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-03",
+       "missing_periods": 0,
+       "observed_periods": 5,
+       "reasons": [
+        "PERIOD_ENDS_AFTER_COVERAGE"
+       ],
+       "start": "2026-03-01",
+       "status": "PARTIAL",
+       "value": "-0.02831808"
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "year": 2026
+    }
+   ],
+   "input_hash": "2e77a8e714c3f65589d525821a56713343c99e2bbeeacf17f4092cf461b21195",
+   "monthly": [
+    {
+     "end": "2026-01-31",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-01",
+     "missing_periods": 0,
+     "observed_periods": 30,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.19594767"
+    },
+    {
+     "end": "2026-02-28",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-02",
+     "missing_periods": 0,
+     "observed_periods": 28,
+     "reasons": [],
+     "start": "2026-02-01",
+     "status": "COMPLETE",
+     "value": "-0.07577644"
+    },
+    {
+     "end": "2026-03-31",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-03",
+     "missing_periods": 0,
+     "observed_periods": 5,
+     "reasons": [
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-03-01",
+     "status": "PARTIAL",
+     "value": "-0.02831808"
+    }
+   ],
+   "observations": 63,
+   "quarterly": [
+    {
+     "end": "2026-03-31",
+     "expected_periods": null,
+     "kind": "QUARTER",
+     "label": "2026-Q1",
+     "missing_periods": 0,
+     "observed_periods": 63,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE",
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.27791974"
+    }
+   ],
+   "result_hash": "a580f60f61a2f6e1c09ccf358e4890d29c7a50bf9edd5be6de1bf4528e408083",
+   "state": "AVAILABLE",
+   "year_to_date": {
+    "end": "2026-03-05",
+    "expected_periods": null,
+    "kind": "YTD",
+    "label": "2026-YTD@2026-03-05",
+    "missing_periods": 0,
+    "observed_periods": 63,
+    "reasons": [
+     "PERIOD_STARTS_BEFORE_COVERAGE"
+    ],
+    "start": "2026-01-01",
+    "status": "PARTIAL",
+    "value": "-0.27791974"
+   }
+  },
+  "content_hash": "28444f0e6d5eabeeb445321f143ef43e2923d6411515215cff503bb6aed4b34b",
+  "definitions": {
+   "alpha_annualized": "(mean strategy return - beta * mean benchmark return) * periods per year; zero risk-free rate.",
+   "benchmark_return": "close[t] / close[t-1] - 1 on the sealed benchmark closes, dated by the instant of bar t.",
+   "benchmark_total_return": "Compounded benchmark return over all aligned periods.",
+   "beta": "Population covariance of strategy and benchmark returns over the benchmark's population variance.",
+   "calendar_bucket": "Geometrically compounded return of the periods dated inside the calendar bucket.",
+   "complete_partial": "COMPLETE: no missing period, calendar span inside the declared coverage and every calendar month observed. PARTIAL: the compounded value of what was observed, with its reasons. UNAVAILABLE: no value.",
+   "correlation": "Pearson correlation of the two aligned return series.",
+   "down_capture": "Mean strategy return over mean benchmark return across periods with a negative benchmark return.",
+   "episode": "From the last bar at the running peak until equity returns to that peak; open episodes are still underwater and their duration is a lower bound.",
+   "equity_chart": "Growth of 1 at the first bar for both series, compounded from the aligned returns.",
+   "excess_total_return": "Strategy total return minus benchmark total return (arithmetic difference).",
+   "information_ratio": "Mean active return over its population standard deviation, times sqrt(periods per year).",
+   "max_drawdown": "Deepest fall of equity below its running peak (peak includes the initial equity), exact classification, depth rounded to 8 decimals.",
+   "mean_active_return_annualized": "Mean of (strategy - benchmark) per period times periods per year.",
+   "rolling_annualized_return": "Annualized return over the window; unavailable below one year of periods.",
+   "rolling_annualized_volatility": "Population standard deviation of window returns times sqrt(periods per year).",
+   "rolling_max_drawdown": "Window-local drawdown: the peak is seeded at the window's own start.",
+   "rolling_sharpe": "Mean of excess returns (return minus the supplied per-period risk-free rate) over their population standard deviation, times sqrt(periods per year).",
+   "rolling_sortino": "Mean excess return over downside deviation, minimum acceptable return = the supplied risk-free rate, averaged over all periods of the window.",
+   "rolling_total_return": "Compounded return over the trailing window.",
+   "strategy_total_return": "Compounded strategy return over the same periods.",
+   "time_underwater": "Underwater periods divided by all periods.",
+   "tracking_error": "Population standard deviation of active returns times sqrt(periods per year).",
+   "ulcer_index": "Square root of the mean squared drawdown over all periods (population mean).",
+   "up_capture": "Mean strategy return over mean benchmark return across periods with a positive benchmark return.",
+   "year_to_date": "The last observed year truncated at the last observed date; no wall clock is used."
+  },
+  "drawdown": {
+   "calculation_version": "drawdown-analytics-v1",
+   "dates": "RECOVERED_UTC_DATES",
+   "episodes": [
+    {
+     "depth": "-0.34293442",
+     "peak_date": "2026-01-02",
+     "peak_index": 1,
+     "periods_peak_to_trough": 58,
+     "periods_trough_to_recovery": null,
+     "periods_underwater": 62,
+     "recovered": false,
+     "recovery_date": null,
+     "recovery_index": null,
+     "trough_date": "2026-03-01",
+     "trough_index": 59
+    }
+   ],
+   "input_hash": "3b6d2c3870af4676ae2059d06a65877cdd5e95d4c7a83708f5ad3c4766967dc4",
+   "reconciliation": {
+    "difference": "0.0000000041752567877302178958",
+    "persisted_max_drawdown": "-0.3429344241752567877302178958",
+    "reconciled": true,
+    "tolerance": "0.00000001"
+   },
+   "result_hash": "1b97fe610ef6eee18b0a2e132978307ff473731156e48165d4905d9df917e262",
+   "state": "AVAILABLE",
+   "summary": {
+    "current_drawdown": "-0.30515757",
+    "current_underwater_periods": 62,
+    "episode_count": 1,
+    "final_equity": "0.72208026",
+    "longest_underwater_periods": 62,
+    "max_drawdown": "-0.34293442",
+    "time_underwater_fraction": "0.98412698",
+    "ulcer_index": "0.22280411"
+   }
+  },
+  "evidence": {
+   "bar_count": 64,
+   "claim_ceiling": "ENGINEERING_ONLY_SYNTHETIC_FIXTURE_NOT_MARKET_DATA",
+   "equity_content_hash": "d28dff710e66763281f859408f3702e596de139c9067e43e42ddd9fdf882c42e",
+   "equity_evidence_id": "8ee57381-df02-5ad7-b0b4-678e2bfb175c",
+   "evidence_tier": "T0_SYNTHETIC",
+   "input_quantum": "0.000000000000000001",
+   "instrument_id": "FICTIONAL-1",
+   "ledger_content_hash": "997045cb9c7500a84a976652badc0d99211e02c3731120c9655021813868aacf",
+   "ledger_id": "2f18d7b5-575e-5167-bf18-1d74e16d98e9",
+   "max_input_quantization_error": "0.0000000000000000004957983193",
+   "period_count": 63,
+   "valuation_frequency_of_equity_view": "BAR_CLOSE"
+  },
+  "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+  "experiment_id": "11111111-1111-4111-8111-111111111111",
+  "limitations": [
+   "Calendar and rolling analytics need recovered bar times and a proven gap-free daily grid; session calendars are not recorded.",
+   "Risk-free rate, window and periods per year are explicit assumptions of the viewer.",
+   "Drawdown is measured at bar closes only.",
+   "A benchmark series with any missing, extra, shifted, duplicated or revised bar is refused, never filled or aligned.",
+   "Price benchmarks ignore distributions unless the sealed series itself is total-return; its adjustment status is shown."
+  ],
+  "reason": null,
+  "rolling": {
+   "assumptions": {
+    "periods_per_year": 365,
+    "risk_free_per_period": "0.0001",
+    "source": "OPERATOR_DECLARED",
+    "verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
+    "window_length": 30
+   },
+   "calculation_version": "rolling-analytics-v1",
+   "complete_windows": 34,
+   "input_hash": "4844a63e5d0ba372616864768649e80b6af5c2406216d6d0c0b4511788d07cc9",
+   "observations": 63,
+   "reason": null,
+   "result_hash": "8eb7c84a09edaf028d67a886dafbe4cc09cc85c9a276329830271c0349abe0d3",
+   "state": "AVAILABLE",
+   "units": {
+    "annualized_return": "fraction",
+    "annualized_volatility": "fraction",
+    "max_drawdown": "fraction",
+    "sharpe": "ratio",
+    "sortino": "ratio",
+    "total_return": "fraction"
+   },
+   "valuation_frequency": "DAILY",
+   "windows": [
+    {
+     "complete": true,
+     "end_bar_index": 30,
+     "end_date": "2026-01-31",
+     "end_index": 29,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.05140431",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.01669458",
+      "sortino": "-2.54790411",
+      "total_return": "-0.19594767"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-02"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 31,
+     "end_date": "2026-02-01",
+     "end_index": 30,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.04001595",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.71727690",
+      "sortino": "-3.38523527",
+      "total_return": "-0.24082250"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-03"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 32,
+     "end_date": "2026-02-02",
+     "end_index": 31,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.03649153",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.11922443",
+      "sortino": "-2.66605649",
+      "total_return": "-0.19997472"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-04"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 33,
+     "end_date": "2026-02-03",
+     "end_index": 32,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02389548",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.62595146",
+      "sortino": "-3.26338101",
+      "total_return": "-0.23109109"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-05"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 34,
+     "end_date": "2026-02-04",
+     "end_index": 33,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02127420",
+      "max_drawdown": "-0.23053348",
+      "sharpe": "-2.28904079",
+      "sortino": "-2.85895360",
+      "total_return": "-0.20825221"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-06"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 35,
+     "end_date": "2026-02-05",
+     "end_index": 34,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02133034",
+      "max_drawdown": "-0.22991742",
+      "sharpe": "-2.27938489",
+      "sortino": "-2.84707087",
+      "total_return": "-0.20761831"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-07"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 36,
+     "end_date": "2026-02-06",
+     "end_index": 35,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02133034",
+      "max_drawdown": "-0.22991742",
+      "sharpe": "-2.27938489",
+      "sortino": "-2.84707087",
+      "total_return": "-0.20761831"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-08"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 37,
+     "end_date": "2026-02-07",
+     "end_index": 36,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.01854430",
+      "max_drawdown": "-0.21120688",
+      "sharpe": "-0.25267438",
+      "sortino": "-0.34087036",
+      "total_return": "-0.05944035"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-09"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 38,
+     "end_date": "2026-02-08",
+     "end_index": 37,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.01513135",
+      "max_drawdown": "-0.21120688",
+      "sharpe": "-2.02408145",
+      "sortino": "-2.57108249",
+      "total_return": "-0.18896658"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-10"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 39,
+     "end_date": "2026-02-09",
+     "end_index": 38,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.98014581",
+      "max_drawdown": "-0.18753848",
+      "sharpe": "-0.57235432",
+      "sortino": "-0.76079554",
+      "total_return": "-0.07975896"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-11"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 40,
+     "end_date": "2026-02-10",
+     "end_index": 39,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.01971863",
+      "max_drawdown": "-0.21654868",
+      "sharpe": "-2.09518658",
+      "sortino": "-2.64956285",
+      "total_return": "-0.19477974"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-12"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 41,
+     "end_date": "2026-02-11",
+     "end_index": 40,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.04903324",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-2.72418336",
+      "sortino": "-3.36619611",
+      "total_return": "-0.24344594"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-13"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 42,
+     "end_date": "2026-02-12",
+     "end_index": 41,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.09265486",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.83798607",
+      "sortino": "-2.36558767",
+      "total_return": "-0.19132777"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-14"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 43,
+     "end_date": "2026-02-13",
+     "end_index": 42,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.11958027",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-2.62482908",
+      "sortino": "-3.30024061",
+      "total_return": "-0.25319727"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-15"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 44,
+     "end_date": "2026-02-14",
+     "end_index": 43,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17141257",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.54699009",
+      "sortino": "-2.03510483",
+      "total_return": "-0.18404887"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-16"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 45,
+     "end_date": "2026-02-15",
+     "end_index": 44,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17137536",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.55534855",
+      "sortino": "-2.04602304",
+      "total_return": "-0.18470163"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-17"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 46,
+     "end_date": "2026-02-16",
+     "end_index": 45,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17137536",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.55534855",
+      "sortino": "-2.04602304",
+      "total_return": "-0.18470163"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-18"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 47,
+     "end_date": "2026-02-17",
+     "end_index": 46,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17248603",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-0.82131845",
+      "sortino": "-1.09337135",
+      "total_return": "-0.12490290"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-19"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 48,
+     "end_date": "2026-02-18",
+     "end_index": 47,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17161655",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.67298952",
+      "sortino": "-2.19251880",
+      "total_return": "-0.19398951"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-20"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 49,
+     "end_date": "2026-02-19",
+     "end_index": 48,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17096339",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.69037890",
+      "sortino": "-2.21407327",
+      "total_return": "-0.19522267"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-21"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 50,
+     "end_date": "2026-02-20",
+     "end_index": 49,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.15646013",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-1.53296729",
+      "sortino": "-2.02909240",
+      "total_return": "-0.18012159"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-22"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 51,
+     "end_date": "2026-02-21",
+     "end_index": 50,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.13295554",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-0.32334401",
+      "sortino": "-0.44237815",
+      "total_return": "-0.07712779"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-23"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 52,
+     "end_date": "2026-02-22",
+     "end_index": 51,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.09282868",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-1.13527182",
+      "sortino": "-1.49819355",
+      "total_return": "-0.13825717"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-24"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 53,
+     "end_date": "2026-02-23",
+     "end_index": 52,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.05997642",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-0.27732568",
+      "sortino": "-0.37605243",
+      "total_return": "-0.06551104"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-25"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 54,
+     "end_date": "2026-02-24",
+     "end_index": 53,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00500669",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-1.43457496",
+      "sortino": "-1.84439635",
+      "total_return": "-0.14607043"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-26"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 55,
+     "end_date": "2026-02-25",
+     "end_index": 54,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00503997",
+      "max_drawdown": "-0.20694363",
+      "sharpe": "-1.42484292",
+      "sortino": "-1.83195939",
+      "total_return": "-0.14538674"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-27"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 56,
+     "end_date": "2026-02-26",
+     "end_index": 55,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00503997",
+      "max_drawdown": "-0.20694363",
+      "sharpe": "-1.42484292",
+      "sortino": "-1.83195939",
+      "total_return": "-0.14538674"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-28"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 57,
+     "end_date": "2026-02-27",
+     "end_index": 56,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99768004",
+      "max_drawdown": "-0.20052129",
+      "sharpe": "0.60150472",
+      "sortino": "0.83524087",
+      "total_return": "0.01115871"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-29"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 58,
+     "end_date": "2026-02-28",
+     "end_index": 57,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99855635",
+      "max_drawdown": "-0.20052129",
+      "sharpe": "-1.16816578",
+      "sortino": "-1.52822194",
+      "total_return": "-0.12587263"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-30"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 59,
+     "end_date": "2026-03-01",
+     "end_index": 58,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99323097",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-1.10837391",
+      "sortino": "-1.45609759",
+      "total_return": "-0.12071239"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-31"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 60,
+     "end_date": "2026-03-02",
+     "end_index": 59,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.98884028",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-1.24627753",
+      "sortino": "-1.63002721",
+      "total_return": "-0.12989088"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-01"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 61,
+     "end_date": "2026-03-03",
+     "end_index": 60,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99451517",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-0.61631965",
+      "sortino": "-0.81382022",
+      "total_return": "-0.08474311"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-02"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 62,
+     "end_date": "2026-03-04",
+     "end_index": 61,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99858566",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-1.17176490",
+      "sortino": "-1.53616066",
+      "total_return": "-0.12610790"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-03"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 63,
+     "end_date": "2026-03-05",
+     "end_index": 62,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00648957",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-0.75079669",
+      "sortino": "-0.99207347",
+      "total_return": "-0.09632673"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-04"
+    }
+   ]
+  },
+  "schema_version": "performance-analytics-view-v1",
+  "sections": {
+   "benchmark": "AVAILABLE",
+   "calendar": "AVAILABLE",
+   "drawdown": "AVAILABLE",
+   "rolling": "AVAILABLE"
+  },
+  "state": "AVAILABLE",
+  "time_mapping": {
+   "checked_trade_bars": 32,
+   "first_bar_time": "2026-01-01T00:00:00Z",
+   "frequency_reason": "EVERY_CONSECUTIVE_BAR_PAIR_IS_EXACTLY_24_HOURS_APART",
+   "last_bar_time": "2026-03-05T00:00:00Z",
+   "mapping_hash": "a5059051515a3d6e42747aa97710da37d2c031defa0aac5b0fae2931c79d9fda",
+   "method": "SEALED_DATASET_MEMBER_EVENT_TIMES_REPRODUCE_THE_LEDGER_EXACTLY",
+   "reason": null,
+   "state": "VERIFIED",
+   "valuation_frequency": "DAILY"
+  }
+ },
+ "bench-bare": {
+  "assumptions": [
+   "Returns are the engine's persisted close-to-close period returns of the simulated strategy; there is no account currency, position size, margin or fill.",
+   "Bars are valued at their close only (BAR_CLOSE); loss inside a bar is not observable.",
+   "Each period return is dated by the UTC calendar date of its bar's recovered event time; whether that time is the bar open or close is not recorded, so a day boundary can shift by one bar.",
+   "Persisted returns are quantized to 18 decimals (ROUND_HALF_EVEN) before analytics.",
+   "Rolling windows, periods per year and the per-period risk-free rate are caller-supplied assumptions, not evidence; none has a default.",
+   "Research evidence at the stated tier; not a performance claim and never execution authority.",
+   "The benchmark is the operator's explicit, immutable declaration; returns are simple close-to-close returns of its sealed raw closes and its currency is checked only against the instrument master's quote currency.",
+   "Relative statistics use population estimators, a zero risk-free rate and the declared periods per year; total returns are compounded from the same 18-decimal returns as the chart."
+  ],
+  "benchmark": {
+   "association": {
+    "alignment": "EXACT_TIMESTAMP_MATCH_NO_FILL",
+    "association_id": "29e9d21c-5d2e-5ace-970f-d3a7606448f7",
+    "benchmark_dataset_version_id": "77777777-7777-4777-8777-777777777777",
+    "benchmark_instrument_id": "FICTIONAL-BENCH",
+    "benchmark_label": "Fictional benchmark",
+    "content_hash": "d3da804840e479a5f9d17ab313b1d7beffe232d916db9a068468d30e5727a2b8",
+    "currency": "USD",
+    "return_convention": "SIMPLE_CLOSE_TO_CLOSE",
+    "source": "OPERATOR_DECLARED_ASSOCIATION",
+    "valuation_frequency": "DAILY"
+   },
+   "chart": {
+    "basis": "GROWTH_OF_1_AT_FIRST_BAR",
+    "points": [
+     {
+      "bar_index": 0,
+      "benchmark": "1.000000000000",
+      "strategy": "1.000000000000",
+      "time": "2026-01-01T00:00:00Z"
+     },
+     {
+      "bar_index": 1,
+      "benchmark": "1.079500000000",
+      "strategy": "1.039200000000",
+      "time": "2026-01-02T00:00:00Z"
+     },
+     {
+      "bar_index": 2,
+      "benchmark": "1.159000000000",
+      "strategy": "0.999230769231",
+      "time": "2026-01-03T00:00:00Z"
+     },
+     {
+      "bar_index": 3,
+      "benchmark": "1.067500000000",
+      "strategy": "1.039200000000",
+      "time": "2026-01-04T00:00:00Z"
+     },
+     {
+      "bar_index": 4,
+      "benchmark": "1.147000000000",
+      "strategy": "1.009223076923",
+      "time": "2026-01-05T00:00:00Z"
+     },
+     {
+      "bar_index": 5,
+      "benchmark": "1.055500000000",
+      "strategy": "1.008415698462",
+      "time": "2026-01-06T00:00:00Z"
+     },
+     {
+      "bar_index": 6,
+      "benchmark": "1.135000000000",
+      "strategy": "1.008415698462",
+      "time": "2026-01-07T00:00:00Z"
+     },
+     {
+      "bar_index": 7,
+      "benchmark": "1.043500000000",
+      "strategy": "0.917750141287",
+      "time": "2026-01-08T00:00:00Z"
+     },
+     {
+      "bar_index": 8,
+      "benchmark": "1.123000000000",
+      "strategy": "0.984495606108",
+      "time": "2026-01-09T00:00:00Z"
+     },
+     {
+      "bar_index": 9,
+      "benchmark": "1.059500000000",
+      "strategy": "0.897628346746",
+      "time": "2026-01-10T00:00:00Z"
+     },
+     {
+      "bar_index": 10,
+      "benchmark": "1.111000000000",
+      "strategy": "0.929975314196",
+      "time": "2026-01-11T00:00:00Z"
+     },
+     {
+      "bar_index": 11,
+      "benchmark": "1.047500000000",
+      "strategy": "0.912174109152",
+      "time": "2026-01-12T00:00:00Z"
+     },
+     {
+      "bar_index": 12,
+      "benchmark": "1.099000000000",
+      "strategy": "0.924500786302",
+      "time": "2026-01-13T00:00:00Z"
+     },
+     {
+      "bar_index": 13,
+      "benchmark": "1.178500000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-14T00:00:00Z"
+     },
+     {
+      "bar_index": 14,
+      "benchmark": "1.087000000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-15T00:00:00Z"
+     },
+     {
+      "bar_index": 15,
+      "benchmark": "1.166500000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-16T00:00:00Z"
+     },
+     {
+      "bar_index": 16,
+      "benchmark": "1.103000000000",
+      "strategy": "0.924084760948",
+      "time": "2026-01-17T00:00:00Z"
+     },
+     {
+      "bar_index": 17,
+      "benchmark": "1.154500000000",
+      "strategy": "0.889434125765",
+      "time": "2026-01-18T00:00:00Z"
+     },
+     {
+      "bar_index": 18,
+      "benchmark": "1.091000000000",
+      "strategy": "0.923317330556",
+      "time": "2026-01-19T00:00:00Z"
+     },
+     {
+      "bar_index": 19,
+      "benchmark": "1.142500000000",
+      "strategy": "0.955815559352",
+      "time": "2026-01-20T00:00:00Z"
+     },
+     {
+      "bar_index": 20,
+      "benchmark": "1.079000000000",
+      "strategy": "0.864785506080",
+      "time": "2026-01-21T00:00:00Z"
+     },
+     {
+      "bar_index": 21,
+      "benchmark": "1.130500000000",
+      "strategy": "0.795809462128",
+      "time": "2026-01-22T00:00:00Z"
+     },
+     {
+      "bar_index": 22,
+      "benchmark": "1.067000000000",
+      "strategy": "0.863378190044",
+      "time": "2026-01-23T00:00:00Z"
+     },
+     {
+      "bar_index": 23,
+      "benchmark": "1.146500000000",
+      "strategy": "0.795809462128",
+      "time": "2026-01-24T00:00:00Z"
+     },
+     {
+      "bar_index": 24,
+      "benchmark": "1.198000000000",
+      "strategy": "0.870885826479",
+      "time": "2026-01-25T00:00:00Z"
+     },
+     {
+      "bar_index": 25,
+      "benchmark": "1.134500000000",
+      "strategy": "0.870189117818",
+      "time": "2026-01-26T00:00:00Z"
+     },
+     {
+      "bar_index": 26,
+      "benchmark": "1.186000000000",
+      "strategy": "0.870189117818",
+      "time": "2026-01-27T00:00:00Z"
+     },
+     {
+      "bar_index": 27,
+      "benchmark": "1.122500000000",
+      "strategy": "0.793457024190",
+      "time": "2026-01-28T00:00:00Z"
+     },
+     {
+      "bar_index": 28,
+      "benchmark": "1.174000000000",
+      "strategy": "0.850132525918",
+      "time": "2026-01-29T00:00:00Z"
+     },
+     {
+      "bar_index": 29,
+      "benchmark": "1.110500000000",
+      "strategy": "0.776563365021",
+      "time": "2026-01-30T00:00:00Z"
+     },
+     {
+      "bar_index": 30,
+      "benchmark": "1.190000000000",
+      "strategy": "0.804052333695",
+      "time": "2026-01-31T00:00:00Z"
+     },
+     {
+      "bar_index": 31,
+      "benchmark": "1.098500000000",
+      "strategy": "0.788937256315",
+      "time": "2026-02-01T00:00:00Z"
+     },
+     {
+      "bar_index": 32,
+      "benchmark": "1.178000000000",
+      "strategy": "0.799409874762",
+      "time": "2026-02-02T00:00:00Z"
+     },
+     {
+      "bar_index": 33,
+      "benchmark": "1.086500000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-03T00:00:00Z"
+     },
+     {
+      "bar_index": 34,
+      "benchmark": "1.166000000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-04T00:00:00Z"
+     },
+     {
+      "bar_index": 35,
+      "benchmark": "1.217500000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-05T00:00:00Z"
+     },
+     {
+      "bar_index": 36,
+      "benchmark": "1.154000000000",
+      "strategy": "0.799050140318",
+      "time": "2026-02-06T00:00:00Z"
+     },
+     {
+      "bar_index": 37,
+      "benchmark": "1.233500000000",
+      "strategy": "0.863198749421",
+      "time": "2026-02-07T00:00:00Z"
+     },
+     {
+      "bar_index": 38,
+      "benchmark": "1.142000000000",
+      "strategy": "0.798458843215",
+      "time": "2026-02-08T00:00:00Z"
+     },
+     {
+      "bar_index": 39,
+      "benchmark": "1.221500000000",
+      "strategy": "0.826034446597",
+      "time": "2026-02-09T00:00:00Z"
+     },
+     {
+      "bar_index": 40,
+      "benchmark": "1.130000000000",
+      "strategy": "0.748834965607",
+      "time": "2026-02-10T00:00:00Z"
+     },
+     {
+      "bar_index": 41,
+      "benchmark": "1.209500000000",
+      "strategy": "0.690109023496",
+      "time": "2026-02-11T00:00:00Z"
+     },
+     {
+      "bar_index": 42,
+      "benchmark": "1.118000000000",
+      "strategy": "0.747618108788",
+      "time": "2026-02-12T00:00:00Z"
+     },
+     {
+      "bar_index": 43,
+      "benchmark": "1.197500000000",
+      "strategy": "0.690109023496",
+      "time": "2026-02-13T00:00:00Z"
+     },
+     {
+      "bar_index": 44,
+      "benchmark": "1.134000000000",
+      "strategy": "0.754008007153",
+      "time": "2026-02-14T00:00:00Z"
+     },
+     {
+      "bar_index": 45,
+      "benchmark": "1.185500000000",
+      "strategy": "0.753404800748",
+      "time": "2026-02-15T00:00:00Z"
+     },
+     {
+      "bar_index": 46,
+      "benchmark": "1.265000000000",
+      "strategy": "0.753404800748",
+      "time": "2026-02-16T00:00:00Z"
+     },
+     {
+      "bar_index": 47,
+      "benchmark": "1.173500000000",
+      "strategy": "0.778341222695",
+      "time": "2026-02-17T00:00:00Z"
+     },
+     {
+      "bar_index": 48,
+      "benchmark": "1.253000000000",
+      "strategy": "0.744203449770",
+      "time": "2026-02-18T00:00:00Z"
+     },
+     {
+      "bar_index": 49,
+      "benchmark": "1.161500000000",
+      "strategy": "0.769218691779",
+      "time": "2026-02-19T00:00:00Z"
+     },
+     {
+      "bar_index": 50,
+      "benchmark": "1.241000000000",
+      "strategy": "0.709018968074",
+      "time": "2026-02-20T00:00:00Z"
+     },
+     {
+      "bar_index": 51,
+      "benchmark": "1.177500000000",
+      "strategy": "0.734430436606",
+      "time": "2026-02-21T00:00:00Z"
+     },
+     {
+      "bar_index": 52,
+      "benchmark": "1.229000000000",
+      "strategy": "0.744009964040",
+      "time": "2026-02-22T00:00:00Z"
+     },
+     {
+      "bar_index": 53,
+      "benchmark": "1.165500000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-23T00:00:00Z"
+     },
+     {
+      "bar_index": 54,
+      "benchmark": "1.217000000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-24T00:00:00Z"
+     },
+     {
+      "bar_index": 55,
+      "benchmark": "1.153500000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-25T00:00:00Z"
+     },
+     {
+      "bar_index": 56,
+      "benchmark": "1.205000000000",
+      "strategy": "0.743675159556",
+      "time": "2026-02-26T00:00:00Z"
+     },
+     {
+      "bar_index": 57,
+      "benchmark": "1.284500000000",
+      "strategy": "0.802310984349",
+      "time": "2026-02-27T00:00:00Z"
+     },
+     {
+      "bar_index": 58,
+      "benchmark": "1.221000000000",
+      "strategy": "0.743124108454",
+      "time": "2026-02-28T00:00:00Z"
+     },
+     {
+      "bar_index": 59,
+      "benchmark": "1.272500000000",
+      "strategy": "0.682822546397",
+      "time": "2026-03-01T00:00:00Z"
+     },
+     {
+      "bar_index": 60,
+      "benchmark": "1.209000000000",
+      "strategy": "0.699613264751",
+      "time": "2026-03-02T00:00:00Z"
+     },
+     {
+      "bar_index": 61,
+      "benchmark": "1.260500000000",
+      "strategy": "0.722080257115",
+      "time": "2026-03-03T00:00:00Z"
+     },
+     {
+      "bar_index": 62,
+      "benchmark": "1.197000000000",
+      "strategy": "0.698597972330",
+      "time": "2026-03-04T00:00:00Z"
+     },
+     {
+      "bar_index": 63,
+      "benchmark": "1.248500000000",
+      "strategy": "0.722080257115",
+      "time": "2026-03-05T00:00:00Z"
+     }
+    ],
+    "quantum": "0.000000000001"
+   },
+   "exposed_metrics": [
+    "benchmark_total_return",
+    "excess_total_return",
+    "strategy_total_return"
+   ],
+   "metrics": {
+    "benchmark_total_return": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "0.24850000"
+    },
+    "excess_total_return": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "-0.52641974"
+    },
+    "strategy_total_return": {
+     "reason": null,
+     "unit": "fraction",
+     "value": "-0.27791974"
+    }
+   },
+   "reason": null,
+   "relative": {
+    "reason": "ASSUMPTIONS_NOT_SUPPLIED:periods_per_year",
+    "state": "UNAVAILABLE"
+   },
+   "state": "AVAILABLE",
+   "verification": {
+    "adjustment_status": "RAW",
+    "aligned_observations": 64,
+    "aligned_periods": 63,
+    "alignment": "EXACT_TIMESTAMP_MATCH_NO_FILL",
+    "benchmark_closes_hash": "db19080675ec47d8074dafc7c06eb6a35f91841023666c5b6e2219016b44744d",
+    "currency": "USD",
+    "currency_source": "INSTRUMENT_MASTER_QUOTE_CURRENCY",
+    "first_return_date": "2026-01-02",
+    "frequency": "DAILY",
+    "last_return_date": "2026-03-05",
+    "return_convention": "SIMPLE_CLOSE_TO_CLOSE",
+    "time_mapping_hash": "a5059051515a3d6e42747aa97710da37d2c031defa0aac5b0fae2931c79d9fda"
+   }
+  },
+  "calendar": {
+   "annual": [
+    {
+     "end": "2026-12-31",
+     "expected_periods": null,
+     "kind": "YEAR",
+     "label": "2026",
+     "missing_periods": 0,
+     "observed_periods": 63,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE",
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.27791974"
+    }
+   ],
+   "as_of": "2026-03-05",
+   "calculation_version": "calendar-analytics-v1",
+   "coverage_end": "2026-03-05",
+   "coverage_start": "2026-01-02",
+   "frequency": "DAILY",
+   "heatmap": [
+    {
+     "cells": [
+      {
+       "end": "2026-01-31",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-01",
+       "missing_periods": 0,
+       "observed_periods": 30,
+       "reasons": [
+        "PERIOD_STARTS_BEFORE_COVERAGE"
+       ],
+       "start": "2026-01-01",
+       "status": "PARTIAL",
+       "value": "-0.19594767"
+      },
+      {
+       "end": "2026-02-28",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-02",
+       "missing_periods": 0,
+       "observed_periods": 28,
+       "reasons": [],
+       "start": "2026-02-01",
+       "status": "COMPLETE",
+       "value": "-0.07577644"
+      },
+      {
+       "end": "2026-03-31",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-03",
+       "missing_periods": 0,
+       "observed_periods": 5,
+       "reasons": [
+        "PERIOD_ENDS_AFTER_COVERAGE"
+       ],
+       "start": "2026-03-01",
+       "status": "PARTIAL",
+       "value": "-0.02831808"
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "year": 2026
+    }
+   ],
+   "input_hash": "2e77a8e714c3f65589d525821a56713343c99e2bbeeacf17f4092cf461b21195",
+   "monthly": [
+    {
+     "end": "2026-01-31",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-01",
+     "missing_periods": 0,
+     "observed_periods": 30,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.19594767"
+    },
+    {
+     "end": "2026-02-28",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-02",
+     "missing_periods": 0,
+     "observed_periods": 28,
+     "reasons": [],
+     "start": "2026-02-01",
+     "status": "COMPLETE",
+     "value": "-0.07577644"
+    },
+    {
+     "end": "2026-03-31",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-03",
+     "missing_periods": 0,
+     "observed_periods": 5,
+     "reasons": [
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-03-01",
+     "status": "PARTIAL",
+     "value": "-0.02831808"
+    }
+   ],
+   "observations": 63,
+   "quarterly": [
+    {
+     "end": "2026-03-31",
+     "expected_periods": null,
+     "kind": "QUARTER",
+     "label": "2026-Q1",
+     "missing_periods": 0,
+     "observed_periods": 63,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE",
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.27791974"
+    }
+   ],
+   "result_hash": "a580f60f61a2f6e1c09ccf358e4890d29c7a50bf9edd5be6de1bf4528e408083",
+   "state": "AVAILABLE",
+   "year_to_date": {
+    "end": "2026-03-05",
+    "expected_periods": null,
+    "kind": "YTD",
+    "label": "2026-YTD@2026-03-05",
+    "missing_periods": 0,
+    "observed_periods": 63,
+    "reasons": [
+     "PERIOD_STARTS_BEFORE_COVERAGE"
+    ],
+    "start": "2026-01-01",
+    "status": "PARTIAL",
+    "value": "-0.27791974"
+   }
+  },
+  "content_hash": "aed2d6c7ec3b4fbd5e448590241540d2250daa0bb7ef48a0d2c746281b03a6ef",
+  "definitions": {
+   "alpha_annualized": "(mean strategy return - beta * mean benchmark return) * periods per year; zero risk-free rate.",
+   "benchmark_return": "close[t] / close[t-1] - 1 on the sealed benchmark closes, dated by the instant of bar t.",
+   "benchmark_total_return": "Compounded benchmark return over all aligned periods.",
+   "beta": "Population covariance of strategy and benchmark returns over the benchmark's population variance.",
+   "calendar_bucket": "Geometrically compounded return of the periods dated inside the calendar bucket.",
+   "complete_partial": "COMPLETE: no missing period, calendar span inside the declared coverage and every calendar month observed. PARTIAL: the compounded value of what was observed, with its reasons. UNAVAILABLE: no value.",
+   "correlation": "Pearson correlation of the two aligned return series.",
+   "down_capture": "Mean strategy return over mean benchmark return across periods with a negative benchmark return.",
+   "episode": "From the last bar at the running peak until equity returns to that peak; open episodes are still underwater and their duration is a lower bound.",
+   "equity_chart": "Growth of 1 at the first bar for both series, compounded from the aligned returns.",
+   "excess_total_return": "Strategy total return minus benchmark total return (arithmetic difference).",
+   "information_ratio": "Mean active return over its population standard deviation, times sqrt(periods per year).",
+   "max_drawdown": "Deepest fall of equity below its running peak (peak includes the initial equity), exact classification, depth rounded to 8 decimals.",
+   "mean_active_return_annualized": "Mean of (strategy - benchmark) per period times periods per year.",
+   "rolling_annualized_return": "Annualized return over the window; unavailable below one year of periods.",
+   "rolling_annualized_volatility": "Population standard deviation of window returns times sqrt(periods per year).",
+   "rolling_max_drawdown": "Window-local drawdown: the peak is seeded at the window's own start.",
+   "rolling_sharpe": "Mean of excess returns (return minus the supplied per-period risk-free rate) over their population standard deviation, times sqrt(periods per year).",
+   "rolling_sortino": "Mean excess return over downside deviation, minimum acceptable return = the supplied risk-free rate, averaged over all periods of the window.",
+   "rolling_total_return": "Compounded return over the trailing window.",
+   "strategy_total_return": "Compounded strategy return over the same periods.",
+   "time_underwater": "Underwater periods divided by all periods.",
+   "tracking_error": "Population standard deviation of active returns times sqrt(periods per year).",
+   "ulcer_index": "Square root of the mean squared drawdown over all periods (population mean).",
+   "up_capture": "Mean strategy return over mean benchmark return across periods with a positive benchmark return.",
+   "year_to_date": "The last observed year truncated at the last observed date; no wall clock is used."
+  },
+  "drawdown": {
+   "calculation_version": "drawdown-analytics-v1",
+   "dates": "RECOVERED_UTC_DATES",
+   "episodes": [
+    {
+     "depth": "-0.34293442",
+     "peak_date": "2026-01-02",
+     "peak_index": 1,
+     "periods_peak_to_trough": 58,
+     "periods_trough_to_recovery": null,
+     "periods_underwater": 62,
+     "recovered": false,
+     "recovery_date": null,
+     "recovery_index": null,
+     "trough_date": "2026-03-01",
+     "trough_index": 59
+    }
+   ],
+   "input_hash": "3b6d2c3870af4676ae2059d06a65877cdd5e95d4c7a83708f5ad3c4766967dc4",
+   "reconciliation": {
+    "difference": "0.0000000041752567877302178958",
+    "persisted_max_drawdown": "-0.3429344241752567877302178958",
+    "reconciled": true,
+    "tolerance": "0.00000001"
+   },
+   "result_hash": "1b97fe610ef6eee18b0a2e132978307ff473731156e48165d4905d9df917e262",
+   "state": "AVAILABLE",
+   "summary": {
+    "current_drawdown": "-0.30515757",
+    "current_underwater_periods": 62,
+    "episode_count": 1,
+    "final_equity": "0.72208026",
+    "longest_underwater_periods": 62,
+    "max_drawdown": "-0.34293442",
+    "time_underwater_fraction": "0.98412698",
+    "ulcer_index": "0.22280411"
+   }
+  },
+  "evidence": {
+   "bar_count": 64,
+   "claim_ceiling": "ENGINEERING_ONLY_SYNTHETIC_FIXTURE_NOT_MARKET_DATA",
+   "equity_content_hash": "d28dff710e66763281f859408f3702e596de139c9067e43e42ddd9fdf882c42e",
+   "equity_evidence_id": "8ee57381-df02-5ad7-b0b4-678e2bfb175c",
+   "evidence_tier": "T0_SYNTHETIC",
+   "input_quantum": "0.000000000000000001",
+   "instrument_id": "FICTIONAL-1",
+   "ledger_content_hash": "997045cb9c7500a84a976652badc0d99211e02c3731120c9655021813868aacf",
+   "ledger_id": "2f18d7b5-575e-5167-bf18-1d74e16d98e9",
+   "max_input_quantization_error": "0.0000000000000000004957983193",
+   "period_count": 63,
+   "valuation_frequency_of_equity_view": "BAR_CLOSE"
+  },
+  "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+  "experiment_id": "11111111-1111-4111-8111-111111111111",
+  "limitations": [
+   "Calendar and rolling analytics need recovered bar times and a proven gap-free daily grid; session calendars are not recorded.",
+   "Risk-free rate, window and periods per year are explicit assumptions of the viewer.",
+   "Drawdown is measured at bar closes only.",
+   "A benchmark series with any missing, extra, shifted, duplicated or revised bar is refused, never filled or aligned.",
+   "Price benchmarks ignore distributions unless the sealed series itself is total-return; its adjustment status is shown."
+  ],
+  "reason": null,
+  "rolling": {
+   "assumptions": {
+    "periods_per_year": null,
+    "risk_free_per_period": null,
+    "source": "OPERATOR_DECLARED",
+    "verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
+    "window_length": null
+   },
+   "reason": "ASSUMPTIONS_NOT_SUPPLIED:window_length,periods_per_year,risk_free_per_period",
+   "state": "UNAVAILABLE"
+  },
+  "schema_version": "performance-analytics-view-v1",
+  "sections": {
+   "benchmark": "AVAILABLE",
+   "calendar": "AVAILABLE",
+   "drawdown": "AVAILABLE",
+   "rolling": "UNAVAILABLE"
+  },
+  "state": "AVAILABLE",
+  "time_mapping": {
+   "checked_trade_bars": 32,
+   "first_bar_time": "2026-01-01T00:00:00Z",
+   "frequency_reason": "EVERY_CONSECUTIVE_BAR_PAIR_IS_EXACTLY_24_HOURS_APART",
+   "last_bar_time": "2026-03-05T00:00:00Z",
+   "mapping_hash": "a5059051515a3d6e42747aa97710da37d2c031defa0aac5b0fae2931c79d9fda",
+   "method": "SEALED_DATASET_MEMBER_EVENT_TIMES_REPRODUCE_THE_LEDGER_EXACTLY",
+   "reason": null,
+   "state": "VERIFIED",
+   "valuation_frequency": "DAILY"
+  }
+ },
+ "bench-misaligned": {
+  "assumptions": [
+   "Returns are the engine's persisted close-to-close period returns of the simulated strategy; there is no account currency, position size, margin or fill.",
+   "Bars are valued at their close only (BAR_CLOSE); loss inside a bar is not observable.",
+   "Each period return is dated by the UTC calendar date of its bar's recovered event time; whether that time is the bar open or close is not recorded, so a day boundary can shift by one bar.",
+   "Persisted returns are quantized to 18 decimals (ROUND_HALF_EVEN) before analytics.",
+   "Rolling windows, periods per year and the per-period risk-free rate are caller-supplied assumptions, not evidence; none has a default.",
+   "Research evidence at the stated tier; not a performance claim and never execution authority.",
+   "The benchmark is the operator's explicit, immutable declaration; returns are simple close-to-close returns of its sealed raw closes and its currency is checked only against the instrument master's quote currency.",
+   "Relative statistics use population estimators, a zero risk-free rate and the declared periods per year; total returns are compounded from the same 18-decimal returns as the chart."
+  ],
+  "benchmark": {
+   "association": {
+    "alignment": "EXACT_TIMESTAMP_MATCH_NO_FILL",
+    "association_id": "29e9d21c-5d2e-5ace-970f-d3a7606448f7",
+    "benchmark_dataset_version_id": "77777777-7777-4777-8777-777777777777",
+    "benchmark_instrument_id": "FICTIONAL-BENCH",
+    "benchmark_label": "Fictional benchmark",
+    "content_hash": "d3da804840e479a5f9d17ab313b1d7beffe232d916db9a068468d30e5727a2b8",
+    "currency": "USD",
+    "return_convention": "SIMPLE_CLOSE_TO_CLOSE",
+    "source": "OPERATOR_DECLARED_ASSOCIATION",
+    "valuation_frequency": "DAILY"
+   },
+   "exposed_metrics": [],
+   "reason": "BENCHMARK_BAR_TIMES_NOT_EXACTLY_ALIGNED_TO_THE_EXPERIMENT",
+   "state": "UNAVAILABLE"
+  },
+  "calendar": {
+   "annual": [
+    {
+     "end": "2026-12-31",
+     "expected_periods": null,
+     "kind": "YEAR",
+     "label": "2026",
+     "missing_periods": 0,
+     "observed_periods": 63,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE",
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.27791974"
+    }
+   ],
+   "as_of": "2026-03-05",
+   "calculation_version": "calendar-analytics-v1",
+   "coverage_end": "2026-03-05",
+   "coverage_start": "2026-01-02",
+   "frequency": "DAILY",
+   "heatmap": [
+    {
+     "cells": [
+      {
+       "end": "2026-01-31",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-01",
+       "missing_periods": 0,
+       "observed_periods": 30,
+       "reasons": [
+        "PERIOD_STARTS_BEFORE_COVERAGE"
+       ],
+       "start": "2026-01-01",
+       "status": "PARTIAL",
+       "value": "-0.19594767"
+      },
+      {
+       "end": "2026-02-28",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-02",
+       "missing_periods": 0,
+       "observed_periods": 28,
+       "reasons": [],
+       "start": "2026-02-01",
+       "status": "COMPLETE",
+       "value": "-0.07577644"
+      },
+      {
+       "end": "2026-03-31",
+       "expected_periods": null,
+       "kind": "MONTH",
+       "label": "2026-03",
+       "missing_periods": 0,
+       "observed_periods": 5,
+       "reasons": [
+        "PERIOD_ENDS_AFTER_COVERAGE"
+       ],
+       "start": "2026-03-01",
+       "status": "PARTIAL",
+       "value": "-0.02831808"
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "year": 2026
+    }
+   ],
+   "input_hash": "2e77a8e714c3f65589d525821a56713343c99e2bbeeacf17f4092cf461b21195",
+   "monthly": [
+    {
+     "end": "2026-01-31",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-01",
+     "missing_periods": 0,
+     "observed_periods": 30,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.19594767"
+    },
+    {
+     "end": "2026-02-28",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-02",
+     "missing_periods": 0,
+     "observed_periods": 28,
+     "reasons": [],
+     "start": "2026-02-01",
+     "status": "COMPLETE",
+     "value": "-0.07577644"
+    },
+    {
+     "end": "2026-03-31",
+     "expected_periods": null,
+     "kind": "MONTH",
+     "label": "2026-03",
+     "missing_periods": 0,
+     "observed_periods": 5,
+     "reasons": [
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-03-01",
+     "status": "PARTIAL",
+     "value": "-0.02831808"
+    }
+   ],
+   "observations": 63,
+   "quarterly": [
+    {
+     "end": "2026-03-31",
+     "expected_periods": null,
+     "kind": "QUARTER",
+     "label": "2026-Q1",
+     "missing_periods": 0,
+     "observed_periods": 63,
+     "reasons": [
+      "PERIOD_STARTS_BEFORE_COVERAGE",
+      "PERIOD_ENDS_AFTER_COVERAGE"
+     ],
+     "start": "2026-01-01",
+     "status": "PARTIAL",
+     "value": "-0.27791974"
+    }
+   ],
+   "result_hash": "a580f60f61a2f6e1c09ccf358e4890d29c7a50bf9edd5be6de1bf4528e408083",
+   "state": "AVAILABLE",
+   "year_to_date": {
+    "end": "2026-03-05",
+    "expected_periods": null,
+    "kind": "YTD",
+    "label": "2026-YTD@2026-03-05",
+    "missing_periods": 0,
+    "observed_periods": 63,
+    "reasons": [
+     "PERIOD_STARTS_BEFORE_COVERAGE"
+    ],
+    "start": "2026-01-01",
+    "status": "PARTIAL",
+    "value": "-0.27791974"
+   }
+  },
+  "content_hash": "9815c205f9d16b38c677f82885a8d38ad42c2db3f19de7a8d539bc66ee7e89c1",
+  "definitions": {
+   "alpha_annualized": "(mean strategy return - beta * mean benchmark return) * periods per year; zero risk-free rate.",
+   "benchmark_return": "close[t] / close[t-1] - 1 on the sealed benchmark closes, dated by the instant of bar t.",
+   "benchmark_total_return": "Compounded benchmark return over all aligned periods.",
+   "beta": "Population covariance of strategy and benchmark returns over the benchmark's population variance.",
+   "calendar_bucket": "Geometrically compounded return of the periods dated inside the calendar bucket.",
+   "complete_partial": "COMPLETE: no missing period, calendar span inside the declared coverage and every calendar month observed. PARTIAL: the compounded value of what was observed, with its reasons. UNAVAILABLE: no value.",
+   "correlation": "Pearson correlation of the two aligned return series.",
+   "down_capture": "Mean strategy return over mean benchmark return across periods with a negative benchmark return.",
+   "episode": "From the last bar at the running peak until equity returns to that peak; open episodes are still underwater and their duration is a lower bound.",
+   "equity_chart": "Growth of 1 at the first bar for both series, compounded from the aligned returns.",
+   "excess_total_return": "Strategy total return minus benchmark total return (arithmetic difference).",
+   "information_ratio": "Mean active return over its population standard deviation, times sqrt(periods per year).",
+   "max_drawdown": "Deepest fall of equity below its running peak (peak includes the initial equity), exact classification, depth rounded to 8 decimals.",
+   "mean_active_return_annualized": "Mean of (strategy - benchmark) per period times periods per year.",
+   "rolling_annualized_return": "Annualized return over the window; unavailable below one year of periods.",
+   "rolling_annualized_volatility": "Population standard deviation of window returns times sqrt(periods per year).",
+   "rolling_max_drawdown": "Window-local drawdown: the peak is seeded at the window's own start.",
+   "rolling_sharpe": "Mean of excess returns (return minus the supplied per-period risk-free rate) over their population standard deviation, times sqrt(periods per year).",
+   "rolling_sortino": "Mean excess return over downside deviation, minimum acceptable return = the supplied risk-free rate, averaged over all periods of the window.",
+   "rolling_total_return": "Compounded return over the trailing window.",
+   "strategy_total_return": "Compounded strategy return over the same periods.",
+   "time_underwater": "Underwater periods divided by all periods.",
+   "tracking_error": "Population standard deviation of active returns times sqrt(periods per year).",
+   "ulcer_index": "Square root of the mean squared drawdown over all periods (population mean).",
+   "up_capture": "Mean strategy return over mean benchmark return across periods with a positive benchmark return.",
+   "year_to_date": "The last observed year truncated at the last observed date; no wall clock is used."
+  },
+  "drawdown": {
+   "calculation_version": "drawdown-analytics-v1",
+   "dates": "RECOVERED_UTC_DATES",
+   "episodes": [
+    {
+     "depth": "-0.34293442",
+     "peak_date": "2026-01-02",
+     "peak_index": 1,
+     "periods_peak_to_trough": 58,
+     "periods_trough_to_recovery": null,
+     "periods_underwater": 62,
+     "recovered": false,
+     "recovery_date": null,
+     "recovery_index": null,
+     "trough_date": "2026-03-01",
+     "trough_index": 59
+    }
+   ],
+   "input_hash": "3b6d2c3870af4676ae2059d06a65877cdd5e95d4c7a83708f5ad3c4766967dc4",
+   "reconciliation": {
+    "difference": "0.0000000041752567877302178958",
+    "persisted_max_drawdown": "-0.3429344241752567877302178958",
+    "reconciled": true,
+    "tolerance": "0.00000001"
+   },
+   "result_hash": "1b97fe610ef6eee18b0a2e132978307ff473731156e48165d4905d9df917e262",
+   "state": "AVAILABLE",
+   "summary": {
+    "current_drawdown": "-0.30515757",
+    "current_underwater_periods": 62,
+    "episode_count": 1,
+    "final_equity": "0.72208026",
+    "longest_underwater_periods": 62,
+    "max_drawdown": "-0.34293442",
+    "time_underwater_fraction": "0.98412698",
+    "ulcer_index": "0.22280411"
+   }
+  },
+  "evidence": {
+   "bar_count": 64,
+   "claim_ceiling": "ENGINEERING_ONLY_SYNTHETIC_FIXTURE_NOT_MARKET_DATA",
+   "equity_content_hash": "d28dff710e66763281f859408f3702e596de139c9067e43e42ddd9fdf882c42e",
+   "equity_evidence_id": "8ee57381-df02-5ad7-b0b4-678e2bfb175c",
+   "evidence_tier": "T0_SYNTHETIC",
+   "input_quantum": "0.000000000000000001",
+   "instrument_id": "FICTIONAL-1",
+   "ledger_content_hash": "997045cb9c7500a84a976652badc0d99211e02c3731120c9655021813868aacf",
+   "ledger_id": "2f18d7b5-575e-5167-bf18-1d74e16d98e9",
+   "max_input_quantization_error": "0.0000000000000000004957983193",
+   "period_count": 63,
+   "valuation_frequency_of_equity_view": "BAR_CLOSE"
+  },
+  "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
+  "experiment_id": "11111111-1111-4111-8111-111111111111",
+  "limitations": [
+   "Calendar and rolling analytics need recovered bar times and a proven gap-free daily grid; session calendars are not recorded.",
+   "Risk-free rate, window and periods per year are explicit assumptions of the viewer.",
+   "Drawdown is measured at bar closes only.",
+   "A benchmark series with any missing, extra, shifted, duplicated or revised bar is refused, never filled or aligned.",
+   "Price benchmarks ignore distributions unless the sealed series itself is total-return; its adjustment status is shown."
+  ],
+  "reason": null,
+  "rolling": {
+   "assumptions": {
+    "periods_per_year": 365,
+    "risk_free_per_period": "0.0001",
+    "source": "OPERATOR_DECLARED",
+    "verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
+    "window_length": 30
+   },
+   "calculation_version": "rolling-analytics-v1",
+   "complete_windows": 34,
+   "input_hash": "4844a63e5d0ba372616864768649e80b6af5c2406216d6d0c0b4511788d07cc9",
+   "observations": 63,
+   "reason": null,
+   "result_hash": "8eb7c84a09edaf028d67a886dafbe4cc09cc85c9a276329830271c0349abe0d3",
+   "state": "AVAILABLE",
+   "units": {
+    "annualized_return": "fraction",
+    "annualized_volatility": "fraction",
+    "max_drawdown": "fraction",
+    "sharpe": "ratio",
+    "sortino": "ratio",
+    "total_return": "fraction"
+   },
+   "valuation_frequency": "DAILY",
+   "windows": [
+    {
+     "complete": true,
+     "end_bar_index": 30,
+     "end_date": "2026-01-31",
+     "end_index": 29,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.05140431",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.01669458",
+      "sortino": "-2.54790411",
+      "total_return": "-0.19594767"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-02"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 31,
+     "end_date": "2026-02-01",
+     "end_index": 30,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.04001595",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.71727690",
+      "sortino": "-3.38523527",
+      "total_return": "-0.24082250"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-03"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 32,
+     "end_date": "2026-02-02",
+     "end_index": 31,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.03649153",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.11922443",
+      "sortino": "-2.66605649",
+      "total_return": "-0.19997472"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-04"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 33,
+     "end_date": "2026-02-03",
+     "end_index": 32,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02389548",
+      "max_drawdown": "-0.25272963",
+      "sharpe": "-2.62595146",
+      "sortino": "-3.26338101",
+      "total_return": "-0.23109109"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-05"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 34,
+     "end_date": "2026-02-04",
+     "end_index": 33,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02127420",
+      "max_drawdown": "-0.23053348",
+      "sharpe": "-2.28904079",
+      "sortino": "-2.85895360",
+      "total_return": "-0.20825221"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-06"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 35,
+     "end_date": "2026-02-05",
+     "end_index": 34,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02133034",
+      "max_drawdown": "-0.22991742",
+      "sharpe": "-2.27938489",
+      "sortino": "-2.84707087",
+      "total_return": "-0.20761831"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-07"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 36,
+     "end_date": "2026-02-06",
+     "end_index": 35,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.02133034",
+      "max_drawdown": "-0.22991742",
+      "sharpe": "-2.27938489",
+      "sortino": "-2.84707087",
+      "total_return": "-0.20761831"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-08"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 37,
+     "end_date": "2026-02-07",
+     "end_index": 36,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.01854430",
+      "max_drawdown": "-0.21120688",
+      "sharpe": "-0.25267438",
+      "sortino": "-0.34087036",
+      "total_return": "-0.05944035"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-09"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 38,
+     "end_date": "2026-02-08",
+     "end_index": 37,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.01513135",
+      "max_drawdown": "-0.21120688",
+      "sharpe": "-2.02408145",
+      "sortino": "-2.57108249",
+      "total_return": "-0.18896658"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-10"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 39,
+     "end_date": "2026-02-09",
+     "end_index": 38,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.98014581",
+      "max_drawdown": "-0.18753848",
+      "sharpe": "-0.57235432",
+      "sortino": "-0.76079554",
+      "total_return": "-0.07975896"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-11"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 40,
+     "end_date": "2026-02-10",
+     "end_index": 39,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.01971863",
+      "max_drawdown": "-0.21654868",
+      "sharpe": "-2.09518658",
+      "sortino": "-2.64956285",
+      "total_return": "-0.19477974"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-12"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 41,
+     "end_date": "2026-02-11",
+     "end_index": 40,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.04903324",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-2.72418336",
+      "sortino": "-3.36619611",
+      "total_return": "-0.24344594"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-13"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 42,
+     "end_date": "2026-02-12",
+     "end_index": 41,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.09265486",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.83798607",
+      "sortino": "-2.36558767",
+      "total_return": "-0.19132777"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-14"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 43,
+     "end_date": "2026-02-13",
+     "end_index": 42,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.11958027",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-2.62482908",
+      "sortino": "-3.30024061",
+      "total_return": "-0.25319727"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-15"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 44,
+     "end_date": "2026-02-14",
+     "end_index": 43,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17141257",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.54699009",
+      "sortino": "-2.03510483",
+      "total_return": "-0.18404887"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-16"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 45,
+     "end_date": "2026-02-15",
+     "end_index": 44,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17137536",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.55534855",
+      "sortino": "-2.04602304",
+      "total_return": "-0.18470163"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-17"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 46,
+     "end_date": "2026-02-16",
+     "end_index": 45,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17137536",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.55534855",
+      "sortino": "-2.04602304",
+      "total_return": "-0.18470163"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-18"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 47,
+     "end_date": "2026-02-17",
+     "end_index": 46,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17248603",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-0.82131845",
+      "sortino": "-1.09337135",
+      "total_return": "-0.12490290"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-19"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 48,
+     "end_date": "2026-02-18",
+     "end_index": 47,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17161655",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.67298952",
+      "sortino": "-2.19251880",
+      "total_return": "-0.19398951"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-20"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 49,
+     "end_date": "2026-02-19",
+     "end_index": 48,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.17096339",
+      "max_drawdown": "-0.27798934",
+      "sharpe": "-1.69037890",
+      "sortino": "-2.21407327",
+      "total_return": "-0.19522267"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-21"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 50,
+     "end_date": "2026-02-20",
+     "end_index": 49,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.15646013",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-1.53296729",
+      "sortino": "-2.02909240",
+      "total_return": "-0.18012159"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-22"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 51,
+     "end_date": "2026-02-21",
+     "end_index": 50,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.13295554",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-0.32334401",
+      "sortino": "-0.44237815",
+      "total_return": "-0.07712779"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-23"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 52,
+     "end_date": "2026-02-22",
+     "end_index": 51,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.09282868",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-1.13527182",
+      "sortino": "-1.49819355",
+      "total_return": "-0.13825717"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-24"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 53,
+     "end_date": "2026-02-23",
+     "end_index": 52,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.05997642",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-0.27732568",
+      "sortino": "-0.37605243",
+      "total_return": "-0.06551104"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-25"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 54,
+     "end_date": "2026-02-24",
+     "end_index": 53,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00500669",
+      "max_drawdown": "-0.20757807",
+      "sharpe": "-1.43457496",
+      "sortino": "-1.84439635",
+      "total_return": "-0.14607043"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-26"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 55,
+     "end_date": "2026-02-25",
+     "end_index": 54,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00503997",
+      "max_drawdown": "-0.20694363",
+      "sharpe": "-1.42484292",
+      "sortino": "-1.83195939",
+      "total_return": "-0.14538674"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-27"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 56,
+     "end_date": "2026-02-26",
+     "end_index": 55,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00503997",
+      "max_drawdown": "-0.20694363",
+      "sharpe": "-1.42484292",
+      "sortino": "-1.83195939",
+      "total_return": "-0.14538674"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-28"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 57,
+     "end_date": "2026-02-27",
+     "end_index": 56,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99768004",
+      "max_drawdown": "-0.20052129",
+      "sharpe": "0.60150472",
+      "sortino": "0.83524087",
+      "total_return": "0.01115871"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-29"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 58,
+     "end_date": "2026-02-28",
+     "end_index": 57,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99855635",
+      "max_drawdown": "-0.20052129",
+      "sharpe": "-1.16816578",
+      "sortino": "-1.52822194",
+      "total_return": "-0.12587263"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-30"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 59,
+     "end_date": "2026-03-01",
+     "end_index": 58,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99323097",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-1.10837391",
+      "sortino": "-1.45609759",
+      "total_return": "-0.12071239"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-01-31"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 60,
+     "end_date": "2026-03-02",
+     "end_index": 59,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.98884028",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-1.24627753",
+      "sortino": "-1.63002721",
+      "total_return": "-0.12989088"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-01"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 61,
+     "end_date": "2026-03-03",
+     "end_index": 60,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99451517",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-0.61631965",
+      "sortino": "-0.81382022",
+      "total_return": "-0.08474311"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-02"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 62,
+     "end_date": "2026-03-04",
+     "end_index": 61,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "0.99858566",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-1.17176490",
+      "sortino": "-1.53616066",
+      "total_return": "-0.12610790"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-03"
+    },
+    {
+     "complete": true,
+     "end_bar_index": 63,
+     "end_date": "2026-03-05",
+     "end_index": 62,
+     "metrics": {
+      "annualized_return": null,
+      "annualized_volatility": "1.00648957",
+      "max_drawdown": "-0.20896254",
+      "sharpe": "-0.75079669",
+      "sortino": "-0.99207347",
+      "total_return": "-0.09632673"
+     },
+     "reasons": {
+      "annualized_return": "WINDOW_BELOW_ONE_YEAR"
+     },
+     "start_date": "2026-02-04"
+    }
+   ]
+  },
+  "schema_version": "performance-analytics-view-v1",
+  "sections": {
+   "benchmark": "UNAVAILABLE",
+   "calendar": "AVAILABLE",
+   "drawdown": "AVAILABLE",
+   "rolling": "AVAILABLE"
+  },
+  "state": "AVAILABLE",
+  "time_mapping": {
+   "checked_trade_bars": 32,
+   "first_bar_time": "2026-01-01T00:00:00Z",
+   "frequency_reason": "EVERY_CONSECUTIVE_BAR_PAIR_IS_EXACTLY_24_HOURS_APART",
+   "last_bar_time": "2026-03-05T00:00:00Z",
+   "mapping_hash": "a5059051515a3d6e42747aa97710da37d2c031defa0aac5b0fae2931c79d9fda",
+   "method": "SEALED_DATASET_MEMBER_EVENT_TIMES_REPRODUCE_THE_LEDGER_EXACTLY",
+   "reason": null,
+   "state": "VERIFIED",
+   "valuation_frequency": "DAILY"
+  }
+ },
  "no-times": {
   "assumptions": [
    "Returns are the engine's persisted close-to-close period returns of the simulated strategy; there is no account currency, position size, margin or fill.",

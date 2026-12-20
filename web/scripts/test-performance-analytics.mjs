@@ -71,6 +71,28 @@ for (const [name, mutate] of Object.entries({
   assert.equal(result.ok, false, name);
 }
 
+// ---- an AVAILABLE benchmark must carry its whole evidence; a partial one is refused -----------------------
+const benchmarkOk = () => ({
+  state: "AVAILABLE", exposed_metrics: ["beta"], association: { benchmark_label: "B" }, verification: { aligned_periods: 2 },
+  metrics: { beta: { value: "1.0", unit: "ratio", reason: null } },
+  chart: { basis: "GROWTH_OF_1_AT_FIRST_BAR", quantum: "0.000000000001", points: [
+    { bar_index: 0, time: "2026-01-01T00:00:00Z", strategy: "1.000000000000", benchmark: "1.000000000000" },
+    { bar_index: 1, time: "2026-01-02T00:00:00Z", strategy: "1.010000000000", benchmark: "0.990000000000" }] },
+});
+assert.equal(validatePerformanceView({ ...good(), benchmark: benchmarkOk() }).ok, true);
+for (const [name, bad] of Object.entries({
+  "no chart": { ...benchmarkOk(), chart: undefined },
+  "one point": { ...benchmarkOk(), chart: { points: [benchmarkOk().chart.points[0]] } },
+  "non-decimal point": { ...benchmarkOk(), chart: { points: [benchmarkOk().chart.points[0], { ...benchmarkOk().chart.points[1], benchmark: "NaN" }] } },
+  "exposed metric missing": { ...benchmarkOk(), exposed_metrics: ["beta", "alpha_annualized"] },
+  "no association": { ...benchmarkOk(), association: undefined },
+})) {
+  assert.equal(validatePerformanceView({ ...good(), benchmark: bad }).ok, false, name);
+}
+assert.equal(reasonText("BENCHMARK_BAR_TIMES_NOT_EXACTLY_ALIGNED_TO_THE_EXPERIMENT"), "The benchmark's bar times do not match the experiment's bars exactly");
+assert.equal(reasonText("BENCHMARK_REQUIRES_VERIFIED_DAILY_TIME_MAPPING:BAR_GRID_NOT_PROVEN_CONTIGUOUS_DAILY"),
+  "Needs a verified daily time mapping: Bars are not proven to be a gap-free daily grid");
+
 // ---- reason codes read as words; unknown codes stay visible ----------------------------------------------
 assert.equal(reasonText("PERIOD_STARTS_BEFORE_COVERAGE"), "Starts before the evidence begins");
 assert.equal(reasonText("ASSUMPTIONS_NOT_SUPPLIED:window_length,periods_per_year"), "Not chosen yet: window length, periods per year");

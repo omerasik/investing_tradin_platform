@@ -16,6 +16,7 @@ from trade_platform.postgres_paper_oms import PostgresPaperOms
 from trade_platform.postgres_recovery import PostgresRecoveryGate
 
 CRITICAL_TABLES = (
+    "experiment_benchmark_associations",
     "backtest_trade_ledgers",
     "backtest_trades",
     "runner_consumed_live_bars",
@@ -193,6 +194,7 @@ TABLE_INTRODUCED_AT = {
     "runner_consumed_live_bars": "20261020_0067",
     "backtest_trade_ledgers": "20261021_0068",
     "backtest_trades": "20261021_0068",
+    "experiment_benchmark_associations": "20261021_0069",
 }
 
 PROFILE_FULL = "full"

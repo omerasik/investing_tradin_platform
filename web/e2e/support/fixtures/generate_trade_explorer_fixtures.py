@@ -20,6 +20,11 @@ from trade_platform.backtest_equity_drawdown_v1 import (
 )
 from trade_platform.backtest_trade_ledger_v1 import AggregateExpectationV1, build_trade_ledger_v1, ledger_view_v1
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
+from trade_platform.experiment_benchmark_association_v1 import (
+    BenchmarkAssociationV1,
+    BenchmarkInputV1,
+    BenchmarkObservationV1,
+)
 from trade_platform.performance_analytics_view_v1 import build_performance_view_v1, performance_unavailable_view_v1
 from trade_platform.research import CostModel, run_vectorized_backtest
 
@@ -50,10 +55,24 @@ evidence = build_equity_drawdown_v1(ledger, PersistedVectorResultV1.from_wire(ve
 persisted = PersistedVectorResultV1.from_wire(vector)
 
 
-def performance(observed, window=None, ppy=None, rf=None):
+BENCH_CLOSES = [str(D(10000 + 130 * ((i * 5) % 11) + 25 * i + 40 * ((i * 3) % 7)) / 100) for i in range(BARS)]
+
+
+def benchmark_input(shift_one_bar=False):
+    """Synthetic benchmark only. ``shift_one_bar`` dates every benchmark bar one day late to exercise the refusal."""
+    at = [t + timedelta(days=1) for t in times] if shift_one_bar else times
+    return BenchmarkInputV1(
+        association=BenchmarkAssociationV1(
+            experiment_id=EXPERIMENT, benchmark_dataset_version_id=UUID("77777777-7777-4777-8777-777777777777"),
+            benchmark_instrument_id="FICTIONAL-BENCH", benchmark_label="Fictional benchmark", currency="USD"),
+        identity_reason=None, benchmark_quote_currency="USD", strategy_quote_currency="USD",
+        observations=tuple(BenchmarkObservationV1(t, c, "1d", "RAW", 0) for t, c in zip(at, BENCH_CLOSES, strict=True)))
+
+
+def performance(observed, window=None, ppy=None, rf=None, benchmark=None):
     return {**build_performance_view_v1(
         evidence=evidence, ledger=ledger, vector=persisted, observed_bar_times=observed, window_length=window,
-        periods_per_year=ppy, risk_free_per_period=rf), "experiment_id": str(EXPERIMENT),
+        periods_per_year=ppy, risk_free_per_period=rf, benchmark_input=benchmark), "experiment_id": str(EXPERIMENT),
         "evidence_classification": "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY"}
 
 
@@ -64,6 +83,9 @@ perf_fixtures = {
     "60-365-0": performance(times, 60, 365, "0"),
     "no-times": performance([], 30, 365, "0.0001"),
 }
+perf_fixtures["bench-30-365-0.0001"] = performance(times, 30, 365, "0.0001", benchmark_input())
+perf_fixtures["bench-bare"] = performance(times, benchmark=benchmark_input())
+perf_fixtures["bench-misaligned"] = performance(times, 30, 365, "0.0001", benchmark_input(shift_one_bar=True))
 perf_fixtures["unavailable"] = {
     **performance(times), **performance_unavailable_view_v1("NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT"),
     "experiment_id": "55555555-5555-4555-8555-555555555555",

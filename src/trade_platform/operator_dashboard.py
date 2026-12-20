@@ -35,6 +35,7 @@ from .backtest_trade_ledger_v1 import (
     EXECUTION_MODEL_VERSION_V1 as TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1,
 )
 from .evidence_catalog_v1 import EvidenceCatalogView, read_evidence_catalog_v1
+from .experiment_benchmark_association_v1 import load_benchmark_input_v1
 from .instrument_chart_v1 import (
     ChartSeriesNotFound,
     ChartSeriesRefPage,
@@ -2018,10 +2019,16 @@ class PostgresOperatorDashboardQueries:
                 (ledger.dataset_version_id, ledger.instrument_id, ledger.bar_count + 1),
             )
             observed = [] if identity_reason is not None else [row[0] for row in cursor.fetchall()]
+            # Only an explicitly persisted association makes a benchmark exist; nothing is selected or inferred here.
+            benchmark_input = load_benchmark_input_v1(
+                cursor, experiment_id=experiment_id, strategy_instrument_id=ledger.instrument_id,
+                experiment_bar_count=ledger.bar_count,
+            )
             payload = build_performance_view_v1(
                 evidence=evidence, ledger=ledger, vector=vector, observed_bar_times=observed,
                 window_length=window_length, periods_per_year=periods_per_year,
                 risk_free_per_period=risk_free_per_period, sealed_identity_reason=identity_reason,
+                benchmark_input=benchmark_input,
             )
             return PerformanceAnalyticsView(experiment_id=experiment_id, evidence_classification=classification, **payload)
         return self._read(operation)

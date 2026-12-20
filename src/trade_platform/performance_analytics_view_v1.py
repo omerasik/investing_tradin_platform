@@ -35,8 +35,13 @@ Evidence rules (fail closed, nothing is invented)
 * Persisted returns are quantized to 18 decimals (ROUND_HALF_EVEN), the analytics input contract; the
   largest quantization error is reported, and the C6 maximum drawdown is reconciled to the
   equity view's persisted maximum drawdown or the section is UNAVAILABLE.
-* No benchmark is persisted for an experiment, so benchmark-relative metrics are UNAVAILABLE; none is
-  computed, inferred or exposed here.
+* A benchmark exists only if the operator persisted an explicit association for this experiment
+  (:mod:`trade_platform.experiment_benchmark_association_v1`); there is no selection or population. Without one,
+  benchmark-relative metrics are UNAVAILABLE and none is computed, inferred or exposed. With one, the section is
+  AVAILABLE only if the benchmark's currency, convention, frequency and bar instants are all verified against the
+  experiment's verified time mapping (:func:`align_benchmark_returns_v1`); otherwise it names the failing check.
+  The relative statistics come from ``benchmark_analytics_v1``; this module only compounds the two verified
+  return series for the equity-versus-benchmark chart and the three total-return figures.
 
 Research evidence at the ledger's tier; never a performance claim and never execution authority.
 """
@@ -52,6 +57,13 @@ from typing import Any, Final
 
 from .backtest_equity_drawdown_v1 import EquityDrawdownEvidenceV1, PersistedVectorResultV1
 from .backtest_trade_ledger_v1 import TradeLedgerV1
+from .benchmark_analytics_v1 import (
+    CALCULATION_VERSION as BENCHMARK_VERSION,
+)
+from .benchmark_analytics_v1 import (
+    BenchmarkAnalyticsError,
+    compute_benchmark_analytics_v1,
+)
 from .calendar_analytics_v1 import (
     CALCULATION_VERSION as CALENDAR_VERSION,
 )
@@ -67,6 +79,11 @@ from .drawdown_analytics_v1 import (
 from .drawdown_analytics_v1 import (
     DrawdownAnalyticsError,
     compute_drawdown_analytics_v1,
+)
+from .experiment_benchmark_association_v1 import (
+    BenchmarkInputV1,
+    align_benchmark_returns_v1,
+    compound_series_v1,
 )
 from .rolling_analytics_v1 import (
     CALCULATION_VERSION as ROLLING_VERSION,
@@ -95,6 +112,34 @@ ASSUMPTION_SOURCE_V1: Final = "OPERATOR_DECLARED"
 ASSUMPTION_VERIFICATION_V1: Final = "NOT_A_PROPERTY_OF_THE_SEALED_DATASET"
 
 NO_BENCHMARK_REASON_V1: Final = "NO_PERSISTED_BENCHMARK_EVIDENCE_FOR_THIS_EXPERIMENT"
+
+BENCHMARK_ASSUMPTIONS_V1: Final = (
+    ("The benchmark is the operator's explicit, immutable declaration; returns are simple close-to-close returns "
+     "of its sealed raw closes and its currency is checked only against the instrument master's quote currency."),
+    ("Relative statistics use population estimators, a zero risk-free rate and the declared periods per year; "
+     "total returns are compounded from the same 18-decimal returns as the chart."),
+)
+BENCHMARK_LIMITATIONS_V1: Final = (
+    "A benchmark series with any missing, extra, shifted, duplicated or revised bar is refused, never filled or aligned.",
+    "Price benchmarks ignore distributions unless the sealed series itself is total-return; its adjustment status is shown.",
+)
+BENCHMARK_DEFINITIONS_V1: Final = {
+    "benchmark_return": "close[t] / close[t-1] - 1 on the sealed benchmark closes, dated by the instant of bar t.",
+    "benchmark_total_return": "Compounded benchmark return over all aligned periods.",
+    "strategy_total_return": "Compounded strategy return over the same periods.",
+    "excess_total_return": "Strategy total return minus benchmark total return (arithmetic difference).",
+    "tracking_error": "Population standard deviation of active returns times sqrt(periods per year).",
+    "information_ratio": "Mean active return over its population standard deviation, times sqrt(periods per year).",
+    "beta": "Population covariance of strategy and benchmark returns over the benchmark's population variance.",
+    "correlation": "Pearson correlation of the two aligned return series.",
+    "alpha_annualized": "(mean strategy return - beta * mean benchmark return) * periods per year; zero risk-free rate.",
+    "mean_active_return_annualized": "Mean of (strategy - benchmark) per period times periods per year.",
+    "up_capture": "Mean strategy return over mean benchmark return across periods with a positive benchmark return.",
+    "down_capture": "Mean strategy return over mean benchmark return across periods with a negative benchmark return.",
+    "equity_chart": "Growth of 1 at the first bar for both series, compounded from the aligned returns.",
+}
+_CHART_QUANTUM: Final = Decimal("1E-12")
+_TOTAL_QUANTUM: Final = Decimal("1E-8")
 
 ASSUMPTIONS_V1: Final = (
     ("Returns are the engine's persisted close-to-close period returns of the simulated strategy; "
@@ -195,6 +240,22 @@ def _quantize(returns: Sequence[Decimal]) -> tuple[list[Decimal], Decimal]:
             worst = max(worst, abs(value - rounded))
             out.append(rounded)
     return out, worst
+
+
+def _assumptions(with_benchmark: bool) -> list[str]:
+    if not with_benchmark:
+        return list(ASSUMPTIONS_V1)
+    return [item for item in ASSUMPTIONS_V1 if not item.startswith("No benchmark")] + list(BENCHMARK_ASSUMPTIONS_V1)
+
+
+def _limitations(with_benchmark: bool) -> list[str]:
+    if not with_benchmark:
+        return list(LIMITATIONS_V1)
+    return [item for item in LIMITATIONS_V1 if not item.startswith("Benchmark-relative")] + list(BENCHMARK_LIMITATIONS_V1)
+
+
+def _definitions(with_benchmark: bool) -> dict[str, str]:
+    return {**DEFINITIONS_V1, **BENCHMARK_DEFINITIONS_V1} if with_benchmark else dict(DEFINITIONS_V1)
 
 
 def _unavailable(reason: str, **extra: Any) -> dict[str, Any]:
@@ -337,15 +398,93 @@ def _calendar_section(returns: Sequence[Decimal], dates: Sequence[date]) -> dict
     }
 
 
+def _association_echo(benchmark: BenchmarkInputV1) -> dict[str, Any]:
+    item = benchmark.association
+    return {
+        "association_id": str(item.association_id), "content_hash": item.content_hash,
+        "benchmark_dataset_version_id": str(item.benchmark_dataset_version_id),
+        "benchmark_instrument_id": item.benchmark_instrument_id, "benchmark_label": item.benchmark_label,
+        "currency": item.currency, "return_convention": item.return_convention,
+        "valuation_frequency": item.valuation_frequency, "alignment": item.alignment,
+        "source": "OPERATOR_DECLARED_ASSOCIATION",
+    }
+
+
+def _benchmark_section(
+    benchmark: BenchmarkInputV1 | None, mapping: BarTimeMappingV1 | None, frequency: str | None,
+    dates: Sequence[date] | None, returns: Sequence[Decimal], assumptions: dict[str, Any], unmapped_reason: str,
+) -> dict[str, Any]:
+    if benchmark is None:
+        return _unavailable(NO_BENCHMARK_REASON_V1, exposed_metrics=[])
+    echo = _association_echo(benchmark)
+    if mapping is None or frequency != "DAILY" or dates is None:
+        why = unmapped_reason if mapping is None else "BAR_GRID_NOT_PROVEN_CONTIGUOUS_DAILY"
+        return _unavailable(f"BENCHMARK_REQUIRES_VERIFIED_DAILY_TIME_MAPPING:{why}", association=echo, exposed_metrics=[])
+    aligned, reason = align_benchmark_returns_v1(benchmark, mapping.times, dates)
+    if aligned is None:
+        return _unavailable(reason, association=echo, exposed_metrics=[])
+    pairs = list(zip(dates, aligned.returns, strict=True))
+    strategy_curve = compound_series_v1(returns)
+    benchmark_curve = compound_series_v1(aligned.returns)
+    with localcontext(_ARITH):
+        totals = {
+            "strategy_total_return": strategy_curve[-1] - 1, "benchmark_total_return": benchmark_curve[-1] - 1,
+            "excess_total_return": strategy_curve[-1] - benchmark_curve[-1],
+        }
+    metrics: dict[str, Any] = {
+        name: {"value": _text(value.quantize(_TOTAL_QUANTUM, rounding=ROUND_HALF_EVEN) + 0), "unit": "fraction", "reason": None}
+        for name, value in totals.items()
+    }
+    relative: dict[str, Any]
+    periods_per_year = assumptions["periods_per_year"]
+    if periods_per_year is None:
+        relative = _unavailable("ASSUMPTIONS_NOT_SUPPLIED:periods_per_year")
+    else:
+        try:
+            result = compute_benchmark_analytics_v1(list(zip(dates, returns, strict=True)), pairs,
+                                                    periods_per_year=periods_per_year)
+        except BenchmarkAnalyticsError as error:
+            relative = _unavailable(f"BENCHMARK_ANALYTICS_REFUSED:{error}")
+        else:
+            for metric in result.metrics:
+                metrics[metric.name] = {"value": _text(metric.value), "unit": metric.unit,
+                                        "reason": None if metric.reason is None else metric.reason.value}
+            relative = {"state": "AVAILABLE", "calculation_version": BENCHMARK_VERSION, "input_hash": result.input_hash,
+                        "result_hash": result.result_hash, "periods_per_year": periods_per_year,
+                        "assumption_source": ASSUMPTION_SOURCE_V1,
+                        "assumption_verification": ASSUMPTION_VERIFICATION_V1}
+    chart = [
+        {"bar_index": index, "time": _iso(mapping.times[index]),
+         "strategy": _text(strategy_curve[index].quantize(_CHART_QUANTUM, rounding=ROUND_HALF_EVEN) + 0),
+         "benchmark": _text(benchmark_curve[index].quantize(_CHART_QUANTUM, rounding=ROUND_HALF_EVEN) + 0)}
+        for index in range(len(strategy_curve))
+    ]
+    return {
+        "state": "AVAILABLE", "reason": None, "association": echo,
+        "verification": {
+            "currency": benchmark.association.currency, "currency_source": "INSTRUMENT_MASTER_QUOTE_CURRENCY",
+            "return_convention": benchmark.association.return_convention, "frequency": "DAILY",
+            "alignment": "EXACT_TIMESTAMP_MATCH_NO_FILL", "aligned_observations": aligned.observations,
+            "aligned_periods": len(aligned.returns), "adjustment_status": aligned.adjustment_status,
+            "time_mapping_hash": mapping.mapping_hash, "benchmark_closes_hash": aligned.closes_hash,
+            "first_return_date": dates[0].isoformat(), "last_return_date": dates[-1].isoformat(),
+        },
+        "relative": relative, "exposed_metrics": sorted(metrics), "metrics": dict(sorted(metrics.items())),
+        "chart": {"basis": "GROWTH_OF_1_AT_FIRST_BAR", "quantum": _text(_CHART_QUANTUM), "points": chart},
+    }
+
+
 def build_performance_view_v1(
     *, evidence: EquityDrawdownEvidenceV1, ledger: TradeLedgerV1, vector: PersistedVectorResultV1,
     observed_bar_times: Sequence[datetime], window_length: int | None, periods_per_year: int | None,
     risk_free_per_period: str | None, sealed_identity_reason: str | None = None,
+    benchmark_input: BenchmarkInputV1 | None = None,
 ) -> dict[str, Any]:
     """The read model of one reconciled experiment; every section carries its own state and reason.
 
     ``sealed_identity_reason`` is set by the caller when the observed times could not be tied to the experiment's own
-    dataset identity; the time mapping is then refused whatever the times look like.
+    dataset identity; the time mapping is then refused whatever the times look like. ``benchmark_input`` is the
+    persisted association and its sealed facts, or ``None`` when the operator declared no benchmark.
     """
     assumptions, missing = parse_assumptions_v1(window_length, periods_per_year, risk_free_per_period)
     returns, worst = _quantize(vector.period_returns)
@@ -386,7 +525,11 @@ def build_performance_view_v1(
         why = mapping_reason if mapping is None else frequency_reason
         rolling = _unavailable(f"TIME_MAPPING_UNAVAILABLE:{why}" if mapping is None else why, assumptions=assumptions)
         calendar = _unavailable(f"TIME_MAPPING_UNAVAILABLE:{why}" if mapping is None else why)
+    benchmark = _benchmark_section(benchmark_input, mapping, frequency, dates, returns, assumptions, mapping_reason)
     sections = {"drawdown": drawdown["state"], "rolling": rolling["state"], "calendar": calendar["state"]}
+    if benchmark_input is not None:
+        sections["benchmark"] = benchmark["state"]
+    with_benchmark = benchmark_input is not None
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION_V1,
         "state": "AVAILABLE" if any(state == "AVAILABLE" for state in sections.values()) else "UNAVAILABLE",
@@ -400,8 +543,9 @@ def build_performance_view_v1(
             "input_quantum": _text(INPUT_QUANTUM_V1), "max_input_quantization_error": _text(worst),
         },
         "time_mapping": time_mapping, "sections": sections, "drawdown": drawdown, "rolling": rolling,
-        "calendar": calendar, "benchmark": _unavailable(NO_BENCHMARK_REASON_V1, exposed_metrics=[]),
-        "assumptions": list(ASSUMPTIONS_V1), "definitions": dict(DEFINITIONS_V1), "limitations": list(LIMITATIONS_V1),
+        "calendar": calendar, "benchmark": benchmark,
+        "assumptions": _assumptions(with_benchmark), "definitions": _definitions(with_benchmark),
+        "limitations": _limitations(with_benchmark),
     }
     payload["content_hash"] = identity_hash_v1(payload)
     return payload

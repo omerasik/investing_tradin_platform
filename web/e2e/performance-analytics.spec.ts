@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  EXPLORER_EXPERIMENT, EXPLORER_EXPERIMENT_NO_LEDGER, EXPLORER_EXPERIMENT_NO_TIMES, startStubApi, type StubApi,
+  EXPLORER_EXPERIMENT, EXPLORER_EXPERIMENT_BENCHMARK, EXPLORER_EXPERIMENT_BENCHMARK_MISALIGNED, EXPLORER_EXPERIMENT_NO_LEDGER, EXPLORER_EXPERIMENT_NO_TIMES, startStubApi, type StubApi,
 } from "./support/review-stub-api";
 
 // Performance Analytics inside the Trade Explorer against the stub of the protected API. The fixtures are real
@@ -140,6 +140,49 @@ test("benchmark-relative metrics are explicitly unavailable and definitions are 
   await expect(page.getByTestId("def-rolling_sharpe")).toContainText("per-period risk-free rate");
 });
 
+test("a declared, verified benchmark shows the aligned chart and every relative statistic with the server's exact text", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/backtests/${EXPLORER_EXPERIMENT_BENCHMARK}/trades?${RUN}`);
+  const bench = FIXTURE["bench-30-365-0.0001"].benchmark;
+  await expect(page.getByTestId("benchmark-available")).toBeVisible();
+  await expect(page.getByTestId("performance-status").locator('[data-status="AVAILABLE"]')).toHaveCount(4);
+  await expect(page.getByTestId("benchmark-identity")).toContainText("Fictional benchmark");
+  await expect(page.getByTestId("benchmark-identity")).toContainText("exact timestamp");
+  await expect(page.getByTestId("benchmark-chart")).toBeVisible();
+  const last = bench.chart.points[bench.chart.points.length - 1];
+  await expect(page.getByTestId("benchmark-legend")).toContainText(`bar ${last.bar_index}`);
+  for (const name of ["alpha_annualized", "beta", "correlation", "tracking_error", "information_ratio", "mean_active_return_annualized", "up_capture", "down_capture"]) {
+    const row = page.getByTestId(`benchmark-metric-${name}`);
+    await expect(row).toBeVisible();
+    const exact = bench.metrics[name].value;
+    if (exact !== null) await expect(row.locator(`[data-exact="${exact}"], [title="Exact: ${exact}"]`).first()).toBeVisible();
+  }
+  for (const name of ["strategy_total_return", "benchmark_total_return", "excess_total_return"]) {
+    await expect(page.getByTestId(`benchmark-metric-${name}`).locator("[data-exact]").first()).toHaveAttribute("data-exact", bench.metrics[name].value);
+  }
+  await page.locator("#benchmark-bar-slider").fill("3");
+  await expect(page.getByTestId("benchmark-legend")).toContainText(`Strategy`);
+  await expect(page.getByTestId("benchmark-legend")).toContainText("bar 3");
+});
+
+test("without declared periods per year the benchmark keeps its totals but reports no relative statistics", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/backtests/${EXPLORER_EXPERIMENT_BENCHMARK}/trades`);
+  await expect(page.getByTestId("benchmark-relative-reason")).toContainText("periods per year");
+  await expect(page.getByTestId("benchmark-relative-table")).toHaveCount(0);
+  await expect(page.getByTestId("benchmark-metric-excess_total_return")).toBeVisible();
+});
+
+test("a misaligned benchmark is refused: no chart, no metric, the reason is stated", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/backtests/${EXPLORER_EXPERIMENT_BENCHMARK_MISALIGNED}/trades?${RUN}`);
+  await expect(page.getByTestId("benchmark-reason")).toContainText("do not match the experiment's bars exactly");
+  await expect(page.getByTestId("benchmark-reason")).toContainText("Fictional benchmark");
+  await expect(page.getByTestId("benchmark-chart")).toHaveCount(0);
+  await expect(page.getByTestId("benchmark-relative-table")).toHaveCount(0);
+  await expect(page.getByTestId("benchmark-available")).toHaveCount(0);
+});
+
 test("without recoverable bar times calendar and rolling are unavailable, drawdown stays index-based", async ({ page }) => {
   await signIn(page);
   await page.goto(`/backtests/${EXPLORER_EXPERIMENT_NO_TIMES}/trades?${RUN}`);
@@ -173,6 +216,20 @@ test("an experiment without a ledger and an invalid or partial assumption set ar
 
 for (const theme of ["dark", "light"] as const) {
   for (const [name, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]] as const) {
+    test(`benchmark section is usable and accessible: ${theme} ${name}`, async ({ page, context, baseURL }) => {
+      await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
+      await page.setViewportSize({ width, height });
+      await signIn(page);
+      await page.goto(`/backtests/${EXPLORER_EXPERIMENT_BENCHMARK}/trades?${RUN}`);
+      await expect(page.getByTestId("benchmark-chart")).toBeVisible();
+      await expect(page.getByTestId("benchmark-relative-table")).toBeVisible();
+      await page.waitForTimeout(400);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, "no horizontal page overflow").toBeLessThanOrEqual(1);
+      await page.locator("#performance-benchmark").screenshot({ path: `${SCREENSHOTS}/benchmark-${theme}-${name}.png` });
+      await expectAccessible(page);
+    });
+
     test(`performance workspace is usable and accessible: ${theme} ${name}`, async ({ page, context, baseURL }) => {
       await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
       await page.setViewportSize({ width, height });
