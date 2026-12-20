@@ -152,7 +152,45 @@ class TimeMappingIsRecoveredNeverAssumed(unittest.TestCase):
         self.assertEqual(body["calendar"]["year_to_date"]["status"], "PARTIAL")
 
 
+class SubstitutedIntermediateTimestamps(unittest.TestCase):
+    def test_persisted_agreements_cannot_detect_a_substituted_intermediate_bar_time(self) -> None:
+        _body, ledger, _vector = view()
+        pinned = {t.entry_bar_index for t in ledger.trades} | {t.last_held_bar_index for t in ledger.trades}
+        pinned |= {0, ledger.bar_count - 1}
+        free = [i for i in range(ledger.bar_count) if i not in pinned]
+        self.assertTrue(free, "fixture needs a bar that no persisted timestamp pins")
+        substituted = list(TIMES)
+        substituted[free[0]] += timedelta(hours=1)
+        mapping, reason = recover_bar_times_v1(ledger, substituted)
+        # Necessary conditions hold, so this mapping alone is NOT identity: the sealed dataset binding must exclude it.
+        self.assertEqual(reason, "VERIFIED")
+        self.assertNotEqual(mapping.mapping_hash, recover_bar_times_v1(ledger, TIMES)[0].mapping_hash)
+
+    def test_an_unbound_sealed_identity_refuses_the_mapping_whatever_the_times_look_like(self) -> None:
+        reason = "SEALED_DATASET_CONTENT_HASH_DIFFERS_FROM_THE_EXPERIMENT_DATASET"
+        body, _, _ = view(sealed_identity_reason=reason)
+        self.assertEqual((body["time_mapping"]["state"], body["time_mapping"]["reason"]), ("UNAVAILABLE", reason))
+        self.assertEqual((body["rolling"]["state"], body["calendar"]["state"]), ("UNAVAILABLE", "UNAVAILABLE"))
+        self.assertEqual(body["drawdown"]["dates"], "BAR_INDEX_ONLY")
+        self.assertTrue(body["rolling"]["reason"].endswith(reason))
+        bound, _, _ = view()
+        self.assertEqual((bound["time_mapping"]["state"], bound["calendar"]["state"]), ("VERIFIED", "AVAILABLE"))
+
+
 class AssumptionsAreExplicit(unittest.TestCase):
+    def test_declared_assumptions_are_machine_labelled_apart_from_verified_properties(self) -> None:
+        for times in (TIMES, []):
+            body, _, _ = view(times)
+            echoed = body["rolling"]["assumptions"]
+            self.assertEqual((echoed["source"], echoed["verification"]),
+                             ("OPERATOR_DECLARED", "NOT_A_PROPERTY_OF_THE_SEALED_DATASET"))
+        verified, _, _ = view()
+        # the verified property (frequency) is reported by the time mapping, never inside the declared echo
+        self.assertEqual(verified["time_mapping"]["valuation_frequency"], "DAILY")
+        self.assertNotIn("valuation_frequency", verified["rolling"]["assumptions"])
+        missing, _ = parse_assumptions_v1(None, None, None)
+        self.assertEqual(missing["source"], "OPERATOR_DECLARED")
+
     def test_missing_assumptions_leave_rolling_unavailable_and_are_named(self) -> None:
         body, _, _ = view(window_length=None, risk_free_per_period=None)
         self.assertEqual(body["rolling"]["state"], "UNAVAILABLE")

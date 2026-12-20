@@ -171,7 +171,7 @@
     "value": "-0.27791974"
    }
   },
-  "content_hash": "2c34726a92030839ca094efdfd0506c4a3093a99d0cc7ed1a3e3272535d70338",
+  "content_hash": "7a0559a62bd757ee495a9725a8fb656ead4ad3484378bf8331ba9824ef11775f",
   "definitions": {
    "calendar_bucket": "Geometrically compounded return of the periods dated inside the calendar bucket.",
    "complete_partial": "COMPLETE: no missing period, calendar span inside the declared coverage and every calendar month observed. PARTIAL: the compounded value of what was observed, with its reasons. UNAVAILABLE: no value.",
@@ -252,6 +252,8 @@
    "assumptions": {
     "periods_per_year": 365,
     "risk_free_per_period": "0.0001",
+    "source": "OPERATOR_DECLARED",
+    "verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
     "window_length": 30
    },
    "calculation_version": "rolling-analytics-v1",
@@ -1076,7 +1078,7 @@
     "value": "-0.27791974"
    }
   },
-  "content_hash": "e14a9891ca5dd429f79f371f313c84b18502cefcfee2b0d92488bc6fcb7c3cbc",
+  "content_hash": "28979b513a2ce872e37c0d5a859adb35480d4a5b6a6bef495af8efa8dfdb8530",
   "definitions": {
    "calendar_bucket": "Geometrically compounded return of the periods dated inside the calendar bucket.",
    "complete_partial": "COMPLETE: no missing period, calendar span inside the declared coverage and every calendar month observed. PARTIAL: the compounded value of what was observed, with its reasons. UNAVAILABLE: no value.",
@@ -1157,6 +1159,8 @@
    "assumptions": {
     "periods_per_year": 365,
     "risk_free_per_period": "0",
+    "source": "OPERATOR_DECLARED",
+    "verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
     "window_length": 60
    },
    "calculation_version": "rolling-analytics-v1",
@@ -1441,7 +1445,7 @@
     "value": "-0.27791974"
    }
   },
-  "content_hash": "5ed28329ab1be0e3755b8271d7e645d682688ad67dd0ecc2c7d3d143ad320500",
+  "content_hash": "a2011e9ea03c15da49e13ab3734fbe80738e614b43bfd316620939c1c11a37f1",
   "definitions": {
    "calendar_bucket": "Geometrically compounded return of the periods dated inside the calendar bucket.",
    "complete_partial": "COMPLETE: no missing period, calendar span inside the declared coverage and every calendar month observed. PARTIAL: the compounded value of what was observed, with its reasons. UNAVAILABLE: no value.",
@@ -1522,6 +1526,8 @@
    "assumptions": {
     "periods_per_year": null,
     "risk_free_per_period": null,
+    "source": "OPERATOR_DECLARED",
+    "verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
     "window_length": null
    },
    "reason": "ASSUMPTIONS_NOT_SUPPLIED:window_length,periods_per_year,risk_free_per_period",
@@ -1565,7 +1571,7 @@
    "reason": "TIME_MAPPING_UNAVAILABLE:NO_SEALED_DATASET_BAR_TIMES_FOR_THIS_EXPERIMENT",
    "state": "UNAVAILABLE"
   },
-  "content_hash": "d7bf21fec1f71f8411d52d0eda40c0aeee3f6bc9c6ece7a1072ecfdb3c89b00a",
+  "content_hash": "efe6c19248a90a4120078692a4a74ff6262fbef8eaed10cd761493ff8a282cc8",
   "definitions": {
    "calendar_bucket": "Geometrically compounded return of the periods dated inside the calendar bucket.",
    "complete_partial": "COMPLETE: no missing period, calendar span inside the declared coverage and every calendar month observed. PARTIAL: the compounded value of what was observed, with its reasons. UNAVAILABLE: no value.",
@@ -1646,6 +1652,8 @@
    "assumptions": {
     "periods_per_year": 365,
     "risk_free_per_period": "0.0001",
+    "source": "OPERATOR_DECLARED",
+    "verification": "NOT_A_PROPERTY_OF_THE_SEALED_DATASET",
     "window_length": 30
    },
    "reason": "TIME_MAPPING_UNAVAILABLE:NO_SEALED_DATASET_BAR_TIMES_FOR_THIS_EXPERIMENT",
