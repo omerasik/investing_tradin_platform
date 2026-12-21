@@ -4,7 +4,7 @@
   "asset_class": "EQUITY",
   "calculation_version": "sec-fundamentals-ratios-v1",
   "concept_map_version": "us-gaap-concept-map-v1",
-  "content_hash": "e4fccd5e451e5d05e307946d49768d3f106269a01536a38010301cdcfafb2501",
+  "content_hash": "b848c463158f1195b790d442c46a108695e9d56722a5fde6a4a74a8d04845cb7",
   "coverage": {
    "fact_count": 49,
    "filing_count": 3,
@@ -1318,6 +1318,10 @@
      ],
      "restated": false,
      "set_hash": "38df7cf8cb750721f9da4fdd67636c4f67e65b8628d06f41cbfe6440f2bbaaa3",
+     "valuation_binding": {
+      "reason": "NO_MARKET_EVIDENCE",
+      "state": "UNAVAILABLE"
+     },
      "visible_revisions": [
       {
        "filing_id": "FICT-2024",
@@ -2365,6 +2369,10 @@
      ],
      "restated": false,
      "set_hash": "6b7167c01d4fd8a8447b70357d74bb79da08ac6bd282cc2e18407e5342b52ece",
+     "valuation_binding": {
+      "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
+      "state": "UNAVAILABLE"
+     },
      "visible_revisions": [
       {
        "filing_id": "FICT-2023",
@@ -2996,6 +3004,10 @@
      ],
      "restated": false,
      "set_hash": "1bf0d50d8aec15079bbbbc62d167dc80c530e721d04c336a3e39164a1b6b859f",
+     "valuation_binding": {
+      "reason": "NO_MARKET_EVIDENCE",
+      "state": "UNAVAILABLE"
+     },
      "visible_revisions": [
       {
        "filing_id": "FICT-Q1-2025",
@@ -3055,7 +3067,7 @@
   "asset_class": "EQUITY",
   "calculation_version": "sec-fundamentals-ratios-v1",
   "concept_map_version": "us-gaap-concept-map-v1",
-  "content_hash": "facec18344cf2f5decef9a2898fcbaafa0019b10420801c6dcb8c08888361ce7",
+  "content_hash": "f834138259bab9a28e2fd4f3eec3806b59e1f014b57efe071d1d840ab59abdd9",
   "coverage": {
    "fact_count": 74,
    "filing_count": 5,
@@ -4413,6 +4425,10 @@
      ],
      "restated": false,
      "set_hash": "dba4109fd164b2d36a540b5573c3d13141f0884eaa86e432be257168284a09dc",
+     "valuation_binding": {
+      "reason": "NO_MARKET_EVIDENCE",
+      "state": "UNAVAILABLE"
+     },
      "visible_revisions": [
       {
        "filing_id": "FICT-2025",
@@ -5473,6 +5489,10 @@
      ],
      "restated": true,
      "set_hash": "5fbee08e0128aabb533a041c55fd18a3c9ec1c466ff033fd221d81eec8ea510c",
+     "valuation_binding": {
+      "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
+      "state": "UNAVAILABLE"
+     },
      "visible_revisions": [
       {
        "filing_id": "FICT-2024",
@@ -6526,6 +6546,10 @@
      ],
      "restated": false,
      "set_hash": "8ceba1c8f2da7a80326a5dde68bdcb596ba3d91107cd443fdd25bb3d0c83cdde",
+     "valuation_binding": {
+      "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
+      "state": "UNAVAILABLE"
+     },
      "visible_revisions": [
       {
        "filing_id": "FICT-2023",
@@ -7157,6 +7181,10 @@
      ],
      "restated": false,
      "set_hash": "1086ba82ccae69ae40d80596ab661f40c87d93ed1cf06d274f0c9252e4c60dcc",
+     "valuation_binding": {
+      "reason": "NO_MARKET_EVIDENCE",
+      "state": "UNAVAILABLE"
+     },
      "visible_revisions": [
       {
        "filing_id": "FICT-Q1-2025",
@@ -7693,6 +7721,4209 @@
   "schema_version": "fundamentals-workspace-view-v1",
   "state": "UNAVAILABLE",
   "symbol": "FIXBTC",
+  "synthetic_demo": false,
+  "truncated": {
+   "filings": false,
+   "periods": false
+  }
+ },
+ "priced": {
+  "as_of": "2026-06-01T00:00:00+00:00",
+  "asset_class": "EQUITY",
+  "calculation_version": "sec-fundamentals-ratios-v1",
+  "concept_map_version": "us-gaap-concept-map-v1",
+  "content_hash": "119c061db8e60d265f3cdbd1d5ffc9972480ce2b6d5933ea69fef5847dd67ef9",
+  "coverage": {
+   "fact_count": 74,
+   "filing_count": 5,
+   "first_period_end": "2023-12-31",
+   "forms": {
+    "10-K": 3,
+    "10-K/A": 1,
+    "10-Q": 1
+   },
+   "last_period_end": "2025-12-31",
+   "latest_ingested_at": "2026-02-20T15:30:00+00:00",
+   "latest_research_available_at": "2026-02-20T14:30:00+00:00",
+   "providers": [
+    "fixture-provider/terms-v1"
+   ],
+   "source_classes": [
+    "NOT_DECLARED_REAL_SOURCE"
+   ],
+   "unsupported_forms": []
+  },
+  "definitions": {
+   "current_ratio": {
+    "annual_only": false,
+    "formula": "current_assets / current_liabilities; liabilities > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "eps_diluted_reported": {
+    "annual_only": false,
+    "formula": "diluted EPS as reported by the filer",
+    "needs_market": false,
+    "notes": [],
+    "origin": "PUBLISHED"
+   },
+   "ev_ebitda_annual": {
+    "annual_only": true,
+    "formula": "(price*shares + total_debt + minority_interest + preferred_equity - cash) / (fiscal-year operating_income + D&A); total_debt = long_term_debt + short_term_borrowings + finance_lease_liability; every component must be reported; EV and EBITDA > 0",
+    "needs_market": true,
+    "notes": [
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+     "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+     "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+     "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+     "OTHER_DEBT_TAGS_NOT_COVERED",
+     "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+     "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS"
+    ],
+    "origin": "CALCULATED"
+   },
+   "free_cash_flow": {
+    "annual_only": false,
+    "formula": "operating_cash_flow - capex; capex reported as non-negative outflow",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "gross_margin": {
+    "annual_only": false,
+    "formula": "gross_profit / revenue; revenue > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "interest_coverage": {
+    "annual_only": false,
+    "formula": "operating_income / interest_expense; interest expense > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "long_term_debt_to_equity": {
+    "annual_only": false,
+    "formula": "long_term_debt (incl. current maturities) / stockholders equity; equity > 0",
+    "needs_market": false,
+    "notes": [
+     "DEBT_COVERAGE_INCOMPLETE_LONG_TERM_DEBT_ONLY_NOT_TOTAL_DEBT"
+    ],
+    "origin": "CALCULATED"
+   },
+   "net_income_growth_yoy": {
+    "annual_only": false,
+    "formula": "net_income_t / net_income_(t-1y) - 1; prior net income must be > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "net_income_per_basic_share_calculated": {
+    "annual_only": false,
+    "formula": "net_income / weighted average basic shares; shares > 0. Not reported EPS: income available to common shareholders is not established",
+    "needs_market": false,
+    "notes": [
+     "NOT_REPORTED_EPS",
+     "INCOME_AVAILABLE_TO_COMMON_NOT_ESTABLISHED"
+    ],
+    "origin": "CALCULATED"
+   },
+   "net_margin": {
+    "annual_only": false,
+    "formula": "net_income / revenue; revenue > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "operating_cash_flow": {
+    "annual_only": false,
+    "formula": "net cash provided by operating activities, as reported",
+    "needs_market": false,
+    "notes": [],
+    "origin": "PUBLISHED"
+   },
+   "operating_margin": {
+    "annual_only": false,
+    "formula": "operating_income / revenue; revenue > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "pb_annual": {
+    "annual_only": true,
+    "formula": "price * shares_outstanding / ending stockholders equity; equity > 0",
+    "needs_market": true,
+    "notes": [
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+    ],
+    "origin": "CALCULATED"
+   },
+   "pe_annual": {
+    "annual_only": true,
+    "formula": "price / reported diluted EPS (fiscal year); EPS > 0; admitted point-in-time price",
+    "needs_market": true,
+    "notes": [
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+    ],
+    "origin": "CALCULATED"
+   },
+   "ps_annual": {
+    "annual_only": true,
+    "formula": "price * shares_outstanding / fiscal-year revenue; revenue > 0",
+    "needs_market": true,
+    "notes": [
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+    ],
+    "origin": "CALCULATED"
+   },
+   "quick_ratio": {
+    "annual_only": false,
+    "formula": "(cash + short_term_investments + receivables) / current_liabilities; liabilities > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "revenue_growth_yoy": {
+    "annual_only": false,
+    "formula": "revenue_t / revenue_(t-1y) - 1; prior revenue must be > 0",
+    "needs_market": false,
+    "notes": [],
+    "origin": "CALCULATED"
+   },
+   "roe_annual_ending_equity": {
+    "annual_only": true,
+    "formula": "net_income / ending stockholders equity; equity > 0 (annual only)",
+    "needs_market": false,
+    "notes": [
+     "ENDING_BALANCE_NOT_AVERAGE"
+    ],
+    "origin": "CALCULATED"
+   },
+   "roic_annual_ending_capital": {
+    "annual_only": true,
+    "formula": "operating_income*(1 - income_tax/pretax_income) / (total_debt + equity - cash); total_debt = long_term_debt + short_term_borrowings + finance_lease_liability (all reported); pretax > 0, 0 <= tax rate <= 1, invested capital > 0 (annual only)",
+    "needs_market": false,
+    "notes": [
+     "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+     "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+     "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+     "OTHER_DEBT_TAGS_NOT_COVERED",
+     "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+     "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+     "ENDING_BALANCE_NOT_AVERAGE"
+    ],
+    "origin": "CALCULATED"
+   }
+  },
+  "evidence_classification": "FIXTURE_OR_UNVERIFIED",
+  "filings": [
+   {
+    "accepted_at": "2026-02-20T14:00:00+00:00",
+    "authorization_reference": "auth://fixture",
+    "availability_policy_version": "fixture-policy-v1",
+    "fact_count": 24,
+    "filing_at": "2026-02-20T13:30:00+00:00",
+    "filing_id": "FICT-2025",
+    "fiscal_period": "FY",
+    "fiscal_year": 2025,
+    "form_type": "10-K",
+    "ingested_at": "2026-02-20T15:30:00+00:00",
+    "period_end": "2025-12-31",
+    "period_start": "2025-01-01",
+    "provenance_uri": "fixture://synthetic",
+    "provider": "fixture-provider",
+    "raw_payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "research_available_at": "2026-02-20T14:30:00+00:00",
+    "revision": 0,
+    "source_class": "NOT_DECLARED_REAL_SOURCE",
+    "terms_version": "terms-v1"
+   },
+   {
+    "accepted_at": "2025-09-01T13:30:00+00:00",
+    "authorization_reference": "auth://fixture",
+    "availability_policy_version": "fixture-policy-v1",
+    "fact_count": 1,
+    "filing_at": "2025-09-01T13:00:00+00:00",
+    "filing_id": "FICT-2024-A",
+    "fiscal_period": "FY",
+    "fiscal_year": 2024,
+    "form_type": "10-K/A",
+    "ingested_at": "2025-09-01T15:00:00+00:00",
+    "period_end": "2024-12-31",
+    "period_start": "2024-01-01",
+    "provenance_uri": "fixture://synthetic",
+    "provider": "fixture-provider",
+    "raw_payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "research_available_at": "2025-09-01T14:00:00+00:00",
+    "revision": 1,
+    "source_class": "NOT_DECLARED_REAL_SOURCE",
+    "terms_version": "terms-v1"
+   },
+   {
+    "accepted_at": "2025-05-04T23:30:00+00:00",
+    "authorization_reference": "auth://fixture",
+    "availability_policy_version": "fixture-policy-v1",
+    "fact_count": 1,
+    "filing_at": "2025-05-04T23:00:00+00:00",
+    "filing_id": "FICT-Q1-2025",
+    "fiscal_period": "Q1",
+    "fiscal_year": 2025,
+    "form_type": "10-Q",
+    "ingested_at": "2025-05-05T01:00:00+00:00",
+    "period_end": "2025-03-31",
+    "period_start": "2025-01-01",
+    "provenance_uri": "fixture://synthetic",
+    "provider": "fixture-provider",
+    "raw_payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "research_available_at": "2025-05-05T00:00:00+00:00",
+    "revision": 0,
+    "source_class": "NOT_DECLARED_REAL_SOURCE",
+    "terms_version": "terms-v1"
+   },
+   {
+    "accepted_at": "2025-02-20T14:00:00+00:00",
+    "authorization_reference": "auth://fixture",
+    "availability_policy_version": "fixture-policy-v1",
+    "fact_count": 24,
+    "filing_at": "2025-02-20T13:30:00+00:00",
+    "filing_id": "FICT-2024",
+    "fiscal_period": "FY",
+    "fiscal_year": 2024,
+    "form_type": "10-K",
+    "ingested_at": "2025-02-20T15:30:00+00:00",
+    "period_end": "2024-12-31",
+    "period_start": "2024-01-01",
+    "provenance_uri": "fixture://synthetic",
+    "provider": "fixture-provider",
+    "raw_payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "research_available_at": "2025-02-20T14:30:00+00:00",
+    "revision": 0,
+    "source_class": "NOT_DECLARED_REAL_SOURCE",
+    "terms_version": "terms-v1"
+   },
+   {
+    "accepted_at": "2024-02-20T14:00:00+00:00",
+    "authorization_reference": "auth://fixture",
+    "availability_policy_version": "fixture-policy-v1",
+    "fact_count": 24,
+    "filing_at": "2024-02-20T13:30:00+00:00",
+    "filing_id": "FICT-2023",
+    "fiscal_period": "FY",
+    "fiscal_year": 2023,
+    "form_type": "10-K",
+    "ingested_at": "2024-02-20T15:30:00+00:00",
+    "period_end": "2023-12-31",
+    "period_start": "2023-01-01",
+    "provenance_uri": "fixture://synthetic",
+    "provider": "fixture-provider",
+    "raw_payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "research_available_at": "2024-02-20T14:30:00+00:00",
+    "revision": 0,
+    "source_class": "NOT_DECLARED_REAL_SOURCE",
+    "terms_version": "terms-v1"
+   }
+  ],
+  "instrument_id": "US:XNAS:FICTPX",
+  "limitations": [
+   "SOURCE_CLASS_IS_DECLARED_METADATA_ONLY_PAYLOAD_HASH_AND_URI_STORED_NOT_THE_RAW_PAYLOAD",
+   "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+   "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT",
+   "ONLY_ANNUAL_10_K_AND_QUARTERLY_10_Q_PERIODS_ARE_PRESENTED",
+   "NO_TTM_OR_YEAR_TO_DATE_DIFFERENCING",
+   "COMPANY_PROFILE_SECTOR_DESCRIPTION_AND_MARKET_CAPITALISATION_ARE_NOT_ADMITTED_EVIDENCE",
+   "VALUATION_RATIOS_REQUIRE_VERIFIED_MARKET_EVIDENCE_NOT_WIRED_TO_THIS_VIEW",
+   "RESEARCH_EVIDENCE_ONLY_NOT_EXECUTABLE_AUTHORITY"
+  ],
+  "market": {
+   "adjustment": "RAW",
+   "assumptions": [
+    "Price is the latest completed RAW (unadjusted) daily close visible at as_of; no later bar or revision is used.",
+    "It values only the most recent reporting period of each class; older periods stay unavailable.",
+    "P/E divides by the filing's reported diluted EPS; no share count is derived or substituted.",
+    "P/S, P/B and EV/EBITDA need shares outstanding and every EV component from filings; each missing input keeps the ratio unavailable.",
+    "A split after the reporting period, or a price dated before it, refuses the valuation.",
+    "Currency is the provider's published price currency and must equal the filing currency of every input."
+   ],
+   "bar_open_at": "2026-05-27T21:00:00+00:00",
+   "content_sha256": "e380ec47854d7705c92d256a7143b6cde4718ac7b60a92297bc04cb5ed713b82",
+   "currency": "USD",
+   "ingested_at": "2026-05-28T22:00:00+00:00",
+   "max_staleness_days": 7,
+   "observed_at": "2026-05-27T21:00:00+00:00",
+   "policy_version": "market-admission-policy-v1",
+   "price": "25.500000000000",
+   "price_basis": "COMPLETED_DAILY_CLOSE_RAW",
+   "raw_payload_sha256": "bd3025b22736c199e623c6d62099fc0ae09b3e398f0c35f1e8b29603b95f03f1",
+   "reason": null,
+   "selection_hash": "214e6b2d552a3502123de0b7fd5fcf9681a000cfa8fb4d362dfd51e4769dff20",
+   "source": {
+    "authorization_reference": "auth://fixture",
+    "capability_hash": "dd38ba1d537db695c5423de7051555742ba990ac862a40ec70b8717a94bd54ae",
+    "dataset": "daily-bars",
+    "dataset_version": "ds-1",
+    "exchange": "XNAS",
+    "provenance_uri": "fixture://synthetic",
+    "provider": "fictional-provider",
+    "terms_version": "terms-v1"
+   },
+   "split_event_dates": [],
+   "state": "AVAILABLE"
+  },
+  "periods": {
+   "annual": [
+    {
+     "available_ratio_count": 19,
+     "currencies": [
+      "USD"
+     ],
+     "duration_class": "ANNUAL",
+     "evidence_tier": "T1_RETROSPECTIVE",
+     "fiscal_period": "FY",
+     "fiscal_year": 2025,
+     "line_items": [
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "Revenues"
+       ],
+       "concept": "us-gaap:Revenues",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "REVENUE",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "3000"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "GrossProfit"
+       ],
+       "concept": "us-gaap:GrossProfit",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "GROSS_PROFIT",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "1200"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "OperatingIncomeLoss"
+       ],
+       "concept": "us-gaap:OperatingIncomeLoss",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "OPERATING_INCOME",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "600"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "NetIncomeLoss"
+       ],
+       "concept": "us-gaap:NetIncomeLoss",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "NET_INCOME",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "360"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+       ],
+       "concept": "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "PRETAX_INCOME",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "480"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "IncomeTaxExpenseBenefit"
+       ],
+       "concept": "us-gaap:IncomeTaxExpenseBenefit",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "INCOME_TAX_EXPENSE",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "120"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "InterestExpense"
+       ],
+       "concept": "us-gaap:InterestExpense",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "INTEREST_EXPENSE",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "60"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "DepreciationDepletionAndAmortization"
+       ],
+       "concept": "us-gaap:DepreciationDepletionAndAmortization",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "DEPRECIATION_AMORTIZATION",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "150"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "NetCashProvidedByUsedInOperatingActivities"
+       ],
+       "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "OPERATING_CASH_FLOW",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "540"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "PaymentsToAcquirePropertyPlantAndEquipment"
+       ],
+       "concept": "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "CAPEX",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "180"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "EarningsPerShareDiluted"
+       ],
+       "concept": "us-gaap:EarningsPerShareDiluted",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "EPS_DILUTED",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD/shares",
+       "value": "1.20"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfSharesOutstandingBasic"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_BASIC",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "100"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "AssetsCurrent"
+       ],
+       "concept": "us-gaap:AssetsCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "CURRENT_ASSETS",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "1500"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "LiabilitiesCurrent"
+       ],
+       "concept": "us-gaap:LiabilitiesCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "CURRENT_LIABILITIES",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "750"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "CashAndCashEquivalentsAtCarryingValue"
+       ],
+       "concept": "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "CASH",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "300"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "ShortTermInvestments"
+       ],
+       "concept": "us-gaap:ShortTermInvestments",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "SHORT_TERM_INVESTMENTS",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "150"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "AccountsReceivableNetCurrent"
+       ],
+       "concept": "us-gaap:AccountsReceivableNetCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "RECEIVABLES",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "225"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "LongTermDebt"
+       ],
+       "concept": "us-gaap:LongTermDebt",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "LONG_TERM_DEBT",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "900"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "ShortTermBorrowings"
+       ],
+       "concept": "us-gaap:ShortTermBorrowings",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "SHORT_TERM_BORROWINGS",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "60"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "FinanceLeaseLiability"
+       ],
+       "concept": "us-gaap:FinanceLeaseLiability",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "FINANCE_LEASE_LIABILITY",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "30"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "StockholdersEquity"
+       ],
+       "concept": "us-gaap:StockholdersEquity",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "EQUITY",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "1800"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "MinorityInterest"
+       ],
+       "concept": "us-gaap:MinorityInterest",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "MINORITY_INTEREST",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "0"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "PreferredStockValue"
+       ],
+       "concept": "us-gaap:PreferredStockValue",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "PREFERRED_EQUITY",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "0"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "EntityCommonStockSharesOutstanding"
+       ],
+       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "SHARES_OUTSTANDING",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "OTHER",
+       "unit": "shares",
+       "value": "100"
+      }
+     ],
+     "period_end": "2025-12-31",
+     "period_start": "2025-01-01",
+     "ratios": [
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024-A#1",
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AMENDED_OR_REVISED_FILING_USED",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "revenue_growth_yoy",
+       "reasons": [],
+       "result_hash": "cb7779c3ba2887f35195804d260905166eab8a08511baab4f911d796b8e5a8b8",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.42857143"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0",
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_growth_yoy",
+       "reasons": [],
+       "result_hash": "00ddefb3bba1bdd74cef9b07c883dea45d15d2802b3fd42b64beab5e4454f834",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.50000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "gross_margin",
+       "reasons": [],
+       "result_hash": "f453d72bbe3e28c2d0a157ce7936c41b38ad240d4b17995cb573b07d2c11fd41",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.40000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "operating_margin",
+       "reasons": [],
+       "result_hash": "f438553333b3d7ff076d5c432ef56759198f7fb2130464132672e8f52fcf1fd3",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_margin",
+       "reasons": [],
+       "result_hash": "6ea523f37a3dcfe381f04b02a677e7e11fde2b4022bb03ce01ac596cdbf508b3",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.12000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roe_annual_ending_equity",
+       "reasons": [],
+       "result_hash": "0c24b727272a6835b4bac060a64b08a693c20ba6f055d6ec0d8ae7b7fa5fa28f",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roic_annual_ending_capital",
+       "reasons": [],
+       "result_hash": "6f744946853dda49e9671f0d1e8e00635ef5c7f59785fee0e5adbb75b072a317",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.18072289"
+      },
+      {
+       "currency": "USD",
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "operating_cash_flow",
+       "reasons": [],
+       "result_hash": "3879c056bc2c0b5abc0cfb361617709da1fd57ccea431fd30d16d045b53bb962",
+       "state": "AVAILABLE",
+       "unit": "currency",
+       "value": "540.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "free_cash_flow",
+       "reasons": [],
+       "result_hash": "0f0a6987119f5ee289d70ea03ff7de286e0893036137cc75e909be14bd26eec3",
+       "state": "AVAILABLE",
+       "unit": "currency",
+       "value": "360.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "current_ratio",
+       "reasons": [],
+       "result_hash": "1920730b5f11c751cc1fff76e9a2d99a419ae02961195ea29163de4a8d5d4749",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "2.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "quick_ratio",
+       "reasons": [],
+       "result_hash": "9de181703db270fe129f6bb726e66557e2b93a61419db924abb0e2c64cdc84bb",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.90000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "DEBT_COVERAGE_INCOMPLETE_LONG_TERM_DEBT_ONLY_NOT_TOTAL_DEBT",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "long_term_debt_to_equity",
+       "reasons": [],
+       "result_hash": "21384d0e4b0fefbc942d94ea82d270fd89c7ef9fc982bd578e260a51a27bf048",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.50000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "interest_coverage",
+       "reasons": [],
+       "result_hash": "0f9ad0ebbf6756b8b912b5f0d6a854cdba3055d768d67b32389b2c7c9f8c8076",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "10.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "eps_diluted_reported",
+       "reasons": [],
+       "result_hash": "64d21074da8071992b017639dad505b162647760be4f7719df9a8e7de0c5aa26",
+       "state": "AVAILABLE",
+       "unit": "currency_per_share",
+       "value": "1.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INCOME_AVAILABLE_TO_COMMON_NOT_ESTABLISHED",
+        "NOT_REPORTED_EPS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_per_basic_share_calculated",
+       "reasons": [],
+       "result_hash": "caff0f80a55c44afab5ef87630407b02fd6d19bdf33649e1b8bfdd9aa071e3ec",
+       "state": "AVAILABLE",
+       "unit": "currency_per_share",
+       "value": "3.60000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pe_annual",
+       "reasons": [],
+       "result_hash": "0f6f6666894bfd833dfd6d12411cd12cb10850b3733f05a6dd01d1dcc3240060",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "21.25000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ps_annual",
+       "reasons": [],
+       "result_hash": "8ed78a837122375c910c4d6e3cbd1b35dba5abbb0d82d04e0182e11ae39596ef",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.85000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pb_annual",
+       "reasons": [],
+       "result_hash": "e11098d8c4ff30efe153c27db83dd6af536d7d8b83c35d5be9cc7c0cfd41c0ad",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "1.41666667"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2025#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ev_ebitda_annual",
+       "reasons": [],
+       "result_hash": "c2b39b99941348cf2ba2bb04bdd13b53dfe5356210d73eed468788a101a2abcc",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "4.32000000"
+      }
+     ],
+     "restated": false,
+     "set_hash": "7a9a25f188dda23101732b5ade70e931eae03e75e3ddf3d7cecfcc5e7bdae460",
+     "valuation_binding": {
+      "reason": null,
+      "state": "BOUND"
+     },
+     "visible_revisions": [
+      {
+       "filing_id": "FICT-2025",
+       "form_type": "10-K",
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0
+      }
+     ]
+    },
+    {
+     "available_ratio_count": 15,
+     "currencies": [
+      "USD"
+     ],
+     "duration_class": "ANNUAL",
+     "evidence_tier": "T1_RETROSPECTIVE",
+     "fiscal_period": "FY",
+     "fiscal_year": 2024,
+     "line_items": [
+      {
+       "accepted_at": "2025-09-01T13:30:00+00:00",
+       "agreeing_concepts": [
+        "Revenues"
+       ],
+       "concept": "us-gaap:Revenues",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024-A",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K/A",
+       "ingested_at": "2025-09-01T15:00:00+00:00",
+       "line_item": "REVENUE",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-09-01T14:00:00+00:00",
+       "revision": 1,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "2100"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "GrossProfit"
+       ],
+       "concept": "us-gaap:GrossProfit",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "GROSS_PROFIT",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "800"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "OperatingIncomeLoss"
+       ],
+       "concept": "us-gaap:OperatingIncomeLoss",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "OPERATING_INCOME",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "400"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "NetIncomeLoss"
+       ],
+       "concept": "us-gaap:NetIncomeLoss",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "NET_INCOME",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "240"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+       ],
+       "concept": "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "PRETAX_INCOME",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "320"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "IncomeTaxExpenseBenefit"
+       ],
+       "concept": "us-gaap:IncomeTaxExpenseBenefit",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "INCOME_TAX_EXPENSE",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "80"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "InterestExpense"
+       ],
+       "concept": "us-gaap:InterestExpense",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "INTEREST_EXPENSE",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "40"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "DepreciationDepletionAndAmortization"
+       ],
+       "concept": "us-gaap:DepreciationDepletionAndAmortization",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "DEPRECIATION_AMORTIZATION",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "100"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "NetCashProvidedByUsedInOperatingActivities"
+       ],
+       "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "OPERATING_CASH_FLOW",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "360"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "PaymentsToAcquirePropertyPlantAndEquipment"
+       ],
+       "concept": "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "CAPEX",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "120"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "EarningsPerShareDiluted"
+       ],
+       "concept": "us-gaap:EarningsPerShareDiluted",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "EPS_DILUTED",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD/shares",
+       "value": "1.20"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfSharesOutstandingBasic"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_BASIC",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "100"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "AssetsCurrent"
+       ],
+       "concept": "us-gaap:AssetsCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "CURRENT_ASSETS",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "1000"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "LiabilitiesCurrent"
+       ],
+       "concept": "us-gaap:LiabilitiesCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "CURRENT_LIABILITIES",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "500"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "CashAndCashEquivalentsAtCarryingValue"
+       ],
+       "concept": "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "CASH",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "200"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "ShortTermInvestments"
+       ],
+       "concept": "us-gaap:ShortTermInvestments",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "SHORT_TERM_INVESTMENTS",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "100"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "AccountsReceivableNetCurrent"
+       ],
+       "concept": "us-gaap:AccountsReceivableNetCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "RECEIVABLES",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "150"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "LongTermDebt"
+       ],
+       "concept": "us-gaap:LongTermDebt",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "LONG_TERM_DEBT",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "600"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "ShortTermBorrowings"
+       ],
+       "concept": "us-gaap:ShortTermBorrowings",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "SHORT_TERM_BORROWINGS",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "40"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "FinanceLeaseLiability"
+       ],
+       "concept": "us-gaap:FinanceLeaseLiability",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "FINANCE_LEASE_LIABILITY",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "20"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "StockholdersEquity"
+       ],
+       "concept": "us-gaap:StockholdersEquity",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "EQUITY",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "1200"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "MinorityInterest"
+       ],
+       "concept": "us-gaap:MinorityInterest",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "MINORITY_INTEREST",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "0"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "PreferredStockValue"
+       ],
+       "concept": "us-gaap:PreferredStockValue",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "PREFERRED_EQUITY",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "0"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "EntityCommonStockSharesOutstanding"
+       ],
+       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "SHARES_OUTSTANDING",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "OTHER",
+       "unit": "shares",
+       "value": "100"
+      }
+     ],
+     "period_end": "2024-12-31",
+     "period_start": "2024-01-01",
+     "ratios": [
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0",
+        "FICT-2024-A#1"
+       ],
+       "limitations": [
+        "AMENDED_OR_REVISED_FILING_USED",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "revenue_growth_yoy",
+       "reasons": [],
+       "result_hash": "f9132968b8bb877b764ce900dcd84c78954a13baddcf607bef99657cb4cef87b",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "1.10000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0",
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_growth_yoy",
+       "reasons": [],
+       "result_hash": "eb7c92d360fc0c93705233b60b33c92aee97c8cf55496c8a1e7fd80c6273a45d",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "1.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0",
+        "FICT-2024-A#1"
+       ],
+       "limitations": [
+        "AMENDED_OR_REVISED_FILING_USED",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "gross_margin",
+       "reasons": [],
+       "result_hash": "8e2ff28691417455e9edc8e7723f5660710d2df846bc3681e6272b1262b2160e",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.38095238"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0",
+        "FICT-2024-A#1"
+       ],
+       "limitations": [
+        "AMENDED_OR_REVISED_FILING_USED",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "operating_margin",
+       "reasons": [],
+       "result_hash": "a625bad6990bc17d8b4d3e241dddd9d9ef0c0e9a20786d13f97276ed128a688d",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.19047619"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0",
+        "FICT-2024-A#1"
+       ],
+       "limitations": [
+        "AMENDED_OR_REVISED_FILING_USED",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_margin",
+       "reasons": [],
+       "result_hash": "34b78ff95ec0978cfbee15820599c3b91494a60e9c407f885c9d337ef68b6633",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.11428571"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roe_annual_ending_equity",
+       "reasons": [],
+       "result_hash": "5046ce10347fa62c724261d5c03e8c0db936c418ee9bc4d4e980adc7eb2b3900",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roic_annual_ending_capital",
+       "reasons": [],
+       "result_hash": "3be32d0f165b953fdeb7c00825dd4be13eb159382aebb54c38ca26191e31fed6",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.18072289"
+      },
+      {
+       "currency": "USD",
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "operating_cash_flow",
+       "reasons": [],
+       "result_hash": "2d8e5ae1c28fc4ea79bb07b82bc56e874aaafd5eb08251f0e27ee0b1b85f8579",
+       "state": "AVAILABLE",
+       "unit": "currency",
+       "value": "360.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "free_cash_flow",
+       "reasons": [],
+       "result_hash": "bdca3bfc2f4c4cc73b0d895005162d7ab6f8c256bdbdd6419174110916a1f001",
+       "state": "AVAILABLE",
+       "unit": "currency",
+       "value": "240.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "current_ratio",
+       "reasons": [],
+       "result_hash": "4d00de36e24c8c73e62ec353c08c14687da9934592de04d6b1cdc1b674235990",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "2.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "quick_ratio",
+       "reasons": [],
+       "result_hash": "7404bd4db005f23b4b5a88fe925a225eec709411dcd3163992ebf7726840d016",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.90000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "DEBT_COVERAGE_INCOMPLETE_LONG_TERM_DEBT_ONLY_NOT_TOTAL_DEBT",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "long_term_debt_to_equity",
+       "reasons": [],
+       "result_hash": "c47b09a43c8ae9ca2e20f3e3cb4b59e581f46725646871cdd28beef46d09e171",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.50000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "interest_coverage",
+       "reasons": [],
+       "result_hash": "50aa9597a681178c981c3c17c9e77c34171093fe8ca4016a1cd423a4b3a89b3a",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "10.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "eps_diluted_reported",
+       "reasons": [],
+       "result_hash": "2d2b4295a1c6fbc1f7e2d540d6fb5e5f112ce6abe6d13c0f55b2e6591a0ea4ad",
+       "state": "AVAILABLE",
+       "unit": "currency_per_share",
+       "value": "1.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INCOME_AVAILABLE_TO_COMMON_NOT_ESTABLISHED",
+        "NOT_REPORTED_EPS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_per_basic_share_calculated",
+       "reasons": [],
+       "result_hash": "9ada6c009d81b2b8d3bca80e001892d735f6889f9783d5b656272ac051a4bb9a",
+       "state": "AVAILABLE",
+       "unit": "currency_per_share",
+       "value": "2.40000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pe_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "b45ebfc6311f345229cd93ba1fee50f26628c75aaafa2b56c9433741f87bddb7",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0",
+        "FICT-2024-A#1"
+       ],
+       "limitations": [
+        "AMENDED_OR_REVISED_FILING_USED",
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "INPUTS_FROM_MULTIPLE_FILINGS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ps_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "d7ae2ef61f0f7b6c1446edd58006633b244058dc97bace1fc6afd46fac1af1ce",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pb_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "aabbfb29420898ed70dec5ba5f8fc2448426fab0e17ac5596d381e6e84a8de6b",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2024#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ev_ebitda_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "5df57a6b224afe7802f399ba65ca4046351eeeed089c7959890e16fb3e0508f3",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      }
+     ],
+     "restated": true,
+     "set_hash": "5fbee08e0128aabb533a041c55fd18a3c9ec1c466ff033fd221d81eec8ea510c",
+     "valuation_binding": {
+      "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
+      "state": "UNAVAILABLE"
+     },
+     "visible_revisions": [
+      {
+       "filing_id": "FICT-2024",
+       "form_type": "10-K",
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0
+      },
+      {
+       "filing_id": "FICT-2024-A",
+       "form_type": "10-K/A",
+       "research_available_at": "2025-09-01T14:00:00+00:00",
+       "revision": 1
+      }
+     ]
+    },
+    {
+     "available_ratio_count": 13,
+     "currencies": [
+      "USD"
+     ],
+     "duration_class": "ANNUAL",
+     "evidence_tier": "T1_RETROSPECTIVE",
+     "fiscal_period": "FY",
+     "fiscal_year": 2023,
+     "line_items": [
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "Revenues"
+       ],
+       "concept": "us-gaap:Revenues",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "REVENUE",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "1000"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "GrossProfit"
+       ],
+       "concept": "us-gaap:GrossProfit",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "GROSS_PROFIT",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "400"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "OperatingIncomeLoss"
+       ],
+       "concept": "us-gaap:OperatingIncomeLoss",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "OPERATING_INCOME",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "200"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "NetIncomeLoss"
+       ],
+       "concept": "us-gaap:NetIncomeLoss",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "NET_INCOME",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "120"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+       ],
+       "concept": "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "PRETAX_INCOME",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "160"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "IncomeTaxExpenseBenefit"
+       ],
+       "concept": "us-gaap:IncomeTaxExpenseBenefit",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "INCOME_TAX_EXPENSE",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "40"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "InterestExpense"
+       ],
+       "concept": "us-gaap:InterestExpense",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "INTEREST_EXPENSE",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "20"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "DepreciationDepletionAndAmortization"
+       ],
+       "concept": "us-gaap:DepreciationDepletionAndAmortization",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "DEPRECIATION_AMORTIZATION",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "50"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "NetCashProvidedByUsedInOperatingActivities"
+       ],
+       "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "OPERATING_CASH_FLOW",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "180"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "PaymentsToAcquirePropertyPlantAndEquipment"
+       ],
+       "concept": "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "CAPEX",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "CASH_FLOW",
+       "unit": "USD",
+       "value": "60"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "EarningsPerShareDiluted"
+       ],
+       "concept": "us-gaap:EarningsPerShareDiluted",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "EPS_DILUTED",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD/shares",
+       "value": "1.20"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfSharesOutstandingBasic"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_BASIC",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "100"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "AssetsCurrent"
+       ],
+       "concept": "us-gaap:AssetsCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "CURRENT_ASSETS",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "500"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "LiabilitiesCurrent"
+       ],
+       "concept": "us-gaap:LiabilitiesCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "CURRENT_LIABILITIES",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "250"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "CashAndCashEquivalentsAtCarryingValue"
+       ],
+       "concept": "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "CASH",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "100"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "ShortTermInvestments"
+       ],
+       "concept": "us-gaap:ShortTermInvestments",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "SHORT_TERM_INVESTMENTS",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "50"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "AccountsReceivableNetCurrent"
+       ],
+       "concept": "us-gaap:AccountsReceivableNetCurrent",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "RECEIVABLES",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "75"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "LongTermDebt"
+       ],
+       "concept": "us-gaap:LongTermDebt",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "LONG_TERM_DEBT",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "300"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "ShortTermBorrowings"
+       ],
+       "concept": "us-gaap:ShortTermBorrowings",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "SHORT_TERM_BORROWINGS",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "20"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "FinanceLeaseLiability"
+       ],
+       "concept": "us-gaap:FinanceLeaseLiability",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "FINANCE_LEASE_LIABILITY",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "10"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "StockholdersEquity"
+       ],
+       "concept": "us-gaap:StockholdersEquity",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "EQUITY",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "600"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "MinorityInterest"
+       ],
+       "concept": "us-gaap:MinorityInterest",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "MINORITY_INTEREST",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "0"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "PreferredStockValue"
+       ],
+       "concept": "us-gaap:PreferredStockValue",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "PREFERRED_EQUITY",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "BALANCE_SHEET",
+       "unit": "USD",
+       "value": "0"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "EntityCommonStockSharesOutstanding"
+       ],
+       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": false,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "SHARES_OUTSTANDING",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "OTHER",
+       "unit": "shares",
+       "value": "100"
+      }
+     ],
+     "period_end": "2023-12-31",
+     "period_start": "2023-01-01",
+     "ratios": [
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "revenue_growth_yoy",
+       "reasons": [
+        "PRIOR_PERIOD_MISSING"
+       ],
+       "result_hash": "84e3ecd8c498061c5b4ddf5064edc678c33e38736cb87e43033934ce9c931ca7",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_growth_yoy",
+       "reasons": [
+        "PRIOR_PERIOD_MISSING"
+       ],
+       "result_hash": "4dda908b58d8227f3ded3ab53281350847db8ebbdb88e15c84a1d86dd4736c1d",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "gross_margin",
+       "reasons": [],
+       "result_hash": "cae4e15def7fa89147f5e38f64bea79d38284b12cb0a5804845a1b6b31a3a2af",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.40000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "operating_margin",
+       "reasons": [],
+       "result_hash": "fb98fbf75daa66d9e1e6414d698853721ba1da7e088425cd8dbcdbb41ba043ab",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_margin",
+       "reasons": [],
+       "result_hash": "84ad91003a6e3e310bf7553c17d861540b0781b1da362ddef46a9533210c0cfa",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.12000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roe_annual_ending_equity",
+       "reasons": [],
+       "result_hash": "cf3f5f4ae900e3cd76beedd947edd5a7906a6229b7a05397f5a0dea0eaa4c13f",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roic_annual_ending_capital",
+       "reasons": [],
+       "result_hash": "b50d8719837c6b273985ef200c7e2e5a1febc131031e09180290a9759fe8c78e",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.18072289"
+      },
+      {
+       "currency": "USD",
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "operating_cash_flow",
+       "reasons": [],
+       "result_hash": "ba018cd43f1cd840fad9ed228a12cc887e2b4854f58227bf9b57bbdc6b09d1ec",
+       "state": "AVAILABLE",
+       "unit": "currency",
+       "value": "180.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "free_cash_flow",
+       "reasons": [],
+       "result_hash": "891072d6768bd106d9a6bd05bf527b4f6b3142e6c8ede8ed96641cd45b1e2ee9",
+       "state": "AVAILABLE",
+       "unit": "currency",
+       "value": "120.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "current_ratio",
+       "reasons": [],
+       "result_hash": "e660a2b1bf4e3f888f59fb2cab8767c25e79b73760e665e6bb15fb70d49acf80",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "2.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "quick_ratio",
+       "reasons": [],
+       "result_hash": "6796b58286ead31b64539d8ca8fe3e12f06a175633755b65a71faa61bc689668",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.90000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "DEBT_COVERAGE_INCOMPLETE_LONG_TERM_DEBT_ONLY_NOT_TOTAL_DEBT",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "long_term_debt_to_equity",
+       "reasons": [],
+       "result_hash": "b870b699326ef09a984616d386231d11bcd64cae6ce99467ebbb5c1b7f4e5c54",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "0.50000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "interest_coverage",
+       "reasons": [],
+       "result_hash": "7f030e97632d95327843614a4182f077c1fa0c80df2cd418a6b2c275c4a981b3",
+       "state": "AVAILABLE",
+       "unit": "ratio",
+       "value": "10.00000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "eps_diluted_reported",
+       "reasons": [],
+       "result_hash": "0486d1ff1ef9b467a99b67ad437f1f69f930ba7695e1107275c491fb3cf66ab9",
+       "state": "AVAILABLE",
+       "unit": "currency_per_share",
+       "value": "1.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INCOME_AVAILABLE_TO_COMMON_NOT_ESTABLISHED",
+        "NOT_REPORTED_EPS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_per_basic_share_calculated",
+       "reasons": [],
+       "result_hash": "636456a6de88dc810be200ad6d755cc24b9fa29b358b97acc1325d9e319cf213",
+       "state": "AVAILABLE",
+       "unit": "currency_per_share",
+       "value": "1.20000000"
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pe_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "dfad2474b223b74c49a3d74b644c7667e85e0dac6480beb7258b065ace3e1c57",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ps_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "3aea9baa1899a5042f910aa6914b34025b72021f52f1f04197576096204a843b",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pb_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "23f9c8a56983e2a076ae7dd21be895d0a13b526d4f23b8d64b67de0a68e6c2ad",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-2023#0"
+       ],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ev_ebitda_annual",
+       "reasons": [
+        "MARKET_INPUT_MISSING"
+       ],
+       "result_hash": "07cc56bc2e9fd0300313ccb78a86c6329d3f54e0b6211647ffb81a71dfc2454a",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      }
+     ],
+     "restated": false,
+     "set_hash": "8ceba1c8f2da7a80326a5dde68bdcb596ba3d91107cd443fdd25bb3d0c83cdde",
+     "valuation_binding": {
+      "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
+      "state": "UNAVAILABLE"
+     },
+     "visible_revisions": [
+      {
+       "filing_id": "FICT-2023",
+       "form_type": "10-K",
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0
+      }
+     ]
+    }
+   ],
+   "quarterly": [
+    {
+     "available_ratio_count": 0,
+     "currencies": [
+      "USD"
+     ],
+     "duration_class": "QUARTER",
+     "evidence_tier": "T1_RETROSPECTIVE",
+     "fiscal_period": "Q1",
+     "fiscal_year": 2025,
+     "line_items": [
+      {
+       "accepted_at": "2025-05-04T23:30:00+00:00",
+       "agreeing_concepts": [
+        "Revenues"
+       ],
+       "concept": "us-gaap:Revenues",
+       "currency": "USD",
+       "fact_count": 1,
+       "filing_id": "FICT-Q1-2025",
+       "fiscal_period": "Q1",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-Q",
+       "ingested_at": "2025-05-05T01:00:00+00:00",
+       "line_item": "REVENUE",
+       "period_end": "2025-03-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2025-05-05T00:00:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "USD",
+       "value": "700"
+      },
+      {
+       "flow": true,
+       "line_item": "GROSS_PROFIT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "OPERATING_INCOME",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "NET_INCOME",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "PRETAX_INCOME",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "INCOME_TAX_EXPENSE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "INTEREST_EXPENSE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "DEPRECIATION_AMORTIZATION",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
+       "flow": true,
+       "line_item": "OPERATING_CASH_FLOW",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
+       "flow": true,
+       "line_item": "CAPEX",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
+       "flow": true,
+       "line_item": "EPS_DILUTED",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "WEIGHTED_SHARES_BASIC",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": false,
+       "line_item": "CURRENT_ASSETS",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "CURRENT_LIABILITIES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "CASH",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "SHORT_TERM_INVESTMENTS",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "RECEIVABLES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "SHORT_TERM_BORROWINGS",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "FINANCE_LEASE_LIABILITY",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "EQUITY",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "MINORITY_INTEREST",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "PREFERRED_EQUITY",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "SHARES_OUTSTANDING",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "OTHER"
+      }
+     ],
+     "period_end": "2025-03-31",
+     "period_start": "2025-01-01",
+     "ratios": [
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-Q1-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "revenue_growth_yoy",
+       "reasons": [
+        "PRIOR_PERIOD_MISSING"
+       ],
+       "result_hash": "8a46b768056674a764b3a919859783ae7bd3fd5d03b0185bb1e196bc5f31db1d",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_growth_yoy",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "c6eea8acb7b8fd1fa30c98ad3c1488a9225464976dbf7aec67fcd7fc8d1b272d",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-Q1-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "gross_margin",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "5ebb5bff409b72e5d7a3c39f7595803090758b453f6201729207831dc694db4b",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-Q1-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "operating_margin",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "f4715fdd2b04624d8846317867d064f7c4aac03afb7d411fb298556c2cb38c54",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": "USD",
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [
+        "FICT-Q1-2025#0"
+       ],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_margin",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "e24e93ce6431105c693fc7d721118d842d9671ff7d9c962cdd055735c7a5343a",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roe_annual_ending_equity",
+       "reasons": [
+        "ANNUAL_PERIOD_REQUIRED"
+       ],
+       "result_hash": "cac53b68f9867fd4084d78437a304c9a68b115cfd9a2235ffc1bc331ccdf6cd2",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "percent",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "ENDING_BALANCE_NOT_AVERAGE",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "roic_annual_ending_capital",
+       "reasons": [
+        "ANNUAL_PERIOD_REQUIRED"
+       ],
+       "result_hash": "888d56e07238ac597d225d724dd46dcbd38a5aa5804fe6a1e893411e27ce41b1",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "operating_cash_flow",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "f6639da9ee1c27348cdce168079dad8b1ae94d7d337e355cdf06bdd710e8da36",
+       "state": "UNAVAILABLE",
+       "unit": "currency",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "currency",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "free_cash_flow",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "fab56bc2a602474945f3a9245cdc93b1baf5a3714fbca2448f834f5d7e2906bd",
+       "state": "UNAVAILABLE",
+       "unit": "currency",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "current_ratio",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "69755d5e64252e9c3d2e15d2c8638f6f0c512e481be517d9063232ab1624e7aa",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "quick_ratio",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "b0242b408d9ea9c4fe2f9e46e9d153b946c6c716b48b17bbe4b9d23e2ad07cb6",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "DEBT_COVERAGE_INCOMPLETE_LONG_TERM_DEBT_ONLY_NOT_TOTAL_DEBT",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "long_term_debt_to_equity",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "04a1be8f0a6863e57b44eb7f51d2a3d06e2a6cec4f7402a7091dae8b48ac2a2c",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "interest_coverage",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "42c7b575528d3e593ee6f03425ae8b9c8a68b173aea5a282dd824864e250082f",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "PUBLISHED",
+       "ratio_id": "eps_diluted_reported",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "4ab01f39a371022c4435016b4768dc92a257fb49d334af08f18564001eafaabd",
+       "state": "UNAVAILABLE",
+       "unit": "currency_per_share",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "currency_per_share",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "INCOME_AVAILABLE_TO_COMMON_NOT_ESTABLISHED",
+        "NOT_REPORTED_EPS",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "net_income_per_basic_share_calculated",
+       "reasons": [
+        "INPUT_MISSING"
+       ],
+       "result_hash": "f7ad14c288f0ce113b4c059637e0c5088db3a9e3be5e400bf6402f746b9d78ab",
+       "state": "UNAVAILABLE",
+       "unit": "currency_per_share",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pe_annual",
+       "reasons": [
+        "ANNUAL_PERIOD_REQUIRED"
+       ],
+       "result_hash": "9cde9438331db430a703a28030492bc1cd20939d158ae1c37557bb7abd9a0bf7",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ps_annual",
+       "reasons": [
+        "ANNUAL_PERIOD_REQUIRED"
+       ],
+       "result_hash": "fcb0e146cb9b7bed70ccb1754d9fe433084e4c96634c2595e0fb3594a72aa41e",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "pb_annual",
+       "reasons": [
+        "ANNUAL_PERIOD_REQUIRED"
+       ],
+       "result_hash": "e41253ad2e1a778cbd25279f58026dfccbbef1229c8244b98079475bde8f10f4",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      },
+      {
+       "currency": null,
+       "display": "multiple",
+       "evidence_tier": "T1_RETROSPECTIVE",
+       "input_filings": [],
+       "limitations": [
+        "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
+        "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
+        "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
+        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
+        "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
+        "OTHER_DEBT_TAGS_NOT_COVERED",
+        "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
+        "RETROSPECTIVE_EVIDENCE_CEILING_T1",
+        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
+        "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
+       ],
+       "origin": "CALCULATED",
+       "ratio_id": "ev_ebitda_annual",
+       "reasons": [
+        "ANNUAL_PERIOD_REQUIRED"
+       ],
+       "result_hash": "d84bffb2984163672d45d34e0b0c65b1a0fb640f07c24c5feea0b5285ccb0ad5",
+       "state": "UNAVAILABLE",
+       "unit": "ratio",
+       "value": null
+      }
+     ],
+     "restated": false,
+     "set_hash": "1086ba82ccae69ae40d80596ab661f40c87d93ed1cf06d274f0c9252e4c60dcc",
+     "valuation_binding": {
+      "reason": null,
+      "state": "BOUND"
+     },
+     "visible_revisions": [
+      {
+       "filing_id": "FICT-Q1-2025",
+       "form_type": "10-Q",
+       "research_available_at": "2025-05-05T00:00:00+00:00",
+       "revision": 0
+      }
+     ]
+    }
+   ]
+  },
+  "ratio_groups": {
+   "balance_sheet": [
+    "current_ratio",
+    "quick_ratio",
+    "long_term_debt_to_equity",
+    "interest_coverage"
+   ],
+   "cash_flow": [
+    "operating_cash_flow",
+    "free_cash_flow"
+   ],
+   "growth": [
+    "revenue_growth_yoy",
+    "net_income_growth_yoy"
+   ],
+   "per_share": [
+    "eps_diluted_reported",
+    "net_income_per_basic_share_calculated"
+   ],
+   "profitability": [
+    "gross_margin",
+    "operating_margin",
+    "net_margin",
+    "roe_annual_ending_equity",
+    "roic_annual_ending_capital"
+   ],
+   "valuation": [
+    "pe_annual",
+    "ps_annual",
+    "pb_annual",
+    "ev_ebitda_annual"
+   ]
+  },
+  "reason": null,
+  "schema_version": "fundamentals-workspace-view-v1",
+  "state": "AVAILABLE",
+  "symbol": "FICT",
   "synthetic_demo": false,
   "truncated": {
    "filings": false,

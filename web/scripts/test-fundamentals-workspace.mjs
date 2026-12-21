@@ -35,8 +35,17 @@ for (const [name, body, reason] of [
   assert.equal(checked.ok, false, name);
   assert.equal(checked.reason, reason, name);
 }
+const sha = "a".repeat(64);
+const verified = { state: "AVAILABLE", price: "24.000000000000", currency: "USD", observed_at: "2026-02-24T21:00:00+00:00",
+  ingested_at: "2026-02-24T22:00:00+00:00", raw_payload_sha256: sha, content_sha256: sha, source: { provider: "p" }, assumptions: ["a"] };
+const priced = { annual: [period({ ratios: [{ ratio_id: "pe_annual", state: "AVAILABLE", value: "12.5" }] })], quarterly: [] };
+// a market block without full provenance, a non-positive or non-decimal price is refused
+for (const bad of [{ state: "AVAILABLE" }, { ...verified, price: "0" }, { ...verified, price: "1e3" }, { ...verified, content_sha256: "" }, { ...verified, source: undefined }]) {
+  assert.equal(validateFundamentalsView(base({ market: bad, periods: priced })).reason, "FUNDAMENTALS_MARKET_EVIDENCE_INCOMPLETE");
+}
+assert.equal(validateFundamentalsView(base({ market: verified, periods: priced })).ok, true);
 // the same valuation value is accepted only when market evidence is AVAILABLE
-assert.equal(validateFundamentalsView(base({ market: { state: "AVAILABLE" }, periods: { annual: [period({ ratios: [{ ratio_id: "pe_annual", state: "AVAILABLE", value: "12.5" }] })], quarterly: [] } })).ok, true);
+assert.equal(validateFundamentalsView(base({ market: verified, periods: { annual: [period({ ratios: [{ ratio_id: "pe_annual", state: "AVAILABLE", value: "12.5" }] })], quarterly: [] } })).ok, true);
 
 assert.equal(reasonText("ANNUAL_PERIOD_REQUIRED"), "Annual periods only");
 assert.equal(reasonText(null), "Unavailable");

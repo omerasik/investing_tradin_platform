@@ -8,7 +8,7 @@ import { plotNumber } from "../../lib/performance-analytics";
 import {
   GROUP_LABELS, LINE_ITEM_LABELS, RATIO_LABELS, STATEMENT_LABELS, STATEMENT_ORDER,
   classificationText, distinctReasons, fundamentalsHref, lineItemsOf, periodLabel, periodsOf, reasonText, seriesOf,
-  type Basis, type FundFiling, type FundLineItem, type FundPeriod, type FundRatio, type FundamentalsView,
+  type Basis, type FundFiling, type FundLineItem, type FundMarket, type FundPeriod, type FundRatio, type FundamentalsView,
 } from "../../lib/fundamentals-workspace";
 
 const NA = (reason: string | null | undefined) => (
@@ -243,8 +243,11 @@ export function FundamentalsWorkspace({ view, basis, asOfDay }: { view: Fundamen
           <Panel as="section" id="valuation" className="mb-4" title="Valuation ratios"
             description="Annual fiscal-year basis, never TTM. Each needs an admitted point-in-time price bound to its payload.">
             <StateNotice tone={view.market.state === "AVAILABLE" ? "neutral" : "blocked"} title={`Market evidence: ${view.market.state}`} className="mb-3" role="note">
-              {view.market.note} <code>{view.market.reason}</code>
+              {view.market.state === "AVAILABLE"
+                ? "Verified raw daily close; valuation assumptions are listed below."
+                : <>{view.market.note} <code>{view.market.reason}</code></>}
             </StateNotice>
+            {view.market.state === "AVAILABLE" ? <MarketEvidence market={view.market} /> : null}
             <RatioMatrix view={view} periods={periods} group="valuation" ratioOf={ratioOf} />
             <WhyUnavailable reasons={reasonsFor(view.ratio_groups.valuation)} />
           </Panel>
@@ -319,5 +322,29 @@ function RatioMatrix({ view, periods, group, ratioOf }: {
         </tr>
       ))}
     </Matrix>
+  );
+}
+
+function MarketEvidence({ market }: { market: FundMarket }) {
+  const rows: [string, string | undefined][] = [
+    ["Price", `${market.price} ${market.currency}`],
+    ["Price timestamp (bar close)", market.observed_at],
+    ["Bar open", market.bar_open_at],
+    ["Ingested", market.ingested_at],
+    ["Basis", `${market.price_basis} / ${market.adjustment}`],
+    ["Source", market.source ? `${market.source.provider} / ${market.source.dataset} (${market.source.dataset_version})` : undefined],
+    ["Terms / authorization", market.source ? `${market.source.terms_version} / ${market.source.authorization_reference}` : undefined],
+    ["Payload SHA-256", market.raw_payload_sha256],
+    ["Observation SHA-256", market.content_sha256],
+    ["Max staleness", `${market.max_staleness_days} days (${market.policy_version})`],
+  ];
+  return (
+    <div className="mb-3" data-testid="market-evidence">
+      <dl className="m-0 text-xs">
+        {rows.map(([k, v]) => <div key={k} className="mb-1"><dt className="font-semibold">{k}</dt><dd className="num m-0 text-fg-muted">{v}</dd></div>)}
+      </dl>
+      <h3 className="fw-h3">Valuation assumptions</h3>
+      <ul className="m-0 list-disc pl-4 text-xs" data-testid="market-assumptions">{(market.assumptions ?? []).map((a) => <li key={a}>{a}</li>)}</ul>
+    </div>
   );
 }

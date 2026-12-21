@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { FUNDAMENTALS_CRYPTO, FUNDAMENTALS_EQUITY, FUNDAMENTALS_EQUITY_NO_FILINGS, startStubApi, type StubApi } from "./support/review-stub-api";
+import { FUNDAMENTALS_CRYPTO, FUNDAMENTALS_EQUITY, FUNDAMENTALS_EQUITY_NO_FILINGS, FUNDAMENTALS_EQUITY_PRICED, startStubApi, type StubApi } from "./support/review-stub-api";
 
 // Company fundamentals workspace against the stub of the protected API. The fixtures are real
 // build_fundamentals_workspace_v1 output over the ratio engine's fictional test filings, so the browser exercises the real
@@ -102,6 +102,27 @@ test("empty, non-applicable and backend-failure states are explicit, never a bla
   stub.setMode("invalid");
   await page.goto(url(FUNDAMENTALS_EQUITY));
   await expect(page.getByTestId("evidence-problem")).toContainText("refused");
+});
+
+test("verified synthetic price: valuation values, price timestamp, source, currency, period and assumptions are shown", async ({ page }) => {
+  await signIn(page);
+  await page.goto(url(FUNDAMENTALS_EQUITY_PRICED));
+  const view = FIXTURE.priced;
+  const latest = view.periods.annual[0];
+  await expect(page.getByText("Market evidence: AVAILABLE")).toBeVisible();
+  const evidence = page.getByTestId("market-evidence");
+  await expect(evidence).toContainText(`${view.market.price} ${view.market.currency}`);
+  await expect(evidence).toContainText(view.market.observed_at);
+  await expect(evidence).toContainText(view.market.source.provider);
+  await expect(evidence).toContainText(view.market.raw_payload_sha256);
+  await expect(page.getByTestId("market-assumptions").locator("li")).toHaveCount(view.market.assumptions.length);
+  for (const id of ["pe_annual", "ps_annual", "pb_annual", "ev_ebitda_annual"]) {
+    const exact = latest.ratios.find((r: { ratio_id: string }) => r.ratio_id === id).value;
+    await expect(page.locator(`[data-testid="ratios-valuation"] tr[data-ratio="${id}"] td`).first()).toHaveAttribute("data-exact", exact);
+  }
+  // older periods are never valued with this price
+  const older = page.locator('[data-testid="ratios-valuation"] tr[data-ratio="pe_annual"] td').nth(1);
+  await expect(older).toContainText("Unavailable");
 });
 
 for (const theme of ["dark", "light"] as const) {

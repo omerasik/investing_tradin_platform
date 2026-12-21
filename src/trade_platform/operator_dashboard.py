@@ -36,6 +36,14 @@ from .backtest_trade_ledger_v1 import (
 )
 from .evidence_catalog_v1 import EvidenceCatalogView, read_evidence_catalog_v1
 from .experiment_benchmark_association_v1 import load_benchmark_input_v1
+from .fundamentals_market_evidence_v1 import (
+    MARKET_WINDOW,
+    MAX_MARKET_ROWS_READ,
+    EquityMarketEvidenceV1,
+    EquityPriceRowV1,
+    select_equity_close_v1,
+    unavailable_market_evidence_v1,
+)
 from .fundamentals_ratio_engine_v1 import CONCEPT_MAP
 from .fundamentals_workspace_view_v1 import (
     MAX_FACTS_READ,
@@ -60,6 +68,7 @@ from .performance_analytics_view_v1 import (
 from .persistence import PostgresDatabase
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage, read_pit_evidence_coverage_v1
 from .pit_fundamentals import PostgresPitFundamentalStore
+from .provider_capability_v1 import ProviderCapabilityRegistryV1
 from .real_market_data_provenance_v1 import (
     STATUS_SYNTHETIC as PROVENANCE_STATUS_SYNTHETIC,
 )
@@ -1337,8 +1346,14 @@ class PostgresOperatorDashboardQueries:
         self, database: PostgresDatabase,
         provenance_authority: PostgresRealMarketDataProvenanceAuthorityV1 | None = None,
         *, terminal_paper_prices: Any = None, terminal_fee_bindings: Mapping[str, DevelopmentFeeBindingV1] | None = None,
+        equity_price_capabilities: ProviderCapabilityRegistryV1 | None = None,
+        equity_split_coverage_attested: frozenset[tuple[str, str]] = frozenset(),
     ) -> None:
         self._database = database
+        #: Empty by default: no price is released until the owner registers an authorized capability.
+        self._equity_price_capabilities = (
+            ProviderCapabilityRegistryV1.of(()) if equity_price_capabilities is None else equity_price_capabilities)
+        self._equity_split_coverage_attested = equity_split_coverage_attested
         self._terminal_paper_prices = terminal_paper_prices
         self._terminal_fee_bindings = terminal_fee_bindings
         self._read_lock = RLock()
@@ -2129,10 +2144,53 @@ class PostgresOperatorDashboardQueries:
                 if len(fact_rows) > MAX_FACTS_READ:
                     return unavailable("FACT_VOLUME_EXCEEDS_READ_BOUND")
                 facts = tuple(PostgresPitFundamentalStore.available_fact_from_row(row) for row in fact_rows)
+            market = self._equity_market_evidence(cursor, instrument_id, as_of) if filings else None
             return FundamentalsWorkspaceView(**build_fundamentals_workspace_v1(
                 instrument_id=instrument_id, symbol=symbol, asset_class=asset_class, synthetic_demo=demo,
-                as_of=as_of, filings=filings, facts=facts))
+                as_of=as_of, filings=filings, facts=facts, market=market))
         return self._read(operation)
+
+    def _equity_market_evidence(self, cursor: _Cursor, instrument_id: str, as_of: datetime) -> EquityMarketEvidenceV1:
+        """Admitted RAW daily bars and splits of one registered source, visible at ``as_of`` (both clocks)."""
+        registered = [(e.provider_id, e.endpoint_id) for e in self._equity_price_capabilities.entries]
+        if not registered:
+            return unavailable_market_evidence_v1("NO_AUTHORIZED_EQUITY_PRICE_CAPABILITY")
+        cursor.execute(
+            "SELECT r.observation_kind,r.event_at,r.effective_at,r.ingested_at,r.adjustment_status,r.revision,"
+            "r.raw_payload,r.raw_payload_sha256,n.normalized_value,s.provider,s.dataset_name,"
+            "s.provider_terms_version,s.authorization_reference,d.version,r.exchange,r.provenance_uri "
+            "FROM historical_dataset_members m "
+            "JOIN historical_dataset_versions d ON d.dataset_version_id=m.dataset_version_id "
+            "JOIN historical_normalized_observations n ON n.normalized_observation_id=m.normalized_observation_id "
+            "JOIN historical_raw_observations r ON r.raw_observation_id=n.raw_observation_id "
+            "JOIN historical_data_sources s ON s.source_id=r.source_id "
+            "WHERE d.status='SEALED' AND d.created_at<=%s AND n.instrument_id=%s AND n.quality_status='VALIDATED' "
+            "AND n.normalized_at<=%s AND r.ingested_at<=%s AND r.effective_at<=%s "
+            "AND r.event_at>=%s AND r.observation_kind IN ('OHLCV','SPLIT') AND s.provider=ANY(%s) AND s.dataset_name=ANY(%s) "
+            "ORDER BY r.event_at DESC,r.revision DESC LIMIT %s",
+            (as_of, instrument_id, as_of, as_of, as_of, as_of - MARKET_WINDOW,
+             sorted({p for p, _ in registered}), sorted({d for _, d in registered}), MAX_MARKET_ROWS_READ + 1),
+        )
+        rows = [r for r in cursor.fetchall() if (str(r[9]), str(r[10])) in set(registered)]
+        if len(rows) > MAX_MARKET_ROWS_READ:
+            return unavailable_market_evidence_v1("MARKET_ROW_VOLUME_EXCEEDS_READ_BOUND")
+        if not rows:
+            return unavailable_market_evidence_v1("NO_ADMITTED_EQUITY_PRICES_FOR_INSTRUMENT")
+        sources = {(str(r[9]), str(r[10])) for r in rows}
+        if len(sources) != 1:
+            return unavailable_market_evidence_v1("AMBIGUOUS_EQUITY_PRICE_SOURCES")
+        priced = tuple(
+            EquityPriceRowV1(
+                kind=str(r[0]), event_at=r[1], effective_at=r[2], ingested_at=r[3], adjustment_status=str(r[4]),
+                revision=int(r[5]), raw_payload=r[6], raw_payload_sha256=str(r[7]), normalized_value=r[8],
+                provider=str(r[9]), dataset_name=str(r[10]), terms_version=str(r[11]),
+                authorization_reference=str(r[12]), dataset_version=str(r[13]), exchange=str(r[14]),
+                provenance_uri=str(r[15]))
+            for r in rows)
+        return select_equity_close_v1(
+            priced, instrument_id=instrument_id, capabilities=self._equity_price_capabilities, as_of=as_of,
+            split_coverage_attested=next(iter(sources)) in self._equity_split_coverage_attested,
+            window_start=as_of - MARKET_WINDOW)
 
     def experiments(self, *, strategy_id: UUID | None, limit: int, offset: int) -> ExperimentDiscoveryPage:
         def operation(cursor: _Cursor) -> ExperimentDiscoveryPage:
