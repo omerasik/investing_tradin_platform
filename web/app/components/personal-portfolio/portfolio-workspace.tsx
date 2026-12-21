@@ -143,13 +143,11 @@ function Allocation({ view }: { view: PortfolioView }) {
   return (
     <div data-testid="allocation">
       <svg className="block h-4 w-full rounded border border-line" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="Portfolio allocation by weight">
-        {(() => {
-          let x = 0;
-          return s.allocation.map((a, i) => {
-            const w = Math.max(0, Number(a.weight)) * 100; const at = x; x += w;
-            return <rect key={a.asset_id} x={at} y={0} width={w} height={4} className={SWATCH_FILL[i % SWATCH_FILL.length]}><title>{`${a.label} ${formatPercent(a.weight) ?? ""}`}</title></rect>;
-          });
-        })()}
+        {s.allocation.map((a, i) => {
+          const w = Math.max(0, Number(a.weight)) * 100;
+          const at = s.allocation!.slice(0, i).reduce((sum, p) => sum + Math.max(0, Number(p.weight)) * 100, 0);
+          return <rect key={a.asset_id} x={at} y={0} width={w} height={4} className={SWATCH_FILL[i % SWATCH_FILL.length]}><title>{`${a.label} ${formatPercent(a.weight) ?? ""}`}</title></rect>;
+        })}
       </svg>
       <ul className="m-0 mt-3 grid list-none gap-1 p-0 text-xs">
         {s.allocation.map((a, i) => (
