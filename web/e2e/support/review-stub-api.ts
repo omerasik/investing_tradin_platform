@@ -182,6 +182,54 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
   return { status: 404, body: { detail: "Dashboard evidence not found." } };
 }
 
+// ---- Instruments and company fundamentals: fundamentals fixtures are real build_fundamentals_workspace_v1 output ----
+export const FUNDAMENTALS_EQUITY = "US:XNAS:FICT";
+export const FUNDAMENTALS_EQUITY_NO_FILINGS = "US:XNAS:NOFIL";
+export const FUNDAMENTALS_CRYPTO = "CRYPTO:SPOT:FIXBTC";
+/** The first revision of the fixture company's 2024 annual report is restated at this instant. */
+const FUNDAMENTALS_RESTATEMENT_AT = Date.parse("2025-09-01T14:00:00Z");
+const fundamentalsFixtures = () => JSON.parse(readFileSync(join(FIXTURES, "fundamentals.workspace.json"), "utf8")) as Record<string, Json>;
+
+function instrumentRow(id: string, symbol: string, assetClass: string): Json {
+  return { instrument_id: id, canonical_symbol: symbol, asset_class: assetClass, venue: assetClass === "CRYPTO" ? "BYBIT" : "XNAS",
+    lifecycle_status: "ACTIVE", valid_from: "2020-01-01T00:00:00Z", valid_until: null, synthetic_demo: false,
+    latest_dataset_version: null, identifier_mapping_count: 0, ambiguous_mapping: false };
+}
+const INSTRUMENT_ROWS = [
+  instrumentRow(FUNDAMENTALS_EQUITY, "FICT", "EQUITY"), instrumentRow(FUNDAMENTALS_EQUITY_NO_FILINGS, "NOFIL", "EQUITY"),
+  instrumentRow(FUNDAMENTALS_CRYPTO, "FIXBTC", "CRYPTO"),
+];
+
+function instrumentsResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
+  const fundamentals = /^\/operator-dashboard\/fundamentals\/(.+)$/.exec(url.pathname);
+  const detail = /^\/operator-dashboard\/instruments\/(.+)$/.exec(url.pathname);
+  if (url.pathname !== "/operator-dashboard/instruments" && !fundamentals && !detail) return undefined;
+  if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
+  if (url.pathname === "/operator-dashboard/instruments") {
+    return { status: 200, body: { state: "AVAILABLE", items: INSTRUMENT_ROWS, page: { limit: 20, offset: 0, returned: INSTRUMENT_ROWS.length, has_more: false } } };
+  }
+  if (fundamentals) {
+    const id = decodeURIComponent(fundamentals[1]);
+    const fixtures = fundamentalsFixtures();
+    if (id === FUNDAMENTALS_EQUITY_NO_FILINGS) return { status: 200, body: fixtures["no-filings"] };
+    if (id === FUNDAMENTALS_CRYPTO) return { status: 200, body: fixtures["not-applicable"] };
+    if (id !== FUNDAMENTALS_EQUITY) return { status: 404, body: { detail: "Dashboard evidence not found." } };
+    const asOf = url.searchParams.get("as_of");
+    if (mode === "invalid") return { status: 200, body: { ...fixtures.current, periods: { annual: [], quarterly: "x" } } };
+    if (asOf !== null && Number.isNaN(Date.parse(asOf))) return { status: 422, body: { detail: "Invalid query." } };
+    const early = asOf !== null && Date.parse(asOf) < FUNDAMENTALS_RESTATEMENT_AT;
+    return { status: 200, body: early ? fixtures["before-restatement"] : fixtures.current };
+  }
+  const id = decodeURIComponent((detail as RegExpExecArray)[1]);
+  const row = INSTRUMENT_ROWS.find((r) => r.instrument_id === id);
+  if (!row) return { status: 404, body: { detail: "Dashboard evidence not found." } };
+  return { status: 200, body: { ...row, instrument_type: row.asset_class === "EQUITY" ? "COMMON_STOCK" : "SPOT", exchange_name: "Fictional Exchange",
+    mic: null, base_currency: "USD", quote_currency: "USD", settlement_currency: "USD", contract_multiplier: "1", contract_size: "1",
+    tick_size: "0.01", lot_size: "1", price_precision: 2, quantity_precision: 0, trading_timezone: "UTC", market_session_type: "REGULAR",
+    representation_kind: "SPOT", isin: null, cusip: null, registered_at: "2020-01-01T00:00:00Z", identifier_mappings: [],
+    symbol_mappings: [], lifecycle_events: [], dataset_versions: [] } };
+}
+
 export type StubApi = { setMode(mode: StubMode): void; setChartMatches(matches: boolean): void; requests: string[]; close(): Promise<void> };
 
 export async function startStubApi(): Promise<StubApi> {
@@ -196,6 +244,8 @@ export async function startStubApi(): Promise<StubApi> {
     if (request.headers.authorization !== `Bearer ${STUB_OPERATOR_TOKEN}`) return send(401, { detail: "Unauthorized." });
     if (request.method !== "GET") return send(405, { detail: "Method not allowed." });
     requests.push(`${url.pathname}${url.search}`);
+    const instrumentReply = instrumentsResponse(url, mode);
+    if (instrumentReply) return send(instrumentReply.status, instrumentReply.body);
     const explorerReply = explorerResponse(url, mode);
     if (explorerReply) return send(explorerReply.status, explorerReply.body);
     const name = PAGES[url.pathname];

@@ -12,6 +12,9 @@ const paperAccountReconciliationPath = /^\/operator-dashboard\/paper-accounts\/[
 // Only the ":" escape is accepted, and never "..", so no encoded "/" can reach the backend.
 const instrumentDetailPath = /^\/operator-dashboard\/instruments\/(?:[A-Za-z0-9_-]|\.(?!\.)|:|%3[Aa]){1,240}$/;
 
+const fundamentalsPath = /^\/operator-dashboard\/fundamentals\/(?:[A-Za-z0-9_-]|\.(?!\.)|:|%3[Aa]){1,240}$/;
+const fundamentalsKeys = new Set(["as_of"]);
+
 const chartSeriesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}$/;
 const chartCandlesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}\/candles$/;
 
@@ -121,6 +124,9 @@ export function allowedAuthorityTarget(target: string): boolean {
   }
   if (equityDrawdownPath.test(parsed.pathname)) {
     return [...parsed.searchParams.keys()].every((key) => equityDrawdownKeys.has(key));
+  }
+  if (fundamentalsPath.test(parsed.pathname)) {
+    return [...parsed.searchParams.keys()].every((key) => fundamentalsKeys.has(key));
   }
   if (performancePath.test(parsed.pathname)) {
     return [...parsed.searchParams.keys()].every((key) => performanceKeys.has(key));

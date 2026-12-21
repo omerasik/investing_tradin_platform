@@ -64,6 +64,7 @@ from .operator_dashboard import (
     FeatureDefinitionPage,
     FeatureDefinitionView,
     FeatureMaterializationPage,
+    FundamentalsWorkspaceView,
     HistoricalDatasetPage,
     InstrumentDetailView,
     InstrumentDiscoveryPage,
@@ -540,6 +541,21 @@ def build_app(
         return read_dashboard(lambda: queries.instruments(
             query=query, asset_class=asset_class, lifecycle_status=lifecycle_status, limit=limit, offset=offset,
         ))
+
+    @app.get("/operator-dashboard/fundamentals/{instrument_id:path}", response_model=FundamentalsWorkspaceView)
+    def dashboard_fundamentals(
+        instrument_id: str,
+        as_of: datetime | None = Query(default=None, description="Timezone-aware instant applied to both clocks; default now."),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Read-only company fundamentals (statement history, ratios, provenance) from admitted PIT filings.
+
+        Ratios and line items are the ratio engine's own; valuation stays UNAVAILABLE without verified market evidence.
+        """
+        if as_of is not None and (as_of.tzinfo is None or as_of.utcoffset() is None):
+            raise HTTPException(status_code=422, detail="as_of_must_be_timezone_aware")
+        instant = as_of if as_of is not None else datetime.now(timezone.utc)
+        return read_dashboard(lambda: queries.fundamentals_workspace(instrument_id=instrument_id, as_of=instant))
 
     @app.get("/operator-dashboard/instruments/{instrument_id:path}", response_model=InstrumentDetailView)
     def dashboard_instrument(

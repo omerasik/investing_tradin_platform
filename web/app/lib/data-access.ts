@@ -30,6 +30,11 @@ import {
   type PerformanceView,
 } from "./performance-analytics";
 import {
+  fundamentalsBackendQuery,
+  validateFundamentalsView,
+  type FundamentalsView,
+} from "./fundamentals-workspace";
+import {
   MAX_EQUITY_PAGES,
   assembleEquitySeries,
   ledgerBackendQuery,
@@ -2048,4 +2053,20 @@ export async function getAllDashboardEvidence(): Promise<AllDashboardEvidence> {
     sre,
     auditEvents,
   };
+}
+
+/** Read-only company fundamentals of one instrument; a body that breaks the contract is refused, never partially shown. */
+export async function getFundamentalsWorkspace(
+  ctx: WorkspaceContext,
+  params: { instrumentId: string; asOfDay: string | null },
+): Promise<EvidenceResult<FundamentalsView>> {
+  const query = fundamentalsBackendQuery(params.asOfDay);
+  const result = await readEvidence<unknown>(
+    authorityUrl(ctx.origin, `/operator-dashboard/fundamentals/${encodeURIComponent(params.instrumentId)}${query ? `?${query}` : ""}`),
+    Boolean(params.instrumentId && ctx.protectedApi),
+    "Company fundamentals are unavailable.",
+  );
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<FundamentalsView>;
+  const checked = validateFundamentalsView(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.view } : { state: "ERROR", detail: `Fundamentals evidence refused: ${checked.reason}` };
 }
