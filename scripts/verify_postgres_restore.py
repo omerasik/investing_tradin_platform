@@ -16,6 +16,10 @@ from trade_platform.postgres_paper_oms import PostgresPaperOms
 from trade_platform.postgres_recovery import PostgresRecoveryGate
 
 CRITICAL_TABLES = (
+    "personal_portfolios",
+    "personal_portfolio_transactions",
+    "personal_portfolio_transaction_voids",
+    "personal_portfolio_valuations",
     "experiment_benchmark_associations",
     "backtest_trade_ledgers",
     "backtest_trades",
@@ -195,6 +199,10 @@ TABLE_INTRODUCED_AT = {
     "backtest_trade_ledgers": "20261021_0068",
     "backtest_trades": "20261021_0068",
     "experiment_benchmark_associations": "20261021_0069",
+    "personal_portfolios": "20261022_0070",
+    "personal_portfolio_transactions": "20261022_0070",
+    "personal_portfolio_transaction_voids": "20261022_0070",
+    "personal_portfolio_valuations": "20261022_0070",
 }
 
 PROFILE_FULL = "full"

@@ -93,7 +93,14 @@ from .operator_dashboard import (
 from .opportunity_review_v1 import OpportunityReviewPage
 from .paper_oms import PaperOmsError, SQLitePaperOms
 from .performance_analytics_view_v1 import parse_assumptions_v1
-from .persistence import PersistenceTarget
+from .persistence import PersistenceError, PersistenceTarget
+from .personal_portfolio_ledger_v1 import LedgerError
+from .personal_portfolio_store_v1 import (
+    PortfolioConflict,
+    PortfolioNotFound,
+    PostgresPersonalPortfolioStoreV1,
+    TransactionInput,
+)
 from .pit_evidence_coverage_v1 import FAMILIES_V1 as PIT_COVERAGE_FAMILIES
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage
 from .portfolio_risk import (
@@ -170,6 +177,48 @@ class AuditEventResponse(BaseModel):
     occurred_at: str
     actor: str
     payload: dict[str, object]
+
+
+_DECIMAL_TEXT = r"^-?\d{1,16}(\.\d{1,12})?$"
+
+
+class PersonalPortfolioCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    base_currency: str = Field(pattern=r"^[A-Z]{3}$")
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class PersonalTransactionRequest(BaseModel):
+    """Money and quantities are decimal *strings*: a JSON float is rejected rather than silently rounded."""
+
+    transaction_type: Literal["DEPOSIT", "WITHDRAWAL", "BUY", "SELL"]
+    trade_date: date
+    instrument_id: str | None = Field(default=None, max_length=200)
+    quantity: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
+    price: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
+    fee: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
+    amount: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
+    note: str | None = Field(default=None, max_length=500)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class PersonalCorrectionRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    replacement: PersonalTransactionRequest | None = None
+
+
+class PersonalValuationRequest(BaseModel):
+    instrument_id: str = Field(min_length=1, max_length=200)
+    price: str = Field(pattern=_DECIMAL_TEXT)
+    as_of: date
+    note: str | None = Field(default=None, max_length=500)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+def _personal_input(request: PersonalTransactionRequest) -> TransactionInput:
+    return TransactionInput(request.transaction_type, request.trade_date, request.instrument_id, request.quantity,
+                            request.price, request.fee, request.amount, request.note)
 
 
 class ExposureRequest(BaseModel):
@@ -376,6 +425,7 @@ def build_app(
     universe_capture_archive_root: Path | None = None,
     research_data_root: Path | None = None,
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
+    personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -418,6 +468,7 @@ def build_app(
     app.state.partition_status_cache = PartitionStatusCacheV1()
     app.state.research_data_root = research_data_root
     app.state.terminal_commands = terminal_commands
+    app.state.personal_portfolio = personal_portfolio
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:
@@ -1449,6 +1500,79 @@ def build_app(
             "paper_trading_enabled": platform_config.paper_trading_enabled,
             "live_trading_enabled": False,
         }
+
+    def personal_store() -> PostgresPersonalPortfolioStoreV1:
+        service = app.state.personal_portfolio
+        if service is None:
+            raise HTTPException(status_code=503, detail="Personal portfolio authority unavailable.")
+        return service
+
+    def personal_call(call: Callable[[], object]) -> object:
+        try:
+            return call()
+        except PortfolioNotFound as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except PortfolioConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except LedgerError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        except PersistenceError as error:
+            raise HTTPException(status_code=503, detail="Personal portfolio authority unavailable.") from error
+
+    @app.get("/personal-portfolios")
+    def personal_portfolios_list(
+        _: None = Depends(protected_operator), store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+    ) -> object:
+        return personal_call(lambda: {"portfolios": store.list_portfolios()})
+
+    @app.get("/personal-portfolios/instruments")
+    def personal_portfolio_instruments(
+        query: str | None = Query(default=None, max_length=60), limit: int = Query(default=50, ge=1, le=200),
+        _: None = Depends(protected_operator), store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+    ) -> object:
+        return personal_call(lambda: {"instruments": store.eligible_instruments(query, limit)})
+
+    @app.post("/personal-portfolios", status_code=201)
+    def personal_portfolio_create(
+        request: PersonalPortfolioCreateRequest, subject: str = Depends(data_steward_operator),
+        store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+    ) -> object:
+        return personal_call(lambda: store.create_portfolio(
+            name=request.name, base_currency=request.base_currency, idempotency_key=request.idempotency_key, actor=subject))
+
+    @app.get("/personal-portfolios/{portfolio_id}")
+    def personal_portfolio_view(
+        portfolio_id: UUID, _: None = Depends(protected_operator),
+        store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+    ) -> object:
+        return personal_call(lambda: store.view(portfolio_id))
+
+    @app.post("/personal-portfolios/{portfolio_id}/transactions", status_code=201)
+    def personal_portfolio_record(
+        portfolio_id: UUID, request: PersonalTransactionRequest, subject: str = Depends(data_steward_operator),
+        store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+    ) -> object:
+        return personal_call(lambda: store.record_transaction(
+            portfolio_id, _personal_input(request), idempotency_key=request.idempotency_key, actor=subject))
+
+    @app.post("/personal-portfolios/{portfolio_id}/transactions/{transaction_id}/void", status_code=201)
+    def personal_portfolio_correct(
+        portfolio_id: UUID, transaction_id: UUID, request: PersonalCorrectionRequest,
+        subject: str = Depends(data_steward_operator), store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+    ) -> object:
+        replacement = _personal_input(request.replacement) if request.replacement else None
+        return personal_call(lambda: store.correct_transaction(
+            portfolio_id, transaction_id, reason=request.reason, idempotency_key=request.idempotency_key,
+            actor=subject, replacement=replacement))
+
+    @app.post("/personal-portfolios/{portfolio_id}/valuations", status_code=201)
+    def personal_portfolio_valuation(
+        portfolio_id: UUID, request: PersonalValuationRequest, subject: str = Depends(data_steward_operator),
+        store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+    ) -> object:
+        return personal_call(lambda: store.record_valuation(
+            portfolio_id, instrument_id=request.instrument_id, price=request.price, as_of=request.as_of,
+            note=request.note, idempotency_key=request.idempotency_key, actor=subject))
 
     @app.post("/audit/events", response_model=AuditEventResponse, status_code=201)
     def create_audit_event(
