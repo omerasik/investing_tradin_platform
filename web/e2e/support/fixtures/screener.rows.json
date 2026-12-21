@@ -1,0 +1,1272 @@
+{
+ "as_of": "2026-06-01T00:00:00+00:00",
+ "metrics": [
+  {
+   "display": "percent",
+   "group": "growth",
+   "group_label": "Growth",
+   "label": "Revenue growth YoY",
+   "metric_id": "revenue_growth_yoy"
+  },
+  {
+   "display": "percent",
+   "group": "growth",
+   "group_label": "Growth",
+   "label": "Net income growth YoY",
+   "metric_id": "net_income_growth_yoy"
+  },
+  {
+   "display": "percent",
+   "group": "profitability",
+   "group_label": "Profitability & margins",
+   "label": "Gross margin",
+   "metric_id": "gross_margin"
+  },
+  {
+   "display": "percent",
+   "group": "profitability",
+   "group_label": "Profitability & margins",
+   "label": "Operating margin",
+   "metric_id": "operating_margin"
+  },
+  {
+   "display": "percent",
+   "group": "profitability",
+   "group_label": "Profitability & margins",
+   "label": "Net margin",
+   "metric_id": "net_margin"
+  },
+  {
+   "display": "percent",
+   "group": "profitability",
+   "group_label": "Profitability & margins",
+   "label": "ROE (ending equity)",
+   "metric_id": "roe_annual_ending_equity"
+  },
+  {
+   "display": "percent",
+   "group": "profitability",
+   "group_label": "Profitability & margins",
+   "label": "ROIC (ending capital)",
+   "metric_id": "roic_annual_ending_capital"
+  },
+  {
+   "display": "currency_per_share",
+   "group": "per_share",
+   "group_label": "Per share",
+   "label": "Diluted EPS (reported)",
+   "metric_id": "eps_diluted_reported"
+  },
+  {
+   "display": "currency_per_share",
+   "group": "per_share",
+   "group_label": "Per share",
+   "label": "Net income / basic share (calc.)",
+   "metric_id": "net_income_per_basic_share_calculated"
+  },
+  {
+   "display": "multiple",
+   "group": "valuation",
+   "group_label": "Valuation",
+   "label": "P/E",
+   "metric_id": "pe_annual"
+  },
+  {
+   "display": "multiple",
+   "group": "valuation",
+   "group_label": "Valuation",
+   "label": "P/S",
+   "metric_id": "ps_annual"
+  },
+  {
+   "display": "multiple",
+   "group": "valuation",
+   "group_label": "Valuation",
+   "label": "P/B",
+   "metric_id": "pb_annual"
+  },
+  {
+   "display": "multiple",
+   "group": "valuation",
+   "group_label": "Valuation",
+   "label": "EV/EBITDA",
+   "metric_id": "ev_ebitda_annual"
+  },
+  {
+   "display": "multiple",
+   "group": "balance_sheet",
+   "group_label": "Leverage & liquidity",
+   "label": "Current ratio",
+   "metric_id": "current_ratio"
+  },
+  {
+   "display": "multiple",
+   "group": "balance_sheet",
+   "group_label": "Leverage & liquidity",
+   "label": "Quick ratio",
+   "metric_id": "quick_ratio"
+  },
+  {
+   "display": "multiple",
+   "group": "balance_sheet",
+   "group_label": "Leverage & liquidity",
+   "label": "LT debt / equity",
+   "metric_id": "long_term_debt_to_equity"
+  },
+  {
+   "display": "multiple",
+   "group": "balance_sheet",
+   "group_label": "Leverage & liquidity",
+   "label": "Interest coverage",
+   "metric_id": "interest_coverage"
+  },
+  {
+   "display": "currency",
+   "group": "cash_flow",
+   "group_label": "Cash flow",
+   "label": "Operating cash flow",
+   "metric_id": "operating_cash_flow"
+  },
+  {
+   "display": "currency",
+   "group": "cash_flow",
+   "group_label": "Cash flow",
+   "label": "Free cash flow",
+   "metric_id": "free_cash_flow"
+  }
+ ],
+ "rows": [
+  {
+   "asset_class": "EQUITY",
+   "available_metric_count": 15,
+   "coverage": {
+    "evidence_classification": "FIXTURE_OR_UNVERIFIED",
+    "fact_count": 72,
+    "filing_count": 3,
+    "providers": [
+     "fixture-provider/terms-v1"
+    ],
+    "source_classes": [
+     "NOT_DECLARED_REAL_SOURCE"
+    ]
+   },
+   "freshness": {
+    "as_of": "2026-06-01T00:00:00+00:00",
+    "fiscal_period": "FY",
+    "fiscal_year": 2025,
+    "latest_ingested_at": "2026-02-20T15:30:00+00:00",
+    "latest_research_available_at": "2026-02-20T14:30:00+00:00",
+    "period_age_days": 152,
+    "period_end": "2025-12-31"
+   },
+   "instrument_id": "US:XNAS:FICT",
+   "metric_count": 19,
+   "metrics": {
+    "current_ratio": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "1920730b5f11c751cc1fff76e9a2d99a419ae02961195ea29163de4a8d5d4749",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "2.00000000"
+    },
+    "eps_diluted_reported": {
+     "currency": "USD",
+     "origin": "PUBLISHED",
+     "reasons": [],
+     "result_hash": "64d21074da8071992b017639dad505b162647760be4f7719df9a8e7de0c5aa26",
+     "state": "AVAILABLE",
+     "unit": "currency_per_share",
+     "value": "1.20000000"
+    },
+    "ev_ebitda_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "07b1dadbea5f9263eec94fb681ecbcad4b7f0505c2d54e986a66f73b5ab25c4c",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "free_cash_flow": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "0f0a6987119f5ee289d70ea03ff7de286e0893036137cc75e909be14bd26eec3",
+     "state": "AVAILABLE",
+     "unit": "currency",
+     "value": "360.00000000"
+    },
+    "gross_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "f453d72bbe3e28c2d0a157ce7936c41b38ad240d4b17995cb573b07d2c11fd41",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.40000000"
+    },
+    "interest_coverage": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "0f9ad0ebbf6756b8b912b5f0d6a854cdba3055d768d67b32389b2c7c9f8c8076",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "10.00000000"
+    },
+    "long_term_debt_to_equity": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "21384d0e4b0fefbc942d94ea82d270fd89c7ef9fc982bd578e260a51a27bf048",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.50000000"
+    },
+    "net_income_growth_yoy": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "00ddefb3bba1bdd74cef9b07c883dea45d15d2802b3fd42b64beab5e4454f834",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.50000000"
+    },
+    "net_income_per_basic_share_calculated": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "caff0f80a55c44afab5ef87630407b02fd6d19bdf33649e1b8bfdd9aa071e3ec",
+     "state": "AVAILABLE",
+     "unit": "currency_per_share",
+     "value": "3.60000000"
+    },
+    "net_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "6ea523f37a3dcfe381f04b02a677e7e11fde2b4022bb03ce01ac596cdbf508b3",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.12000000"
+    },
+    "operating_cash_flow": {
+     "currency": "USD",
+     "origin": "PUBLISHED",
+     "reasons": [],
+     "result_hash": "3879c056bc2c0b5abc0cfb361617709da1fd57ccea431fd30d16d045b53bb962",
+     "state": "AVAILABLE",
+     "unit": "currency",
+     "value": "540.00000000"
+    },
+    "operating_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "f438553333b3d7ff076d5c432ef56759198f7fb2130464132672e8f52fcf1fd3",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.20000000"
+    },
+    "pb_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "fc9b3414c355e1adfc4e009e42954d4425d071bd50421de38a1f0945c7219aaf",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "pe_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "7e7d1042a8b75240eadc131cb68bae1d280b388fd9bc8fe749113490053d1629",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "ps_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "65ad1c087dadce671a3bae66bd3e858fb1abd6dfb9c5ff29532eac4490c59cd8",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "quick_ratio": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "9de181703db270fe129f6bb726e66557e2b93a61419db924abb0e2c64cdc84bb",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.90000000"
+    },
+    "revenue_growth_yoy": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "feaa555c6d910b9939b1e808f97b690bb49415706f9376152862cc397e5707a3",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.50000000"
+    },
+    "roe_annual_ending_equity": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "0c24b727272a6835b4bac060a64b08a693c20ba6f055d6ec0d8ae7b7fa5fa28f",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.20000000"
+    },
+    "roic_annual_ending_capital": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "6f744946853dda49e9671f0d1e8e00635ef5c7f59785fee0e5adbb75b072a317",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.18072289"
+    }
+   },
+   "period": {
+    "currencies": [
+     "USD"
+    ],
+    "fiscal_period": "FY",
+    "fiscal_year": 2025,
+    "period_end": "2025-12-31",
+    "restated": false,
+    "set_hash": "71484ade570a5879efafc9fa5ff451c4e5a4150bf78b17cf69028fd50518f359",
+    "valuation_binding": {
+     "reason": "NO_MARKET_EVIDENCE",
+     "state": "UNAVAILABLE"
+    }
+   },
+   "reason": null,
+   "state": "AVAILABLE",
+   "symbol": "FICT",
+   "synthetic_demo": false,
+   "workspace_content_hash": "e06b3d607b507419ca84fefedd941bf7929e3cb6a8c73d2cde5c627b88fb7d4b"
+  },
+  {
+   "asset_class": "EQUITY",
+   "available_metric_count": 15,
+   "coverage": {
+    "evidence_classification": "FIXTURE_OR_UNVERIFIED",
+    "fact_count": 48,
+    "filing_count": 2,
+    "providers": [
+     "fixture-provider/terms-v1"
+    ],
+    "source_classes": [
+     "NOT_DECLARED_REAL_SOURCE"
+    ]
+   },
+   "freshness": {
+    "as_of": "2026-06-01T00:00:00+00:00",
+    "fiscal_period": "FY",
+    "fiscal_year": 2025,
+    "latest_ingested_at": "2026-02-20T15:30:00+00:00",
+    "latest_research_available_at": "2026-02-20T14:30:00+00:00",
+    "period_age_days": 152,
+    "period_end": "2025-12-31"
+   },
+   "instrument_id": "US:XNAS:ALPH",
+   "metric_count": 19,
+   "metrics": {
+    "current_ratio": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "8b4625b0034bc0a55fe458bc381438a7ef9557d1b0727d5db9b31a8996e74b9a",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "2.00000000"
+    },
+    "eps_diluted_reported": {
+     "currency": "USD",
+     "origin": "PUBLISHED",
+     "reasons": [],
+     "result_hash": "906beb1358b7aa1691f4fd8b22c7286d12a0b8a8d6f149c06a0c436291222722",
+     "state": "AVAILABLE",
+     "unit": "currency_per_share",
+     "value": "1.20000000"
+    },
+    "ev_ebitda_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "ff3b7b3f588fa0fc58ee3ac0a842520d7b1443eebe0f5606ee982a45aee777d6",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "free_cash_flow": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "2ff00d8553c3fae985b7bc50d8d5fecd7cfada960af3199adc7c9c6bdce4b2b3",
+     "state": "AVAILABLE",
+     "unit": "currency",
+     "value": "240.00000000"
+    },
+    "gross_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "362c1df4a0863daa0ffb55fe11a41197ba6dc8af574ae3f94ea8b324d677cffb",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.40000000"
+    },
+    "interest_coverage": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "c42e42b81456f4cb6f6c32f3156f6ef073ebe1eb07bb9c82491dcd9e9ef333b1",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "10.00000000"
+    },
+    "long_term_debt_to_equity": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "70b409ac31da6a2edda5b364ff5e7b23d45118bff9bdef4261d1c7d2dcec3461",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.50000000"
+    },
+    "net_income_growth_yoy": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "f17139bce51ec117acc3c0fc0035ecb535c8d9ba18de0329224f5273d84ccde8",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "1.00000000"
+    },
+    "net_income_per_basic_share_calculated": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "65d5c7f580313a23a7d08941f876605b63c851679cab79ef1550da3989741899",
+     "state": "AVAILABLE",
+     "unit": "currency_per_share",
+     "value": "2.40000000"
+    },
+    "net_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "3260f34c17e5ccf2430fd43ac4f7e0ab32f5a5e8d2da0ded0a4174c9f73f0d87",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.12000000"
+    },
+    "operating_cash_flow": {
+     "currency": "USD",
+     "origin": "PUBLISHED",
+     "reasons": [],
+     "result_hash": "848dff00a91dc4351a12f95973df462c9cd8fa839b8b59c881f9169ff355fb3d",
+     "state": "AVAILABLE",
+     "unit": "currency",
+     "value": "360.00000000"
+    },
+    "operating_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "b58e2c92f30c6c7e32c1b2025deb0b28ff67c27cb298210ad38215d95fca8d19",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.20000000"
+    },
+    "pb_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "4e72dd063b6622212da1d9187eabd6b48b2487e516d6d12254ce9068eea9f558",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "pe_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "562173c8ac8d41d8e5fa7ecd18c3a6717d4d54c2ba7f800c6dc12d38e8c703a7",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "ps_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "3d8aaf817fa05bd7a7cc3b5a7c25b712afa9293373c7a28ddcb800c1b5de5772",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "quick_ratio": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "e2bf1909b9bc89ffd9eca06229e5230460d4a3a85bda93c87cabbca0e8c27f91",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.90000000"
+    },
+    "revenue_growth_yoy": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "c0c5de8a48928ae8cb5e65c142a88e95652d8ef667089626c3312b5ac65aeeb6",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "1.00000000"
+    },
+    "roe_annual_ending_equity": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "5f02a552474ba9d29b34b9683ee4f22f83a4c0370d4606ef50a4b1007de1bf3a",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.20000000"
+    },
+    "roic_annual_ending_capital": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "5901caa84bec92a68b8c36c3d78425b2d63d98cfd2e18a5ad08cdfb871dd739b",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.18072289"
+    }
+   },
+   "period": {
+    "currencies": [
+     "USD"
+    ],
+    "fiscal_period": "FY",
+    "fiscal_year": 2025,
+    "period_end": "2025-12-31",
+    "restated": false,
+    "set_hash": "d7a81618c7d78d5101c74f1d4de2268b96d51a18694db71ad9f5f23199c2354f",
+    "valuation_binding": {
+     "reason": "NO_MARKET_EVIDENCE",
+     "state": "UNAVAILABLE"
+    }
+   },
+   "reason": null,
+   "state": "AVAILABLE",
+   "symbol": "ALPH",
+   "synthetic_demo": false,
+   "workspace_content_hash": "c02273d3ea6b03d1ca3fbaa39429aff74575882357dc5366dc1bb96e84900f13"
+  },
+  {
+   "asset_class": "EQUITY",
+   "available_metric_count": 13,
+   "coverage": {
+    "evidence_classification": "FIXTURE_OR_UNVERIFIED",
+    "fact_count": 24,
+    "filing_count": 1,
+    "providers": [
+     "fixture-provider/terms-v1"
+    ],
+    "source_classes": [
+     "NOT_DECLARED_REAL_SOURCE"
+    ]
+   },
+   "freshness": {
+    "as_of": "2026-06-01T00:00:00+00:00",
+    "fiscal_period": "FY",
+    "fiscal_year": 2025,
+    "latest_ingested_at": "2026-02-20T15:30:00+00:00",
+    "latest_research_available_at": "2026-02-20T14:30:00+00:00",
+    "period_age_days": 152,
+    "period_end": "2025-12-31"
+   },
+   "instrument_id": "US:XNAS:BETA",
+   "metric_count": 19,
+   "metrics": {
+    "current_ratio": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "c3a9455ff165d16f27910bcbaa9c3892a76bc75d1af83903b8633f78fe89b6af",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "2.00000000"
+    },
+    "eps_diluted_reported": {
+     "currency": "USD",
+     "origin": "PUBLISHED",
+     "reasons": [],
+     "result_hash": "9ad56321ab17b1a435eb8ee9ee43b2900f325ba1d643286b0131db21eecfd013",
+     "state": "AVAILABLE",
+     "unit": "currency_per_share",
+     "value": "1.20000000"
+    },
+    "ev_ebitda_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "d4dcc46fcd7cc1cf88a801b6234205d95f0271ffaf34cd4073096eeb9e2769a2",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "free_cash_flow": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "2c4bd6d8957d147af9f2def4ae4609a99d06de0fd0aeac24f8aac92a605e9f65",
+     "state": "AVAILABLE",
+     "unit": "currency",
+     "value": "600.00000000"
+    },
+    "gross_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "2bad5d2b82909d0b980b92f91f5efb1b0dd95491f051cdfff6e689b8fb596feb",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.40000000"
+    },
+    "interest_coverage": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "48072f971707d36aa605427d389dae7c0205ab5962b39d890e576576956559b6",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "10.00000000"
+    },
+    "long_term_debt_to_equity": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "c252b95225137aad920ee85b1ba0e1bae0a5b2201491bde9a384ec5806c057a9",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.50000000"
+    },
+    "net_income_growth_yoy": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "PRIOR_PERIOD_MISSING"
+     ],
+     "result_hash": "a36a3b008041e7bf09b511eb17acdfc7f69a9d9daf96cdfaa5cb7114b1ad9571",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "net_income_per_basic_share_calculated": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "414bab18432bfdd18a353de8f6a4c1f7a604b7c5e208e262dda0109cf881c2fa",
+     "state": "AVAILABLE",
+     "unit": "currency_per_share",
+     "value": "6.00000000"
+    },
+    "net_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "59ed528814a9e62d802203098a6b22691695f1b5fe593e3dcb5ca3500961628c",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.12000000"
+    },
+    "operating_cash_flow": {
+     "currency": "USD",
+     "origin": "PUBLISHED",
+     "reasons": [],
+     "result_hash": "fc398695a080e810da9b903007f4e86a361ed092511544b1be0ed65f596f39be",
+     "state": "AVAILABLE",
+     "unit": "currency",
+     "value": "900.00000000"
+    },
+    "operating_margin": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "dffa735015b6d8160d3fdbd907d6e22c8cdc63332d8f6542fce4cb9b39a1fe1b",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.20000000"
+    },
+    "pb_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "d99a9a6737a2f09e513053ec1feb0ca271099a2794e29c6aec1a1f17129a53cc",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "pe_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "3afa84c8a7df34a38d21e0d819840cb570e31f6f6a35da43a80b08c7b4910acf",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "ps_annual": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "MARKET_INPUT_MISSING"
+     ],
+     "result_hash": "a8cccd853f6c23f8145629d614e1127a38577e64a77476b7b377ac16527b4716",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "quick_ratio": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "13c86b234653669fcf589f646d78b17e7c7f1ba8eed35f0db46f9af2181c52e3",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.90000000"
+    },
+    "revenue_growth_yoy": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [
+      "PRIOR_PERIOD_MISSING"
+     ],
+     "result_hash": "d8052b4f7c946b2ba372792fef712127279b74d5705ed94eb76ea1f2e1de4721",
+     "state": "UNAVAILABLE",
+     "unit": "ratio",
+     "value": null
+    },
+    "roe_annual_ending_equity": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "40f01ff5e860638db1a281d5355423ded3c72f75075ab8adde8bbd7f4c26c150",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.20000000"
+    },
+    "roic_annual_ending_capital": {
+     "currency": "USD",
+     "origin": "CALCULATED",
+     "reasons": [],
+     "result_hash": "1c180b6a0b5c7edbea301dbfdeacadc255a2d7a3ef8b86407b5a58c56cdaacdc",
+     "state": "AVAILABLE",
+     "unit": "ratio",
+     "value": "0.18072289"
+    }
+   },
+   "period": {
+    "currencies": [
+     "USD"
+    ],
+    "fiscal_period": "FY",
+    "fiscal_year": 2025,
+    "period_end": "2025-12-31",
+    "restated": false,
+    "set_hash": "dee3a8ede7e18ab2943a8c13763d19a2806037d5700213670470ab79749dee53",
+    "valuation_binding": {
+     "reason": "NO_MARKET_EVIDENCE",
+     "state": "UNAVAILABLE"
+    }
+   },
+   "reason": null,
+   "state": "AVAILABLE",
+   "symbol": "BETA",
+   "synthetic_demo": false,
+   "workspace_content_hash": "34097d93f9da3f100eb29399fc8de56fbae2aceb8c75bfa65aad0066d4125ad5"
+  },
+  {
+   "asset_class": "EQUITY",
+   "available_metric_count": 0,
+   "coverage": null,
+   "freshness": null,
+   "instrument_id": "US:XNAS:NOFIL",
+   "metric_count": 19,
+   "metrics": {
+    "current_ratio": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "eps_diluted_reported": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "ev_ebitda_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "free_cash_flow": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "gross_margin": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "interest_coverage": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "long_term_debt_to_equity": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "net_income_growth_yoy": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "net_income_per_basic_share_calculated": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "net_margin": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "operating_cash_flow": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "operating_margin": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "pb_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "pe_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "ps_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "quick_ratio": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "revenue_growth_yoy": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "roe_annual_ending_equity": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "roic_annual_ending_capital": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    }
+   },
+   "period": null,
+   "reason": "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF",
+   "state": "NO_ADMITTED_FILINGS",
+   "symbol": "NOFIL",
+   "synthetic_demo": false,
+   "workspace_content_hash": null
+  },
+  {
+   "asset_class": "ETF",
+   "available_metric_count": 0,
+   "coverage": null,
+   "freshness": null,
+   "instrument_id": "US:ARCX:FIXETF",
+   "metric_count": 19,
+   "metrics": {
+    "current_ratio": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "eps_diluted_reported": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "ev_ebitda_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "free_cash_flow": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "gross_margin": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "interest_coverage": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "long_term_debt_to_equity": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "net_income_growth_yoy": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "net_income_per_basic_share_calculated": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "net_margin": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "operating_cash_flow": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "operating_margin": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "pb_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "pe_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "ps_annual": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "quick_ratio": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "revenue_growth_yoy": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "roe_annual_ending_equity": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    },
+    "roic_annual_ending_capital": {
+     "currency": null,
+     "origin": null,
+     "reasons": [
+      "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF"
+     ],
+     "result_hash": null,
+     "state": "UNAVAILABLE",
+     "unit": null,
+     "value": null
+    }
+   },
+   "period": null,
+   "reason": "COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:ETF",
+   "state": "NOT_APPLICABLE",
+   "symbol": "FIXETF",
+   "synthetic_demo": false,
+   "workspace_content_hash": null
+  }
+ ]
+}
