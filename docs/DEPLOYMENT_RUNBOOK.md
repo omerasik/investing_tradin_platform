@@ -1326,3 +1326,147 @@ and price coverage, proven fill/holding parity, applicable actual-account fees,
 approved slippage and remaining account/risk gates are still required. Implemented
 v1 approval contracts cannot represent all those decisions; a declaration alone
 does not implement them. None of these requirements is fulfilled by this example.
+
+## V1 hosted release checklist: `20261020_0067` → `20261022_0070` (prepared 2026-12-21; nothing executed on hosted)
+
+Extends the `20261021_0068` preflight pack and the `0068` / `0069` migration runbooks above; it does not repeat them.
+The hosted revision `20261020_0067` is inferred from the last successful `deploy-cloudrun` run (49630737088,
+2026-12-15, source `f22f806`, whose Lite reader required exactly that revision). Batch B re-verifies it.
+
+### Blockers (resolve before any migration)
+
+| # | Blocker | Evidence | Needed |
+| --- | --- | --- | --- |
+| 1 | Hosted composition cannot serve Portfolio | `create_lite_app` passes no `personal_portfolio` (GET returns 503), its middleware refuses every non-GET (403), and `lite_reader` is SELECT-only | Code PR: writer DSN setting, store wiring, a POST exception limited to `/personal-portfolios*`, and a fail-closed writer-session check |
+| 2 | Schema pins | `terminal_lite_v1.py`, `scripts/terminal_lite_research.py`, `deploy/cloudrun/acquire_phase1b.py` pin `20261021_0068`; head is `20261022_0070` | Re-pin in one change. **Do not dispatch `deploy-cloudrun` from current main**: it cannot become ready on `0067` or `0070` |
+| 3 | No hosted data to accept against | Hosted data is the synthetic fixture and Bybit BTCUSDT: no experiment or trade ledger; Portfolio BUY needs a `COMMON_STOCK`/`ETF` master row; Fundamentals needs admitted PIT filings | Owner decision: accept "unavailable" states only, or separately authorize data loading. No hosted equity onboarding procedure exists in this runbook or `deploy/cloudrun/README.md` |
+| 4 | View credential becomes a write credential | `/api/personal-portfolios` forwards any authenticated dashboard session with the server operator token | Owner acceptance, or a separate write credential, decided before blocker 1 is coded |
+
+Blockers 1 and 2 touch shared files: start them after the Stock Screener PR merges. If that PR adds a migration,
+the target revision, pins and migration commands here change.
+
+### Pin and smoke updates (the code PR)
+
+- `"20261021_0068"` → target in `src/trade_platform/terminal_lite_v1.py`, `scripts/terminal_lite_research.py`,
+  `deploy/cloudrun/acquire_phase1b.py`, `tests/test_terminal_lite_research.py`, `tests/terminal_lite_acceptance.py`,
+  and the expected output in `deploy/cloudrun/README.md` section 2.
+- `deploy/cloudrun/smoke.py`: add `/portfolios` and `/instruments/<id>/fundamentals` to `PROTECTED_PAGES`,
+  `/api/personal-portfolios` to `PROTECTED_API`, and an authenticated `GET` of `/personal-portfolios`.
+
+### Portfolio database privileges
+
+`lite_reader` needs no new grant if the migrating role is the bootstrap owner (default privileges). It can then read
+the private portfolio tables, so the dashboard login protects them.
+
+The writer is a separate login. The set below was run against PostgreSQL 16 with the store: create, list, deposit,
+buy, valuation, view and void all succeeded. `UPDATE (name)` exists only because `SELECT … FOR UPDATE` requires it;
+the immutable trigger still refuses an `UPDATE`, and `DELETE` is denied. Without it every transaction write fails.
+Run after migration, as owner, with the `PG*` variables set as in Batch D2:
+
+```bash
+read -rs PORTFOLIO_WRITER_PASSWORD; export PORTFOLIO_WRITER_PASSWORD     # 24+ random characters
+psql -wX -v ON_ERROR_STOP=1 <<'SQL'
+\getenv pw PORTFOLIO_WRITER_PASSWORD
+CREATE ROLE portfolio_writer LOGIN PASSWORD :'pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+GRANT CONNECT ON DATABASE trade_terminal_lite TO portfolio_writer;
+GRANT USAGE ON SCHEMA public TO portfolio_writer;
+GRANT SELECT ON personal_portfolios, personal_portfolio_transactions, personal_portfolio_transaction_voids,
+  personal_portfolio_valuations, professional_instruments, professional_instrument_lifecycle_events TO portfolio_writer;
+GRANT INSERT ON personal_portfolios, personal_portfolio_transactions, personal_portfolio_transaction_voids,
+  personal_portfolio_valuations TO portfolio_writer;
+GRANT UPDATE (name) ON personal_portfolios TO portfolio_writer;
+ALTER ROLE portfolio_writer SET statement_timeout = '5s';
+SQL
+unset PORTFOLIO_WRITER_PASSWORD
+```
+Do not create its Secret Manager secret until the code PR names the setting; it would be the 5th of 6 free versions.
+
+### Owner actions, in order
+
+**Now (read-only).** Run Batches 0, A, B and C above unchanged; their `0067` expectations still apply. Then, with the
+reader variables of Batch B set again, record what data exists and the size:
+
+```bash
+D="$(gcloud secrets versions access latest --secret=lite-reader-dsn | dsn_env)" && eval "$D"; unset D
+psql -wAtX \
+  -c "SELECT pg_size_pretty(pg_database_size(current_database()))" \
+  -c "SELECT asset_class, instrument_type, quote_currency, count(*) FROM professional_instruments GROUP BY 1,2,3" \
+  -c "SELECT count(*) FROM research_experiments" \
+  -c "SELECT count(*) FROM pit_fundamental_filings"
+unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOPTIONS PGCONNECT_TIMEOUT
+```
+Also read Neon storage, compute hours and restore window in the console, and decide blockers 3 and 4.
+
+**D2. Backup and restore drill (owner approval; replaces the commands of Batch D).** Batch D's restore fails as
+written: the verifier requires a URL-form restored DSN, and a dump with grants does not restore into a server that
+lacks the roles. These commands also keep the owner credential out of process arguments. `SHA` is the merged commit
+to be deployed; `dsn_env` comes from Batch 0.
+
+```bash
+umask 077
+git clone https://github.com/omerasik/investing_tradin_platform.git release && cd release && git checkout --detach "$SHA"
+python3 -m venv .venv && . .venv/bin/activate
+pip install --no-deps -r requirements-runtime.txt -r requirements-lite.txt -r requirements-migrate.txt
+read -rs OWNER_DSN; D="$(printf %s "$OWNER_DSN" | dsn_env)" && eval "$D"; unset D OWNER_DSN
+pg_dump --format=custom --no-owner --file=pre-release.dump && sha256sum pre-release.dump
+export POSTGRES_PASSWORD="$(openssl rand -hex 12)"
+docker run -d --name scratch -e POSTGRES_PASSWORD -e POSTGRES_DB=restore_drill_scratch -p 127.0.0.1:55432:5432 postgres:16 && sleep 8
+env -u PGSSLMODE -u PGCHANNELBINDING -u PGOPTIONS PGHOST=127.0.0.1 PGPORT=55432 PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" \
+  pg_restore --no-owner --no-privileges --exit-on-error -d restore_drill_scratch pre-release.dump
+PYTHONPATH=src python scripts/verify_postgres_restore.py --profile evidence --expected-revision 20261020_0067 \
+  --source-dsn "postgresql://" \
+  --restored-dsn "postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:55432/restore_drill_scratch?sslmode=disable&channel_binding=disable"
+docker rm -f scratch; unset POSTGRES_PASSWORD
+```
+Pass: `"reconciliation": "MATCHED"`. Store the dump privately outside Cloud Shell.
+
+**E2. Migration (separate owner approval, after blockers 1–4).** Same shell, one revision at a time, applying each
+revision's post-migration and reader checks above. The terminal image contains no Alembic, so run from this checkout.
+
+```bash
+read -rs POSTGRES_DSN; export POSTGRES_DSN        # owner DSN
+for R in 20261021_0068 20261021_0069 20261022_0070; do
+  PYTHONPATH=src python -m alembic upgrade "$R" || break
+done
+unset POSTGRES_DSN
+D="$(gcloud secrets versions access latest --secret=lite-reader-dsn | dsn_env)" && eval "$D"; unset D
+psql -wAtX -c "SELECT version_num FROM alembic_version" \
+  -c "SELECT t, has_table_privilege(current_user,t,'SELECT'), has_table_privilege(current_user,t,'INSERT') FROM unnest(array['backtest_trade_ledgers','backtest_trades','experiment_benchmark_associations','personal_portfolios','personal_portfolio_transactions','personal_portfolio_transaction_voids','personal_portfolio_valuations']) t"
+```
+Expected: `20261022_0070`, then seven rows ending `|t|f`. Then run `deploy-cloudrun` with the exact main SHA.
+Expect the old revision to fail on its next database reconnect until the new one is ready.
+
+### Rollback prerequisites
+
+- Record the serving revision name and image digest before migrating (Batch A). The Artifact Registry policy keeps the
+  2 newest versions, so a second later push can remove the rollback image.
+- A `0067` image refuses a `0070` database. Either fix forward, or restore the D2 dump into a database that is again
+  named `trade_terminal_lite` (separate Neon branch or project), add a new `lite-reader-dsn` version and route traffic
+  to the recorded revision.
+- The D2 restore omits roles and grants. Recreate the reader with `bootstrap_hosted_db.py` **from a checkout of
+  `f22f806`**: the script runs `alembic upgrade head`, so a newer checkout would re-migrate the restored database.
+- Once portfolio rows exist, take a new dump before any restore; rows written after the last dump are lost.
+- `alembic downgrade` from `0070` drops the portfolio tables. Do not run it on hosted.
+
+### Resource constraints (provider limits are unverified here; confirm in the consoles)
+
+| Resource | Configured or recorded | Release effect |
+| --- | --- | --- |
+| Cloud Run | 1 vCPU, 1 GiB, min 0, max 1, concurrency 20, timeout 60 s | No new service or job |
+| Neon Free | 0.5 GB, autosuspend; last recorded console reading 51.77 MB | Seven small empty tables; the store opens one new connection per operation |
+| Secret Manager | 4 of 6 free versions | +1 for the writer DSN |
+| Artifact Registry | 2 newest kept, older than 7 days deleted | One more image |
+| Google Free Trial | Ends 2027-03-11; no upgrade | Plan shutdown or export before that date |
+
+### Minimum production acceptance (after deploy)
+
+1. `smoke.py` prints `SMOKE_PASS` (command in Batch G of the pack above).
+2. **Login:** wrong credential refused; login works; `/portfolios` redirects to `/login` after logout.
+3. **Fundamentals:** open from `/instruments`. With no admitted filings the page states why it is unavailable and shows
+   no figures. With filings: provenance and as-of are shown; valuation stays unavailable without verified market evidence.
+4. **Trade Explorer:** with no ledger, `/backtests` loads and evidence reads as unavailable. With one, rerun smoke with
+   `SMOKE_EXPERIMENT_ID`.
+5. **Portfolio (needs blockers 1, 3, 4):** create a portfolio, deposit, buy, sell, void with replacement, enter a price.
+   Check: cash and holdings reconcile by hand; price is labelled user-provided and unverified; totals are unavailable
+   while any holding lacks a price; a repeated submit does not duplicate. Rows are permanent: name it as a test.
+6. No `severity>=ERROR` revision logs in the following hour, and Neon storage re-read.
