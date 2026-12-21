@@ -223,7 +223,7 @@ class AsOfChainTests(unittest.TestCase):
 
     def test_naive_timestamps_are_refused(self) -> None:
         with self.assertRaises(ValueError):
-            self.chain(as_of=datetime(2026, 12, 1, 13, 0))  # noqa: DTZ001 - naive on purpose
+            self.chain(as_of=datetime(2026, 12, 1, 13, 0))
 
 
 class SelectionAgainstTimingRegressionTests(unittest.TestCase):
