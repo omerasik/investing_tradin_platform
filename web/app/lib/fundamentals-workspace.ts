@@ -89,6 +89,28 @@ export type FundFiling = {
   fact_count: number;
 };
 
+export type FundMarket = {
+  state: string;
+  reason?: string | null;
+  note?: string;
+  detail?: string[];
+  price?: string;
+  currency?: string;
+  adjustment?: string;
+  price_basis?: string;
+  bar_open_at?: string;
+  observed_at?: string;
+  ingested_at?: string;
+  source?: Record<string, string>;
+  raw_payload_sha256?: string;
+  content_sha256?: string;
+  selection_hash?: string;
+  policy_version?: string;
+  max_staleness_days?: number;
+  split_event_dates?: string[];
+  assumptions?: string[];
+};
+
 export type FundamentalsView = {
   schema_version: "fundamentals-workspace-view-v1";
   state: FundState;
@@ -106,7 +128,7 @@ export type FundamentalsView = {
   periods: { annual: FundPeriod[]; quarterly: FundPeriod[] };
   ratio_groups: Record<string, string[]>;
   definitions: Record<string, { formula: string; origin: string; annual_only: boolean; needs_market: boolean; notes: string[] }>;
-  market: { state: string; reason: string; note: string };
+  market: FundMarket;
   truncated: { filings: boolean; periods: boolean };
   limitations: string[];
   content_hash: string;
@@ -152,6 +174,14 @@ export function validateFundamentalsView(body: unknown): { ok: true; view: Funda
     const priced = [...body.periods.annual, ...body.periods.quarterly].some((period) => (period as FundPeriod).ratios
       .some((ratio) => valuation.includes(ratio.ratio_id) && ratio.state === "AVAILABLE"));
     if (priced) return { ok: false, reason: "FUNDAMENTALS_VALUATION_WITHOUT_MARKET_EVIDENCE" };
+  }
+  if (market.state === "AVAILABLE") {
+    // A shown price must be a positive exact decimal that carries its full provenance.
+    const price = market.price;
+    const complete = typeof price === "string" && DECIMAL.test(price) && Number(price) > 0
+      && ["currency", "observed_at", "ingested_at", "raw_payload_sha256", "content_sha256"].every((k) => typeof market[k] === "string" && market[k] !== "")
+      && isRecord(market.source) && Array.isArray(market.assumptions);
+    if (!complete) return { ok: false, reason: "FUNDAMENTALS_MARKET_EVIDENCE_INCOMPLETE" };
   }
   return { ok: true, view: body as unknown as FundamentalsView };
 }

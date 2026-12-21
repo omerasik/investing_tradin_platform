@@ -11,13 +11,16 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from tests.test_fundamentals_market_evidence_v1 import bar, registry
 from tests.test_fundamentals_ratio_engine_v1 import fact, filing, full_year
 from trade_platform.fundamentals import StatementType
+from trade_platform.fundamentals_market_evidence_v1 import select_equity_close_v1
 from trade_platform.fundamentals_workspace_view_v1 import (
     FilingEvidenceRowV1,
     build_fundamentals_workspace_v1,
     fundamentals_unavailable_view_v1,
 )
+from trade_platform.provider_capability_v1 import EvidenceRefV1
 
 INSTR = "US:XNAS:FICT"
 OUT = Path(__file__).with_name("fundamentals.workspace.json")
@@ -44,18 +47,25 @@ def facts_for(restated: bool):
     return out
 
 
-def build(all_facts, as_of):
+def build(all_facts, as_of, market=None):
     # The reader selects what is visible at as_of on both clocks before the builder runs.
     facts = [a for a in all_facts if a.filing.research_available_at <= as_of and a.filing.ingested_at <= as_of]
     return build_fundamentals_workspace_v1(
         instrument_id="FICT.TEST", symbol="FICT", asset_class="EQUITY", synthetic_demo=False,
-        as_of=as_of, filings=rows(facts), facts=facts)
+        as_of=as_of, filings=rows(facts), facts=facts, market=market)
 
 
 def main() -> None:
     facts = facts_for(True)
     now = datetime(2026, 6, 1, tzinfo=UTC)
     current = build(facts, now)
+    # Synthetic, fixture-labelled completed raw daily close five days before ``now`` (BAR_CLOSE convention).
+    price_bar = bar(datetime(2026, 5, 28, 21, tzinfo=UTC) - timedelta(days=1), "25.5")
+    evidence = select_equity_close_v1(
+        [price_bar], instrument_id="FICT.TEST", capabilities=registry(evidence=EvidenceRefV1("https://example.invalid/terms", now - timedelta(days=30), "c" * 64)), as_of=now, split_coverage_attested=True,
+        window_start=now - timedelta(days=800))
+    priced = build(facts, now, evidence)
+    priced["instrument_id"] = "US:XNAS:FICTPX"
     before = build(facts, datetime(2025, 8, 1, tzinfo=UTC))
     none = fundamentals_unavailable_view_v1(
         instrument_id="US:XNAS:NOFIL", symbol="NOFIL", asset_class="EQUITY", as_of=now,
@@ -65,7 +75,7 @@ def main() -> None:
         reason="COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:CRYPTO")
     for view in (current, before):
         view["instrument_id"] = INSTR
-    OUT.write_text(json.dumps({"current": current, "before-restatement": before, "no-filings": none, "not-applicable": crypto},
+    OUT.write_text(json.dumps({"current": current, "before-restatement": before, "no-filings": none, "not-applicable": crypto, "priced": priced},
                               indent=1, sort_keys=True) + "\n")
 
 

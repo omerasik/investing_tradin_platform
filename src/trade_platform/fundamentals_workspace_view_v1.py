@@ -6,8 +6,9 @@ Presents what ``fundamentals_ratio_engine_v1`` already computes over admitted po
 * every ratio value, reason, input and limitation is the engine's ``RatioResultV1`` passed through;
 * every statement line item is the engine's own resolution (``resolve_line_items_v1``), so the statement
   history reconciles with the ratios by construction;
-* valuation ratios stay UNAVAILABLE with the engine's ``MARKET_*`` reason because no persisted, verified
-  market evidence registry is wired to this surface yet. No price is read, invented or substituted.
+* valuation ratios are computed only when the caller supplies an ``EquityMarketEvidenceV1`` (see
+  ``fundamentals_market_evidence_v1``) and only for the latest period of each class; otherwise they stay
+  UNAVAILABLE with the engine's ``MARKET_*`` reason. No price is read, invented or substituted.
 
 Time model: one explicit ``as_of`` is applied to both clocks (``research_available_at <= as_of`` and
 ``ingested_at <= as_of``), the conservative choice. A filing the platform learned after ``as_of`` is invisible
@@ -26,9 +27,11 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Final
 
+from .fundamentals_market_evidence_v1 import EquityMarketEvidenceV1, period_binding_reason_v1
 from .fundamentals_ratio_engine_v1 import (
     CALCULATION_VERSION,
     CONCEPT_MAP_VERSION,
+    DEFAULT_MARKET_POLICY,
     RATIOS,
     DurationClassV1,
     LineItemResolutionV1,
@@ -165,6 +168,39 @@ def _market() -> dict[str, str]:
     }
 
 
+_MARKET_ASSUMPTIONS: Final = (
+    "Price is the latest completed RAW (unadjusted) daily close visible at as_of; no later bar or revision is used.",
+    "It values only the most recent reporting period of each class; older periods stay unavailable.",
+    "P/E divides by the filing's reported diluted EPS; no share count is derived or substituted.",
+    ("P/S, P/B and EV/EBITDA need shares outstanding and every EV component from filings; each missing "
+     "input keeps the ratio unavailable."),
+    "A split after the reporting period, or a price dated before it, refuses the valuation.",
+    "Currency is the provider's published price currency and must equal the filing currency of every input.",
+)
+
+
+def _market_view(evidence: EquityMarketEvidenceV1 | None) -> dict[str, Any]:
+    if evidence is None:
+        return _market()
+    if evidence.observation is None:
+        return {
+            "state": "UNAVAILABLE", "reason": evidence.reason, "detail": list(evidence.detail),
+            "note": "No verified point-in-time price is available; valuation ratios stay unavailable.",
+        }
+    o = evidence.observation
+    return {
+        "state": "AVAILABLE", "reason": None, "price": _dec(o.price), "currency": o.currency,
+        "adjustment": o.adjustment.value, "price_basis": "COMPLETED_DAILY_CLOSE_RAW",
+        "bar_open_at": None if evidence.bar_open_at is None else _iso(evidence.bar_open_at), "observed_at": _iso(o.observed_at),
+        "ingested_at": _iso(o.ingested_at), "source": dict(evidence.source or {}),
+        "raw_payload_sha256": o.raw_payload_sha256, "content_sha256": o.content_sha256,
+        "selection_hash": evidence.selection_hash, "policy_version": evidence.policy.version,
+        "max_staleness_days": evidence.policy.max_staleness.days,
+        "split_event_dates": [d.isoformat() for d in evidence.split_event_dates],
+        "assumptions": list(_MARKET_ASSUMPTIONS),
+    }
+
+
 def _hashed(body: dict[str, Any]) -> dict[str, Any]:
     return {**body, "content_hash": identity_hash_v1(body)}
 
@@ -188,6 +224,7 @@ def fundamentals_unavailable_view_v1(
 def build_fundamentals_workspace_v1(
     *, instrument_id: str, symbol: str | None, asset_class: str | None, synthetic_demo: bool,
     as_of: datetime, filings: Sequence[FilingEvidenceRowV1], facts: Sequence[AvailableFilingFact],
+    market: EquityMarketEvidenceV1 | None = None,
 ) -> dict[str, Any]:
     """The workspace payload for one instrument at one ``as_of`` (both clocks)."""
     if as_of.tzinfo is None or as_of.utcoffset() is None:
@@ -214,11 +251,20 @@ def build_fundamentals_workspace_v1(
     for cls, bucket in ((DurationClassV1.ANNUAL, "annual"), (DurationClassV1.QUARTER, "quarterly")):
         ends = sorted((end for end, c in by_key if c is cls), reverse=True)
         truncated_periods = truncated_periods or len(ends) > MAX_PERIODS_PER_CLASS
-        for end in ends[:MAX_PERIODS_PER_CLASS]:
+        for index, end in enumerate(ends[:MAX_PERIODS_PER_CLASS]):
             rows = by_key[(end, cls)]
+            binding_reason = (
+                "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY" if index else
+                ("NO_MARKET_EVIDENCE" if market is None else period_binding_reason_v1(market, end)))
+            bound = market if binding_reason is None else None
             ratio_set = compute_ratio_set_v1(
                 pool, instrument_id=instrument_id, period_end=end, duration_class=cls,
-                effective_at=as_of, known_at=as_of)
+                effective_at=as_of, known_at=as_of,
+                market_observation=bound.observation if bound else None,
+                market_capability=bound.capability if bound else None,
+                market_asset_class="equity" if bound else None,
+                market_registry=bound.registry if bound else None,
+                market_policy=bound.policy if bound else DEFAULT_MARKET_POLICY)
             items = resolve_line_items_v1(
                 pool, instrument_id=instrument_id, period_end=end, duration_class=cls,
                 effective_at=as_of, known_at=as_of)
@@ -235,6 +281,7 @@ def build_fundamentals_workspace_v1(
                 "fiscal_period": newest.filing.fiscal_period, "currencies": currencies,
                 "visible_revisions": revisions,
                 "restated": len({(r["filing_id"], r["revision"]) for r in revisions}) > 1,
+                "valuation_binding": {"state": "BOUND" if bound else "UNAVAILABLE", "reason": binding_reason},
                 "line_items": [_line_item_view(i) for i in items],
                 "ratios": [_ratio_view(r) for r in ratio_set.results],
                 "available_ratio_count": sum(r.status is RatioStatusV1.AVAILABLE for r in ratio_set.results),
@@ -265,7 +312,7 @@ def build_fundamentals_workspace_v1(
         "concept_map_version": CONCEPT_MAP_VERSION, "coverage": coverage,
         "filings": [_filing_view(r) for r in ordered[:MAX_FILINGS_LISTED]], "periods": periods,
         "ratio_groups": {k: list(v) for k, v in RATIO_GROUPS.items()}, "definitions": _definitions(),
-        "market": _market(),
+        "market": _market_view(market),
         "truncated": {"filings": len(ordered) > MAX_FILINGS_LISTED, "periods": truncated_periods},
         "limitations": list(_LIMITATIONS),
     })

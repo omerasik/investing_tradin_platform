@@ -185,6 +185,7 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
 // ---- Instruments and company fundamentals: fundamentals fixtures are real build_fundamentals_workspace_v1 output ----
 export const FUNDAMENTALS_EQUITY = "US:XNAS:FICT";
 export const FUNDAMENTALS_EQUITY_NO_FILINGS = "US:XNAS:NOFIL";
+export const FUNDAMENTALS_EQUITY_PRICED = "US:XNAS:FICTPX";
 export const FUNDAMENTALS_CRYPTO = "CRYPTO:SPOT:FIXBTC";
 /** The first revision of the fixture company's 2024 annual report is restated at this instant. */
 const FUNDAMENTALS_RESTATEMENT_AT = Date.parse("2025-09-01T14:00:00Z");
@@ -211,6 +212,7 @@ function instrumentsResponse(url: URL, mode: StubMode): { status: number; body: 
   if (fundamentals) {
     const id = decodeURIComponent(fundamentals[1]);
     const fixtures = fundamentalsFixtures();
+    if (id === FUNDAMENTALS_EQUITY_PRICED) return { status: 200, body: fixtures.priced };
     if (id === FUNDAMENTALS_EQUITY_NO_FILINGS) return { status: 200, body: fixtures["no-filings"] };
     if (id === FUNDAMENTALS_CRYPTO) return { status: 200, body: fixtures["not-applicable"] };
     if (id !== FUNDAMENTALS_EQUITY) return { status: 404, body: { detail: "Dashboard evidence not found." } };
