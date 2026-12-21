@@ -1361,7 +1361,7 @@ the private portfolio tables, so the dashboard login protects them.
 The writer is a separate login. The set below was run against PostgreSQL 16 with the store: create, list, deposit,
 buy, valuation, view and void all succeeded. `UPDATE (name)` exists only because `SELECT … FOR UPDATE` requires it;
 the immutable trigger still refuses an `UPDATE`, and `DELETE` is denied. Without it every transaction write fails.
-Run after migration, as owner, with the `PG*` variables set as in Batch D2:
+Run after migration, with owner `PG*` variables loaded as in Batch D2 (`dsn_env`) and unset afterwards:
 
 ```bash
 read -rs PORTFOLIO_WRITER_PASSWORD; export PORTFOLIO_WRITER_PASSWORD     # 24+ random characters
@@ -1417,6 +1417,7 @@ PYTHONPATH=src python scripts/verify_postgres_restore.py --profile evidence --ex
   --source-dsn "postgresql://" \
   --restored-dsn "postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:55432/restore_drill_scratch?sslmode=disable&channel_binding=disable"
 docker rm -f scratch; unset POSTGRES_PASSWORD
+unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOPTIONS PGCONNECT_TIMEOUT
 ```
 Pass: `"reconciliation": "MATCHED"`. Store the dump privately outside Cloud Shell.
 
