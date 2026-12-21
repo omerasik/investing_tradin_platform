@@ -177,15 +177,13 @@ class StandardizationTests(unittest.TestCase):
         self.assertIsNone(value)
         self.assertIsNone(version)
 
-    def test_build_filing_fact_preserves_period_and_frame_in_dimensions(self) -> None:
+    def test_build_filing_fact_keeps_period_metadata_out_of_dimensions(self) -> None:
         from uuid import uuid4
 
         fact = parse_company_facts_response(COMPANYFACTS_FIXTURE)[0]
         built = build_filing_fact(fact, uuid4())
-        self.assertEqual(built.dimensions["start"], "2023-10-01")
-        self.assertEqual(built.dimensions["end"], "2023-12-30")
-        self.assertEqual(built.dimensions["fiscal_year"], 2024)
-        self.assertEqual(built.dimensions["fiscal_period"], "Q1")
+        # period lives on the filing row; non-empty dimensions would make the ratio engine ignore the fact
+        self.assertEqual(built.dimensions, {})
 
 
 class FakeCalendarMaster:
