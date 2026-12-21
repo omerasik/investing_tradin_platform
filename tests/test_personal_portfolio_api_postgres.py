@@ -22,7 +22,8 @@ class PersonalPortfolioApiTests(unittest.TestCase):
         cls.tag = uuid4().hex[:8].upper()
         cls.iid = f"PA:{cls.tag}:AAPL"
         with cls.db.transaction() as c, c.cursor() as cur:
-            cur.execute("SET LOCAL session_replication_role = replica")
+            cur.execute("INSERT INTO runtime_instruments VALUES (%s,%s,'TEST','EQUITY','USD',0.01,1,NULL)",
+                        (cls.iid, "PA" + cls.tag))
             cur.execute(
                 "INSERT INTO professional_instruments (instrument_id,asset_class,instrument_type,exchange_name,venue,"
                 "canonical_symbol,listing_date,base_currency,quote_currency,settlement_currency,contract_multiplier,"

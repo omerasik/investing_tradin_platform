@@ -37,7 +37,8 @@ class PersonalPortfolioStoreTests(unittest.TestCase):
     @classmethod
     def _instrument(cls, iid, itype, aclass, ccy):
         with cls.db.transaction() as c, c.cursor() as cur:
-            cur.execute("SET LOCAL session_replication_role = replica")
+            cur.execute("INSERT INTO runtime_instruments VALUES (%s,%s,'TEST',%s,%s,0.01,1,NULL)",
+                        (iid, iid.split(":")[-1] + cls.tag, aclass, ccy))
             cur.execute(
                 "INSERT INTO professional_instruments (instrument_id,asset_class,instrument_type,exchange_name,venue,"
                 "canonical_symbol,listing_date,base_currency,quote_currency,settlement_currency,contract_multiplier,"

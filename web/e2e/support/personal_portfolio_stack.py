@@ -12,8 +12,8 @@ from trade_platform.persistence import PostgresDatabase
 dsn = os.environ["POSTGRES_DSN"]
 db = PostgresDatabase(dsn)
 with db.transaction() as c, c.cursor() as cur:
-    cur.execute("SET LOCAL session_replication_role = replica")
     for iid, sym, itype in (("E2E:ZZSTK", "ZZSTK", "COMMON_STOCK"), ("E2E:ZZETF", "ZZETF", "ETF")):
+        cur.execute("INSERT INTO runtime_instruments VALUES (%s,%s,'TEST','EQUITY','USD',0.01,1,NULL) ON CONFLICT DO NOTHING", (iid, sym))
         cur.execute(
             "INSERT INTO professional_instruments (instrument_id,asset_class,instrument_type,exchange_name,venue,"
             "canonical_symbol,listing_date,base_currency,quote_currency,settlement_currency,contract_multiplier,"
