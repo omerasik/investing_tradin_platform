@@ -67,12 +67,16 @@ test("search, filter, sort, compare, watch and open fundamentals", async ({ page
   const symbols = await page.locator("[data-testid=screener-table] tbody tr th a strong").allTextContents();
   expect(symbols.slice(0, 3)).toEqual(["ALPH", "FICT", "BETA"]);
 
-  // Compare two companies side by side.
+  // Compare two companies side by side. Wait for each column before going on: the second click must see the first.
+  const compareHeads = page.getByTestId("compare-table").locator("thead th a.table-link");
   await page.getByTestId("compare-ALPH").click();
+  await expect(compareHeads).toHaveText(["ALPH"]);
   await page.getByTestId("compare-FICT").click();
-  await expect(page.getByTestId("compare-table")).toBeVisible();
-  await expect(page.getByTestId("cmp-revenue_growth_yoy")).toContainText("Revenue growth");
-  await expect(page.getByTestId("compare-table").locator(`td[data-exact="${row("FICT").metrics.revenue_growth_yoy.value}"]`)).toBeVisible();
+  await expect(compareHeads).toHaveText(["ALPH", "FICT"]);
+  await expect(page.getByTestId("cmp-revenue_growth_yoy").locator("th")).toContainText("Revenue growth");
+  const comparedCells = page.getByTestId("cmp-revenue_growth_yoy").locator("td");
+  await expect(comparedCells.nth(0)).toHaveAttribute("data-exact", row("ALPH").metrics.revenue_growth_yoy.value);
+  await expect(comparedCells.nth(1)).toHaveAttribute("data-exact", row("FICT").metrics.revenue_growth_yoy.value);
   await expect(page.getByTestId("compare-table")).toContainText("Ratio set hash");
 
   // Watch list: local cookie, survives reload, shows its own view.
