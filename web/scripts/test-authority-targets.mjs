@@ -36,6 +36,9 @@ const requested = [
   `/operator-dashboard/experiments/${uuid}/equity-drawdown?limit=1000&offset=1000`,
   `/operator-dashboard/experiments/${uuid}/performance`,
   `/operator-dashboard/fundamentals/${encodeURIComponent("US:XNAS:AAPL")}`,
+  "/personal-portfolios",
+  `/personal-portfolios/${uuid}`,
+  "/personal-portfolios/instruments?query=aapl&limit=20",
   `/operator-dashboard/fundamentals/${encodeURIComponent("US:XNAS:AAPL")}?as_of=2026-06-01T23%3A59%3A59Z`,
   `/operator-dashboard/experiments/${uuid}/performance?window_length=30&periods_per_year=365&risk_free_per_period=0.0001`,
   `/operator-dashboard/strategy-scorecards/${uuid}`,
@@ -103,6 +106,10 @@ for (const path of named) {
 }
 
 const refused = [
+  `/personal-portfolios/${uuid}?x=1`,
+  "/personal-portfolios/instruments?x=1",
+  "/personal-portfolios/not-a-uuid",
+  `/personal-portfolios/${uuid}/transactions`,
   `/operator-dashboard/experiments/${uuid}?x=1`,
   `/operator-dashboard/experiments/${uuid}/trade-ledger?path=..`,
   `/operator-dashboard/experiments/${uuid}/trade-ledger?score=1`,

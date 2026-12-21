@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { buildTransactionPayload, reasonLabel, validatePortfolioList, validatePortfolioView, valuationStatusText } from "../app/lib/personal-portfolio.ts";
+
+const snap = (over = {}) => ({
+  base_currency: "USD", cost_basis_convention: "WEIGHTED_AVERAGE_COST_FEES_CAPITALISED", cash: "100.00000000", net_contributions: "100.00000000",
+  total_fees: "0.00000000", holdings: [], holdings_cost_basis: "0.00000000", realized_pnl: "0.00000000", valuation_status: "NO_OPEN_POSITIONS",
+  unvalued_instruments: [], valued_market_value: "0.00000000", holdings_market_value: "0.00000000", total_value: "100.00000000",
+  unrealized_pnl: "0.00000000", total_pnl: "0.00000000", allocation: null, allocation_unavailable_reason: null, concentration: null,
+  concentration_unavailable_reason: null, unavailable_metrics: [], verified_market_evidence: "UNAVAILABLE_NO_VERIFIED_MARKET_DATA_SOURCE", ...over,
+});
+const view = (over = {}, snapOver = {}) => ({
+  schema_version: "personal-portfolio-v1", portfolio: { portfolio_id: "p", name: "n", base_currency: "USD", created_at: "x" },
+  snapshot: snap(snapOver), transactions: [], manual_valuations: [], evidence_classification: "USER_RECORDED_NOT_BROKER_VERIFIED", ...over,
+});
+assert.equal(validatePortfolioView(view()).ok, true);
+for (const [name, body, reason] of [
+  ["not object", null, "PORTFOLIO_BODY_NOT_AN_OBJECT"],
+  ["schema", view({ schema_version: "x" }), "PORTFOLIO_SCHEMA_VERSION_UNSUPPORTED"],
+  ["currency mismatch", view({}, { base_currency: "EUR" }), "PORTFOLIO_CURRENCY_MISMATCH"],
+  ["float money", view({}, { cash: 1.5 }), "PORTFOLIO_FIELD_INVALID:cash"],
+  ["exponent money", view({}, { cash: "1e3" }), "PORTFOLIO_FIELD_INVALID:cash"],
+  ["total without prices", view({}, { valuation_status: "PARTIAL", total_value: "5.00000000" }), "PORTFOLIO_TOTAL_WITHOUT_COMPLETE_VALUATION"],
+  ["verified-looking price source", view({}, { holdings: [{ quantity: "1", average_cost: "1", cost_basis: "1", market_value: "1", unrealized_pnl: "0", price: "1", price_source: "VERIFIED" }] }), "PORTFOLIO_PRICE_SOURCE_UNSUPPORTED"],
+]) {
+  const r = validatePortfolioView(body);
+  assert.equal(r.ok, false, name);
+  assert.equal(r.reason, reason, name);
+}
+assert.equal(validatePortfolioList({ portfolios: [{ portfolio_id: "a", name: "n", base_currency: "usd" }] }).ok, false);
+assert.equal(validatePortfolioList({ portfolios: [] }).ok, true);
+
+const base = { transaction_type: "BUY", trade_date: "2026-12-01", instrument_id: "i", quantity: "10", price: "1.5", fee: "", amount: "", note: "" };
+const today = "2026-12-21";
+assert.deepEqual(buildTransactionPayload(base, today), { payload: { transaction_type: "BUY", trade_date: "2026-12-01", instrument_id: "i", quantity: "10", price: "1.5", fee: "0" } });
+for (const [over, fragment] of [
+  [{ trade_date: "2026-12-22" }, "future"], [{ quantity: "0" }, "quantity"], [{ quantity: "1e3" }, "quantity"], [{ price: "-1" }, "price"],
+  [{ fee: "-1" }, "Fee"], [{ instrument_id: "" }, "instrument"], [{ transaction_type: "SHORT" }, "type"], [{ quantity: "1.123456789" }, "quantity"],
+]) {
+  const r = buildTransactionPayload({ ...base, ...over }, today);
+  assert.ok("error" in r && r.error.toLowerCase().includes(fragment.toLowerCase()), JSON.stringify(over));
+}
+assert.deepEqual(buildTransactionPayload({ ...base, transaction_type: "DEPOSIT", amount: "500" }, today), { payload: { transaction_type: "DEPOSIT", trade_date: "2026-12-01", amount: "500" } });
+assert.ok("error" in buildTransactionPayload({ ...base, transaction_type: "WITHDRAWAL", amount: "" }, today));
+assert.match(valuationStatusText("PARTIAL"), /Incomplete/);
+assert.match(reasonLabel("MISSING_USER_VALUATION:a"), /price/);
+console.log("personal portfolio contract tests passed");

@@ -84,6 +84,7 @@ export const WORKSPACES: readonly Workspace[] = [
     summary: "Investment theses, fundamentals and news",
     pages: [
       { href: "/investments", label: "Investments", description: "Investment theses, reviews and portfolios", keywords: ["theses", "fundamentals"] },
+      { href: "/portfolios", label: "My portfolios", description: "Personal holdings, transactions and P/L (user-entered, unverified)", keywords: ["holdings", "transactions", "my portfolio", "tracking"] },
       { href: "/news", label: "News & events", description: "Persisted news and event evidence", keywords: ["news", "events"] },
     ],
   },

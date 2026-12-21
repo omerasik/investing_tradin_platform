@@ -33,7 +33,7 @@ class DevOrchestrationTests(unittest.TestCase):
         calls: list[str] = []
         backend, frontend = MagicMock(), MagicMock()
         connection = MagicMock()
-        connection.cursor.return_value.__enter__.return_value.fetchmany.return_value = [("20261021_0069",)]
+        connection.cursor.return_value.__enter__.return_value.fetchmany.return_value = [("20261022_0070",)]
         schema_preflight = self.dev.preflight_research_schema
         backend.poll.return_value = 0
         frontend.poll.return_value = 0
@@ -119,7 +119,7 @@ class DevOrchestrationTests(unittest.TestCase):
 
 
 class ResearchSchemaPreflightTests(unittest.TestCase):
-    REQUIRED = "20261021_0069"
+    REQUIRED = "20261022_0070"
 
     def setUp(self) -> None:
         self.dev = _load_dev_module()

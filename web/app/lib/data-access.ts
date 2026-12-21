@@ -1,3 +1,4 @@
+import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, type PortfolioView } from "./personal-portfolio";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
 import { resolveDashboardWorkspaceReferences, type DiscoveredWorkspaceReferences, type ResolvedDashboardWorkspace } from "../dashboard-workspace";
 import {
@@ -2069,4 +2070,26 @@ export async function getFundamentalsWorkspace(
   if (result.state !== "AVAILABLE") return result as EvidenceResult<FundamentalsView>;
   const checked = validateFundamentalsView(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.view } : { state: "ERROR", detail: `Fundamentals evidence refused: ${checked.reason}` };
+}
+
+/** Personal portfolio reads (server-side, GET-only authority proxy); a body that breaks the contract is refused whole. */
+export async function getPersonalPortfolios(ctx: WorkspaceContext): Promise<EvidenceResult<PortfolioSummary[]>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/personal-portfolios"), ctx.protectedApi, "Personal portfolio authority is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<PortfolioSummary[]>;
+  const checked = validatePortfolioList(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Portfolio list refused: ${checked.reason}` };
+}
+
+export async function getPersonalPortfolio(ctx: WorkspaceContext, portfolioId: string): Promise<EvidenceResult<PortfolioView>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/personal-portfolios/${encodeURIComponent(portfolioId)}`), ctx.protectedApi, "Personal portfolio authority is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<PortfolioView>;
+  const checked = validatePortfolioView(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Portfolio evidence refused: ${checked.reason}` };
+}
+
+export async function getPersonalPortfolioInstruments(ctx: WorkspaceContext): Promise<EvidenceResult<{ instrument_id: string; symbol: string; instrument_type: string; currency: string }[]>> {
+  const result = await readEvidence<{ instruments?: { instrument_id: string; symbol: string; instrument_type: string; currency: string }[] }>(
+    authorityUrl(ctx.origin, "/personal-portfolios/instruments?limit=200"), ctx.protectedApi, "Instrument master is unavailable.");
+  if (result.state !== "AVAILABLE") return result as never;
+  return { state: "AVAILABLE", value: Array.isArray(result.value.instruments) ? result.value.instruments : [] };
 }

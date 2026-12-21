@@ -15,6 +15,9 @@ const instrumentDetailPath = /^\/operator-dashboard\/instruments\/(?:[A-Za-z0-9_
 const fundamentalsPath = /^\/operator-dashboard\/fundamentals\/(?:[A-Za-z0-9_-]|\.(?!\.)|:|%3[Aa]){1,240}$/;
 const fundamentalsKeys = new Set(["as_of"]);
 
+const personalPortfolioViewPath = /^\/personal-portfolios\/[0-9a-fA-F-]{36}$/;
+const personalPortfolioKeys = new Set(["query", "limit"]);
+
 const chartSeriesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}$/;
 const chartCandlesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}\/candles$/;
 
@@ -42,6 +45,7 @@ const terminalPaperEvidencePath = new RegExp(`^/operator-dashboard/research-term
 
 const parameterlessTargets = new Set([
   "/operator-dashboard/workspace-references",
+  "/personal-portfolios",
   "/operator-dashboard/evidence-catalog",
   "/operator-dashboard/capture-availability",
   "/operator-dashboard/chart-series",
@@ -113,6 +117,10 @@ export function allowedAuthorityTarget(target: string): boolean {
   const bare = parsed.search === "";
   if (bare && parameterlessTargets.has(parsed.pathname)) return true;
   if (bare && exactUuidPath.test(parsed.pathname)) return true;
+  if (bare && personalPortfolioViewPath.test(parsed.pathname)) return true;
+  if (parsed.pathname === "/personal-portfolios/instruments") {
+    return [...parsed.searchParams.keys()].every((key) => personalPortfolioKeys.has(key));
+  }
   if (bare && paperAccountReconciliationPath.test(parsed.pathname)) return true;
   if (bare && instrumentDetailPath.test(parsed.pathname)) return true;
   if (bare && (studyDetailPath.test(parsed.pathname) || studyTrialPath.test(parsed.pathname))) return true;
