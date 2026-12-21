@@ -5,7 +5,7 @@
 
 * A **provider grant** is a verbatim clause in a provider document that is re-checked against the
   document's bytes: the SHA-256 must match and the clause text must occur in the text of the
-  document. Only a verified grant can make ``storage``/``caching`` ``ALLOWED`` or
+  document. Only a verified grant can make ``storage`` ``ALLOWED`` (caching, redistribution and commercial use stay ``UNVERIFIED``: the clauses do not cover them) or
   ``deletion_on_termination`` ``NO``.
 * An **owner determination** is the owner's own decision about how this private research tool will
   use data. It is recorded and shown as such, and it never changes a provider right: a provider whose
@@ -108,7 +108,7 @@ def rights_from_grant_v1(grant: ProviderGrantV1 | None, *, verified: bool) -> tu
     if grant is None or not verified:
         return RightsV1(), RightsBasisV1.NONE
     return RightsV1(
-        storage=RightStateV1.ALLOWED, caching=RightStateV1.ALLOWED,
+        storage=RightStateV1.ALLOWED,  # caching/redistribution/commercial use are not evidenced by these clauses
         deletion_on_termination=TriStateV1.NO if grant.no_deletion_clause is not None else TriStateV1.UNKNOWN,
     ), RightsBasisV1.PROVIDER_GRANT
 

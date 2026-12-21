@@ -90,9 +90,20 @@ class RunnerRightsGateTests(unittest.TestCase):
         self.assertEqual(out["status"], "PLANNED")
         self.assertEqual(out["rights"]["basis"], "PROVIDER_GRANT")
         self.assertEqual(out["rights"]["persisted_evidence_verdict"], "ALLOWED")
+        self.assertEqual(out["rights"]["storage"], "ALLOWED")
         self.assertEqual(out["observations"]["early_close_bars"], ["2026-11-27"])
         self.assertEqual(out["observations"]["bars_accepted"], 6)
         self.assertFalse(out["persisted"])
+
+    def test_a_storage_grant_does_not_imply_caching_redistribution_or_commercial_use(self) -> None:
+        from trade_platform.provider_ingestion_runner_v1 import capability_from_config_v1
+
+        capability, basis, _ = capability_from_config_v1(IngestionConfigV1.load(write_tree(self.root, grant=True)))
+        self.assertEqual(basis.value, "PROVIDER_GRANT")
+        rights = capability.rights
+        self.assertEqual(rights.storage.value, "ALLOWED")
+        for other in (rights.caching, rights.redistribution, rights.commercial_use):
+            self.assertEqual(other.value, "UNVERIFIED")
 
     def test_a_grant_whose_document_does_not_verify_is_refused_not_downgraded(self) -> None:
         path = write_tree(self.root, grant=True)
