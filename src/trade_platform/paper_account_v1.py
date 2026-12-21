@@ -90,6 +90,55 @@ class PaperAccountError(ValueError):
     """Raised when the ledger's inputs cannot be used honestly."""
 
 
+#: Closed vocabulary of refusal codes this module raises. Only these ever leave the process as an
+#: operator-facing reason; an exception's own text is never echoed (``public_block_reasons_v1``).
+PUBLIC_BLOCK_CODES_V1: tuple[str, ...] = (
+    "filled_price_without_its_market_knowledge_time",
+    "prop_account_rules_are_not_enforced_by_paper_ledger_v1",
+    "fill_price_known_before_its_decision",
+    "a_signal_has_more_than_one_fill",
+    "stored_signal_does_not_match_its_fill",
+    "stored_cost_policy_does_not_rebuild_exactly",
+    "cycle_has_more_than_one_opening",
+    "opened_preregistration_without_its_cost_policy",
+    "account_not_registered",
+    "BLOCKED_OWNER_DECISION_OR_11:NO_ACTIVE_ACCOUNT_POLICY",
+    "stored_account_policy_does_not_reproduce",
+    "stored_fill_identity_does_not_rederive",
+    "stored_signal_identity_does_not_rederive",
+)
+POLICY_NOT_ACTIVE_CODE_V1 = "paper_account_requires_an_active_policy"
+UNRECOGNISED_BLOCK_CODE_V1 = "paper_account_refused_for_an_unrecognised_reason"
+_PUBLIC_CODE_LOOKUP: dict[str, str] = {code: code for code in PUBLIC_BLOCK_CODES_V1}
+
+
+def _owner_decision_codes() -> dict[str, str]:
+    from .account_policy_v1 import ACCOUNT_FIELDS_V1, PROP_FIELDS_V1, RISK_FIELDS_V1
+
+    names = [f"MISSING_OWNER_{name.upper()}_OR_11" for name in {**RISK_FIELDS_V1, **ACCOUNT_FIELDS_V1, **PROP_FIELDS_V1}]
+    names.append("MISSING_OWNER_APPROVAL_OR_11")
+    return {name: name for name in names}
+
+
+def public_block_reasons_v1(error: PaperAccountError) -> list[str]:
+    """Operator-facing reasons for a refused ledger read, from a closed vocabulary only.
+
+    Every returned string is a constant looked up by the error's text, never the text itself: an
+    exception message that is not a recognised code (free text, a path, a driver message) becomes
+    ``UNRECOGNISED_BLOCK_CODE_V1`` rather than reaching a response.
+    """
+    message = str(error)
+    known = _PUBLIC_CODE_LOOKUP.get(message)
+    if known is not None:
+        return [known]
+    head, _, detail = message.partition(":")
+    if head == POLICY_NOT_ACTIVE_CODE_V1:
+        lookup = _owner_decision_codes()
+        names = [lookup[name] for name in detail.split(",") if name in lookup]
+        return [POLICY_NOT_ACTIVE_CODE_V1 + (":" + ",".join(names) if names else "")]
+    return [UNRECOGNISED_BLOCK_CODE_V1]
+
+
 def _q(value: Decimal, quantum: Decimal) -> Decimal:
     return value.quantize(quantum)
 
