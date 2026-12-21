@@ -103,7 +103,7 @@ class PostgresPersonalPortfolioStoreV1:
 
     # ------------------------------------------------------------------ helpers
     @contextmanager
-    def _session(self) -> Iterator[Any]:
+    def _session(self, *, read_only: bool = False) -> Iterator[Any]:
         """One transaction on a connection private to this call.
 
         The API serves requests on a thread pool and the process-wide ``PostgresDatabase`` holds a single psycopg
@@ -113,6 +113,8 @@ class PostgresPersonalPortfolioStoreV1:
         database = PostgresDatabase(self._db.dsn)
         try:
             with database.transaction() as connection, connection.cursor() as cursor:
+                if read_only:  # one consistent snapshot across every query of a read (writers commit atomically)
+                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
                 yield cursor
         finally:
             database.close()
@@ -176,7 +178,7 @@ class PostgresPersonalPortfolioStoreV1:
             "quantity": canonical(candidate.quantity) if candidate.quantity is not None else None,
             "price": canonical(candidate.price) if candidate.price is not None else None,
             "fee": canonical(candidate.fee), "amount": canonical(candidate.amount) if candidate.amount is not None else None,
-            "currency": base_currency, "corrects": str(corrects) if corrects else None,
+            "currency": base_currency, "corrects": str(corrects) if corrects else None, "note": note,
         }
         content_hash = _hash(content)
         return content, content_hash, (
@@ -331,13 +333,13 @@ class PostgresPersonalPortfolioStoreV1:
                 "created_at": r[4].isoformat()}
 
     def list_portfolios(self) -> list[dict[str, Any]]:
-        with self._session() as cursor:
+        with self._session(read_only=True) as cursor:
             cursor.execute("SELECT portfolio_id FROM personal_portfolios ORDER BY created_at, portfolio_id LIMIT 200")
             return [self._portfolio_row(cursor, UUID(str(r[0]))) for r in cursor.fetchall()]
 
     def eligible_instruments(self, query: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         like = f"%{(query or '').strip().lower()}%"
-        with self._session() as cursor:
+        with self._session(read_only=True) as cursor:
             cursor.execute(
                 "SELECT instrument_id, canonical_symbol, instrument_type, exchange_name, quote_currency"
                 " FROM professional_instruments p WHERE instrument_type = ANY(%s) AND NOT EXISTS (SELECT 1 FROM"
@@ -350,7 +352,7 @@ class PostgresPersonalPortfolioStoreV1:
 
     def view(self, portfolio_id: UUID) -> dict[str, Any]:
         """Portfolio, derived snapshot, full transaction history (with void status) and valuation inputs."""
-        with self._session() as cursor:
+        with self._session(read_only=True) as cursor:
             portfolio = self._portfolio_row(cursor, portfolio_id)
             base = portfolio["base_currency"]
             active = self._active_transactions(cursor, portfolio_id)

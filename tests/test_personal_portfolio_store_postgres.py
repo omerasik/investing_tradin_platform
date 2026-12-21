@@ -218,6 +218,51 @@ class PersonalPortfolioStoreTests(unittest.TestCase):
         [t.join() for t in threads]
         self.assertEqual(results.count("ok"), 1)
 
+    def test_failed_replacement_rolls_back_the_void(self):
+        self.fund("100")
+        t = self.buy("1", "10")["transaction_id"]
+        with self.assertRaisesRegex(LedgerError, "insufficient_cash_for_buy"):
+            self.store.correct_transaction(
+                self.pid, UUID(t), reason="fix", idempotency_key="rb", actor="t",
+                replacement=TI(transaction_type="BUY", instrument_id=self.aapl, quantity="100", price="10", trade_date=date(2026, 12, 2)))
+        view = self.store.view(self.pid)
+        self.assertTrue(all(x["status"] == "ACTIVE" for x in view["transactions"]))
+        self.assertEqual(len(view["transactions"]), 2)  # no void row, no replacement row
+
+    def test_concurrent_same_key_creates_one_transaction(self):
+        self.fund()
+        results: list[str] = []
+
+        def worker():
+            db = PostgresDatabase(DSN)
+            try:
+                r = Store(db, clock=lambda: NOW).record_transaction(
+                    self.pid, TI(transaction_type="BUY", instrument_id=self.aapl, quantity="1", price="10", trade_date=date(2026, 12, 3)),
+                    idempotency_key="same-key", actor="t")
+                results.append(r["transaction_id"])
+            finally:
+                db.close()
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(len(set(results)), 1)
+        self.assertEqual(len(self.store.view(self.pid)["transactions"]), 2)
+
+    def test_note_is_part_of_idempotent_content(self):
+        self.fund()
+        tx = {"transaction_type": "BUY", "instrument_id": self.aapl, "quantity": "1", "price": "10", "trade_date": date(2026, 12, 3)}
+        self.store.record_transaction(self.pid, TI(**tx, note="a"), idempotency_key="n", actor="t")
+        with self.assertRaises(PortfolioConflict):
+            self.store.record_transaction(self.pid, TI(**tx, note="b"), idempotency_key="n", actor="t")
+
+    def test_correction_cannot_cross_portfolios(self):
+        self.fund()
+        t = self.buy("1", "10")["transaction_id"]
+        other = UUID(self.store.create_portfolio(name="O", base_currency="USD", idempotency_key=uuid4().hex, actor="t")["portfolio_id"])
+        with self.assertRaises(PortfolioNotFound):
+            self.store.correct_transaction(other, UUID(t), reason="x", idempotency_key="x", actor="t")
+        self.assertEqual(self.store.view(self.pid)["transactions"][0]["status"], "ACTIVE")
+
     def test_unknown_portfolio(self):
         with self.assertRaises(PortfolioNotFound):
             self.store.view(uuid4())
@@ -225,6 +270,44 @@ class PersonalPortfolioStoreTests(unittest.TestCase):
     def test_eligible_instruments_lists_only_equity_and_etf(self):
         ids = {i["instrument_id"] for i in self.store.eligible_instruments(self.tag.lower())}
         self.assertEqual(ids, {self.aapl, self.etf, self.eur})
+
+
+@unittest.skipUnless(DSN, "POSTGRES_TEST_DSN required")
+class PersonalPortfolioMigrationTests(unittest.TestCase):
+    def test_0070_is_additive_and_reversible(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+        from urllib.parse import urlparse
+
+        import psycopg
+        root = Path(__file__).resolve().parents[1]
+        name = f"pp_mig_{os.getpid()}_{uuid4().hex[:6]}"
+        admin = psycopg.connect(DSN, autocommit=True)
+        try:
+            admin.execute(f'CREATE DATABASE "{name}"')
+            parsed = urlparse(DSN)
+            dsn = parsed._replace(path=f"/{name}").geturl()
+            env = {**os.environ, "POSTGRES_TEST_DSN": dsn, "PYTHONPATH": str(root / "src")}
+
+            def alembic(*args):
+                subprocess.run([sys.executable, "-m", "alembic", "-c", str(root / "alembic.ini"), *args],  # nosec B603
+                               check=True, env=env, cwd=root, capture_output=True)
+
+            def tables():
+                with psycopg.connect(dsn, autocommit=True) as c:
+                    return {r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE tablename LIKE 'personal_portfolio%'").fetchall()}
+            alembic("upgrade", "20261021_0069")
+            self.assertEqual(tables(), set())
+            alembic("upgrade", "20261022_0070")
+            self.assertEqual(len(tables()), 4)
+            alembic("downgrade", "20261021_0069")
+            self.assertEqual(tables(), set())
+            alembic("upgrade", "head")
+            self.assertEqual(len(tables()), 4)
+        finally:
+            admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+            admin.close()
 
 
 if __name__ == "__main__":

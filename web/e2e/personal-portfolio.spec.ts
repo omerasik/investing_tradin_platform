@@ -29,6 +29,9 @@ async function record(page: Page, f: Record<string, string>) {
 
 test("create portfolio, record purchases and a sale, reload, reconcile, value, void", async ({ page }) => {
   mkdirSync(SHOTS, { recursive: true });
+  // the write boundary refuses an unauthenticated browser session before anything reaches the API
+  const anon = await page.request.post("/api/personal-portfolios", { data: { action: "create_portfolio", name: "x", base_currency: "USD", idempotency_key: "anon" }, headers: { origin: "http://127.0.0.1:3003" }, maxRedirects: 0 });
+  expect([401, 403, 307, 302]).toContain(anon.status());
   await signIn(page);
   await page.goto("/portfolios");
   await expect(page.getByTestId("portfolio-empty")).toBeVisible();

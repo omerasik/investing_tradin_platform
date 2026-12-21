@@ -84,8 +84,14 @@ class PersonalPortfolioApiTests(unittest.TestCase):
     def test_authorization(self):
         anon = TestClient(self.client().app)
         self.assertIn(anon.get("/personal-portfolios").status_code, (401, 403))
+        # Private financial records: even reads need the data-steward permission; VIEWER/AUDITOR are refused.
+        for role in (OperatorRole.VIEWER, OperatorRole.AUDITOR):
+            other = self.client(role)
+            self.assertEqual(other.get("/personal-portfolios").status_code, 403)
+            self.assertEqual(other.get(f"/personal-portfolios/{uuid4()}").status_code, 403)
+            self.assertEqual(other.get("/personal-portfolios/instruments").status_code, 403)
+        self.assertEqual(self.client(OperatorRole.DATA_STEWARD).get("/personal-portfolios").status_code, 200)
         viewer = self.client(OperatorRole.VIEWER)
-        self.assertEqual(viewer.get("/personal-portfolios").status_code, 200)
         denied = viewer.post("/personal-portfolios", json={"name": "x", "base_currency": "USD", "idempotency_key": "v"})
         self.assertEqual(denied.status_code, 403)
 

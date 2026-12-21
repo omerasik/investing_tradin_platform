@@ -231,6 +231,16 @@ jobs:
         if: matrix.shard == 'core'
         working-directory: web
         run: pnpm test:e2e:review
+      - name: Personal portfolio workflow browser E2E (real API, migrated PostgreSQL, built dashboard)
+        if: matrix.shard == 'core'
+        env:
+          PORTFOLIO_E2E_DSN: postgresql://postgres:postgres@127.0.0.1:5432/portfolio_e2e
+          PYTHONPATH: ${{ github.workspace }}/src
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE portfolio_e2e"
+          POSTGRES_TEST_DSN="$PORTFOLIO_E2E_DSN" python -m alembic upgrade head
+          cd web
+          POSTGRES_DSN="$PORTFOLIO_E2E_DSN" pnpm test:e2e:portfolio
       - name: Retain frontend licensing evidence
         if: always() && matrix.shard == 'core'
         uses: actions/upload-artifact@v7

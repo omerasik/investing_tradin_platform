@@ -1521,14 +1521,14 @@ def build_app(
 
     @app.get("/personal-portfolios")
     def personal_portfolios_list(
-        _: None = Depends(protected_operator), store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+        _: str = Depends(data_steward_operator), store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
     ) -> object:
         return personal_call(lambda: {"portfolios": store.list_portfolios()})
 
     @app.get("/personal-portfolios/instruments")
     def personal_portfolio_instruments(
         query: str | None = Query(default=None, max_length=60), limit: int = Query(default=50, ge=1, le=200),
-        _: None = Depends(protected_operator), store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
+        _: str = Depends(data_steward_operator), store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
     ) -> object:
         return personal_call(lambda: {"instruments": store.eligible_instruments(query, limit)})
 
@@ -1542,7 +1542,7 @@ def build_app(
 
     @app.get("/personal-portfolios/{portfolio_id}")
     def personal_portfolio_view(
-        portfolio_id: UUID, _: None = Depends(protected_operator),
+        portfolio_id: UUID, _: str = Depends(data_steward_operator),
         store: PostgresPersonalPortfolioStoreV1 = Depends(personal_store),
     ) -> object:
         return personal_call(lambda: store.view(portfolio_id))
