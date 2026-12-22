@@ -175,6 +175,7 @@ from .strategy_lab_read_model_v1 import (
 )
 from .strategy_promotion import SQLitePromotionLedger
 from .strategy_validation import SQLiteStrategyRegistry, StrategyRunCard, StrategyValidationError
+from .trade_planner_api_v1 import trade_planner_router
 
 
 class AuditEventRequest(BaseModel):
@@ -483,6 +484,7 @@ def build_app(
     app.state.research_data_root = research_data_root
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
+    app.include_router(trade_planner_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:
