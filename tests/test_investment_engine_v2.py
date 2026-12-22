@@ -12,9 +12,11 @@ from trade_platform.fundamentals import StatementType
 from trade_platform.investment_engine_v2 import (
     FIXTURE_LIMITATIONS,
     QUALITY_FORMULA_VERSION,
+    QUALITY_OPTIONAL_METRICS,
     QUALITY_REQUIRED_METRICS,
     QUALITY_SCORE_WITHDRAWN,
     RETIRED_SCORED_QUALITY_FORMULA_VERSION,
+    RETIRED_THESIS_SCHEMA_VERSION,
     CompanyQualityEvidenceV2,
     InvalidationRuleV2,
     InvestmentEngineV2Error,
@@ -178,6 +180,15 @@ def fixture_thesis(*, thesis_id: UUID | None = None) -> InvestmentThesisVersionV
     )
 
 
+def retired_thesis() -> InvestmentThesisVersionV2:
+    """The thesis the stored scored records are bound to."""
+    return replace(
+        fixture_thesis(),
+        required_fundamental_metrics=tuple(sorted(QUALITY_REQUIRED_METRICS | QUALITY_OPTIONAL_METRICS)),
+        thesis_schema_version=RETIRED_THESIS_SCHEMA_VERSION,
+    )
+
+
 def fixture_analysis():
     return InvestmentResearchOrchestratorV2(
         FixtureFundamentals(fixture_facts()), FixtureMacro({"POLICY_RATE": (fixture_macro(),)})
@@ -337,7 +348,7 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(InvestmentEngineV2Error, "invalid_company_quality_evidence"):
             CompanyQualityEvidenceV2(
                 InvestmentEvidenceState.MEASURED, RETIRED_SCORED_QUALITY_FORMULA_VERSION,
-                analysis.quality.metrics, (),
+                analysis.quality.metrics, (), (),
             )
 
     def test_unusable_ratio_inputs_are_reported_per_ratio(self) -> None:
@@ -431,6 +442,30 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         ratios = {item.name: item for item in self.analyze_facts(fixture_facts() + quarter).quality.metrics}
         self.assertEqual(ratios["roic"].period, (date(2024, 1, 1), date(2024, 12, 31)))
         self.assertEqual(ratios["operating_margin"].period, (date(2025, 1, 1), date(2025, 3, 31)))
+
+    def test_absent_dividends_and_buybacks_are_visible_but_do_not_block(self) -> None:
+        facts = tuple(item for item in fixture_facts() if item.fact.standardized_metric not in QUALITY_OPTIONAL_METRICS)
+        for thesis in (fixture_thesis(), retired_thesis()):
+            with self.subTest(thesis.thesis_schema_version):
+                analysis = self.analyze_facts(facts, thesis)
+                self.assertEqual(analysis.status, InvestmentReviewStatus.REVIEW_REQUIRED)
+                self.assertEqual(analysis.quality.missing_metrics, ())
+                self.assertEqual(
+                    analysis.quality.missing_optional_metrics, ("dividends_paid", "share_repurchases")
+                )
+        # A thesis that asks for dividends itself, such as an income thesis, still needs them.
+        income = replace(
+            fixture_thesis(), required_fundamental_metrics=(*sorted(QUALITY_REQUIRED_METRICS), "dividends_paid"),
+        )
+        blocked = self.analyze_facts(facts, income)
+        self.assertEqual(blocked.status, InvestmentReviewStatus.BLOCKED)
+        self.assertEqual(blocked.quality.missing_metrics, ("dividends_paid",))
+
+    def test_stored_thesis_still_verifies_under_its_schema(self) -> None:
+        stored = SCORED_RECORDS["measured"]["payload"]
+        self.assertEqual(retired_thesis().content_hash(), stored["thesis_content_hash"])
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "unknown_thesis_schema"):
+            replace(fixture_thesis(), thesis_schema_version="investment-thesis-v9").validate()
 
     def test_scored_records_still_verify_and_are_marked_withdrawn(self) -> None:
         for name, state in (("measured", "MEASURED"), ("unavailable", "UNAVAILABLE")):

@@ -14,6 +14,7 @@ from tests.test_investment_engine_v2 import (
     fixture_facts,
     fixture_macro,
     fixture_thesis,
+    retired_thesis,
 )
 
 
@@ -137,12 +138,25 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
             store.load_analysis(uuid4())
         # A row exactly as the scored engine wrote it stays readable, verified and withdrawn.
         scored = SCORED_RECORDS["measured"]
-        store.publish_thesis(fixture_thesis())
+        stored_thesis = retired_thesis()
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "retired_thesis_schema_accepts_no_new_thesis"):
+            store.publish_thesis(stored_thesis)
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO investment_theses (thesis_id,instrument_id,version,status,created_at,thesis_schema_version,"
+                "pit_instrument_id,parent_thesis_id,knowledge_cutoff,contract,content_hash) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,NULL,%s,%s::jsonb,%s)",
+                (stored_thesis.thesis_id, stored_thesis.instrument_id, stored_thesis.version,
+                 stored_thesis.status.value, stored_thesis.created_at, stored_thesis.thesis_schema_version,
+                 stored_thesis.pit_instrument_id, stored_thesis.knowledge_cutoff,
+                 json.dumps(stored_thesis.contract()), scored["payload"]["thesis_content_hash"]),
+            )
+        self.assertEqual(store.publish_thesis(stored_thesis), stored_thesis.thesis_id)
         with database.transaction() as connection, connection.cursor() as cursor:
             cursor.execute(
                 "INSERT INTO investment_evidence (investment_evidence_id,thesis_id,occurred_at,payload,evidence_type,knowledge_cutoff,content_hash) "
                 "VALUES (%s,%s,%s,%s::jsonb,'ANALYSIS_PACKAGE_V2',%s,%s)",
-                (scored["analysis_id"], fixture_thesis().thesis_id, now, json.dumps(scored["payload"]), now,
+                (scored["analysis_id"], stored_thesis.thesis_id, now, json.dumps(scored["payload"]), now,
                  scored["content_hash"]),
             )
             cursor.execute(

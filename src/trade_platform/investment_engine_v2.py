@@ -90,10 +90,17 @@ QUALITY_REQUIRED_METRICS = frozenset(
         "shares_outstanding",
         "tax_rate",
         "invested_capital",
-        "dividends_paid",
-        "share_repurchases",
     }
 )
+
+# Many companies pay no dividend and buy back no shares, and then report no such fact.
+# Absence is listed as missing, never read as zero, and blocks only a thesis that asks for it.
+QUALITY_OPTIONAL_METRICS = frozenset({"dividends_paid", "share_repurchases"})
+
+THESIS_SCHEMA_VERSION = "investment-thesis-v3"
+# Theses of this schema were forced to require the optional metrics above. It is kept to
+# verify and re-analyse stored theses; ``publish_thesis`` accepts no new one.
+RETIRED_THESIS_SCHEMA_VERSION = "investment-thesis-v2"
 
 
 def _aware(value: datetime, name: str) -> None:
@@ -184,7 +191,11 @@ class InvestmentThesisVersionV2:
     status: ThesisResearchStatus = ThesisResearchStatus.RESEARCH_ONLY
     parent_thesis_id: UUID | None = None
     limitations: tuple[str, ...] = FIXTURE_LIMITATIONS
-    thesis_schema_version: str = "investment-thesis-v2"
+    thesis_schema_version: str = THESIS_SCHEMA_VERSION
+
+    @property
+    def retired_schema(self) -> bool:
+        return self.thesis_schema_version == RETIRED_THESIS_SCHEMA_VERSION
 
     def validate(self) -> None:
         for value in (
@@ -198,6 +209,9 @@ class InvestmentThesisVersionV2:
                 raise InvestmentEngineV2Error("invalid_thesis_identity")
         _aware(self.created_at, "thesis_created_at")
         _aware(self.knowledge_cutoff, "thesis_knowledge_cutoff")
+        if self.thesis_schema_version not in {THESIS_SCHEMA_VERSION, RETIRED_THESIS_SCHEMA_VERSION}:
+            raise InvestmentEngineV2Error("unknown_thesis_schema")
+        mandatory = QUALITY_REQUIRED_METRICS | (QUALITY_OPTIONAL_METRICS if self.retired_schema else frozenset())
         if (
             self.horizon_days < 1
             or self.knowledge_cutoff > self.created_at
@@ -205,7 +219,7 @@ class InvestmentThesisVersionV2:
             or not self.risks
             or not self.invalidation_rules
             or not self.required_fundamental_metrics
-            or not QUALITY_REQUIRED_METRICS.issubset(self.required_fundamental_metrics)
+            or not mandatory.issubset(self.required_fundamental_metrics)
             or len(set(self.required_fundamental_metrics)) != len(self.required_fundamental_metrics)
             or len(set(self.required_macro_series)) != len(self.required_macro_series)
             or not self.limitations
@@ -285,6 +299,7 @@ class CompanyQualityEvidenceV2:
     formula_version: str
     metrics: tuple[MetricObservationV2, ...]
     missing_metrics: tuple[str, ...]
+    missing_optional_metrics: tuple[str, ...]
     content_hash: str = field(init=False)
     evidence_id: UUID = field(init=False)
 
@@ -298,6 +313,7 @@ class CompanyQualityEvidenceV2:
             self.formula_version != QUALITY_FORMULA_VERSION
             or tuple(metric.name for metric in self.metrics) != tuple(name for name, _ in QUALITY_RATIO_INPUTS)
             or (self.state is InvestmentEvidenceState.MEASURED) != complete
+            or not QUALITY_OPTIONAL_METRICS.issuperset(self.missing_optional_metrics)
             or any((item.state is InvestmentEvidenceState.MEASURED) != (item.period is not None) for item in self.metrics)
         ):
             raise InvestmentEngineV2Error("invalid_company_quality_evidence")
@@ -323,6 +339,7 @@ class CompanyQualityEvidenceV2:
                 for item in self.metrics
             ),
             "missing_metrics": self.missing_metrics,
+            "missing_optional_metrics": self.missing_optional_metrics,
         }
 
 
@@ -474,6 +491,7 @@ class StoredInvestmentAnalysisV2:
     quality_formula_version: str
     quality_metrics: tuple[MetricObservationV2, ...]
     quality_missing_metrics: tuple[str, ...]
+    quality_missing_optional_metrics: tuple[str, ...]
     quality_score_withdrawn: bool
     audit_payload: str
 
@@ -541,6 +559,7 @@ def restore_stored_analysis(
             quality_formula_version=formula,
             quality_metrics=tuple(metrics),
             quality_missing_metrics=tuple(quality["missing_metrics"]),
+            quality_missing_optional_metrics=() if withdrawn else tuple(quality["missing_optional_metrics"]),
             quality_score_withdrawn=withdrawn,
             audit_payload=_canonical(payload),
         )
@@ -707,8 +726,15 @@ class InvestmentResearchOrchestratorV2:
             raise InvestmentEngineV2Error("future_fundamental_evidence_rejected")
         latest = _latest_standardized(facts)
         history = _by_period(facts)
-        missing = tuple(sorted(set(thesis.required_fundamental_metrics) - latest.keys()))
-        quality = self._quality(history, missing)
+        required = set(thesis.required_fundamental_metrics)
+        if thesis.retired_schema:
+            # The schema, not the author, put these in every thesis.
+            required -= QUALITY_OPTIONAL_METRICS
+        quality = self._quality(
+            history,
+            tuple(sorted(required - latest.keys())),
+            tuple(sorted(QUALITY_OPTIONAL_METRICS - latest.keys())),
+        )
         valuation = self._valuation(thesis, history, latest)
         macro_latest: dict[str, PitMacroObservation] = {}
         for series in thesis.required_macro_series:
@@ -751,7 +777,9 @@ class InvestmentResearchOrchestratorV2:
 
     @staticmethod
     def _quality(
-        history: dict[str, dict[ReportingPeriod, AvailableFilingFact]], missing: tuple[str, ...],
+        history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
+        missing: tuple[str, ...],
+        missing_optional: tuple[str, ...],
     ) -> CompanyQualityEvidenceV2:
         metrics = tuple(_quality_ratio(name, inputs, history) for name, inputs in QUALITY_RATIO_INPUTS)
         measured = not missing and all(item.state is InvestmentEvidenceState.MEASURED for item in metrics)
@@ -760,6 +788,7 @@ class InvestmentResearchOrchestratorV2:
             QUALITY_FORMULA_VERSION,
             metrics,
             missing,
+            missing_optional,
         )
 
     @staticmethod
@@ -1056,6 +1085,8 @@ class PostgresInvestmentEngineV2Store:
                      thesis.knowledge_cutoff, _canonical(thesis.contract()), content_hash),
                 )
                 inserted = cursor.fetchone()
+                if inserted is not None and thesis.retired_schema:
+                    raise InvestmentEngineV2Error("retired_thesis_schema_accepts_no_new_thesis")
                 if inserted is None:
                     cursor.execute("SELECT content_hash FROM investment_theses WHERE thesis_id=%s", (thesis.thesis_id,))
                     existing = cursor.fetchone()
