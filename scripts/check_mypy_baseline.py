@@ -14,7 +14,6 @@ BASELINE = {
     "cross_engine.py": 3,
     "event_backtest.py": 4,
     "fundamentals.py": 1,
-    "investment_providers.py": 2,
     "investments.py": 7,
     "paper_runtime.py": 4,
     "policy_registry.py": 4,
