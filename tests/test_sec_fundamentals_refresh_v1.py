@@ -208,7 +208,7 @@ class RefreshPlanTests(unittest.TestCase):
 class RefreshPostgresTests(unittest.TestCase):
     """The database is shared by the suite, so the real filings appear under symbols and numbers of their own.
 
-    Runs use the real clock: the shared exchange calendar may have been recorded moments ago by another test.
+    Runs use the real clock: another test may have recorded the shared exchange calendar moments ago.
     """
 
     def setUp(self) -> None:
@@ -225,8 +225,26 @@ class RefreshPostgresTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.archive = ResponseArchiveV1(Path(directory.name))
+        self.record_shared_calendars()
         unique = uuid4()
         self.symbol, self.number = f"ZZSEC{unique.hex[:8].upper()}", str(unique.int)[-10:]
+
+    def record_shared_calendars(self) -> None:
+        """Record the exchange calendars as known long ago, as the other tests do: whoever comes first decides."""
+        from trade_platform.professional_instruments import (
+            PostgresProfessionalInstrumentMaster,
+            ProfessionalCalendarError,
+            standard_calendars,
+        )
+
+        master = PostgresProfessionalInstrumentMaster(self.database)
+        for calendar, sessions in standard_calendars(datetime(2023, 1, 1, tzinfo=UTC)):
+            try:
+                master.add_calendar(calendar)
+            except ProfessionalCalendarError:
+                continue
+            for session in sessions:
+                master.add_weekly_session(session)
 
     def run_for(self, symbol: str, number: str, keep: tuple[str, ...] | None, at: datetime) -> dict[str, Any]:
         from trade_platform.audit import SQLiteAuditStore
