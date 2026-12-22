@@ -94,12 +94,11 @@ active_task:
   id: P1-UX-REDESIGN
   goal: >-
     MASTER_ROADMAP.md section 4, "Redesign of the user interface". UX-A (design foundation, navigation,
-    Home, Learn, Settings, System status) is in review. Next is UX-B: research pages with P1-7 chart
-    indicators, then UX-C with the P1-8 trade planner.
+    Home, Learn, Settings, System status) is in review. Next is UX-B, the research pages.
   scope: >-
-    web/, plus new Python modules and tests for P1-7 and P1-8. P0-1 to P0-5 are merged (PR #393, PR #395).
+    web/ only. P0-1 to P0-5 are merged (PR #393, PR #395).
     P0-6 waits for owner decision D3.
-  in_flight_elsewhere: "none"
+  in_flight_elsewhere: "PR #396 (P1-7 chart indicators, P1-8 trade planner)."
 
 # Roadmap P3 input. Blocked on owner decision D4.
 research_campaign_task:

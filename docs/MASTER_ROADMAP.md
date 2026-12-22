@@ -129,8 +129,8 @@ Runs inside P1. It replaces the earlier UX-1 to UX-4 split. Each row is one PR t
 | ID | Slice | Contains | Status |
 | :--- | :--- | :--- | :--- |
 | UX-A | Foundation and structure | Tokens for both themes, type, shared components, sidebar with nine areas, tabs, palette with instrument search, Home, Learn, Settings, Sign in, System status | In review |
-| UX-B | Research pages | Chart with P1-7 indicators, screener, instrument and fundamentals pages, news, theses | Next |
-| UX-C | Portfolio pages | My portfolios, watch list, trade planner (P1-8) | After UX-B |
+| UX-B | Research pages | Chart (indicators arrive with P1-7, PR #396), screener, instrument and fundamentals pages, news, theses | Next |
+| UX-C | Portfolio pages | My portfolios, watch list, trade planner (built in PR #396, restyled here) | After UX-B |
 | UX-D | Strategy pages | Strategy lab, backtests, signals, paper, risk; duplicate study pages merged | After UX-C |
 | UX-E | Data and system pages | Data, operations and audit; the remaining `legacy` style layer deleted | After UX-D |
 
@@ -174,7 +174,7 @@ P0-1, P0-2a ─► P0-2b ─► P0-3 ─► P0-4 ──────────�
                  └────────────► P3 campaign (D4) ───────┘
 P0-6 hosted release ─► P1-4 ─► P1-6 ─► P2 portfolio risk
 D1, D2 ─► P1-2, P1-3 ─► P1-5 (time-weighted) ─► P2 valuation, opportunities
-UX-A ─► UX-B (P1-7) ─► UX-C (P1-8) ─► UX-D ─► UX-E
+P1-7, P1-8 (PR #396) and UX-A ─► UX-B ─► UX-C ─► UX-D ─► UX-E
 ```
 
 | Can run in parallel | Must be sequential |
