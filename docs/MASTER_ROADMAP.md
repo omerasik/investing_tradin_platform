@@ -98,7 +98,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | :--- | :--- | :--- |
 | P1-1 | Screener V1 (PR #392), then a navigation entry and server-side watch lists | Watch list survives a new browser |
 | P1-2 | SEC filings for a bounded company list | Real filings reproduce by hash; amendment and late-filing tests on real responses |
-| P1-3 | End-of-day equity and ETF prices | Terms recorded; splits handled; a missing session is shown, never filled |
+| P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | Hand-computed ledgers reconcile to the last decimal |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Matches an independent calculation; refuses when no unique solution exists |
 | P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
@@ -209,13 +209,32 @@ Passing all six supports a decision. It does not promise a return.
 
 | ID | Decision | Unblocks |
 | :--- | :--- | :--- |
-| D1 | SEC access: a contact address for the required User-Agent, and approval of a bounded company list | P1-2, real screener and fundamentals |
-| D2 | Equity price source and its terms. Alpha Vantage documents 25 free requests a day for personal use; its storage rights are not stated | P1-3, valuation, portfolio valuation |
+| D1 | SEC access: a contact address for the required User-Agent. The company list is a technical choice and follows from the holdings and screener | P1-2, real screener and fundamentals |
+| D2 | Source chosen: Massive Stocks Basic (free, see below). The owner opens the account, accepts its terms, confirms non-professional use and stores the key | P1-3, valuation, portfolio valuation |
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
-| D4 | Daily crypto source, verified fee tier, slippage, campaign preregistration | P3 |
+| D4 | Source chosen: Binance Vision. The owner accepts its Dataset Terms and states the own fee tier; slippage is a visible scenario, not a decision | P3 |
 | D5 | Account and risk limits (OR-11) | Risk limits on real holdings, paper money results |
 | D6 | One prop firm, account type and dated rule document | Prop firm center |
 | D7 | Removal of the quality score (P0-5) and of the paid-provider pilots | Section 6 |
+
+**Data sources (decided 2026-12-22 from published terms).** Clauses marked * were read on the provider's own
+page; the others come from search summaries of the official page and must be read again before the source is
+activated.
+
+| Need | Source | Why |
+| :--- | :--- | :--- |
+| Filings and fundamentals | SEC EDGAR | Free reuse, no key, at most 10 requests a second |
+| US end-of-day prices | Massive Stocks Basic* | Personal storage is granted; 2 years, 5 calls a minute, raw prices, splits and dividends. EODHD (paid) only if longer history proves necessary |
+| Crypto, daily and one-minute | Binance Vision | Checksums and a licence for personal research; it excludes live proprietary trading |
+| Macro | BLS, Treasury, Fed, BEA, ECB directly | FRED/ALFRED terms forbid storing or caching. Older values are marked revised, not point-in-time; first releases are captured from now on |
+| Events | BLS and FOMC calendars, SEC 8-K item 2.02 | No free official calendar of future earnings dates was found, so none is shown as confirmed |
+
+Not used: Alpha Vantage free (last 100 bars only*, storage not stated*), Tiingo Starter (no durable storage),
+Finnhub (delete at the end of the subscription*), Yahoo (automated collection barred).
+
+Massive requires deletion within 30 days after the licence ends*. Stored provider data therefore carries
+provider, plan and licence terms, and must be purgeable per provider; hashes and own results that cannot
+recreate the data remain. This purge path is part of P1-3 and comes before the first stored bar.
 
 Always separate approvals: production migration, deployment, paid services, accepting terms, credentials,
 irreversible data operations, opening the holdout, and anything touching real money.
