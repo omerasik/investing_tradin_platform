@@ -82,6 +82,7 @@ from .operator_dashboard import (
     RegimeRunDiscoveryPage,
     RegimeRunView,
     RiskDecisionPage,
+    ScreenerView,
     SignalPage,
     SreOverviewView,
     StrategyDiscoveryPage,
@@ -114,6 +115,16 @@ from .research import CostModel, ResearchValidationError, SQLiteExperimentStore,
 from .research_campaign_summary_read_v1 import ResearchCampaignSummaryPage
 from .research_candidate_comparison_v1 import MAX_STUDIES_V1 as COMPARISON_MAX_STUDIES_V1
 from .research_candidate_comparison_v1 import ComparisonSortV1, SortDimensionV1
+from .research_screener_v1 import (
+    MAX_FILTERS as MAX_SCREENER_FILTERS,
+)
+from .research_screener_v1 import (
+    MAX_INSTRUMENT_IDS as MAX_SCREENER_IDS,
+)
+from .research_screener_v1 import (
+    parse_filters_v1,
+    parse_sort_v1,
+)
 from .research_terminal_commands_v1 import (
     INLINE_KINDS,
     OWNER_KINDS,
@@ -592,6 +603,30 @@ def build_app(
         return read_dashboard(lambda: queries.instruments(
             query=query, asset_class=asset_class, lifecycle_status=lifecycle_status, limit=limit, offset=offset,
         ))
+
+    @app.get("/operator-dashboard/screener", response_model=ScreenerView)
+    def dashboard_screener(
+        query: str | None = Query(default=None, min_length=1, max_length=160),
+        asset_class: Literal["EQUITY", "ETF"] | None = Query(default=None),
+        filter: list[str] = Query(default=[], max_length=MAX_SCREENER_FILTERS, description="metric:operator:value"),
+        sort: str | None = Query(default=None, max_length=80, description="symbol|metric[:asc|desc]"),
+        instrument_id: list[str] = Query(default=[], max_length=MAX_SCREENER_IDS, description="Explicit instrument set (comparison or watch list)."),
+        as_of: datetime | None = Query(default=None, description="Timezone-aware instant applied to both clocks."),
+        limit: int = Query(default=25, ge=1, le=100), offset: int = Query(default=0, ge=0, le=10_000),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Read-only equity/ETF screener over the fundamentals workspace's own ratios; no score, no signal."""
+        if as_of is not None and (as_of.tzinfo is None or as_of.utcoffset() is None):
+            raise HTTPException(status_code=422, detail="as_of_must_be_timezone_aware")
+        try:
+            parsed_filters = parse_filters_v1(filter)
+            parsed_sort = parse_sort_v1(sort)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        instant = as_of if as_of is not None else datetime.now(timezone.utc)
+        return read_dashboard(lambda: queries.screener(
+            as_of=instant, query=query, asset_class=asset_class, filters=parsed_filters, sort=parsed_sort,
+            instrument_ids=tuple(instrument_id), limit=limit, offset=offset))
 
     @app.get("/operator-dashboard/fundamentals/{instrument_id:path}", response_model=FundamentalsWorkspaceView)
     def dashboard_fundamentals(
