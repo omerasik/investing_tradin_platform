@@ -13,7 +13,6 @@ from .quant_validation import (
     ArtifactIdentity,
     BootstrapEvidence,
     CapacityEvidence,
-    ExternalEvidence,
     LatencySensitivityEvidence,
     MonteCarloEvidence,
     MultipleTestingEvidence,
@@ -27,7 +26,7 @@ from .quant_validation import (
 )
 from .strategy_promotion import PromotionDecision, PromotionStatus, StrategyActivation
 
-# The names the ``artifact_type`` CHECK constraint accepts. External evidence states its own type.
+# The names the ``artifact_type`` CHECK constraint accepts. Evidence with an ``evidence_type`` states its own.
 _ARTIFACT_TYPES: dict[type, str] = {
     CapacityEvidence: "capacity",
     SlippageSensitivityEvidence: "slippage",
@@ -41,8 +40,9 @@ _ARTIFACT_TYPES: dict[type, str] = {
 
 
 def _artifact_type(artifact: object) -> str:
-    if isinstance(artifact, ExternalEvidence):
-        return artifact.evidence_type
+    declared = getattr(artifact, "evidence_type", None)
+    if declared is not None:
+        return str(declared)
     try:
         return _ARTIFACT_TYPES[type(artifact)]
     except KeyError as error:

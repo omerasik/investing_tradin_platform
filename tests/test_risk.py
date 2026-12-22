@@ -56,19 +56,19 @@ class RiskPolicyTests(unittest.TestCase):
 class RiskEngineTests(unittest.TestCase):
     def test_valid_paper_intent_is_approved(self) -> None:
         intent, signal, market, portfolio, execution = approved_inputs()
-        result = RiskEngine(fixture_risk_policy()).assess(intent, signal, market, portfolio, execution)
+        result = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(intent, signal, market, portfolio, execution)
         self.assertEqual(result.decision, RiskDecisionType.APPROVE)
 
     def test_stale_data_is_rejected(self) -> None:
         intent, signal, market, portfolio, execution = approved_inputs()
         stale = MarketSnapshot(market.instrument_id, utc_now() - timedelta(minutes=2), market.bid, market.ask, market.last, market.data_quality_score)
-        result = RiskEngine(fixture_risk_policy()).assess(intent, signal, stale, portfolio, execution)
+        result = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(intent, signal, stale, portfolio, execution)
         self.assertEqual(result.decision, RiskDecisionType.REJECT)
         self.assertIn("stale_market_data", result.reasons)
 
     def test_unreconciled_portfolio_is_rejected(self) -> None:
         intent, signal, market, portfolio, execution = approved_inputs()
-        result = RiskEngine(fixture_risk_policy()).assess(intent, signal, market, PortfolioState(portfolio.account_id, {}, False), execution)
+        result = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(intent, signal, market, PortfolioState(portfolio.account_id, {}, False), execution)
         self.assertEqual(result.decision, RiskDecisionType.REJECT)
         self.assertIn("reconciliation_or_risk_increase_block", result.reasons)
 
@@ -79,11 +79,17 @@ class RiskEngineTests(unittest.TestCase):
         self.assertEqual(result.decision, RiskDecisionType.REJECT)
         self.assertIn("kill_switch_active", result.reasons)
 
+    def test_a_missing_kill_switch_registry_is_unknown_not_inactive(self) -> None:
+        intent, signal, market, portfolio, execution = approved_inputs()
+        result = RiskEngine(fixture_risk_policy()).assess(intent, signal, market, portfolio, execution)
+        self.assertEqual(result.decision, RiskDecisionType.REJECT)
+        self.assertEqual(list(result.reasons), ["kill_switch_state_uncertain"])
+
     def test_sell_reducing_existing_position_is_allowed(self) -> None:
         intent, signal, market, _, execution = approved_inputs()
         sell = OrderIntent(intent.intent_id, signal.signal_id, intent.instrument_id, intent.account_id, OrderSide.SELL, Decimal("10"), Decimal("100"))
         portfolio = PortfolioState("paper-main", {intent.instrument_id: Decimal("2000")}, True)
-        result = RiskEngine(fixture_risk_policy()).assess(sell, signal, market, portfolio, execution)
+        result = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(sell, signal, market, portfolio, execution)
         self.assertEqual(result.decision, RiskDecisionType.APPROVE)
 
     def test_kill_switch_requires_explicit_reactivation(self) -> None:
@@ -93,7 +99,7 @@ class RiskEngineTests(unittest.TestCase):
 
     def test_duplicate_intent_is_rejected_after_first_assessment(self) -> None:
         intent, signal, market, portfolio, execution = approved_inputs()
-        engine = RiskEngine(fixture_risk_policy())
+        engine = RiskEngine(fixture_risk_policy(), KillSwitchRegistry())
         self.assertEqual(
             engine.assess(intent, signal, market, portfolio, execution).decision, RiskDecisionType.APPROVE
         )
@@ -104,10 +110,10 @@ class RiskEngineTests(unittest.TestCase):
     def test_execution_context_prevents_event_slippage_broker_and_buying_power_bypass(self) -> None:
         intent, signal, market, portfolio, _execution = approved_inputs()
         blocked = PreTradeExecutionContext(False, True, False, Decimal("0.03"), Decimal("0.9"), Decimal("0"), False, False, False)
-        result = RiskEngine(fixture_risk_policy()).assess(intent, signal, market, portfolio, blocked)
+        result = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(intent, signal, market, portfolio, blocked)
         self.assertEqual(result.decision, RiskDecisionType.REJECT)
         self.assertEqual(set(result.reasons), {"invalid_trading_session", "instrument_halted", "quote_missing", "expected_slippage_limit", "event_risk_limit", "insufficient_buying_power", "broker_state_uncertain", "strategy_disabled", "model_not_approved"})
-        missing = RiskEngine(fixture_risk_policy()).assess(OrderIntent(uuid4(), signal.signal_id, signal.instrument_id, intent.account_id, intent.side, intent.quantity, intent.limit_price), signal, market, portfolio)
+        missing = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(OrderIntent(uuid4(), signal.signal_id, signal.instrument_id, intent.account_id, intent.side, intent.quantity, intent.limit_price), signal, market, portfolio)
         self.assertIn("missing_execution_context", missing.reasons)
 
     def test_configured_stop_and_gap_losses_are_calculated_and_enforced(self) -> None:
@@ -128,7 +134,7 @@ class RiskEngineTests(unittest.TestCase):
         self.assertEqual(evidence.gap_adjusted_stop_price, Decimal("96.04"))
         self.assertEqual(evidence.gap_adjusted_loss, Decimal("39.60"))
         self.assertEqual(reasons, ("per_trade_gap_loss_limit",))
-        result = RiskEngine(policy).assess(intent, signal, market, portfolio, execution)
+        result = RiskEngine(policy, KillSwitchRegistry()).assess(intent, signal, market, portfolio, execution)
         self.assertEqual(result.decision, RiskDecisionType.REJECT)
         self.assertIn("per_trade_gap_loss_limit", result.reasons)
         raw_limit = fixture_risk_policy(
@@ -136,7 +142,7 @@ class RiskEngineTests(unittest.TestCase):
             maximum_stop_distance_fraction=Decimal("0.05"),
             stop_gap_buffer_fraction=Decimal("0.02"),
         )
-        raw_result = RiskEngine(raw_limit).assess(
+        raw_result = RiskEngine(raw_limit, KillSwitchRegistry()).assess(
             OrderIntent(uuid4(), signal.signal_id, signal.instrument_id, intent.account_id, intent.side, intent.quantity, intent.limit_price),
             signal, market, portfolio, execution,
         )
@@ -167,14 +173,14 @@ class RiskEngineTests(unittest.TestCase):
             maximum_stop_distance_fraction=Decimal("0.05"),
             stop_gap_buffer_fraction=Decimal("0.02"),
         )
-        missing = RiskEngine(policy).assess(intent, signal, market, portfolio, execution)
+        missing = RiskEngine(policy, KillSwitchRegistry()).assess(intent, signal, market, portfolio, execution)
         self.assertIn("protective_stop_required", missing.reasons)
         wrong_side = Signal(
             signal.signal_id, signal.instrument_id, signal.strategy_version, signal.status,
             signal.created_at, signal.expires_at, signal.data_quality_score, signal.direction,
             signal.explanation, Decimal("99"), Decimal("101"), Decimal("101"),
         )
-        rejected = RiskEngine(policy).assess(intent, wrong_side, market, portfolio, execution)
+        rejected = RiskEngine(policy, KillSwitchRegistry()).assess(intent, wrong_side, market, portfolio, execution)
         self.assertIn("protective_stop_wrong_side", rejected.reasons)
 
     def test_stop_distance_and_signal_entry_range_are_independent_limits(self) -> None:
@@ -190,7 +196,7 @@ class RiskEngineTests(unittest.TestCase):
             maximum_stop_distance_fraction=Decimal("0.05"),
             stop_gap_buffer_fraction=Decimal("0.01"),
         )
-        result = RiskEngine(policy).assess(intent, signal, market, portfolio, execution)
+        result = RiskEngine(policy, KillSwitchRegistry()).assess(intent, signal, market, portfolio, execution)
         self.assertIn("intent_outside_signal_entry_range", result.reasons)
         self.assertIn("stop_distance_limit", result.reasons)
 

@@ -761,7 +761,7 @@ class RiskEngine:
         postgres_store: PostgresRiskStore | None = None,
     ) -> None:
         self._policy = policy
-        self._kill_switches = kill_switches or KillSwitchRegistry()
+        self._kill_switches = kill_switches  # None is an unknown state: every order is rejected
         self._idempotency_ledger = idempotency_ledger or IdempotencyLedger()
         self._daily_notional_ledger = daily_notional_ledger or DailyNotionalLedger()
         self._decision_store = decision_store
@@ -815,7 +815,9 @@ class RiskEngine:
         if not portfolio.reconciliation_complete or not portfolio.risk_increase_allowed:
             reasons.append("reconciliation_or_risk_increase_block")
         try:
-            if self._kill_switches.blocks(
+            if self._kill_switches is None:
+                reasons.append("kill_switch_state_uncertain")
+            elif self._kill_switches.blocks(
                 intent.instrument_id, signal.strategy_version, account_id=intent.account_id
             ):
                 reasons.append("kill_switch_active")
