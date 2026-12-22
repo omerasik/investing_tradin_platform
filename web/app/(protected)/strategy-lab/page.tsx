@@ -27,8 +27,7 @@ import { buttonClass } from "../../components/ui/button";
 import { StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { isSyntheticTerminalFixture } from "../../dashboard-config";
-import { researchChart, researchChartHref, terminalContext, terminalQuery, type CompareSelection } from "../terminal/compare-section";
-import { terminalSymbol } from "../terminal/symbol-navigation";
+import { researchChart, researchChartHref, terminalContext, terminalQuery, terminalSymbol, reviewHref, type CompareSelection } from "../terminal/terminal-address";
 import type { StudyOnScreen } from "./evidence-consistency";
 import { boundedInt, fixedPairs, labHref, pick, viewOf, VIEWS, type Params, type RawParams, type View } from "./study-address";
 import { CostLimitView } from "./study-costs";
@@ -195,7 +194,7 @@ export default async function StrategyLabPage({ searchParams }: { searchParams?:
         ) : (
           <RecordView label="Study" title={summary.label} badges={<StudyBadges reasons={summary.authority.reasons} />}
             note="Results leave out every cost and come from a fast search. They show what to test further, not what earns money."
-            actions={<Link href={`/terminal?${terminalQuery(selected)}#compare`} className={buttonClass({ size: "sm" })}>Compare candidates</Link>}>
+            actions={<Link href={reviewHref("compare", selected, "#compare")} className={buttonClass({ size: "sm" })}>Compare candidates</Link>}>
             <RecordTabs label="Parts of this study" items={VIEWS.map((item) => ({
               text: VIEW_TEXT[item], active: item === view, href: labHref(params, { view: item, trial: item === "variants" ? trialId : undefined }),
             }))} />

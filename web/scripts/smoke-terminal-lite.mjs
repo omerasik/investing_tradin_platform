@@ -48,7 +48,10 @@ async function main() {
     assert.ok(cookie?.httpOnly && cookie.sameSite === "Lax", "protected session cookie");
     await visit("/terminal");
     assert.ok((await page.getByRole("status", { name: "Research Terminal Lite limits" }).textContent()).includes("REAL HISTORICAL"));
+    await visit("/terminal?view=commands");
+    assert.ok((await page.locator("main").innerText()).includes("This version is read only"));
     assert.equal(await page.getByRole("form", { name: "Terminal command console" }).count(), 0);
+    await visit("/terminal");
     await page.screenshot({ path: path.join(output, "terminal.png") });
     for (const symbol of ["BTCUSDT", "ETHUSDT", "SOLUSDT"]) {
       await visit(`/chart?symbol=${symbol}&tf=1h`);
@@ -89,10 +92,10 @@ async function main() {
       assert.equal(study.result_count, 84);
       assert.equal(study.planned_trial_count, 84);
       assert.equal(study.strategy_family, "breakout_channel");
-      await visit(`/terminal?symbol=${symbol}#strategy-lab`);
-      const table = page.getByRole("region", { name: "Strategy Lab studies", exact: true });
+      await visit(`/terminal?symbol=${symbol}`);
+      const table = page.getByRole("region", { name: "Studies to compare", exact: true });
       assert.equal(await table.getByRole("link", { name: new RegExp(`breakout_channel on ${symbol}`) }).count(), 1,
-        await page.locator("#strategy-lab").innerText());
+        await page.locator("#compare").innerText());
       await visit(`/strategy-lab?study=${study.study_id}`);
       const note = await page.getByRole("note", { name: "Lite research limitations" }).innerText();
       assert.ok(note.includes("14 days") && note.includes("Costs are unverified") && note.includes("profit is not validated"));
@@ -136,13 +139,13 @@ async function main() {
       assert.ok((await page.locator("main").innerText()).includes("No study is recorded yet."), "absent study evidence is named");
     }
     await visit("/terminal?symbol=ETHUSDT#compare");
-    assert.ok((await page.locator("#compare").innerText()).match(/select|unavailable|no .*stud/i), "comparison explains missing evidence");
+    assert.ok((await page.locator("#compare").innerText()).match(/pick|No study for|could not be read/i), "comparison explains missing evidence");
     if (studies.total) {
       const ids = studies.items.map(item => item.study_id);
       const comparisonQuery = new URLSearchParams();
       for (const id of ids) comparisonQuery.append("compare_study", id);
       await visit(`/terminal?${comparisonQuery}#compare`);
-      assert.ok((await page.locator("#compare").innerText()).includes("No frozen candidate set recorded for"));
+      assert.ok((await page.locator("#compare").innerText()).match(/no chosen candidates/i));
       const apiQuery = new URLSearchParams();
       for (const id of ids) apiQuery.append("study_id", id);
       const response = await page.request.get("/api/authorities?target=" + encodeURIComponent(

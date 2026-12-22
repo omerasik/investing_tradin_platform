@@ -98,8 +98,8 @@ active_task:
     page, chart page) are merged (PR #397, PR #399, PR #401). P1-7 (chart indicators) and P1-8 (trade
     planner) are done (PR #396). So are the saved watch list of P1-1 and P1-4 (portfolio income, fees
     and splits), PR #400, and the money-weighted return of P1-5 (PR #403). UX-D, the strategy pages,
-    comes in four parts: the record pages (PR #402), the strategy lab (in review), then candidate
-    review and the trade pages.
+    comes in four parts: the record pages (PR #402), the strategy lab (PR #404), candidate
+    review (in review), then the trade pages.
   scope: >-
     web/ only. P0-1 to P0-5 are merged (PR #393, PR #395).
     P0-6 waits for owner decision D3.

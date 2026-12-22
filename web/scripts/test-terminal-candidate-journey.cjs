@@ -9,16 +9,21 @@ const {chromium} = require('@playwright/test');
 // Render only the server component; no runtime, credentials or evidence service is contacted.
 const load = Module._load;
 Module._load = function(id, ...args) {
-  if (id === '../../lib/data-access') return {utc: value => value};
+  if (id === '../../lib/data-access') return {utc: value => value, stateText: result => result.detail ?? result.state};
   return load.call(this, id, ...args);
 };
 for (const extension of ['.tsx', '.ts']) require.extensions[extension] = (module, file) => {
   module._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {compilerOptions: {
-    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   }}).outputText, file);
 };
-const {CandidateJourney, candidateHref, ComparisonSection, CostFragilityCell} = require('../app/(protected)/terminal/compare-section.tsx');
-const {SymbolNavigation, terminalSymbol, matchesSymbol} = require('../app/(protected)/terminal/symbol-navigation.tsx');
+const {CompareForm, CostRoomCell, CostRoomDetail, MarketFilter} = require('../app/(protected)/terminal/compare-view.tsx');
+const {CandidateDetail, CandidateList} = require('../app/(protected)/terminal/candidates-view.tsx');
+const {candidateHref, matchesSymbol, terminalSymbol} = require('../app/(protected)/terminal/terminal-address.ts');
+const h = React.createElement;
+// The table cell and the exact figures behind it, as the comparison shows them.
+const costRoom = row => renderToStaticMarkup(h('div',null,h(CostRoomCell,{row}),h(CostRoomDetail,{row})));
+const form = props => renderToStaticMarkup(h(CompareForm,{metrics:['total_return'],empty:h('p',null,'Nothing to choose'),...props}));
 assert.equal(terminalSymbol('BTCUSDT'), 'BTCUSDT');
 assert.equal(terminalSymbol('BTC'), undefined);
 assert.equal(terminalSymbol(['ETHUSDT']), undefined);
@@ -55,23 +60,23 @@ const item = {
     };
     for (const assessment of [fragility,{...fragility,status:'UNAVAILABLE',threshold_bps_per_side:null,
       scenarios:[{...fragility.scenarios[0],remaining_bps_per_side:null,relation:'UNAVAILABLE'}]},undefined]) {
-      await page.setContent(renderToStaticMarkup(React.createElement(CostFragilityCell,{row:{
-        identity:{trial_id:'exact-candidate-id'},decimal_rerun:{rerun_hash:'rerun-hash'},
+      await page.setContent(costRoom({
+        identity:{trial_id:'exact-candidate-id',study_label:'Stored study',frozen_rank:1},decimal_rerun:{rerun_hash:'rerun-hash'},
         provenance:{evaluation_upper_bound_exclusive:'2026-08-19T00:00:00+00:00',holdout_boundary:'2026-08-20T00:00:00+00:00'},
         cost_fragility:assessment,
-      }})));
+      }));
       if (assessment) {
         assert.equal(await page.locator('[data-cost-fragility]').getAttribute('data-cost-fragility'),'exact-candidate-id');
-        await page.getByText('Proposed slippage sensitivity and evidence limits',{exact:true}).click();
+        await page.locator('summary').click();
         const text = await page.textContent('body');
-        assert.match(text,/Fees, observed spread and funding are excluded/);
-        assert.match(text,/No net profitability or independent validation is inferred/);
+        assert.match(text,/leaves out fees, observed spread and funding, and it proves no profit/);
+        assert.equal(await page.locator('[title="MISSING_VERIFIED_ACCOUNT_FEES"]').count(),1,'the missing evidence is named');
         assert.match(text,/2026-08-19T00:00:00\+00:00/);
         if (assessment.status === 'POSITIVE_GROSS_HEADROOM') {
           assert.match(text,/2\.500000000000000001/);
           assert.match(text,/0\.000000000000000001/);
-        } else assert.match(text,/remainder unavailable bps\/side/);
-      } else assert.equal(await page.textContent('body'),'UNAVAILABLE');
+        } else assert.match(text,/Limit from the exact recalculationNot available/);
+      } else assert.equal(await page.textContent('body'),'Not available');
     }
     const feeAssessment = {...fragility, verified_account_fees:'VERIFIED',
       account_fee_evidence:{status:'VERIFIED',reasons:[],evidence_hash:'fixture-evidence-identity',
@@ -88,55 +93,57 @@ const item = {
         account_fee_evidence:{...feeAssessment.account_fee_evidence,status:'UNAVAILABLE',
           taker_fee_bps_per_side:null,remaining_after_fee_bps_per_side:null,reasons:['FEE_ACCOUNT_MISMATCH_OR_MISSING']},
         scenarios:[{...feeAssessment.scenarios[0],remaining_after_verified_fee_and_scenario_bps_per_side:null}]};
-      await page.setContent(renderToStaticMarkup(React.createElement(CostFragilityCell,{row:{
-        identity:{trial_id:'fee-candidate'},decimal_rerun:{rerun_hash:'fixture-rerun'},provenance:{},cost_fragility:assessment}})));
-      await page.getByText('Proposed slippage sensitivity and evidence limits',{exact:true}).click();
+      await page.setContent(costRoom({
+        identity:{trial_id:'fee-candidate',study_label:'Stored study',frozen_rank:2},decimal_rerun:{rerun_hash:'fixture-rerun'},provenance:{},cost_fragility:assessment}));
+      await page.locator('summary').click();
       const text = await page.locator('[data-account-fee-evidence]').textContent();
-      assert.match(text,/Fee verification asserts no owner approval/);
-      assert.match(text,/Slippage remains a proposed scenario/);
+      assert.match(text,/A verified fee is not an approval by the owner, and slippage stays an assumption/);
       assert.match(text,/fixture-evidence-identity/);
       assert.match(text,/fixture-verifier/);
       assert.match(text,/fixture-vip/);
       if (verified) {
         assert.match(text,/2\.376543210987654322098765432109876543211/);
-        assert.match(text,/-0\.123456789012345677901234567890123456789/);
+        assert.match(await page.locator('[data-cost-detail] tbody').textContent(),/-0\.123456789012345677901234567890123456789/);
       } else {
-        assert.match(text,/FEE_ACCOUNT_MISMATCH_OR_MISSING/);
-        assert.match(text,/After verified taker fee only: unavailable/);
+        assert.equal(await page.locator('[data-account-fee-evidence] [title="FEE_ACCOUNT_MISMATCH_OR_MISSING"]').count(),1);
+        assert.match(text,/Left after that feeNot available/);
       }
     }
     for (const symbol of ['BTCUSDT','ETHUSDT','SOLUSDT']) {
-      await page.setContent(renderToStaticMarkup(React.createElement(SymbolNavigation,{symbol,catalogue:true})));
-      assert.equal(await page.getByRole('link',{name:symbol,exact:true}).getAttribute('aria-current'),'page');
-      assert.equal(await page.getByRole('link',{name:symbol,exact:true}).getAttribute('href'),`/terminal?symbol=${symbol}#strategy-lab`);
-      await page.setContent(renderToStaticMarkup(React.createElement(ComparisonSection,{
-        studies:[{study_id:'study-a',label:'Stored study',strategy_family:'trend'}],
-        selection:{...selection,symbol},unavailable:undefined,comparison:undefined,
-      })));
+      await page.setContent(renderToStaticMarkup(h(MarketFilter,{symbol,view:'compare'})));
+      assert.equal(await page.getByLabel('Instrument').inputValue(),symbol);
+      assert.deepEqual(await page.getByLabel('Instrument').locator('option').evaluateAll(options=>options.map(option=>option.value)),['','BTCUSDT','ETHUSDT','SOLUSDT']);
+      assert.equal(await page.locator('input[name=view]').inputValue(),'compare');
+      await page.setContent(form({studies:[{study_id:'study-a',label:'Stored study',strategy_family:'trend'}],selection:{...selection,symbol}}));
       assert.equal(await page.locator('input[name=symbol]').inputValue(),symbol);
       assert.equal(await page.locator('input[type=hidden][name=compare_study]').inputValue(),'study-b');
       assert.equal(await page.getByRole('checkbox').isChecked(),true);
     }
-    await page.setContent(renderToStaticMarkup(React.createElement(SymbolNavigation,{symbol:'BTCUSDT',catalogue:false})));
-    assert.match(await page.textContent('body'),/no research window catalogue/);
-    await page.setContent(renderToStaticMarkup(React.createElement(SymbolNavigation,{unavailable:'Research service unavailable'})));
-    assert.match(await page.textContent('body'),/Research service unavailable/);
-    await page.setContent(renderToStaticMarkup(React.createElement(ComparisonSection,{studies:[],selection:{studies:[],symbol:'SOLUSDT'},comparison:undefined,studiesUnavailable:'No catalogue-associated study recorded for SOLUSDT.'})));
-    assert.match(await page.textContent('body'),/No catalogue-associated study/);
-    await page.setContent(renderToStaticMarkup(React.createElement(CandidateJourney,{selected:false})));
-    assert.match(await page.textContent('body'), /Compare studies/);
-    await page.setContent(renderToStaticMarkup(React.createElement(CandidateJourney,{selected:true, unavailable:'Access unavailable'})));
-    assert.match(await page.textContent('body'), /Access unavailable/);
+    await page.setContent(form({studies:[],selection:{studies:[],symbol:'SOLUSDT'},empty:'No study for SOLUSDT'}));
+    assert.match(await page.textContent('body'),/No study for SOLUSDT/);
+    const list = props => renderToStaticMarkup(h(CandidateList,{unavailable:'Access unavailable',validationUnavailable:'Access unavailable',selection,...props}));
+    await page.setContent(list({candidates:[]}));
+    assert.match(await page.textContent('body'),/There is no candidate yet/);
+    await page.setContent(list({}));
+    assert.match(await page.textContent('body'),/The candidates could not be read/);
+    assert.doesNotMatch(await page.textContent('body'),/There is no candidate yet/,'an unreadable list is never called empty');
+    const detail = props => renderToStaticMarkup(h(CandidateDetail,{studyId:'study-a',trialId:'trial-a',selection,...props}));
+    await page.setContent(detail({unavailable:'Access unavailable',candidatesUnavailable:'Access unavailable'}));
+    assert.match(await page.textContent('body'), /Risk and paper result could not be read.*Access unavailable/s);
     assert.equal(await page.locator('#selected-risk').count(),0);
     for (const symbol of ['BTCUSDT','ETHUSDT','SOLUSDT']) {
-      await page.setContent(renderToStaticMarkup(React.createElement(CandidateJourney,{selected:true,item:{...item,symbol}})));
-      await page.getByRole('link',{name:'Review risk',exact:true}).click();
-      assert.match(await page.locator('#selected-risk').textContent(),/UNRESOLVED.*MISSING_OWNER_POLICY/s);
-      await page.getByRole('link',{name:'Review paper evidence',exact:true}).click();
-      assert.match(await page.locator('#selected-paper').textContent(),/NOT_LOADED/);
+      await page.setContent(detail({item:{...item,symbol,risk:{...item.risk,controls:[{control:'KILL_SWITCH',status:'PASS',reason:null},{control:'DAILY_LOSS',status:'FAIL',reason:'DAILY_LOSS_LIMIT_REACHED'}],requested_target:{symbol,target_from:0,target_to:1,decided_at:'2026-10-23T00:00:00Z'}}}}));
+      const risk = page.locator('#selected-risk');
+      assert.match(await risk.textContent(),/Cannot be decided.*No size/s);
+      assert.equal(await risk.locator('[title="MISSING_OWNER_POLICY"]').count(),1);
+      assert.match(await page.locator('#selected-paper').textContent(),/Nothing stored/);
+      const limits = risk.getByRole('region',{name:/^Risk limits/});
+      assert.match(await limits.textContent(),/Kill switchPassed.*Daily lossFailed/s);
+      assert.doesNotMatch(await limits.textContent(),/Matches|Does not match/,'a limit is not a replay comparison');
+      assert.match(await page.textContent('body'),/is not a recommendation and is not validated/);
       assert.match(await page.textContent('body'),/NONE_VALIDATED/);
       assert.match(await page.textContent('body'),new RegExp(symbol));
     }
-    console.log('Symbol navigation and candidate journey: catalogue associations, form context, empty/unavailable markets, context links, empty/unavailable states and BTC/ETH/SOL risk-to-paper browser checks passed.');
+    console.log('Market filter and candidate journey: catalogue associations, form context, empty/unavailable markets, context links, empty/unavailable states and BTC/ETH/SOL risk-to-paper browser checks passed.');
   } finally {await browser.close();}
 })().catch(error => {console.error(error);process.exitCode=1;});

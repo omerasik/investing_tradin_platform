@@ -79,12 +79,15 @@ export function RecordView({ label, title, badges, note, actions, children }: {
   );
 }
 
-export function RecordSection({ title, description, children, className }: {
+export function RecordSection({ title, description, children, className, level = 3, id }: {
   title: React.ReactNode; description?: React.ReactNode; children: React.ReactNode; className?: string;
+  /** 2 when the section is not inside a record of its own. */
+  level?: 2 | 3; id?: string;
 }) {
+  const Heading = level === 2 ? "h2" : "h3";
   return (
-    <section className={cn("min-w-0", className)}>
-      <h3 className="ui m-0 text-base font-semibold text-fg">{title}</h3>
+    <section id={id} className={cn("min-w-0", id && "scroll-mt-16", className)}>
+      <Heading className="ui m-0 text-base font-semibold text-fg">{title}</Heading>
       {description ? <p className="ui m-0 mt-0.5 max-w-[80ch] text-xs text-fg-muted">{description}</p> : null}
       <div className="mt-2.5 text-sm">{children}</div>
     </section>

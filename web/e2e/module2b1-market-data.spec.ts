@@ -181,81 +181,72 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
     await page.getByRole("button", { name: "Sign In" }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
+    const checkA11y = async () => {
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(results.violations).toEqual([]);
+      await expect(page.getByRole("button", { name: /execute|trade|buy|sell|open holdout|promote/i })).toHaveCount(0);
+    };
+
     await page.goto("/terminal");
-    await expect(page.getByRole("heading", { name: "Research Terminal", level: 1 })).toBeVisible();
-    // B.1.3a: the chart and Strategy Lab are one click away from the terminal and the sidebar.
-    const workflow = page.getByRole("navigation", { name: "Research workflow", exact: true });
-    await expect(workflow.getByRole("link", { name: /Research Terminal/ })).toHaveAttribute("aria-current", "page");
-    await expect(workflow.getByRole("link", { name: /Market Chart/ })).toHaveAttribute("href", "/chart");
-    await expect(workflow.getByRole("link", { name: /Strategy Lab/ })).toHaveAttribute("href", "/strategy-lab");
+    await expect(page.getByRole("heading", { name: "Candidate review", level: 1 })).toBeVisible();
     // The sidebar reaches the chart and the strategy lab; candidate review is one of the lab's pages.
     const main = page.getByRole("navigation", { name: "Main" });
     await expect(main.getByRole("link", { name: "Charts", exact: true })).toHaveAttribute("href", "/chart");
     await expect(main.getByRole("link", { name: "Strategy lab", exact: true })).toHaveAttribute("aria-current", /^(page|true)$/);
     const labTabs = page.getByRole("navigation", { name: "Strategy lab pages" });
     await expect(labTabs.getByRole("link", { name: "Studies", exact: true })).toHaveAttribute("href", "/strategy-lab");
-    await expect(page.getByRole("article", { name: "Market Scan", exact: true }).getByRole("link", { name: "Market Chart" })).toHaveAttribute("href", "/chart");
-    const steps = [
-      ["Command Center", "command-center"],
-      ["Market Scan", "market-scan"],
-      ["Opportunities", "opportunities"],
-      ["Strategy Lab", "strategy-lab"],
-      ["Compare", "compare"],
-      ["Selected candidate", "opportunity-detail"],
-      ["Validation", "validation"],
-      ["Candidate readiness", "candidate-readiness"],
-      ["Paper evidence", "paper-evidence"],
-      ["Risk Preview", "risk-preview"],
-      ["Paper", "paper"],
-      ["Monitoring", "monitoring"],
-    ];
-    const nav = page.getByRole("navigation", { name: "Research workflow steps" });
-    for (const [label, destination] of steps) {
-      const link = nav.getByRole("link", { name: new RegExp(`${label}$`) });
-      await expect(link).toBeVisible();
-      await expect(link).toHaveAttribute("href", `#${destination}`);
-    }
-    await expect(page.getByRole("region", { name: "Selected candidate review" })).toBeVisible();
-    for (const [label] of steps.filter(([label]) => label !== "Selected candidate")) {
-      await expect(page.getByRole("article", { name: label, exact: true })).toBeVisible();
-    }
-    // Claims are restated on their steps; nothing on the page can validate, size or trade.
-    await expect(page.getByRole("article", { name: "Strategy Lab", exact: true })).toContainText("SEARCH_NON_AUTHORITATIVE");
-    await expect(page.getByRole("article", { name: "Validation", exact: true })).toContainText("NONE VALIDATED");
-    await expect(page.getByRole("article", { name: "Risk Preview", exact: true })).toContainText("OR-11");
-    await expect(page.getByRole("article", { name: "Paper evidence", exact: true })).toContainText("NON_COSTABLE");
-    // Compare: nothing is ranked by default; the operator selects studies, the metric and any sort explicitly.
-    const compare = page.getByRole("article", { name: "Compare", exact: true });
-    await expect(compare.getByRole("form", { name: "Candidate comparison selection" })).toBeVisible();
+    const parts = page.getByRole("navigation", { name: "Candidate review parts" });
+    await expect(parts.getByRole("link")).toHaveText(["Next steps", "Compare", "Candidates", "Paper", "Commands"]);
+    await expect(parts.getByRole("link", { name: "Next steps" })).toHaveAttribute("aria-current", "page");
+
+    // Next steps: every step answered ready or blocked, with the owner's open decisions and the recorded codes.
+    const readiness = page.getByRole("region", { name: "Activation readiness" });
+    await expect(readiness.locator("[data-readiness]")).toHaveCount(6);
+    const paperStep = readiness.locator('[data-readiness="paper_incubation"]');
+    await expect(paperStep).toHaveAttribute("data-status", "BLOCKED");
+    await expect(paperStep).toContainText("(OR-7)");
+    await paperStep.getByText("Details", { exact: true }).click();
+    await expect(paperStep).toContainText("BLOCKED_OWNER_DECISION_OR_7");
+    await expect(page.getByRole("region", { name: "Owner decisions" })).toContainText("(OR-11)");
+    await checkA11y();
+
+    // Compare: nothing is ranked by default; the operator selects studies, the result and any order explicitly.
+    await parts.getByRole("link", { name: "Compare" }).click();
+    await expect(page).toHaveURL(/view=compare/);
+    const compare = page.locator("#compare");
+    const selection = compare.getByRole("form", { name: "Candidate comparison selection" });
+    await expect(selection).toBeVisible();
     await expect(compare).toContainText("no composite score and no default ranking");
-    await expect(compare.getByLabel("Sort by")).toHaveValue("");
+    await expect(compare.getByLabel("Order by")).toHaveValue("");
     await expect(compare.getByRole("region", { name: "Candidate comparison table" })).toHaveCount(0);
-    const studyChoices = compare.getByRole("checkbox");
+    const studyChoices = selection.getByRole("checkbox");
     if (await studyChoices.count()) {
       await studyChoices.first().check();
-      await compare.getByRole("button", { name: "Compare selected studies" }).click();
+      await selection.getByRole("button", { name: "Compare", exact: true }).click();
       await expect(page).toHaveURL(/compare_study=/);
-      const compared = page.getByRole("article", { name: "Compare", exact: true });
       // Either the side-by-side table with its stages kept apart, an honest empty set, or the read's own state.
-      await expect(compared.getByText(/Frozen candidates side by side|no frozen candidate recorded|unavailable/i).first()).toBeVisible();
-      const table = compared.getByRole("region", { name: "Candidate comparison table" });
+      await expect(compare.getByText(/before costs, in no order|no chosen candidates|could not be read/i).first()).toBeVisible();
+      const table = compare.getByRole("region", { name: "Candidate comparison table" });
       if (await table.count()) {
-        await expect(table).toContainText("SEARCH_NON_AUTHORITATIVE");
-        await expect(table).toContainText("Walk-forward development");
-        await expect(table).toContainText("NONE_VALIDATED");
-        await expect(table).toContainText("NON_COSTABLE");
-        // Paper economics are labelled as a return per unit of notional (never money); risk only for a recorded target.
-        await expect(table).toContainText("Paper economics (return per unit notional)");
-        await expect(table).toContainText("Paper risk (recorded target)");
-        await expect(compared).toContainText("Composite score: NONE");
-        // Parity and funding not loaded by this read are NOT_LOADED, never INCOMPLETE.
-        await expect(page.getByRole("region", { name: "Paper evidence" })).toContainText("NOT_LOADED");
+        await expect(table.locator("[data-stage-row]")).toHaveCount(12);
+        await expect(table.locator('[data-stage-row="WALK_FORWARD"]')).toContainText("not a validation");
+        await expect(table.locator('[data-stage-row="VALIDATION"]')).toContainText("Not opened yet");
+        await expect(table.locator('[data-stage-row="ECONOMICS"]')).toContainText("Before costs");
+        // Paper results are a return per unit traded, never money.
+        await expect(table.locator('[data-stage-row="PAPER"]')).toContainText("not money");
+        await checkA11y();
+        // One candidate: parity and funding that are not stored read "Nothing stored", never "Incomplete".
+        await table.getByRole("link", { name: /^Review / }).first().click();
+        const candidate = page.getByRole("article", { name: "Selected candidate" });
+        await expect(candidate).toContainText("is not a recommendation and is not validated");
+        await expect(candidate.locator('[data-stored-evidence="funding"]')).toContainText("Nothing stored");
+        await expect(candidate.locator('[data-stored-evidence="funding"]')).toContainText("No funding charge is calculated.");
         // P7.1: any exposed price resolution keeps the server's exact status/reasons and provenance.
         for (const reference of await page.locator("[data-price-resolution]").all()) {
           const status = await reference.getAttribute("data-price-resolution");
           expect(["AVAILABLE", "UNAVAILABLE"]).toContain(status);
           await expect(reference.locator("summary")).toContainText(
-            `Public trade-price reference: ${status} (not a venue settlement mark)`,
+            `Public trade price used as a reference: ${status === "AVAILABLE" ? "available" : "not available"} (not a venue settlement price)`,
           );
           const resolution = JSON.parse((await reference.locator("pre").textContent()) ?? "{}");
           expect(resolution.status).toBe(status);
@@ -272,18 +263,24 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
         }
       }
     }
-    // Activation readiness: every next action answered READY/BLOCKED with its owner gate.
-    const readiness = page.getByRole("region", { name: "Activation readiness" });
-    await expect(readiness).toContainText("Can the holdout open?");
-    await expect(readiness).toContainText("Can paper incubation run?");
-    await expect(readiness).toContainText("(OR-7)");
-    // Commands are gated by the same readiness: paper incubation cannot be queued while OR-7/OR-11 are open.
+
+    // Candidates and paper: nothing is validated, and nothing on these pages can size or trade.
+    await page.goto("/terminal?view=candidates");
+    await expect(page.locator("#validation")).toContainText("Validated candidatesNone");
+    await checkA11y();
+    await page.goto("/terminal?view=paper");
+    await expect(page.getByRole("region", { name: "Paper overview" })).toContainText("Latest signal");
+    await expect(page.locator("main")).toContainText("Nothing is filled in for you.");
+    await checkA11y();
+
+    // Commands are gated by the same readiness: the paper test cannot be queued while OR-7/OR-11 are open.
+    await page.goto("/terminal?view=commands");
     const console_ = page.getByRole("form", { name: "Terminal command console" });
     await expect(console_).toBeVisible();
-    await console_.getByLabel("Command kind").selectOption("PAPER_INCUBATION_START");
-    await expect(console_.getByRole("button", { name: "Queue command (blocked)" })).toBeDisabled();
-    await expect(console_).toContainText("BLOCKED_OWNER_DECISION_OR_7");
-    await expect(page.getByRole("button", { name: /execute|trade|buy|sell|open holdout|promote/i })).toHaveCount(0);
+    await console_.getByLabel("Command", { exact: true }).selectOption("PAPER_INCUBATION_START");
+    await expect(console_.getByRole("button", { name: "Queue command" })).toBeDisabled();
+    await expect(console_).toContainText("This command cannot start yet");
+    await expect(console_.locator('[title*="BLOCKED_OWNER_DECISION_OR_7"]').first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -302,7 +299,7 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
     await page.getByLabel("Operator Access Credential").fill(viewToken);
     await page.getByRole("button", { name: "Sign In" }).click();
     await expect(page).toHaveURL(/\/dashboard/);
-    await page.goto("/terminal");
+    await page.goto("/terminal?view=commands");
     const command = page.getByRole("form", { name: "Terminal command console" });
     // Intercept before submitting: this fixture never reaches a command authority or changes a runner.
     let release: () => void = () => {};
@@ -317,29 +314,37 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
         await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
       }
     });
+    const started = "11111111-2222-4333-8444-555555555555";
+    const startCommand = command.getByLabel("Command that started it");
     // A change is usable only once hydration has installed the interactive handlers.
     await expect(async () => {
-      await command.getByLabel("Command kind").selectOption("RESEARCH_WATCH_STOP");
-      await expect(command.getByLabel("Command inputs")).toHaveValue(JSON.stringify({ start_command_id: "" }, null, 1));
+      await command.getByLabel("Command", { exact: true }).selectOption("RESEARCH_WATCH_STOP");
+      await expect(startCommand).toBeVisible({ timeout: 500 });
     }).toPass({ timeout: 10_000 });
-    const key = await command.getByLabel("Command idempotency key").inputValue();
+    // A required value is asked for, never sent empty.
+    await command.getByRole("button", { name: "Queue command", exact: true }).click();
+    expect(submitted).toEqual([]);
+    await startCommand.fill(started);
+    await command.getByText("Request key", { exact: true }).first().click();
+    const requestKey = command.getByRole("textbox", { name: "Request key" });
+    const key = await requestKey.inputValue();
     await command.getByRole("button", { name: "Queue command", exact: true }).focus();
     await page.keyboard.press("Enter");
     try {
       await expect(command.getByRole("button", { name: "Submitting…", exact: true })).toBeDisabled();
-      await expect(command.getByLabel("Command kind")).toBeDisabled();
-      await expect(command.getByLabel("Command inputs")).toBeDisabled();
-      await expect(command.getByLabel("Command idempotency key")).toBeDisabled();
+      await expect(command.getByLabel("Command", { exact: true })).toBeDisabled();
+      await expect(startCommand).toBeDisabled();
+      await expect(requestKey).toBeDisabled();
     } finally { release(); }
-    await expect(command.locator('[aria-live="polite"]')).toContainText("Command outcome unavailable");
-    await expect(command).toContainText("Check recent commands before retrying with the same idempotency key");
+    await expect(command.locator('[aria-live="polite"]')).toContainText("The outcome is unknown: the connection failed");
+    await expect(command).toContainText("Check the recent commands before you try again");
     await expect(command.getByRole("button", { name: "Queue command", exact: true })).toBeEnabled();
-    await expect(command.getByLabel("Command idempotency key")).toHaveValue(key);
-    expect(submitted).toEqual([{ kind: "RESEARCH_WATCH_STOP", inputs: { start_command_id: "" }, idempotency_key: key }]);
+    await expect(requestKey).toHaveValue(key);
+    expect(submitted).toEqual([{ kind: "RESEARCH_WATCH_STOP", inputs: { start_command_id: started }, idempotency_key: key }]);
     await command.getByRole("button", { name: "Queue command", exact: true }).click();
-    await expect(command.locator('[aria-live="polite"]')).toContainText("the acknowledgement is incomplete");
+    await expect(command.locator('[aria-live="polite"]')).toContainText("the answer was incomplete");
     await expect(command).not.toContainText("Command undefined");
-    await expect(command.getByLabel("Command idempotency key")).toHaveValue(key);
+    await expect(requestKey).toHaveValue(key);
     expect(submitted[1]).toEqual(submitted[0]);
     expect(pageErrors).toEqual([]);
     await context.close();

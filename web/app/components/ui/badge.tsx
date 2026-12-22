@@ -38,14 +38,14 @@ export function Badge({ tone = "neutral", children, className, dot = false, mono
  * A canonical state in reader language: a coloured dot and its words. The exact code stays in
  * ``data-state`` and the tooltip, and is printed beside the words when ``showCode`` is set.
  */
-export function StatusPill({ status, label, showCode = false, className, wrap = false }:
-  { status: string | null | undefined; label?: string; showCode?: boolean; className?: string; wrap?: boolean }) {
+export function StatusPill({ status, label, tone, showCode = false, className, wrap = false }:
+  { status: string | null | undefined; label?: string; tone?: Tone; showCode?: boolean; className?: string; wrap?: boolean }) {
   const meaning = statusMeaning(status);
   const text = label ?? meaning.label;
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-2 text-sm", className)} data-state={meaning.code} title={meaning.code}>
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <span aria-hidden="true" className={cn("size-[7px] shrink-0 rounded-full", DOT_CLASS[meaning.tone])} />
+        <span aria-hidden="true" className={cn("size-[7px] shrink-0 rounded-full", DOT_CLASS[tone ?? meaning.tone])} />
         <span className={wrap ? "break-words" : "truncate"}>{text}</span>
       </span>
       {showCode && text.toUpperCase() !== meaning.code ? (

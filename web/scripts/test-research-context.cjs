@@ -48,7 +48,7 @@ Module._load = function(name,...args) {
 for (const extension of ['.tsx','.ts']) require.extensions[extension]=(module,file)=>module._compile(
   ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,
     module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,file);
-const {terminalQuery,terminalContext,strategyLabHref,candidateHref,researchChart}=require('../app/(protected)/terminal/compare-section.tsx');
+const {terminalQuery,terminalContext,strategyLabHref,candidateHref,researchChart}=require('../app/(protected)/terminal/terminal-address.ts');
 const Terminal=require('../app/(protected)/terminal/page.tsx').default;
 const Chart=require('../app/(protected)/chart/page.tsx').default;
 const Lab=require('../app/(protected)/strategy-lab/page.tsx').default;
@@ -80,8 +80,8 @@ const assertContext=query=>{
   for (const symbol of symbols) {
     market=symbol;catalogue=original;
     const context={...selection,symbol};
-    const html=await render(Terminal,raw(terminalQuery(context)));
-    const chartLink=links(html).find(link=>link.text===`Market Chart for ${symbol}`);
+    const html=await render(Terminal,{...raw(terminalQuery(context)),view:'compare'});
+    const chartLink=links(html).find(link=>link.text===`${symbol} research chart`);
     assert.ok(chartLink);
     assert.equal(chartLink.url.searchParams.get('series'),original.find(item=>item.instrument===symbol).manifest_hash);
     assert.equal(chartLink.url.searchParams.get('symbol'),symbol);
@@ -97,15 +97,14 @@ const assertContext=query=>{
     assertContext(terminalQuery(terminalContext(timeframe.url.searchParams.get('terminal_context'))));
     const labUrl=new URL(strategyLabHref(id(1),id(3),context),'http://fixture');
     const lab=await render(Lab,{...raw(labUrl.searchParams),sort:'total_return',dir:'desc',offset:'25',limit:'25'});
-    const candidate=links(lab).find(link=>link.text==='Review candidate, risk and paper');
+    const candidate=links(lab).find(link=>link.text==='Review as a candidate');
     assert.ok(candidate);
     assert.equal(candidate.url.hash,'#opportunity-detail');
     assert.equal(candidate.url.searchParams.get('paper_study'),id(1));
     assertContext(candidate.url.searchParams);
-    const validation=links(lab).find(link=>link.text==='Validation status');
-    assert.equal(validation.url.hash,'#validation');assertContext(validation.url.searchParams);
+    assert.equal(candidate.url.searchParams.get('view'),'candidates');
     const compare=links(lab).find(link=>link.text==='Compare candidates');
-    assert.equal(compare.url.hash,'#compare');assertContext(compare.url.searchParams);
+    assert.equal(compare.url.hash,'#compare');assert.equal(compare.url.searchParams.get('view'),'compare');assertContext(compare.url.searchParams);
     const next=links(lab).find(link=>link.url.searchParams.get('offset')==='50');
     assert.ok(next);assertContext(terminalQuery(terminalContext(next.url.searchParams.get('terminal_context'))));
     assert.equal(next.url.searchParams.get('sort'),'total_return');
@@ -152,19 +151,19 @@ const assertContext=query=>{
   delete data.getStrategyLabBreakEvenDistribution;
   const empty=new URL(strategyLabHref(id(1),id(3),{...selection,studies:[]}),'http://fixture');
   const emptyLab=await render(Lab,raw(empty.searchParams));
-  assert.deepEqual(links(emptyLab).find(link=>link.text==='Review candidate, risk and paper').url.searchParams.getAll('compare_study'),[]);
+  assert.deepEqual(links(emptyLab).find(link=>link.text==='Review as a candidate').url.searchParams.getAll('compare_study'),[]);
   const all={...selection,symbol:undefined,series:original[0].manifest_hash};
   const allChart=await render(Chart,{series:original[0].manifest_hash,terminal_context:terminalQuery(all).toString()});
   const allBack=links(allChart).find(link=>link.url.pathname==='/terminal');
   assertContext(allBack.url.searchParams);assert.equal(allBack.url.searchParams.has('symbol'),false);
   const allLab=await render(Lab,raw(new URL(strategyLabHref(id(1),id(3),all),'http://fixture').searchParams));
-  const allCandidate=links(allLab).find(link=>link.text==='Review candidate, risk and paper');
+  const allCandidate=links(allLab).find(link=>link.text==='Review as a candidate');
   assertContext(allCandidate.url.searchParams);assert.equal(allCandidate.url.searchParams.has('symbol'),false);
   for (const bad of [undefined,[],original.filter(item=>item.instrument!=='SOLUSDT'),[...original,original[2]]]) {
     catalogue=bad;market='SOLUSDT';calls.length=0;
     const terminal=await render(Terminal,{symbol:market});
     assert.ok(!links(terminal).some(link=>link.url.pathname==='/chart'));
-    assert.match(terminal,/unavailable|No exact|Ambiguous/i);
+    assert.match(terminal,/price catalogue is unavailable|No exact price history|Several price histories match/);
     await render(Chart,{symbol:market,series:original[2].manifest_hash});
     assert.equal(calls.length,0);
   }
