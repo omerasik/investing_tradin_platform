@@ -180,11 +180,9 @@ const assertContext=query=>{
   assert.match(ambiguous,/data-selection-state="SELECTION_NEEDED"/);
   assert.match(ambiguous,/Data is available/);
   for (const hash of ['9'.repeat(64),'8'.repeat(64)]) assert.ok(ambiguous.includes(`href="/chart?series=${hash}`),'each real candidate is offered');
-  assert.doesNotMatch(ambiguous,/No data:/,'a needed choice is not presented as missing data');
-  assert.match(ambiguous,/SELECTION REQUIRED/,'the page header asks for a choice');
-  assert.match(ambiguous,/Choose a dataset below/,'the workflow step asks for a choice');
-  const ambiguousHeader=ambiguous.slice(0,ambiguous.indexOf('</nav>',ambiguous.indexOf('aria-label="Research workflow"')));
-  assert.doesNotMatch(ambiguousHeader,/Unavailable for this selection|>UNAVAILABLE</,'header and workflow do not call a needed choice unavailable');
+  assert.doesNotMatch(ambiguous,/No price history is stored/,'a needed choice is not presented as missing data');
+  assert.match(ambiguous,/Choose a series to chart/,'the page asks for a choice');
+  assert.doesNotMatch(ambiguous.slice(0,ambiguous.indexOf('aria-label="Chart Series"')).replace(/<[^>]*>/g,' '),/unavailable|cannot be charted/i,'a needed choice is not called unavailable');
   // No catalogued series at all: missing data, never a selection prompt.
   catalogue=[];
   const none=await render(Chart,{});

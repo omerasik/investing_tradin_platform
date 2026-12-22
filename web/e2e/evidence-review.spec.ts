@@ -173,8 +173,8 @@ test.describe("navigation", () => {
     ] as const) {
       await page.getByRole("navigation", { name: "Evidence review" }).getByRole("link", { name: label }).click();
       await expect(page).toHaveURL(url);
-      // The watch list is reached from here but, like the review queue, belongs to another area now.
-      if (label !== "Watch list (OR-9)") await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
+      // The watch list and the chart are reached from here but, like the review queue, belong to other areas now.
+      if (label !== "Watch list (OR-9)" && label !== "Charts") await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
       await page.goto("/pit-coverage");
     }
     await review.getByRole("link", { name: "Opportunity Review" }).click();

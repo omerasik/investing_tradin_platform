@@ -5,7 +5,7 @@ import type { CandlestickData, HistogramData, IChartApi, ISeriesApi, LineData, S
 import { Maximize2, Minimize2, MoveRight, Scan, ZoomIn, ZoomOut } from "lucide-react";
 import { decimalText } from "../lib/decimal-text";
 import { cn } from "../lib/cn";
-import { formatPrice, formatRatio } from "../lib/format-decimal";
+import { formatPrice, formatRatio, readableTimestamp } from "../lib/format-decimal";
 import { indicatorOption, indicatorTitle, lineReasonAt, segmentLeavesPoint, type Indicator } from "../lib/chart-indicators";
 import { onThemeChange, themeColor, themeFont, withAlpha } from "../lib/theme-colors";
 
@@ -32,6 +32,11 @@ export type MarketChartMarker = {
   /** Legend text: the recorded price exactly as the ledger states it. */
   text: string;
 };
+
+/** Every candle in view, with room on the left so the first time label is not cut. */
+function fitAll(chart: IChartApi, slots: number) {
+  chart.timeScale().setVisibleLogicalRange({ from: -Math.max(1, slots * 0.02), to: slots + Math.max(1, slots * 0.03) });
+}
 
 const NO_ANNOTATIONS: MarketChartMarker[] = [];
 const NO_INDICATORS: Indicator[] = [];
@@ -85,7 +90,10 @@ function palette() {
   };
 }
 
-const TOOL = "ui inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-xs font-medium text-fg-muted hover:bg-surface-2 hover:text-fg [&_svg]:size-3.5";
+/** "7 May 2026, 05:00 UTC" for a reader; the exact instant stays in the tooltip. */
+const readable = (iso: string) => readableTimestamp(iso)?.text ?? iso;
+
+const TOOL = "ui inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-fg-muted hover:bg-surface-2 hover:text-fg [&_svg]:size-4";
 
 /**
  * Candlestick + volume chart of recorded bars. The library is loaded on demand (its own chunk), the
@@ -110,6 +118,7 @@ export function MarketChart({
   const figure = useRef<HTMLElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const slotsRef = useRef(0);
   const [hovered, setHovered] = useState<{ time: number; index: number | null } | null>(null);
   const [ready, setReady] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -143,9 +152,11 @@ export function MarketChart({
         rightPriceScale: { borderColor: colors.border, scaleMargins: { top: 0.08, bottom: 0.24 } },
       });
       chartRef.current = chart;
+      const priceDecimals = axisPrecision(points.map((point) => point.high));
       const series = chart.addSeries(CandlestickSeries, {
         upColor: colors.up, downColor: colors.down, wickUpColor: colors.up, wickDownColor: colors.down, borderVisible: false,
-        priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        // Axis decimals follow the size of the prices, so a coin below one unit is not rounded to cents.
+        priceFormat: { type: "price", precision: priceDecimals, minMove: 10 ** -priceDecimals },
       });
       // Volume on its own overlay scale in the lower fifth; the recorded value, drawn only.
       const volume = chart.addSeries(HistogramSeries, {
@@ -189,6 +200,7 @@ export function MarketChart({
       }
       markers.sort((a, b) => (a.time as number) - (b.time as number));
       series.setData(data);
+      slotsRef.current = data.length;
       volume.setData(volumes);
       if (markers.length > 0) createSeriesMarkers(series, markers);
 
@@ -229,7 +241,7 @@ export function MarketChart({
         }
       }
       if (pane > 0) chart.panes().forEach((item, index) => item.setStretchFactor(index === 0 ? 3 : 1));
-      chart.timeScale().fitContent();
+      fitAll(chart, data.length);
       chart.subscribeCrosshairMove((param) => {
         const time = param.time === undefined ? null : (param.time as number);
         setHovered(time === null ? null : { time, index: byTime.get(time as UTCTimestamp) ?? null });
@@ -287,52 +299,45 @@ export function MarketChart({
   const rising = shown ? Number(shown.close) >= Number(shown.open) : true;
 
   return (
-    <figure ref={figure} className={cn("market-chart ui m-0 flex min-w-0 flex-col rounded-md border border-line-subtle bg-surface-inset", fullscreen && "h-full p-3")}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line-subtle px-3 py-1.5">
-        <div className="market-chart-legend num flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-2xs text-fg-subtle" aria-live="off">
+    <figure ref={figure} className={cn("market-chart ui m-0 flex min-w-0 flex-col bg-surface", fullscreen && "h-full p-3")}>
+      <div className="flex items-start justify-between gap-x-4 px-3 py-1.5 max-sm:flex-col">
+        <div className="market-chart-legend num flex min-h-8 min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-fg-subtle" aria-live="off">
           {shown === null ? (
-            <span className="market-chart-legend-time">
-              {utcLabel(hovered?.time ?? 0)} <span className="market-chart-partial font-semibold text-warning-fg">NO SOURCE BAR (gap, not filled)</span>
+            <span className="text-fg-muted">
+              {hovered ? readable(new Date(hovered.time * 1000).toISOString()) : null} <span className="font-medium text-warning-fg">No data was recorded here</span>
             </span>
           ) : (
             <>
-              <span className="market-chart-legend-time text-fg-muted">
-                <span className="sr-only">{hovered === null ? "Last candle in view" : "Crosshair"}: </span>
-                {utcLabel(seconds(shown.open_at))}
-                {shown.close_at ? <span className="hidden md:inline"> → {utcLabel(seconds(shown.close_at))}</span> : ""}
+              <span className="text-fg-muted" title={shown.close_at ? `${utcLabel(seconds(shown.open_at))} to ${utcLabel(seconds(shown.close_at))}` : utcLabel(seconds(shown.open_at))}>
+                <span className="sr-only">{hovered === null ? "Last candle in view" : "Candle under the pointer"}, opened </span>{readable(shown.open_at)}
               </span>
-              <span>O <strong className={cn("font-semibold", rising ? "text-positive-fg" : "text-negative-fg")}>{decimalText(shown.open)}</strong></span>
-              <span>H <strong className={cn("font-semibold", rising ? "text-positive-fg" : "text-negative-fg")}>{decimalText(shown.high)}</strong></span>
-              <span>L <strong className={cn("font-semibold", rising ? "text-positive-fg" : "text-negative-fg")}>{decimalText(shown.low)}</strong></span>
-              <span>C <strong className={cn("font-semibold", rising ? "text-positive-fg" : "text-negative-fg")}>{decimalText(shown.close)}</strong></span>
-              <span>Vol <strong className="font-semibold text-fg">{decimalText(shown.volume)}</strong></span>
-              <span>
-                Bars {shown.bar_count}
-                {shown.expected_bar_count !== null ? ` of ${shown.expected_bar_count}` : ""}
-              </span>
-              {shown.complete === false && <span className="market-chart-partial font-semibold text-warning-fg">PARTIAL CANDLE</span>}
+              <span>Open <span className="text-fg">{decimalText(shown.open)}</span></span>
+              <span>High <span className="text-fg">{decimalText(shown.high)}</span></span>
+              <span>Low <span className="text-fg">{decimalText(shown.low)}</span></span>
+              <span>Close <strong className={cn("font-semibold", rising ? "text-up" : "text-down")}>{decimalText(shown.close)}</strong></span>
+              <span>Volume <span className="text-fg">{decimalText(shown.volume)}</span></span>
+              {shown.expected_bar_count === null ? <span>{shown.bar_count} bars</span> : null}
+              {shown.complete === false ? <span className="font-medium text-warning-fg">Partial: {shown.bar_count} of {shown.expected_bar_count} bars recorded</span> : null}
             </>
           )}
         </div>
-        <div role="toolbar" aria-label="Chart view" className="market-chart-controls flex items-center gap-0.5">
+        <div role="toolbar" aria-label="Chart view" className="flex shrink-0 items-center max-sm:-ml-2">
           <button type="button" className={TOOL} onClick={() => zoom(0.5)} aria-label="Zoom in" title="Zoom in"><ZoomIn aria-hidden="true" /></button>
           <button type="button" className={TOOL} onClick={() => zoom(2)} aria-label="Zoom out" title="Zoom out"><ZoomOut aria-hidden="true" /></button>
-          <button type="button" className={TOOL} onClick={() => chartRef.current?.timeScale().fitContent()} title="Fit all candles in view">
-            <Scan aria-hidden="true" />Fit all
+          <button type="button" className={TOOL} onClick={() => { if (chartRef.current) fitAll(chartRef.current, slotsRef.current); }} aria-label="Fit all candles in view" title="Fit all candles in view">
+            <Scan aria-hidden="true" />
           </button>
-          <button type="button" className={TOOL} onClick={() => chartRef.current?.timeScale().scrollToRealTime()} title="Scroll to the last recorded candle (not a live price)">
-            <MoveRight aria-hidden="true" />Last candle
+          <button type="button" className={TOOL} onClick={() => chartRef.current?.timeScale().scrollToRealTime()} aria-label="Go to the last recorded candle" title="Go to the last recorded candle (not a live price)">
+            <MoveRight aria-hidden="true" />
           </button>
-          <button type="button" className={TOOL} onClick={toggleFullscreen} aria-pressed={fullscreen} title={fullscreen ? "Exit full screen" : "Full screen"}>
+          <button type="button" className={TOOL} onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title={fullscreen ? "Exit full screen" : "Full screen"}>
             {fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-            <span className="hidden sm:inline">{fullscreen ? "Exit full screen" : "Full screen"}</span>
-            <span className="sr-only sm:hidden">{fullscreen ? "Exit full screen" : "Full screen"}</span>
           </button>
         </div>
       </div>
       {indicators.length > 0 ? (
         <dl aria-label="Indicator values at the inspected candle" data-testid="indicator-legend"
-          className="num ui m-0 flex flex-wrap gap-x-4 gap-y-1 border-b border-line-subtle px-3 py-1.5 font-mono text-2xs text-fg-subtle">
+          className="num ui m-0 flex flex-wrap gap-x-5 gap-y-1 px-3 pb-1.5 text-xs text-fg-subtle">
           {indicators.map((indicator) => (
             <div key={indicator.key} data-indicator={indicator.kind} className="flex flex-wrap items-center gap-x-2">
               <dt className="font-semibold text-fg-muted">{indicatorTitle(indicator)}</dt>
@@ -345,7 +350,7 @@ export function MarketChart({
                     <span aria-hidden="true" className={cn("inline-block w-3 rounded-full", style.width === 1 ? "h-px" : "h-0.5", line.name === "histogram" && "h-2 rounded-none", style.swatch)} />
                     {indicator.lines.length > 1 ? <span>{line.name}</span> : null}
                     {value === null
-                      ? <span className="text-warning-fg" title={reason ?? undefined}>n/a<span className="font-sans"> ({reason})</span></span>
+                      ? <span className="text-warning-fg" title={reason ?? undefined}>n/a<span> ({reason})</span></span>
                       : <strong className="font-semibold text-fg" title={`Exact: ${value}`}>{(indicator.kind === "rsi" ? formatRatio(value) : formatPrice(value)) ?? value}</strong>}
                   </dd>
                 );
@@ -356,23 +361,22 @@ export function MarketChart({
       ) : null}
       <div
         ref={container}
-        className={cn("market-chart-canvas relative w-full [&_table]:m-0", fullscreen ? "min-h-0 flex-1" : CANVAS_HEIGHT[ownPanes])}
+        className={cn("market-chart-canvas relative w-full [&_table]:m-0 [&_table]:bg-transparent [&_td]:bg-transparent [&_tr]:bg-transparent", fullscreen ? "min-h-0 flex-1" : CANVAS_HEIGHT[ownPanes])}
         role="img"
         aria-label={title}
         aria-busy={!ready}
       />
-      {indicators.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-3 border-t border-line-subtle px-3 py-2 text-2xs text-fg-subtle">
-          <label htmlFor="chart-candle-slider" className="font-medium text-fg-muted">Inspect candle</label>
-          <input id="chart-candle-slider" type="range" min={0} max={points.length - 1} step={1} value={shownIndex ?? points.length - 1} className="min-w-40 flex-1"
-            onChange={(event) => { const index = Number(event.target.value); setHovered({ time: seconds(points[index].open_at), index }); }}
-            aria-valuetext={shownIndex === null ? "No candle" : `${utcLabel(seconds(points[shownIndex].open_at))}: ${indicators.map((item) => `${indicatorTitle(item)} ${item.lines.map((line) => `${item.lines.length > 1 ? `${line.name} ` : ""}${line.values[shownIndex] === null ? "unavailable" : formatPrice(line.values[shownIndex])}`).join(", ")}`).join("; ")}`} />
-        </div>
-      ) : null}
-      <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-subtle px-3 py-1.5 text-2xs text-fg-subtle">
-        <span className="market-chart-hint">Drag to pan, scroll or pinch to zoom, hover to inspect. All times UTC.</span>
+      <div className="flex items-center gap-3 px-3 py-1.5 text-xs text-fg-subtle">
+        <label htmlFor="chart-candle-slider" className="ui shrink-0 text-fg-muted">Inspect candle</label>
+        <input id="chart-candle-slider" type="range" min={0} max={points.length - 1} step={1} value={shownIndex ?? points.length - 1} className="ui h-6 min-w-0 flex-1 accent-accent-solid"
+          onChange={(event) => { const index = Number(event.target.value); setHovered({ time: seconds(points[index].open_at), index }); }}
+          aria-valuetext={shownIndex === null ? "No candle" : [`${readable(points[shownIndex].open_at)}: close ${decimalText(points[shownIndex].close)}`,
+            ...indicators.map((item) => `${indicatorTitle(item)} ${item.lines.map((line) => `${item.lines.length > 1 ? `${line.name} ` : ""}${line.values[shownIndex] === null ? "unavailable" : formatPrice(line.values[shownIndex])}`).join(", ")}`)].join("; ")} />
+      </div>
+      <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 pb-2 text-2xs text-fg-subtle">
+        <span>Drag to move, scroll or pinch to zoom. All times UTC.</span>
         {/* The library's NOTICE attribution (Apache-2.0 §4(d)) and the required link, since attributionLogo is off. */}
-        <span className="market-chart-hint">
+        <span>
           TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.{" "}
           <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">https://www.tradingview.com/</a>
         </span>
