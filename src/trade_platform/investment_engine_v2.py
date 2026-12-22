@@ -16,12 +16,13 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
 from enum import StrEnum
 from typing import Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from .fundamentals_ratio_engine_v1 import DurationClassV1, _duration_class
 from .persistence import PostgresDatabase
 from .pit_fundamentals import AvailableFilingFact
 from .pit_macro import PitMacroObservation
@@ -29,6 +30,10 @@ from .pit_macro import PitMacroObservation
 
 class InvestmentEngineV2Error(ValueError):
     pass
+
+
+#: First and last day of a filing's reporting period.
+ReportingPeriod = tuple[date, date]
 
 
 class InvestmentEvidenceState(StrEnum):
@@ -69,6 +74,9 @@ QUALITY_RATIO_INPUTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("debt_to_revenue", ("total_debt", "revenue")),
 )
 
+# Marks the valuation evidence that names its reason and its cash-flow period.
+VALUATION_EVIDENCE_SCHEMA_VERSION = "annual-cash-flow-valuation-v3"
+
 QUALITY_REQUIRED_METRICS = frozenset(
     {
         "revenue",
@@ -104,6 +112,10 @@ def _decimal(value: Decimal) -> str:
         raise InvestmentEngineV2Error("non_finite_investment_decimal")
     normalized = value.normalize()
     return "0" if normalized == 0 else format(normalized, "f")
+
+
+def _period_payload(period: ReportingPeriod | None) -> dict[str, str] | None:
+    return None if period is None else {"start": period[0].isoformat(), "end": period[1].isoformat()}
 
 
 def _numeric_12(value: Decimal) -> Decimal:
@@ -248,6 +260,7 @@ class MetricObservationV2:
     unit: str
     source_fact_ids: tuple[UUID, ...]
     reason: str | None = None
+    period: ReportingPeriod | None = None
 
     def validate(self) -> None:
         if not self.name.strip() or not self.unit.strip():
@@ -282,6 +295,7 @@ class CompanyQualityEvidenceV2:
             self.formula_version != QUALITY_FORMULA_VERSION
             or tuple(metric.name for metric in self.metrics) != tuple(name for name, _ in QUALITY_RATIO_INPUTS)
             or (self.state is InvestmentEvidenceState.MEASURED) != complete
+            or any((item.state is InvestmentEvidenceState.MEASURED) != (item.period is not None) for item in self.metrics)
         ):
             raise InvestmentEngineV2Error("invalid_company_quality_evidence")
         payload = self.payload()
@@ -301,6 +315,7 @@ class CompanyQualityEvidenceV2:
                     "unit": item.unit,
                     "source_fact_ids": tuple(str(value) for value in item.source_fact_ids),
                     "reason": item.reason,
+                    "period": _period_payload(item.period),
                 }
                 for item in self.metrics
             ),
@@ -316,6 +331,8 @@ class ValuationEvidenceV2:
     model_version: str
     source_fact_ids: tuple[UUID, ...]
     assumption_manifest: dict[str, str]
+    reason: str | None = None
+    cash_flow_period: ReportingPeriod | None = None
     content_hash: str = field(init=False)
     evidence_id: UUID = field(init=False)
 
@@ -324,6 +341,8 @@ class ValuationEvidenceV2:
             not self.model_version.strip()
             or (self.state is InvestmentEvidenceState.UNAVAILABLE)
             != (self.intrinsic_value_per_share is None)
+            or (self.state is InvestmentEvidenceState.UNAVAILABLE) != bool(self.reason and self.reason.strip())
+            or (self.state is InvestmentEvidenceState.MEASURED) != (self.cash_flow_period is not None)
             or (self.state is InvestmentEvidenceState.MEASURED and (not self.currency or not self.source_fact_ids))
         ):
             raise InvestmentEngineV2Error("invalid_valuation_evidence")
@@ -339,6 +358,9 @@ class ValuationEvidenceV2:
             "model_version": self.model_version,
             "source_fact_ids": tuple(str(value) for value in self.source_fact_ids),
             "assumption_manifest": self.assumption_manifest,
+            "evidence_schema": VALUATION_EVIDENCE_SCHEMA_VERSION,
+            "reason": self.reason,
+            "cash_flow_period": _period_payload(self.cash_flow_period),
             "limitation": "MODEL_OUTPUT_NOT_PRICE_TARGET_OR_RECOMMENDATION",
         }
 
@@ -479,11 +501,15 @@ def restore_stored_analysis(
             if withdrawn:
                 # The retired schema recorded no per-metric reason; say so, do not infer one.
                 reason = None if state is InvestmentEvidenceState.MEASURED else "reason_not_recorded_by_retired_formula"
+                period = None
             else:
                 reason = item["reason"]
+                period = None if item["period"] is None else (
+                    date.fromisoformat(item["period"]["start"]), date.fromisoformat(item["period"]["end"]),
+                )
             metric = MetricObservationV2(
                 item["name"], state, None if item["value"] is None else Decimal(item["value"]),
-                item["unit"], tuple(UUID(value) for value in item["source_fact_ids"]), reason,
+                item["unit"], tuple(UUID(value) for value in item["source_fact_ids"]), reason, period,
             )
             metric.validate()
             metrics.append(metric)
@@ -545,34 +571,68 @@ def _latest_standardized(
     return latest
 
 
-def _comparability_issue(items: tuple[AvailableFilingFact, ...]) -> str | None:
-    """Why monetary facts may not be combined, or None when they may."""
-    if len({(item.filing.reporting_period_start, item.filing.reporting_period_end) for item in items}) != 1:
-        return "mixed_reporting_periods"
+def _by_period(
+    facts: tuple[AvailableFilingFact, ...],
+) -> dict[str, dict[ReportingPeriod, AvailableFilingFact]]:
+    """The newest revision of each standardized metric within each reporting period."""
+    grouped: dict[ReportingPeriod, list[AvailableFilingFact]] = {}
+    for item in facts:
+        grouped.setdefault((item.filing.reporting_period_start, item.filing.reporting_period_end), []).append(item)
+    history: dict[str, dict[ReportingPeriod, AvailableFilingFact]] = {}
+    for period, items in grouped.items():
+        for metric, item in _latest_standardized(tuple(items)).items():
+            history.setdefault(metric, {})[period] = item
+    return history
+
+
+def _common_period_facts(
+    inputs: tuple[str, ...],
+    history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
+    *,
+    annual_only: bool = False,
+) -> tuple[ReportingPeriod, tuple[AvailableFilingFact, ...]] | str:
+    """The inputs in the latest reporting period that has them all, or why there is none.
+
+    Facts of different periods or currencies are never combined. Two common periods can
+    end on one day (a fourth quarter and its year); the longer one is used.
+    """
+    missing = [metric for metric in inputs if metric not in history]
+    if missing:
+        return "missing_input:" + ",".join(missing)
+    common = set.intersection(*(set(history[metric]) for metric in inputs))
+    if not common:
+        return "no_common_reporting_period"
+    if annual_only:
+        common = {period for period in common if _duration_class(*period) is DurationClassV1.ANNUAL}
+        if not common:
+            return "cash_flow_period_not_annual"
+    period = max(common, key=lambda value: (value[1], -value[0].toordinal()))
+    items = tuple(history[metric][period] for metric in inputs)
     currencies = {item.fact.currency for item in items if item.fact.standardized_metric != "tax_rate"}
     if None in currencies:
         return "input_currency_unstated"
-    return None if len(currencies) == 1 else "mixed_input_currencies"
+    if len(currencies) != 1:
+        return "mixed_input_currencies"
+    return period, items
+
+
+def _standardized_value(item: AvailableFilingFact) -> Decimal:
+    if item.fact.standardized_value is None:
+        raise InvestmentEngineV2Error("standardized_value_missing")
+    return item.fact.standardized_value
 
 
 def _quality_ratio(
-    name: str, inputs: tuple[str, ...], latest: dict[str, AvailableFilingFact],
+    name: str, inputs: tuple[str, ...], history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
 ) -> MetricObservationV2:
     def unavailable(reason: str) -> MetricObservationV2:
         return MetricObservationV2(name, InvestmentEvidenceState.UNAVAILABLE, None, "ratio", (), reason)
 
-    values: dict[str, Decimal] = {}
-    for metric in inputs:
-        item = latest.get(metric)
-        if item is not None and item.fact.standardized_value is not None:
-            values[metric] = item.fact.standardized_value
-    missing = [metric for metric in inputs if metric not in values]
-    if missing:
-        return unavailable("missing_input:" + ",".join(missing))
-    items = tuple(latest[metric] for metric in inputs)
-    issue = _comparability_issue(items)
-    if issue is not None:
-        return unavailable(issue)
+    selected = _common_period_facts(inputs, history)
+    if isinstance(selected, str):
+        return unavailable(selected)
+    period, items = selected
+    values = {metric: _standardized_value(item) for metric, item in zip(inputs, items, strict=True)}
     denominator = inputs[-1]
     if values[denominator] <= 0:
         return unavailable(f"non_positive_denominator:{denominator}")
@@ -590,8 +650,26 @@ def _quality_ratio(
         raise InvestmentEngineV2Error("unknown_quality_ratio")
     return MetricObservationV2(
         name, InvestmentEvidenceState.MEASURED, numerator / values[denominator], "ratio",
-        tuple(sorted((item.fact.fact_id for item in items), key=str)),
+        tuple(sorted((item.fact.fact_id for item in items), key=str)), None, period,
     )
+
+
+def _annual_free_cash_flow(
+    history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
+) -> tuple[ReportingPeriod, tuple[AvailableFilingFact, ...], Decimal] | str:
+    """The latest fiscal-year free cash flow, reported or derived, or why there is none.
+
+    A shorter period is neither annualised nor summed with others: cash-flow statements in
+    interim filings are commonly year-to-date, so four of them are not four quarters.
+    """
+    reported = _common_period_facts(("free_cash_flow",), history, annual_only=True)
+    derived = _common_period_facts(("operating_cash_flow", "capital_expenditures"), history, annual_only=True)
+    if not isinstance(reported, str) and (isinstance(derived, str) or reported[0][1] >= derived[0][1]):
+        return (*reported, _standardized_value(reported[1][0]))
+    if not isinstance(derived, str):
+        operating_cash, capex = derived[1]
+        return (*derived, _standardized_value(operating_cash) - _standardized_value(capex))
+    return reported if "free_cash_flow" in history and isinstance(reported, str) else derived
 
 
 class InvestmentResearchOrchestratorV2:
@@ -617,9 +695,10 @@ class InvestmentResearchOrchestratorV2:
         if any(item.filing.accepted_at > as_of or item.filing.ingested_at > as_of for item in facts):
             raise InvestmentEngineV2Error("future_fundamental_evidence_rejected")
         latest = _latest_standardized(facts)
+        history = _by_period(facts)
         missing = tuple(sorted(set(thesis.required_fundamental_metrics) - latest.keys()))
-        quality = self._quality(latest, missing)
-        valuation = self._valuation(thesis, latest)
+        quality = self._quality(history, missing)
+        valuation = self._valuation(thesis, history, latest)
         macro_latest: dict[str, PitMacroObservation] = {}
         for series in thesis.required_macro_series:
             observations = self._macro.available_as_of(series, as_of)
@@ -660,9 +739,9 @@ class InvestmentResearchOrchestratorV2:
 
     @staticmethod
     def _quality(
-        latest: dict[str, AvailableFilingFact], missing: tuple[str, ...],
+        history: dict[str, dict[ReportingPeriod, AvailableFilingFact]], missing: tuple[str, ...],
     ) -> CompanyQualityEvidenceV2:
-        metrics = tuple(_quality_ratio(name, inputs, latest) for name, inputs in QUALITY_RATIO_INPUTS)
+        metrics = tuple(_quality_ratio(name, inputs, history) for name, inputs in QUALITY_RATIO_INPUTS)
         measured = not missing and all(item.state is InvestmentEvidenceState.MEASURED for item in metrics)
         return CompanyQualityEvidenceV2(
             InvestmentEvidenceState.MEASURED if measured else InvestmentEvidenceState.UNAVAILABLE,
@@ -673,60 +752,35 @@ class InvestmentResearchOrchestratorV2:
 
     @staticmethod
     def _valuation(
-        thesis: InvestmentThesisVersionV2, latest: dict[str, AvailableFilingFact],
+        thesis: InvestmentThesisVersionV2,
+        history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
+        latest: dict[str, AvailableFilingFact],
     ) -> ValuationEvidenceV2:
-        fcf = latest.get("free_cash_flow")
-        fcf_ids: tuple[UUID, ...]
-        fcf_currency: str | None
-        if fcf is None:
-            operating_cash = latest.get("operating_cash_flow")
-            capex = latest.get("capital_expenditures")
-            if operating_cash is not None and capex is not None:
-                fcf_value = operating_cash.fact.standardized_value
-                capex_value = capex.fact.standardized_value
-                if (
-                    fcf_value is not None
-                    and capex_value is not None
-                    and _comparability_issue((operating_cash, capex)) is None
-                ):
-                    current_fcf = fcf_value - capex_value
-                    fcf_ids = (operating_cash.fact.fact_id, capex.fact.fact_id)
-                    fcf_currency = operating_cash.fact.currency
-                else:
-                    current_fcf = None
-                    fcf_ids = ()
-                    fcf_currency = None
-            else:
-                current_fcf = None
-                fcf_ids = ()
-                fcf_currency = None
-        else:
-            current_fcf = fcf.fact.standardized_value
-            fcf_ids = (fcf.fact.fact_id,)
-            fcf_currency = fcf.fact.currency
-        shares = latest.get("shares_outstanding")
-        shares_value = None if shares is None else shares.fact.standardized_value
         assumptions = {
             "growth_rate": _decimal(thesis.valuation.growth_rate),
             "discount_rate": _decimal(thesis.valuation.discount_rate),
             "terminal_growth_rate": _decimal(thesis.valuation.terminal_growth_rate),
             "forecast_years": str(thesis.valuation.forecast_years),
         }
-        if (
-            current_fcf is None
-            or current_fcf <= 0
-            or shares is None
-            or shares_value is None
-            or shares_value <= 0
-        ):
+
+        def unavailable(reason: str) -> ValuationEvidenceV2:
             return ValuationEvidenceV2(
-                InvestmentEvidenceState.UNAVAILABLE,
-                None,
-                None,
-                thesis.valuation.model_version,
-                (),
-                assumptions,
+                InvestmentEvidenceState.UNAVAILABLE, None, None, thesis.valuation.model_version,
+                (), assumptions, reason,
             )
+
+        annual = _annual_free_cash_flow(history)
+        if isinstance(annual, str):
+            return unavailable(annual)
+        period, cash_flow_facts, current_fcf = annual
+        if current_fcf <= 0:
+            return unavailable("non_positive_free_cash_flow")
+        shares = latest.get("shares_outstanding")
+        if shares is None:
+            return unavailable("missing_input:shares_outstanding")
+        shares_value = _standardized_value(shares)
+        if shares_value <= 0:
+            return unavailable("non_positive_shares_outstanding")
         cash_flow = current_fcf
         present_value = Decimal("0")
         for year in range(1, thesis.valuation.forecast_years + 1):
@@ -734,23 +788,16 @@ class InvestmentResearchOrchestratorV2:
             present_value += cash_flow / ((Decimal("1") + thesis.valuation.discount_rate) ** year)
         terminal = cash_flow * (Decimal("1") + thesis.valuation.terminal_growth_rate) / (thesis.valuation.discount_rate - thesis.valuation.terminal_growth_rate)
         present_value += terminal / ((Decimal("1") + thesis.valuation.discount_rate) ** thesis.valuation.forecast_years)
-        # The value is in the cash flow's currency. A share count has none to lend it.
-        if fcf_currency is None:
-            return ValuationEvidenceV2(
-                InvestmentEvidenceState.UNAVAILABLE,
-                None,
-                None,
-                thesis.valuation.model_version,
-                (),
-                assumptions,
-            )
         return ValuationEvidenceV2(
             InvestmentEvidenceState.MEASURED,
             present_value / shares_value,
-            fcf_currency,
+            # The value is in the cash flow's currency. A share count has none to lend it.
+            cash_flow_facts[0].fact.currency,
             thesis.valuation.model_version,
-            tuple(sorted((*fcf_ids, shares.fact.fact_id), key=str)),
+            tuple(sorted((*(item.fact.fact_id for item in cash_flow_facts), shares.fact.fact_id), key=str)),
             assumptions,
+            None,
+            period,
         )
 
     @staticmethod

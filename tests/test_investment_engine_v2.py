@@ -350,7 +350,7 @@ class InvestmentEngineV2Tests(unittest.TestCase):
             (self.with_fact("tax_rate", standardized_value=Decimal("1.5")), "roic", "tax_rate_outside_unit_interval"),
             (self.with_fact("total_debt", currency="EUR"), "debt_to_revenue", "mixed_input_currencies"),
             (self.with_fact("total_debt", currency=None), "debt_to_revenue", "input_currency_unstated"),
-            (other_period, "operating_margin", "mixed_reporting_periods"),
+            (other_period, "operating_margin", "no_common_reporting_period"),
         )
         for facts, name, reason in cases:
             with self.subTest(reason=reason):
@@ -366,7 +366,67 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         self.assertEqual(analysis.valuation.currency, "USD")
         mixed = self.analyze_facts(self.with_fact("capital_expenditures", currency="EUR"))
         self.assertEqual(mixed.valuation.state, InvestmentEvidenceState.UNAVAILABLE)
+        self.assertEqual(mixed.valuation.reason, "mixed_input_currencies")
         self.assertIn("valuation_unavailable", mixed.reasons)
+
+    @staticmethod
+    def in_period(start: date, end: date, *, tag: str = "p") -> tuple[AvailableFilingFact, ...]:
+        """The fixture facts restated for another reporting period."""
+        filing_id = uuid5(NAMESPACE_URL, f"cycle203:{tag}")
+        return tuple(
+            replace(
+                item,
+                filing=replace(
+                    item.filing, filing_id=tag, filing_record_id=filing_id,
+                    reporting_period_start=start, reporting_period_end=end,
+                ),
+                fact=replace(
+                    item.fact, filing_record_id=filing_id, fact_id=uuid5(filing_id, item.fact.concept),
+                    standardized_value=item.fact.standardized_value,
+                ),
+            )
+            for item in fixture_facts()
+        )
+
+    def test_only_a_fiscal_year_cash_flow_is_valued(self) -> None:
+        for start, end, annual in (
+            (date(2024, 1, 1), date(2024, 12, 31), True),
+            (date(2024, 1, 1), date(2024, 12, 29), True),  # 52 weeks
+            (date(2024, 1, 1), date(2025, 1, 5), True),  # 53 weeks
+            (date(2024, 10, 1), date(2024, 12, 31), False),
+            (date(2024, 1, 1), date(2024, 6, 30), False),
+            (date(2024, 1, 1), date(2024, 9, 30), False),
+            (date(2023, 1, 1), date(2024, 12, 31), False),
+        ):
+            with self.subTest(start=start, end=end):
+                analysis = self.analyze_facts(self.in_period(start, end))
+                if annual:
+                    self.assertEqual(analysis.valuation.cash_flow_period, (start, end))
+                    self.assertIsNone(analysis.valuation.reason)
+                else:
+                    self.assertIsNone(analysis.valuation.intrinsic_value_per_share)
+                    self.assertEqual(analysis.valuation.reason, "cash_flow_period_not_annual")
+                    self.assertEqual(analysis.status, InvestmentReviewStatus.BLOCKED)
+                # A ratio needs one common period, not a year, and says which it used.
+                self.assertEqual({item.period for item in analysis.quality.metrics}, {(start, end)})
+
+    def test_a_newer_quarter_does_not_replace_the_annual_cash_flow(self) -> None:
+        quarter = (date(2025, 1, 1), date(2025, 3, 31))
+        analysis = self.analyze_facts(fixture_facts() + self.in_period(*quarter, tag="q1"))
+        self.assertEqual(analysis.valuation.cash_flow_period, (date(2024, 1, 1), date(2024, 12, 31)))
+        self.assertEqual(
+            analysis.valuation.intrinsic_value_per_share, fixture_analysis().valuation.intrinsic_value_per_share
+        )
+        self.assertEqual({item.period for item in analysis.quality.metrics}, {quarter})
+
+    def test_a_ratio_falls_back_to_the_latest_period_with_all_inputs(self) -> None:
+        quarter = tuple(
+            item for item in self.in_period(date(2025, 1, 1), date(2025, 3, 31), tag="q1")
+            if item.fact.standardized_metric != "tax_rate"
+        )
+        ratios = {item.name: item for item in self.analyze_facts(fixture_facts() + quarter).quality.metrics}
+        self.assertEqual(ratios["roic"].period, (date(2024, 1, 1), date(2024, 12, 31)))
+        self.assertEqual(ratios["operating_margin"].period, (date(2025, 1, 1), date(2025, 3, 31)))
 
     def test_scored_records_still_verify_and_are_marked_withdrawn(self) -> None:
         for name, state in (("measured", "MEASURED"), ("unavailable", "UNAVAILABLE")):
