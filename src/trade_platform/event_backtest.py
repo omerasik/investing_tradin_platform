@@ -3,6 +3,14 @@
 This module deliberately has no network, broker, or live-order integration.  It is
 an independent execution model used to validate a vectorized research result under
 explicit timing, liquidity, and cost assumptions.
+
+Execution rules:
+
+* the participation cap applies to a market event, not to an order: all orders filled by one event share
+  ``available_volume * maximum_participation`` in submission order, also when the event is processed again;
+* a limit price bounds the price *after* impact, so a limit order fills only the quantity whose impacted
+  price still respects its limit (none at the touch when impact is modelled);
+* a stop is triggered only by an open-session quote of its own instrument.
 """
 
 from dataclasses import dataclass, replace
@@ -147,6 +155,8 @@ class EventDrivenBacktester:
         self._positions: dict[str, Position] = {}
         self._cash = CashBalance(cash_currency, initial_cash)
         self._applied_corporate_actions: set[tuple[str, str, int]] = set()
+        # Volume already taken from each event at the current timestamp.
+        self._consumed_volume: dict[MarketEvent, Decimal] = {}
 
     def submit(self, order: SimulatedOrder) -> None:
         if order.order_id in self._orders:
@@ -168,6 +178,8 @@ class EventDrivenBacktester:
         event.validate()
         if self._last_event_at is not None and event.occurred_at < self._last_event_at:
             raise EventBacktestValidationError("event_time_regression")
+        if event.occurred_at != self._last_event_at:
+            self._consumed_volume.clear()
         self._last_event_at = event.occurred_at
         event_fills: list[SimulatedFill] = []
         for order_id, original in tuple(self._orders.items()):
@@ -177,10 +189,17 @@ class EventDrivenBacktester:
                 continue
             if not event.session_open or order.instrument_id != event.instrument_id or not self._is_executable(order, event):
                 continue
-            quantity = min(order.remaining_quantity, event.available_volume * self._assumptions.maximum_participation)
+            consumed = self._consumed_volume.get(event, Decimal("0"))
+            quantity = min(order.remaining_quantity, event.available_volume * self._assumptions.maximum_participation - consumed)
+            limit = order.limit_price if order.order_type in {SimulatedOrderType.LIMIT, SimulatedOrderType.STOP_LIMIT} else None
+            if limit is not None:
+                quantity = min(quantity, self._quantity_within_limit(order.side, event, limit))
             if quantity <= 0:
                 continue
             price = self._execution_price(order.side, event, quantity)
+            if limit is not None:  # absorbs the last-digit rounding of the square root only
+                price = min(price, limit) if order.side is OrderSide.BUY else max(price, limit)
+            self._consumed_volume[event] = consumed + quantity
             fee = self._fee(quantity, price)
             fill = SimulatedFill(uuid4(), order.order_id, order.instrument_id, event.occurred_at, order.side, quantity, price, fee)
             self._fills.append(fill)
@@ -235,7 +254,8 @@ class EventDrivenBacktester:
         if event.occurred_at < order.submitted_at + self._assumptions.latency:
             return order
         if order.order_type in {SimulatedOrderType.STOP, SimulatedOrderType.STOP_LIMIT} and not order.triggered:
-            triggered = event.ask >= order.stop_price if order.side is OrderSide.BUY else event.bid <= order.stop_price
+            quoted = event.session_open and event.instrument_id == order.instrument_id
+            triggered = quoted and (event.ask >= order.stop_price if order.side is OrderSide.BUY else event.bid <= order.stop_price)
             if not triggered:
                 return replace(order, status=SimulatedOrderStatus.WORKING)
             order = replace(order, triggered=True, status=SimulatedOrderStatus.WORKING)
@@ -252,7 +272,17 @@ class EventDrivenBacktester:
     def _execution_price(self, side: OrderSide, event: MarketEvent, quantity: Decimal) -> Decimal:
         reference = event.ask if side is OrderSide.BUY else event.bid
         impact = self._assumptions.impact_coefficient * (quantity / event.available_volume).sqrt()
+        if side is OrderSide.SELL and impact >= 1:
+            raise EventBacktestValidationError("impact_model_yields_non_positive_price")
         return reference * (Decimal("1") + impact if side is OrderSide.BUY else Decimal("1") - impact)
+
+    def _quantity_within_limit(self, side: OrderSide, event: MarketEvent, limit: Decimal) -> Decimal:
+        """Largest quantity whose impacted price respects ``limit`` (inverse of the square-root impact)."""
+        coefficient = self._assumptions.impact_coefficient
+        if coefficient == 0:
+            return event.available_volume
+        headroom = limit / event.ask - 1 if side is OrderSide.BUY else 1 - limit / event.bid
+        return event.available_volume * min(Decimal("1"), max(Decimal("0"), headroom) / coefficient) ** 2
 
     def _fee(self, quantity: Decimal, price: Decimal) -> Decimal:
         return self._assumptions.fixed_fee + quantity * price * self._assumptions.commission_bps / Decimal("10000")

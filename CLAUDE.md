@@ -50,10 +50,12 @@ Expand beyond that only for a concrete dependency, failing test, interface or
 policy. Do not routinely read the whole docs set, recurse through `tests/`, scan
 `migrations/`, or open unrelated providers and engines.
 
+`docs/MASTER_ROADMAP.md` is the one canonical plan: status, order, gates, owner decisions.
+
 Two large documents are **not** default reading:
 
-- `docs/MASTER_ROADMAP.md` (352 KB) — authoritative for requirements, but ~80 % is
-  historical per-cycle evidence. Read a specific section, never the file.
+- `docs/MASTER_ROADMAP_HISTORY.md` (400 KB) — RQ requirement IDs, earlier delivery plans
+  and per-cycle evidence. Read a specific section, never the file.
 - `docs/CURRENT_STATUS.md` (59 KB) — a dated snapshot frozen at 2026-08-31 and
   superseded. Treat as history; do not quote its counts as current.
 

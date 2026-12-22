@@ -41,7 +41,7 @@ identical, working tree clean at the time of writing). It assumes:
   merged and exact-main verified: 3J.1a on `321738df710876bfc0d87b5b94fdcf446dddb99e`,
   3J.1b on `227d429d419e0a31de86138c804fdc0556ec0df4`, 3J.1c on
   `f2ae9931a5373e4cccab0b0034aeac9627d2cb71` (see
-  [MASTER_ROADMAP.md](MASTER_ROADMAP.md)).
+  [MASTER_ROADMAP.md](MASTER_ROADMAP_HISTORY.md)).
 - **3J.2a** (Subject-Aware Strategy Lab Feature Binding V2 —
   `src/trade_platform/strategy_feature_binding_v2.py`) is merged and
   exact-main verified on `31d38d18beb923ac1949120354a3dc17a83e5e06`.
