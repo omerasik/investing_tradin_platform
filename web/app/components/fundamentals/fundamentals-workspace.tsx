@@ -1,9 +1,11 @@
 import React from "react";
 import Link from "next/link";
-import { Metric, Panel, StateNotice, TechnicalDetails } from "../ui/panel";
-import { KeyValueGrid } from "../key-value-grid";
-import { Timestamp } from "../trade-explorer/timestamp";
-import { formatCompactAmount, formatMultiple, formatPercent, formatRatio } from "../../lib/format-decimal";
+import { Panel, StateNotice, TechnicalDetails } from "../ui/panel";
+import { buttonClass } from "../ui/button";
+import { Term } from "../ui/tip";
+import { DataTable, IdText } from "../data-table";
+import { Facts, Missing, When } from "../browse";
+import { formatCompactAmount, formatMultiple, formatRatio, percentText } from "../../lib/format-decimal";
 import { plotNumber } from "../../lib/performance-analytics";
 import {
   GROUP_LABELS, LINE_ITEM_LABELS, RATIO_LABELS, STATEMENT_LABELS, STATEMENT_ORDER,
@@ -12,38 +14,44 @@ import {
 } from "../../lib/fundamentals-workspace";
 
 const NA = (reason: string | null | undefined) => (
-  <span className="fw-na" title={`${reasonText(reason)} (${reason ?? "UNAVAILABLE"})`}>Unavailable</span>
+  <span className="fw-na text-xs text-fg-muted" title={`${reasonText(reason)} (${reason ?? "UNAVAILABLE"})`}>Unavailable</span>
 );
+/** Plain-language help for the figures a newcomer meets first. */
+const TERM: Record<string, string> = { operating_margin: "operating-margin", free_cash_flow: "free-cash-flow", pe_annual: "pe-ratio" };
 
 function ratioText(ratio: FundRatio): string | null {
   switch (ratio.display) {
-    case "percent": return formatPercent(ratio.value);
+    case "percent": return percentText(ratio.ratio_id, ratio.value);
     case "currency": case "currency_per_share": return formatCompactAmount(ratio.value);
     default: return formatMultiple(ratio.value);
   }
 }
 
-function RatioCell({ ratio }: { ratio: FundRatio | undefined }) {
+/** The column head already names a period's currency; a cell repeats it only when it differs or the period mixes several. */
+const unitText = (currency: string | null | undefined, period: FundPeriod) =>
+  period.currencies.length === 1 && period.currencies[0] === currency ? "" : ` ${currency ?? ""}`;
+
+function RatioCell({ ratio, period }: { ratio: FundRatio | undefined; period: FundPeriod }) {
   if (!ratio) return <td className="num text-right">{NA("INPUT_MISSING")}</td>;
   if (ratio.state !== "AVAILABLE") return <td className="num text-right">{NA(ratio.reasons[0])}</td>;
   const shown = ratioText(ratio);
   if (shown === null) return <td className="num text-right">{NA("VALUE_NOT_FINITE")}</td>;
-  const unit = ratio.display === "currency" || ratio.display === "currency_per_share" ? ` ${ratio.currency ?? ""}` : "";
-  return <td className="num text-right" data-exact={ratio.value ?? undefined} title={`Exact: ${ratio.value}`}>{shown}{unit}</td>;
+  const money = ratio.display === "currency" || ratio.display === "currency_per_share";
+  return <td className="num whitespace-nowrap text-right" data-exact={ratio.value ?? undefined} title={`Exact: ${ratio.value}${money ? ` ${ratio.currency ?? ""}` : ""}`}>{shown}{money ? unitText(ratio.currency, period) : ""}</td>;
 }
 
-function LineCell({ item }: { item: FundLineItem | undefined }) {
+function LineCell({ item, period }: { item: FundLineItem | undefined; period: FundPeriod }) {
   if (!item || item.state !== "AVAILABLE") return <td className="num text-right">{NA(item?.reason ?? "INPUT_MISSING")}</td>;
   const shares = item.unit === "shares";
   const shown = formatCompactAmount(item.value);
   const per = item.unit?.endsWith("/shares");
   const text = shown === null ? null : shares ? shown : per ? formatRatio(item.value) : shown;
   if (text === null) return <td className="num text-right">{NA("VALUE_NOT_FINITE")}</td>;
-  const unit = shares ? " sh" : ` ${item.currency ?? ""}`;
   const amended = (item.revision ?? 0) > 0 || (item.form_type ?? "").endsWith("/A");
   return (
-    <td className="num text-right" data-exact={item.value} title={`Exact: ${item.value} · ${item.concept} · ${item.form_type} ${item.filing_id} r${item.revision}`}>
-      {text}{unit}{amended ? <span className="fw-amended" title="From an amended or revised filing"> ◆</span> : null}
+    <td className="num whitespace-nowrap text-right" data-exact={item.value} title={`Exact: ${item.value} ${item.unit ?? ""}. ${item.concept}, ${item.form_type} ${item.filing_id}, revision ${item.revision}`}>
+      {amended ? <span className="mr-1.5 text-xs font-medium text-warning-fg" title="From an amended or revised filing">amended</span> : null}
+      {text}{shares ? " shares" : unitText(item.currency, period)}
     </td>
   );
 }
@@ -52,34 +60,31 @@ function PeriodHeads({ periods }: { periods: FundPeriod[] }) {
   return (
     <>
       {periods.map((period) => (
-        <th scope="col" key={period.period_end} className="text-right">
-          <div>{periodLabel(period)}</div>
-          <div className="fw-sub">{period.period_end}{period.currencies.length ? ` · ${period.currencies.join("/")}` : ""}</div>
-          {period.restated ? <div className="fw-restated" title="A later filing revised this period; the latest revision visible at the as-of date is shown">Restated</div> : null}
+        <th scope="col" key={period.period_end} className="w-40 !text-right" title={`Period ended ${period.period_end}`}>
+          <span className="block font-semibold text-fg">{periodLabel(period)}</span>
+          <span className="block font-normal">{period.currencies.length ? period.currencies.join("/") : "Currency not stated"}</span>
+          {period.restated ? <span className="fw-restated badge badge-warning" title="A later filing revised this period. The latest revision known at the as-of date is shown.">Restated</span> : null}
         </th>
       ))}
     </>
   );
 }
 
-function Matrix({ caption, periods, children, testId }: { caption: string; periods: FundPeriod[]; children: React.ReactNode; testId: string }) {
+function Matrix({ caption, periods, children, testId, trend = false }: { caption: string; periods: FundPeriod[]; children: React.ReactNode; testId: string; trend?: boolean }) {
   return (
-    <div className="fw-scroll" tabIndex={0} role="region" aria-label={caption}>
-      <table className="data-table fw-table" data-testid={testId}>
-        <caption className="sr-only">{caption}</caption>
-        <thead><tr><th scope="col">Metric</th><PeriodHeads periods={periods} /></tr></thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
+    <DataTable caption={caption} captionHidden testId={testId} className="mb-0">
+      <thead><tr><th scope="col" className="w-64 min-w-36">Figure</th><PeriodHeads periods={periods} />{trend ? <th scope="col" className="w-40">Trend</th> : null}</tr></thead>
+      <tbody>{children}</tbody>
+    </DataTable>
   );
 }
 
 function WhyUnavailable({ reasons }: { reasons: Map<string, number> }) {
   if (reasons.size === 0) return null;
   return (
-    <TechnicalDetails summary={`Why some cells are unavailable (${reasons.size})`} className="mt-2">
-      <ul className="m-0 list-disc pl-4 text-xs" data-testid="why-unavailable">
-        {[...reasons.entries()].sort().map(([code, count]) => <li key={code}><strong>{reasonText(code)}</strong> <code>{code}</code> × {count}</li>)}
+    <TechnicalDetails summary="Why some figures are unavailable" className="mt-3">
+      <ul className="m-0 list-disc pl-4" data-testid="why-unavailable">
+        {[...reasons.entries()].sort().map(([code, count]) => <li key={code} title={code}>{reasonText(code)} ({count} {count === 1 ? "figure" : "figures"})</li>)}
       </ul>
     </TechnicalDetails>
   );
@@ -88,219 +93,210 @@ function WhyUnavailable({ reasons }: { reasons: Map<string, number> }) {
 function Sparkline({ values }: { values: (string | null | undefined)[] }) {
   const points = values.map((v) => plotNumber(v));
   const valid = points.filter((v): v is number => v !== null);
-  if (valid.length < 2) return <span className="fw-na" title="Fewer than two verified values">—</span>;
+  if (valid.length < 2) return <span className="text-xs text-fg-muted">Too few values</span>;
   const lo = Math.min(...valid), hi = Math.max(...valid), span = hi - lo || 1;
   // Oldest on the left: periods arrive newest first.
   const ordered = [...points].reverse();
   const step = 80 / Math.max(1, ordered.length - 1);
   const path = ordered.map((v, i) => (v === null ? null : `${(i * step).toFixed(1)},${(18 - ((v - lo) / span) * 16).toFixed(1)}`)).filter(Boolean);
   return (
-    <svg viewBox="0 0 80 20" width="80" height="20" role="img" aria-label={`Trend over ${valid.length} periods, oldest to newest`} className="fw-spark">
+    <svg viewBox="0 0 80 20" width="80" height="20" role="img" aria-label={`Trend over ${valid.length} periods, oldest to newest`} className="block text-accent-fg">
       <polyline points={path.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
 }
 
-const COMPARISON = ["revenue_growth_yoy", "gross_margin", "operating_margin", "net_margin", "roe_annual_ending_equity", "current_ratio", "free_cash_flow"];
+const GLANCE = ["revenue_growth_yoy", "gross_margin", "operating_margin", "net_margin", "roe_annual_ending_equity", "current_ratio", "free_cash_flow"];
+const SECTIONS = [["compare", "At a glance"], ["statements", "Statements"], ["growth", "Growth and margins"], ["valuation", "Valuation"],
+  ["balance", "Debt and liquidity"], ["cashflow", "Cash flow"], ["provenance", "Filings"]] as const;
 
-function Provenance({ filings, truncated }: { filings: FundFiling[]; truncated: boolean }) {
+function Filings({ filings, truncated }: { filings: FundFiling[]; truncated: boolean }) {
+  if (filings.length === 0) return <Missing>No filing is on record.</Missing>;
   return (
-    <div className="fw-scroll" tabIndex={0} role="region" aria-label="Filing provenance">
-      <table className="data-table fw-table" data-testid="provenance-table">
-        <caption className="sr-only">Admitted filings with periods, clocks, source and payload hash</caption>
+    <>
+      <DataTable caption="Filing provenance" captionHidden testId="provenance-table" className="mb-0">
         <thead><tr>
-          <th scope="col">Filing</th><th scope="col">Form / rev</th><th scope="col">Reporting period</th><th scope="col">Fiscal</th>
-          <th scope="col">Accepted (UTC)</th><th scope="col">Research-available (UTC)</th><th scope="col">Ingested (UTC)</th>
-          <th scope="col">Source</th><th scope="col">Payload SHA-256</th>
+          <th scope="col">Filing</th><th scope="col">Period</th><th scope="col">Published</th>
+          <th scope="col">Usable from</th><th scope="col">Received here</th><th scope="col">Source</th><th scope="col">SHA-256</th>
         </tr></thead>
         <tbody>
           {filings.map((f) => (
             <tr key={`${f.filing_id}-${f.revision}`} data-testid="filing-row">
-              <th scope="row"><code>{f.filing_id}</code></th>
-              <td>{f.form_type} · r{f.revision}</td>
-              <td className="num">{f.period_start} → {f.period_end}</td>
-              <td>{f.fiscal_period} {f.fiscal_year}</td>
-              <td><Timestamp value={f.accepted_at} /></td>
-              <td><Timestamp value={f.research_available_at} /></td>
-              <td><Timestamp value={f.ingested_at} /></td>
-              <td>
-                <span className="fw-chip" data-class={f.source_class}>{f.source_class === "SEC_EDGAR_DECLARED" ? "SEC (declared)" : "Not a declared real source"}</span>
-                <div className="fw-sub">{f.provider} / {f.terms_version}</div>
-                <div className="fw-sub" title={f.provenance_uri}><code>{f.provenance_uri}</code></div>
+              <th scope="row"><span className="block">{f.form_type}, {f.fiscal_period} {f.fiscal_year}</span><code className="whitespace-nowrap text-xs font-normal text-fg-muted">{f.filing_id}, revision {f.revision}</code></th>
+              <td className="num whitespace-nowrap">{f.period_start} to {f.period_end}</td>
+              <td><When value={f.accepted_at} /></td>
+              <td><When value={f.research_available_at} /></td>
+              <td><When value={f.ingested_at} /></td>
+              <td title={f.provenance_uri}>
+                <span className={f.source_class === "SEC_EDGAR_DECLARED" ? "badge badge-success" : "badge badge-warning"}>{f.source_class === "SEC_EDGAR_DECLARED" ? "SEC (declared)" : "Not a declared real source"}</span>
+                <span className="mt-0.5 block whitespace-nowrap text-xs text-fg-muted">{f.provider}, {f.terms_version}</span>
               </td>
-              <td><code title={f.raw_payload_sha256}>{f.raw_payload_sha256.slice(0, 12)}…</code></td>
+              <td><IdText value={f.raw_payload_sha256} /></td>
             </tr>
           ))}
         </tbody>
-      </table>
-      {truncated ? <p className="empty-notice">Only the newest filings are listed; the history is longer.</p> : null}
-    </div>
+      </DataTable>
+      {truncated ? <p className="ui m-0 mt-2 text-sm text-fg-muted">Only the newest filings are listed. More are on record.</p> : null}
+    </>
   );
 }
+
+const TOGGLE = "ui inline-flex h-8 items-center px-3 text-sm font-medium text-fg-muted no-underline hover:text-fg aria-[current=true]:bg-surface-2 aria-[current=true]:text-fg";
 
 export function FundamentalsWorkspace({ view, basis, asOfDay }: { view: FundamentalsView; basis: Basis; asOfDay: string | null }) {
   const periods = periodsOf(view, basis);
   const cls = classificationText(view.evidence_classification);
   const coverage = view.coverage as Record<string, unknown>;
-  const text = (key: string): string => {
+  const text = (key: string): string | null => {
     const value = coverage[key];
-    return Array.isArray(value) ? (value.length ? value.join(", ") : "None") : value === undefined || value === null ? "UNAVAILABLE" : String(value);
+    return Array.isArray(value) ? (value.length ? value.join(", ") : null) : value === undefined || value === null ? null : String(value);
   };
   const forms = coverage.forms && typeof coverage.forms === "object"
-    ? Object.entries(coverage.forms as Record<string, number>).map(([k, n]) => `${k} × ${n}`).join(", ") : "UNAVAILABLE";
+    ? Object.entries(coverage.forms as Record<string, number>).map(([k, n]) => `${n} ${k}`).join(", ") || null : null;
+  const span = text("first_period_end") && text("last_period_end") ? `${text("first_period_end")} to ${text("last_period_end")}` : null;
   const ratioOf = (id: string) => (period: FundPeriod) => period.ratios.find((r) => r.ratio_id === id);
   const reasonsFor = (ids: string[]) => distinctReasons(periods.flatMap((p) => p.ratios.filter((r) => ids.includes(r.ratio_id))));
+  const hasFilings = view.filings.length > 0;
 
   return (
     <div data-testid="fundamentals-workspace">
-      <StateNotice tone={cls.tone === "ok" ? "neutral" : cls.tone === "blocked" ? "blocked" : "warning"}
-        title={cls.label} className="mb-4" role="note">
-        <span data-testid="evidence-classification">{view.evidence_classification}</span>
-        {view.synthetic_demo ? " · DEMO instrument" : ""}
-        {view.state === "UNAVAILABLE" ? null : ". Values are as reported in the admitted filings, research evidence only (tier T1: no performance claims)."}
-      </StateNotice>
+      {hasFilings ? (
+        <div className="mb-4" data-testid="evidence-classification" data-classification={view.evidence_classification}>
+          <StateNotice tone={cls.tone === "ok" ? "neutral" : "warning"} title={cls.label} role="note">
+            Figures are shown as the filings on record report them. They are research evidence, not advice.
+          </StateNotice>
+        </div>
+      ) : null}
 
-      <nav className="fw-nav ui mb-4" aria-label="Fundamentals sections">
-        {[["overview", "Overview"], ["statements", "Statements"], ["growth", "Growth & profitability"], ["valuation", "Valuation"],
-          ["balance", "Balance sheet"], ["cashflow", "Cash flow"], ["compare", "Comparison"], ["provenance", "Provenance"]].map(([id, label]) => (
-          <a key={id} href={`#${id}`}>{label}</a>
-        ))}
-      </nav>
-
-      <Panel as="section" id="overview" className="mb-4" title="Company overview"
-        description="Identity and filing coverage. Sector, business description and market capitalisation are not admitted evidence and are not shown.">
-        <KeyValueGrid columns={4} items={[
-          { key: "sym", label: "Instrument", value: `${view.symbol ?? "?"} · ${view.asset_class ?? "?"}` },
-          { key: "n", label: "Filings / facts", value: `${text("filing_count")} / ${text("fact_count")}` },
-          { key: "forms", label: "Forms", value: forms },
-          { key: "span", label: "Periods covered", value: `${text("first_period_end")} → ${text("last_period_end")}` },
-          { key: "avail", label: "Latest research-available", value: <Timestamp value={coverage.latest_research_available_at as string | undefined} /> },
-          { key: "ing", label: "Latest ingested", value: <Timestamp value={coverage.latest_ingested_at as string | undefined} /> },
-          { key: "prov", label: "Source / terms", value: text("providers") },
-          { key: "asof", label: "As of (both clocks)", value: <Timestamp value={view.as_of} /> },
-        ]} />
-        <p className="m-0 text-2xs text-fg-subtle">
-          Knowledge is gated twice: a filing counts only when research-available and ingested by the as-of time. A restatement replaces
-          the original only from its own availability. Calculation {view.calculation_version}, concept map {view.concept_map_version}.
-        </p>
-      </Panel>
-
-      <form method="get" className="fw-controls ui mb-4" aria-label="Fundamentals view controls">
-        <div role="group" aria-label="Period basis" className="fw-toggle">
+      <form method="get" className="ui mb-4 flex flex-wrap items-end gap-x-4 gap-y-3" aria-label="Fundamentals view controls">
+        <div role="group" aria-label="Period basis" className="inline-flex overflow-hidden rounded-md border border-line bg-surface">
           {(["annual", "quarterly"] as const).map((b) => (
-            <Link key={b} href={fundamentalsHref(view.instrument_id, { basis: b, asOfDay })} prefetch={false}
-              aria-current={b === basis ? "true" : undefined} data-testid={`basis-${b}`}>{b === "annual" ? "Annual (10-K)" : "Quarterly (10-Q)"}</Link>
+            <Link key={b} href={fundamentalsHref(view.instrument_id, { basis: b, asOfDay })} prefetch={false} title={b === "annual" ? "Annual reports (10-K)" : "Quarterly reports (10-Q)"}
+              aria-current={b === basis ? "true" : undefined} data-testid={`basis-${b}`} className={TOGGLE}>{b === "annual" ? "Annual" : "Quarterly"}</Link>
           ))}
         </div>
         {basis === "quarterly" ? <input type="hidden" name="basis" value="quarterly" /> : null}
-        <label>As-of date (UTC)
-          <input type="date" name="as_of" defaultValue={asOfDay ?? ""} data-testid="as-of-input" />
+        <label className="ui flex flex-col gap-1 text-xs font-medium text-fg-muted">As known on
+          <input type="date" name="as_of" defaultValue={asOfDay ?? ""} data-testid="as-of-input" title="Leave empty for the latest. A past day shows only what was known then (UTC)."
+            className="ui h-8 rounded-md border border-line bg-surface px-2.5 text-sm text-fg" />
         </label>
-        <button type="submit" className="pa-apply">Apply</button>
-        {asOfDay ? <Link href={fundamentalsHref(view.instrument_id, { basis })} prefetch={false}>Use current time</Link> : null}
+        <button type="submit" className={buttonClass()}>Apply</button>
+        {asOfDay ? <Link href={fundamentalsHref(view.instrument_id, { basis })} prefetch={false} className={buttonClass({ variant: "ghost" })}>Show the latest</Link> : null}
       </form>
 
-      {periods.length === 0 ? (
-        <StateNotice tone="warning" title={`No ${basis} periods in the admitted filings`} className="mb-4">
-          {basis === "annual" ? "No 10-K is admitted at this as-of date." : "No 10-Q is admitted at this as-of date."}
+      {periods.length === 0 ? (hasFilings ? (
+        <StateNotice tone="warning" title={`No ${basis} report is on record`} className="mb-4">
+          {basis === "annual" ? "No 10-K was available at this as-of date. Try the quarterly view." : "No 10-Q was available at this as-of date. Try the annual view."}
         </StateNotice>
-      ) : (
+      ) : null) : (
         <>
-          <Panel as="section" id="statements" className="mb-4" title="Financial statement history"
-            description="Line items exactly as the ratio engine resolves them. ◆ marks a value from an amended or revised filing; hover a value for its exact text and filing.">
-            {STATEMENT_ORDER.map((statement) => {
-              const names = periods[0].line_items.filter((i) => i.statement === statement).map((i) => i.line_item);
-              if (names.length === 0) return null;
-              return (
-                <div key={statement} className="mb-3">
-                  <h3 className="fw-h3">{STATEMENT_LABELS[statement]}</h3>
-                  <Matrix caption={`${STATEMENT_LABELS[statement]} by period`} periods={periods} testId={`statement-${statement}`}>
-                    {names.map((name) => (
-                      <tr key={name} data-line-item={name}>
-                        <th scope="row">{LINE_ITEM_LABELS[name] ?? name}</th>
-                        {seriesOf(periods, (p) => lineItemsOf(p, statement).find((i) => i.line_item === name)).map((cell) => (
-                          <LineCell key={cell.period.period_end} item={cell.item} />
-                        ))}
-                      </tr>
-                    ))}
-                  </Matrix>
-                </div>
-              );
-            })}
-            <WhyUnavailable reasons={distinctReasons(periods.flatMap((p) => p.line_items))} />
-          </Panel>
-
-          <Panel as="section" id="growth" className="mb-4" title="Revenue and earnings growth, profitability and margins">
-            {(["growth", "profitability", "per_share"] as const).map((group) => (
-              <div key={group} className="mb-3">
-                <h3 className="fw-h3">{GROUP_LABELS[group]}</h3>
-                <RatioMatrix view={view} periods={periods} group={group} ratioOf={ratioOf} />
-              </div>
+          <nav className="scroll-thin sticky top-12 z-20 mb-4 flex gap-1 overflow-x-auto border-b border-line bg-bg py-1.5" aria-label="Fundamentals sections">
+            {SECTIONS.map(([id, label]) => (
+              <a key={id} href={`#${id}`} className="ui shrink-0 rounded-md px-2.5 py-1 text-sm text-fg-muted no-underline hover:bg-surface-2 hover:text-fg">{label}</a>
             ))}
-            <WhyUnavailable reasons={reasonsFor([...view.ratio_groups.growth, ...view.ratio_groups.profitability, ...view.ratio_groups.per_share])} />
-          </Panel>
+          </nav>
+          <div className="flex flex-col gap-5 [&>section]:scroll-mt-28">
+            <Panel id="compare" title="At a glance" description="The main figures over every period on record. The trend line runs from oldest to newest and leaves gaps out.">
+              <Matrix caption="Historical comparison" periods={periods} testId="comparison-table" trend>
+                {GLANCE.map((id) => (
+                  <tr key={id} data-ratio={id}>
+                    <th scope="row">{TERM[id] ? <Term id={TERM[id]} align="start">{RATIO_LABELS[id]}</Term> : RATIO_LABELS[id]}</th>
+                    {periods.map((p) => <RatioCell key={p.period_end} ratio={ratioOf(id)(p)} period={p} />)}
+                    <td><Sparkline values={periods.map((p) => { const r = ratioOf(id)(p); return r?.state === "AVAILABLE" ? r.value : null; })} /></td>
+                  </tr>
+                ))}
+              </Matrix>
+            </Panel>
 
-          <Panel as="section" id="valuation" className="mb-4" title="Valuation ratios"
-            description="Annual fiscal-year basis, never TTM. Each needs an admitted point-in-time price bound to its payload.">
-            <StateNotice tone={view.market.state === "AVAILABLE" ? "neutral" : "blocked"} title={`Market evidence: ${view.market.state}`} className="mb-3" role="note">
-              {view.market.state === "AVAILABLE"
-                ? "Verified raw daily close; valuation assumptions are listed below."
-                : <>{view.market.note} <code>{view.market.reason}</code></>}
-            </StateNotice>
-            {view.market.state === "AVAILABLE" ? <MarketEvidence market={view.market} /> : null}
-            <RatioMatrix view={view} periods={periods} group="valuation" ratioOf={ratioOf} />
-            <WhyUnavailable reasons={reasonsFor(view.ratio_groups.valuation)} />
-          </Panel>
+            <Panel id="statements" title="Financial statements" description="As reported. Point at a figure to see its exact value and the filing it comes from.">
+              <div className="flex flex-col gap-5">
+                {STATEMENT_ORDER.map((statement) => {
+                  const names = periods[0].line_items.filter((i) => i.statement === statement).map((i) => i.line_item);
+                  if (names.length === 0) return null;
+                  return (
+                    <div key={statement}>
+                      <h3 className="ui m-0 mb-2 text-sm font-semibold text-fg">{STATEMENT_LABELS[statement]}</h3>
+                      <Matrix caption={`${STATEMENT_LABELS[statement]} by period`} periods={periods} testId={`statement-${statement}`}>
+                        {names.map((name) => (
+                          <tr key={name} data-line-item={name}>
+                            <th scope="row" className="font-normal">{LINE_ITEM_LABELS[name] ?? name}</th>
+                            {seriesOf(periods, (p) => lineItemsOf(p, statement).find((i) => i.line_item === name)).map((cell) => (
+                              <LineCell key={cell.period.period_end} item={cell.item} period={cell.period} />
+                            ))}
+                          </tr>
+                        ))}
+                      </Matrix>
+                    </div>
+                  );
+                })}
+              </div>
+              <WhyUnavailable reasons={distinctReasons(periods.flatMap((p) => p.line_items))} />
+            </Panel>
 
-          <Panel as="section" id="balance" className="mb-4" title={GROUP_LABELS.balance_sheet}>
-            <RatioMatrix view={view} periods={periods} group="balance_sheet" ratioOf={ratioOf} />
-            <WhyUnavailable reasons={reasonsFor(view.ratio_groups.balance_sheet)} />
-          </Panel>
+            <Panel id="growth" title="Growth and margins" description="Calculated by the platform from the statements, except figures marked as reported.">
+              <div className="flex flex-col gap-5">
+                {(["growth", "profitability", "per_share"] as const).map((group) => (
+                  <div key={group}>
+                    <h3 className="ui m-0 mb-2 text-sm font-semibold text-fg">{GROUP_LABELS[group]}</h3>
+                    <RatioMatrix view={view} periods={periods} group={group} ratioOf={ratioOf} />
+                  </div>
+                ))}
+              </div>
+              <WhyUnavailable reasons={reasonsFor([...view.ratio_groups.growth, ...view.ratio_groups.profitability, ...view.ratio_groups.per_share])} />
+            </Panel>
 
-          <Panel as="section" id="cashflow" className="mb-4" title={GROUP_LABELS.cash_flow}
-            description="Free cash flow = operating cash flow − capital expenditure (engine definition).">
-            <RatioMatrix view={view} periods={periods} group="cash_flow" ratioOf={ratioOf} />
-            <WhyUnavailable reasons={reasonsFor(view.ratio_groups.cash_flow)} />
-          </Panel>
+            <Panel id="valuation" title="Valuation" description="Price compared with one full financial year, never with the last twelve months.">
+              {view.market.state === "AVAILABLE" ? <MarketEvidence market={view.market} /> : (
+                <div className="mb-4" data-market-state={view.market.state} title={view.market.reason ?? undefined}>
+                  <StateNotice tone="blocked" title="No verified price is available" role="note">These ratios need a price that was known at the as-of date. Without one they stay unavailable.</StateNotice>
+                </div>
+              )}
+              <RatioMatrix view={view} periods={periods} group="valuation" ratioOf={ratioOf} />
+              <WhyUnavailable reasons={reasonsFor(view.ratio_groups.valuation)} />
+            </Panel>
 
-          <Panel as="section" id="compare" className="mb-4" title="Historical comparison"
-            description="Key metrics across all admitted periods, oldest to newest in the trend line (placement only; periods with no value are skipped, never drawn as zero).">
-            <div className="fw-scroll" tabIndex={0} role="region" aria-label="Historical comparison">
-              <table className="data-table fw-table" data-testid="comparison-table">
-                <caption className="sr-only">Key metrics by period with trend</caption>
-                <thead><tr><th scope="col">Metric</th><PeriodHeads periods={periods} /><th scope="col">Trend</th></tr></thead>
-                <tbody>
-                  {COMPARISON.map((id) => (
-                    <tr key={id} data-ratio={id}>
-                      <th scope="row">{RATIO_LABELS[id]}</th>
-                      {periods.map((p) => <RatioCell key={p.period_end} ratio={ratioOf(id)(p)} />)}
-                      <td><Sparkline values={periods.map((p) => { const r = ratioOf(id)(p); return r?.state === "AVAILABLE" ? r.value : null; })} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
+            <Panel id="balance" title="Debt and liquidity" description="Whether the company can pay what it owes.">
+              <RatioMatrix view={view} periods={periods} group="balance_sheet" ratioOf={ratioOf} />
+              <WhyUnavailable reasons={reasonsFor(view.ratio_groups.balance_sheet)} />
+            </Panel>
+
+            <Panel id="cashflow" title="Cash flow" description="Free cash flow is operating cash flow minus capital expenditure.">
+              <RatioMatrix view={view} periods={periods} group="cash_flow" ratioOf={ratioOf} />
+              <WhyUnavailable reasons={reasonsFor(view.ratio_groups.cash_flow)} />
+            </Panel>
+          </div>
         </>
       )}
 
-      <Panel as="section" id="provenance" className="mb-4" title="Source provenance, filing dates, reporting periods and currencies">
-        <Provenance filings={view.filings} truncated={view.truncated.filings} />
-        {view.truncated.periods ? <p className="empty-notice">Only the most recent periods per basis are presented.</p> : null}
-        <TechnicalDetails summary="Definitions, limitations and content hash" className="mt-3">
-          <dl className="m-0 text-xs" data-testid="definitions">
-            {Object.entries(view.definitions).map(([id, d]) => (
-              <div key={id} className="mb-2">
-                <dt className="font-semibold">{RATIO_LABELS[id] ?? id} <span className="fw-chip">{d.origin}</span></dt>
-                <dd className="m-0 text-fg-muted">{d.formula}{d.notes.length ? ` — ${d.notes.join(", ")}` : ""}</dd>
-              </div>
-            ))}
-          </dl>
-          <ul className="m-0 list-disc pl-4 text-xs">{view.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
-          <p className="num m-0 mt-2 text-2xs">Content hash {view.content_hash}</p>
-        </TechnicalDetails>
-      </Panel>
-      <Metric label="Evidence" value="Research only" hint="Nothing here is a recommendation, order or executable authority." className="mb-2" />
+      {hasFilings ? (
+        <Panel id="provenance" className="mt-5 scroll-mt-28" title="Filings" description="A filing counts only from the moment it was both usable and received here. A correction replaces the original only from its own date.">
+          <div className="mb-5">
+            <Facts items={[
+              { label: "Filings", value: forms ?? text("filing_count") },
+              { label: "Facts recorded", value: text("fact_count") },
+              { label: "Periods covered", value: span },
+              { label: "Latest usable filing", value: <When value={text("latest_research_available_at")} /> },
+              { label: "Latest received here", value: <When value={text("latest_ingested_at")} /> },
+              { label: "Provider and terms", value: text("providers") },
+            ]} />
+          </div>
+          <Filings filings={view.filings} truncated={view.truncated.filings} />
+          {view.truncated.periods ? <p className="ui m-0 mt-2 text-sm text-fg-muted">Only the most recent periods are shown.</p> : null}
+        </Panel>
+      ) : null}
+
+      <TechnicalDetails summary="Definitions and limits" className="mt-5">
+        <dl className="m-0" data-testid="definitions">
+          {Object.entries(view.definitions).map(([id, d]) => (
+            <div key={id} className="mb-2">
+              <dt className="font-medium text-fg">{RATIO_LABELS[id] ?? id} <span className="font-normal text-fg-muted">({d.origin === "PUBLISHED" ? "as reported" : "calculated"})</span></dt>
+              <dd className="m-0">{d.formula}{d.notes.length ? `. ${d.notes.join(", ")}` : ""}</dd>
+            </div>
+          ))}
+        </dl>
+        <ul className="m-0 mt-3 list-disc pl-4">{view.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
+        <p className="num m-0 mt-3 break-all text-xs">As of {view.as_of}. Calculation {view.calculation_version}, concept map {view.concept_map_version}. Content hash {view.content_hash}</p>
+      </TechnicalDetails>
     </div>
   );
 }
@@ -310,41 +306,48 @@ function RatioMatrix({ view, periods, group, ratioOf }: {
 }) {
   return (
     <Matrix caption={`${GROUP_LABELS[group]} by period`} periods={periods} testId={`ratios-${group}`}>
-      {(view.ratio_groups[group] ?? []).map((id) => (
-        <tr key={id} data-ratio={id}>
-          <th scope="row" title={view.definitions[id]?.formula}>
-            {RATIO_LABELS[id] ?? id}{" "}
-            <span className="fw-chip" title={view.definitions[id]?.origin === "PUBLISHED" ? "Passed through as reported" : "Calculated by the platform from reported inputs"}>
-              {view.definitions[id]?.origin === "PUBLISHED" ? "reported" : "calc"}
-            </span>
-          </th>
-          {periods.map((p) => <RatioCell key={p.period_end} ratio={ratioOf(id)(p)} />)}
-        </tr>
-      ))}
+      {(view.ratio_groups[group] ?? []).map((id) => {
+        const reported = view.definitions[id]?.origin === "PUBLISHED";
+        const label = RATIO_LABELS[id] ?? id;
+        return (
+          <tr key={id} data-ratio={id} data-origin={view.definitions[id]?.origin}>
+            <th scope="row" title={view.definitions[id]?.formula} className="font-normal">
+              {TERM[id] ? <Term id={TERM[id]} align="start">{label}</Term> : label}
+              {reported && !label.includes("reported") ? <span className="ml-1.5 text-xs text-fg-muted" title="Passed through as reported">reported</span> : null}
+            </th>
+            {periods.map((p) => <RatioCell key={p.period_end} ratio={ratioOf(id)(p)} period={p} />)}
+          </tr>
+        );
+      })}
     </Matrix>
   );
 }
 
 function MarketEvidence({ market }: { market: FundMarket }) {
   const rows: [string, string | undefined][] = [
-    ["Price", `${market.price} ${market.currency}`],
-    ["Price timestamp (bar close)", market.observed_at],
-    ["Bar open", market.bar_open_at],
-    ["Ingested", market.ingested_at],
+    ["Bar opened", market.bar_open_at], ["Bar closed", market.observed_at], ["Received here", market.ingested_at],
     ["Basis", `${market.price_basis} / ${market.adjustment}`],
     ["Source", market.source ? `${market.source.provider} / ${market.source.dataset} (${market.source.dataset_version})` : undefined],
-    ["Terms / authorization", market.source ? `${market.source.terms_version} / ${market.source.authorization_reference}` : undefined],
-    ["Payload SHA-256", market.raw_payload_sha256],
-    ["Observation SHA-256", market.content_sha256],
-    ["Max staleness", `${market.max_staleness_days} days (${market.policy_version})`],
+    ["Terms and authorization", market.source ? `${market.source.terms_version} / ${market.source.authorization_reference}` : undefined],
+    ["Payload SHA-256", market.raw_payload_sha256], ["Observation SHA-256", market.content_sha256],
+    ["Oldest price accepted", `${market.max_staleness_days} days (${market.policy_version})`],
   ];
   return (
-    <div className="mb-3" data-testid="market-evidence">
-      <dl className="m-0 text-xs">
-        {rows.map(([k, v]) => <div key={k} className="mb-1"><dt className="font-semibold">{k}</dt><dd className="num m-0 text-fg-muted">{v}</dd></div>)}
-      </dl>
-      <h3 className="fw-h3">Valuation assumptions</h3>
-      <ul className="m-0 list-disc pl-4 text-xs" data-testid="market-assumptions">{(market.assumptions ?? []).map((a) => <li key={a}>{a}</li>)}</ul>
+    <div className="mb-4 flex flex-col gap-4" data-testid="market-evidence" data-market-state={market.state}>
+      <Facts items={[
+        { label: "Price used", value: `${market.price} ${market.currency}` },
+        { label: "Closed on", value: <When value={market.observed_at} /> },
+        { label: "Provider", value: market.source?.provider },
+      ]} />
+      <div>
+        <h3 className="ui m-0 mb-1.5 text-sm font-semibold text-fg">What these ratios assume</h3>
+        <ul className="ui m-0 list-disc pl-4 text-sm text-fg-muted" data-testid="market-assumptions">{(market.assumptions ?? []).map((a) => <li key={a}>{a}</li>)}</ul>
+      </div>
+      <TechnicalDetails summary="Where the price comes from">
+        <dl className="m-0 grid gap-x-6 gap-y-1.5 sm:grid-cols-[max-content_minmax(0,1fr)]">
+          {rows.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd className="num m-0 break-all text-fg">{v ?? "Not recorded"}</dd></React.Fragment>)}
+        </dl>
+      </TechnicalDetails>
     </div>
   );
 }

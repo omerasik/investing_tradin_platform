@@ -18,21 +18,16 @@ export function SearchField({
       <label htmlFor={id} className="search-field-label">
         {label}
       </label>
-      <div className="search-input-wrapper">
-        <input
-          id={id}
-          type="search"
-          name={name}
-          defaultValue={defaultValue}
-          placeholder={placeholder}
-          className="search-field-input"
-          autoComplete="off"
-          spellCheck="false"
-        />
-        <button type="submit" className="search-submit-btn" aria-label="Submit search">
-          Search
-        </button>
-      </div>
+      <input
+        id={id}
+        type="search"
+        name={name}
+        defaultValue={defaultValue}
+        placeholder={placeholder}
+        className="search-field-input"
+        autoComplete="off"
+        spellCheck="false"
+      />
     </div>
   );
 }

@@ -52,7 +52,7 @@ export function FilterBar({
 
       <div className="filter-actions">
         <button type="submit" className="filter-apply-btn">
-          Apply Filters
+          Apply
         </button>
         {resetHref && (
           <Link href={resetHref} className="filter-reset-btn">

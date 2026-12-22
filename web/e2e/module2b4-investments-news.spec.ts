@@ -5,7 +5,7 @@ const viewToken = process.env.TRADE_PLATFORM_DASHBOARD_VIEW_TOKEN ?? "module1b-v
 const dashboardUrl = process.env.DASHBOARD_URL ?? "http://127.0.0.1:3000";
 
 test.describe("Module 2B-4 Investment Research & News Intelligence Workspaces", () => {
-  test("/investments workspace renders thesis discovery, scenarios, valuation, catalysts, risks, invalidation, review history, and portfolio review evidence with no trading control", async ({ browser }) => {
+  test("/investments workspace shows the case, what would prove it wrong and its reviews; portfolio reviews are separate; no trading control", async ({ browser }) => {
     const consoleErrors: string[] = [];
     const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });
     const page = await context.newPage();
@@ -19,47 +19,41 @@ test.describe("Module 2B-4 Investment Research & News Intelligence Workspaces", 
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto("/investments");
-    await expect(page).toHaveURL(/\/investments/);
-    await expect(page.getByRole("heading", { name: "Investment Research Workspace", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Theses", level: 1 })).toBeVisible();
+    // The boundary is stated in the page's own introduction.
+    await expect(page.getByText("For review only. Nothing here is a recommendation to buy or sell.")).toBeVisible();
+    await expect(page.getByRole("form", { name: "Thesis filters" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Theses" }).getByRole("link", { name: /DEMO_EQ_A/ })).toBeVisible();
 
-    // Safety boundary, always visible.
-    await expect(page.getByText("NOT A REAL INVESTMENT RECOMMENDATION").first()).toBeVisible();
-    await expect(page.getByText("REVIEW ONLY", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("NO BUY / SELL AUTHORITY", { exact: false }).first()).toBeVisible();
+    const thesis = page.getByRole("article", { name: "Thesis details" });
+    await expect(thesis.getByRole("heading", { name: "DEMO_EQ_A", level: 2 })).toBeVisible();
+    await expect(thesis.locator('[data-evidence-class="SYNTHETIC"]').first()).toHaveAttribute("title", /SYNTHETIC_ENGINEERING_EVIDENCE_ONLY/);
+    for (const name of ["Bear case", "Base case", "Bull case", "What would prove it wrong", "What could move it", "Risks", "Estimated value", "Company figures", "Reviews"]) {
+      await expect(thesis.getByRole("heading", { name, exact: true })).toBeVisible();
+    }
+    await expect(thesis.getByText("finite-dcf-v1")).toBeVisible();
+    await expect(thesis.getByText("two consecutive quarters of fictional revenue decline")).toBeVisible();
+    // A recorded review date that lies in the past is stated, never hidden.
+    await expect(thesis.locator('[data-review-passed="true"]')).toContainText("Date has passed");
 
-    // Thesis discovery: professional table, not a UUID-led dump.
-    await expect(page.getByLabel("Investment Thesis Discovery Filters")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Thesis Discovery Table" })).toBeVisible();
-    await expect(page.getByText("DEMO_EQ_A", { exact: false }).first()).toBeVisible();
-
-    // Thesis Inspector sections.
-    await expect(page.getByText("Investment Thesis", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("Quality / Company Research")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Bear Case" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Base Case" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Bull Case" })).toBeVisible();
-    await expect(page.getByText("Valuation", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("finite-dcf-v1", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("Catalysts", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("Risks", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("What Would Invalidate This Thesis?")).toBeVisible();
-    await expect(page.getByText("fictional revenue decline", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("Review History")).toBeVisible();
-    await expect(page.getByText("SYNTHETIC_ENGINEERING_EVIDENCE_ONLY", { exact: false }).first()).toBeVisible();
-
-    // Investment Portfolio, explicitly separate from systematic Portfolio Construction V2.
-    await expect(page.getByRole("heading", { name: "Investment Portfolio", exact: true })).toBeVisible();
-    await expect(page.getByLabel("Investment Portfolio Discovery Filters")).toBeVisible();
-    await expect(page.getByText("Holdings", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Rebalance Candidates").first()).toBeVisible();
-    await expect(page.getByText("REBALANCE CANDIDATE", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("TRADE", { exact: true })).toHaveCount(0);
-
-    // No trading/order control anywhere on this page.
-    await expect(page.getByRole("button", { name: /buy|sell|execute|order|auto-trade|auto-promote|auto-invest|apply.*portfolio|rebalance(?!.*candidate)/i })).toHaveCount(0);
-    const applyButtons = page.getByRole("button", { name: /apply/i });
-    await expect(applyButtons).toHaveCount(2);
+    const noTrading = page.getByRole("button", { name: /buy|sell|execute|order|auto-trade|auto-promote|auto-invest|rebalance/i });
+    await expect(noTrading).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /apply/i })).toHaveCount(1);
     await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
+    const thesisA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(thesisA11y.violations).toEqual([]);
+
+    // Portfolio reviews are their own page.
+    await page.getByRole("link", { name: "Portfolio reviews" }).click();
+    await expect(page).toHaveURL(/\/investments\/portfolios$/);
+    await expect(page.getByRole("heading", { name: "Portfolio reviews", level: 1 })).toBeVisible();
+    const review = page.getByRole("article", { name: "Portfolio review details" });
+    await expect(review.getByText("Outside its written limits")).toBeVisible();
+    await expect(review.getByText("Investment single weight exceeded")).toBeVisible();
+    await expect(review.getByRole("region", { name: "Holdings" })).toContainText("DEMO:XNAS:DEMO_EQ_A");
+    await expect(review.getByRole("heading", { name: "Suggested changes" })).toBeVisible();
+    await expect(review.getByText("No action is attached.", { exact: false })).toBeVisible();
+    await expect(noTrading).toHaveCount(0);
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);
@@ -67,7 +61,7 @@ test.describe("Module 2B-4 Investment Research & News Intelligence Workspaces", 
     await context.close();
   });
 
-  test("/news workspace renders provider state, correction/retraction chain, credibility/uncertainty, entity links and rights with no order-generation control", async ({ browser }) => {
+  test("/news workspace marks withdrawn reports, states when each was known and offers no order control", async ({ browser }) => {
     const consoleErrors: string[] = [];
     const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });
     const page = await context.newPage();
@@ -81,42 +75,32 @@ test.describe("Module 2B-4 Investment Research & News Intelligence Workspaces", 
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto("/news");
-    await expect(page).toHaveURL(/\/news/);
-    await expect(page.getByRole("heading", { name: "News / Event Intelligence Workspace", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "News & events", level: 1 })).toBeVisible();
+    await expect(page.getByText("This is not a live feed, and an event never creates an order.", { exact: false })).toBeVisible();
+    await expect(page.locator('[data-state="EXTERNAL_BLOCKED"]').getByText("No news provider is connected")).toBeVisible();
+    await expect(page.getByRole("form", { name: "News filters" })).toBeVisible();
 
-    // Safety boundary, always visible.
-    await expect(page.getByText("NOT LIVE NEWS").first()).toBeVisible();
-    await expect(page.getByText("RESEARCH EVIDENCE ONLY", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("EXTERNAL_BLOCKED", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("NO EXTERNAL NEWS PROVIDER AUTHORIZED", { exact: false }).first()).toBeVisible();
+    const events = page.getByRole("region", { name: "Events" });
+    // The withdrawn first report is marked in the list, although its own revision kind is INITIAL.
+    await expect(events.getByRole("link", { name: /publishes fictional guidance/ })).toContainText("Withdrawn");
+    await expect(events.getByRole("link", { name: /retracts fictional guidance/ })).toContainText("Retraction");
 
-    // Event discovery.
-    await expect(page.getByLabel("News Event Discovery Filters")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Event Discovery" })).toBeVisible();
-    await expect(page.getByText("Demo issuer retracts fictional guidance", { exact: false }).first()).toBeVisible();
+    const event = page.getByRole("article", { name: "Event details" });
+    await events.getByRole("link", { name: /retracts fictional guidance/ }).click();
+    await expect(event.getByRole("heading", { level: 2 })).toContainText("retracts fictional guidance");
+    await expect(event.getByText("This withdraws an earlier report")).toBeVisible();
+    await expect(event.locator('[data-relation="RETRACTS"]')).toContainText("This report retracts:");
+    await expect(event.getByRole("heading", { name: "When it was known" })).toBeVisible();
+    await expect(event.getByText("Received here", { exact: true })).toBeVisible();
 
-    // Event Inspector: source/rights, time semantics, credibility/uncertainty, entities.
-    await expect(page.getByText("Source", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Time Semantics")).toBeVisible();
-    await expect(page.getByText("Published At")).toBeVisible();
-    await expect(page.getByText("Credibility / Uncertainty")).toBeVisible();
-    await expect(page.getByText("Entity Links")).toBeVisible();
-    await expect(page.getByText("Provider Activated")).toBeVisible();
+    await event.locator('[data-relation="RETRACTS"]').getByRole("link").click();
+    await expect(event.getByText("This report was withdrawn")).toBeVisible();
+    await expect(event.getByText("Do not treat the original claim as current.")).toBeVisible();
 
-    // Correction/retraction chain, the most important News UX feature: a retracted
-    // event must look clearly withdrawn, not shown as a live current claim. Scoped to
-    // the inspector aside so the filter dropdown's own "Retraction" <option> (present
-    // but not rendered visible while the <select> is closed) is never the match.
-    const newsInspector = page.getByLabel("News Event Inspector");
-    await expect(newsInspector.getByText("Correction / Retraction Chain")).toBeVisible();
-    await expect(newsInspector.getByText("RETRACTION", { exact: false }).first()).toBeVisible();
-    await expect(newsInspector.getByText("RETRACTS", { exact: false }).first()).toBeVisible();
-    await expect(newsInspector.getByText("WITHDRAWN", { exact: false }).first()).toBeVisible();
+    await event.getByText("Source, rights and recorded scores").click();
+    await expect(event.getByText("Provider connected")).toBeVisible();
+    await expect(event.getByText("no recorded basis", { exact: false })).toBeVisible();
 
-    // Rights / provenance.
-    await expect(page.getByText("Authority Provenance", { exact: false }).first()).toBeVisible();
-
-    // No execution/order-generation control anywhere on this page.
     await expect(page.getByRole("button", { name: /buy|sell|execute|order|auto-trade|trade/i })).toHaveCount(0);
     await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
@@ -136,10 +120,10 @@ test.describe("Module 2B-4 Investment Research & News Intelligence Workspaces", 
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto("/news?correction_state=INITIAL");
-    await expect(page.getByText("AMBIGUOUS", { exact: false }).first()).toBeVisible();
-
-    await page.getByRole("link", { name: /View thesis/i }).first().click();
+    const linked = page.getByRole("region", { name: "Linked instruments" });
+    await expect(linked.getByText("Ambiguous, not exact").first()).toBeVisible();
+    await linked.getByRole("link", { name: "Theses" }).first().click();
     await expect(page).toHaveURL(/\/investments\?instrument=/);
-    await expect(page.getByRole("heading", { name: "Investment Research Workspace", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Theses", level: 1 })).toBeVisible();
   });
 });

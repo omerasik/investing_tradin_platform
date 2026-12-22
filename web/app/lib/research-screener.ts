@@ -42,9 +42,24 @@ const ID = /^(?:[A-Za-z0-9_-]|\.(?!\.)|:){1,120}$/;
 const DECIMAL = /^-?\d{1,15}(\.\d{1,12})?$/;
 const SORT_KEY = /^[a-z_]{1,48}$/;
 
+/** Which metrics the table shows. "key" is a short first look; the others are the engine's own metric groups. */
+export const COLUMN_SETS = [
+  { id: "key", label: "Key figures" }, { id: "growth", label: "Growth" }, { id: "profitability", label: "Profitability" },
+  { id: "valuation", label: "Valuation" }, { id: "balance_sheet", label: "Debt and liquidity" }, { id: "cash_flow", label: "Cash flow" },
+] as const;
+export type ColumnSet = (typeof COLUMN_SETS)[number]["id"];
+const KEY_METRICS = ["revenue_growth_yoy", "operating_margin", "roe_annual_ending_equity", "pe_annual", "long_term_debt_to_equity", "free_cash_flow"];
+
+/** The columns of the chosen set, plus any metric the list is sorted or filtered by: a reason is never hidden. */
+export function visibleMetrics(q: Pick<ScreenerQuery, "columns" | "sort" | "filters">, metrics: ScreenerMetricDef[]): ScreenerMetricDef[] {
+  const inSet = q.columns === "key" ? metrics.filter((m) => KEY_METRICS.includes(m.metric_id)) : metrics.filter((m) => m.group === q.columns);
+  const used = new Set([q.sort.split(":")[0], ...q.filters.map((f) => f.split(":")[0])]);
+  return [...metrics.filter((m) => used.has(m.metric_id) && !inSet.includes(m)), ...inSet];
+}
+
 export type ScreenerQuery = {
   query: string; assetClass: "EQUITY" | "ETF" | ""; filters: string[]; sort: string; compare: string[];
-  view: "universe" | "watchlist"; offset: number; asOfDay: string | null; notices: string[];
+  view: "universe" | "watchlist"; columns: ColumnSet; offset: number; asOfDay: string | null; notices: string[];
 };
 
 /** A real calendar day: the round trip refuses roll-overs such as 2026-02-30. */
@@ -81,6 +96,7 @@ export function parseScreenerQuery(raw: Record<string, string | string[] | undef
   }
   const compare = [...new Set((first(raw.compare) ?? "").split(",").filter(Boolean))].filter((id) => ID.test(id));
   if (compare.length > MAX_COMPARE) notices.push(`At most ${MAX_COMPARE} instruments can be compared; the rest were ignored.`);
+  const columnsRaw = first(raw.columns) ?? "key";
   const offsetRaw = Number(first(raw.offset) ?? 0);
   const asOfRaw = first(raw.as_of_day) ?? "";
   const asOfDay = /^\d{4}-\d{2}-\d{2}$/.test(asOfRaw) && isRealDay(asOfRaw) ? asOfRaw : null;
@@ -88,6 +104,7 @@ export function parseScreenerQuery(raw: Record<string, string | string[] | undef
   return {
     query: (first(raw.query) ?? "").trim().slice(0, 160), assetClass, filters, sort,
     compare: compare.slice(0, MAX_COMPARE), view: first(raw.view) === "watchlist" ? "watchlist" : "universe",
+    columns: COLUMN_SETS.find((set) => set.id === columnsRaw)?.id ?? "key",
     offset: Number.isInteger(offsetRaw) && offsetRaw >= 0 && offsetRaw <= 10_000 ? offsetRaw : 0, asOfDay, notices,
   };
 }
@@ -120,6 +137,7 @@ export function screenerHref(q: Partial<ScreenerQuery>): string {
   if (q.sort && q.sort !== "symbol:asc") p.set("sort", q.sort);
   if (q.compare?.length) p.set("compare", q.compare.join(","));
   if (q.view === "watchlist") p.set("view", "watchlist");
+  if (q.columns && q.columns !== "key") p.set("columns", q.columns);
   if (q.asOfDay) p.set("as_of_day", q.asOfDay);
   if (q.offset) p.set("offset", String(q.offset));
   const s = p.toString();
@@ -177,8 +195,8 @@ export function validateScreenerView(raw: unknown): { ok: true; view: ScreenerVi
 export function rowReasonText(row: ScreenerRow): string {
   switch (row.state) {
     case "NOT_APPLICABLE": return "Company fundamentals apply to equities only.";
-    case "NO_ADMITTED_FILINGS": return "No company filings are admitted at this as-of date.";
-    case "NO_ANNUAL_PERIOD": return "No annual (10-K) period is visible at this as-of date.";
+    case "NO_ADMITTED_FILINGS": return "No company filings are on record for this date.";
+    case "NO_ANNUAL_PERIOD": return "No annual report (10-K) is on record for this date.";
     case "FUNDAMENTALS_UNAVAILABLE": return "Fundamentals could not be shown in full (read bound exceeded); nothing partial is used.";
     default: return "";
   }
