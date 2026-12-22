@@ -1,7 +1,7 @@
 # Known Limitations
 
 The full requirement-level matrix is in
-[`MASTER_ROADMAP.md`](MASTER_ROADMAP.md). These are the material current limits.
+[`MASTER_ROADMAP.md`](MASTER_ROADMAP_HISTORY.md). These are the material current limits.
 
 - Cycle 230's focused migration/replay/restart/immutability path passed against a
   disposable local PostgreSQL 16 container. Exact-main run `33337948319`

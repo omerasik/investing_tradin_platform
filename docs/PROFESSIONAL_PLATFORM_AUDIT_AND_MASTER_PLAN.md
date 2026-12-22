@@ -7,7 +7,7 @@
 **Audited commit:** d7c1bc39dd429b2d3995ecb6a16fbc460154833b on main, equal to origin/main
 **Decision:** the repository is a promising, safety-conscious local prototype and component test bed. It is not yet a professional research, paper-trading, investment-management, or production platform. P0 is **PARTIAL**, not verified.
 
-This document is the fresh audit baseline and proposed execution plan. [MASTER_ROADMAP.md](MASTER_ROADMAP.md) remains the canonical requirement ledger; it must be reconciled with this evidence in the first documentation update after approved engineering work. No feature, provider, broker, live-trading path, credential, or order was activated during this audit.
+This document is the fresh audit baseline and proposed execution plan. [MASTER_ROADMAP.md](MASTER_ROADMAP_HISTORY.md) remains the canonical requirement ledger; it must be reconciled with this evidence in the first documentation update after approved engineering work. No feature, provider, broker, live-trading path, credential, or order was activated during this audit.
 
 ---
 

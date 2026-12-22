@@ -5,14 +5,14 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-15
+updated: 2026-12-22
 
-# Phase naming. The delivery order is the "Consolidated delivery plan
-# (2026-12-03)" section of MASTER_ROADMAP.md: phases 1A, 1B, 2A, 2B, 3A, 3B, 4.
-# It maps onto the older R-series (R2/R3 data, R4/R5 Strategy Lab, R6
+# Phase naming. The delivery order is MASTER_ROADMAP.md: P0 to P4 (owner-directed
+# 2026-12-22). The `status` keys below use the previous plan's names (1A to 4, in
+# MASTER_ROADMAP_HISTORY.md) and stay valid as records. That plan maps onto the older R-series (R2/R3 data, R4/R5 Strategy Lab, R6
 # validation, R7 T3 spine, R8 opportunities, R9 risk, R10 paper). RQ-xxx,
 # 3B.x/3C/3D.x/3Z.x, MODULE_* docs and 3G/3H/3I/3J are historical labels.
-delivery_plan: docs/MASTER_ROADMAP.md#consolidated-delivery-plan-2026-12-03
+delivery_plan: docs/MASTER_ROADMAP.md
 
 status:
   1A_synthetic_chart_to_study: ACCEPTED 2026-12-04 (synthetic BTCUSDT, authenticated terminal journey)
@@ -91,6 +91,17 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
+  id: P0-CORRECTNESS
+  goal: >-
+    MASTER_ROADMAP.md section 3. P0-1 and P0-2a (fail-closed portfolio risk, event backtester
+    execution rules) are in the PR that introduced the new roadmap. Next: P0-2b, then P0-3 and P0-4.
+  scope: >-
+    src/trade_platform/{portfolio_risk,event_backtest,cross_engine,quant_validation}.py and their
+    tests. P0-6 waits for owner decision D3.
+  in_flight_elsewhere: "PR #391 (hosted release runbook), PR #392 (screener V1)."
+
+# Roadmap P3 input. Blocked on owner decision D4.
+research_campaign_task:
   id: PHASE-2A-2
   goal: >-
     First credible daily/swing research campaign for BTC/ETH/SOL at EUR 0, reusing Strategy Lab,
@@ -123,7 +134,7 @@ frontend_track: >-
   follow only after owner acceptance.
 
 blockers:
-  data_source: see active_task.blocked.
+  data_source: see research_campaign_task.blocked.
   owner_packets: >-
     Prepared, NOT approved (full text at d5c0e26). OR-6: verified Bybit
     maker/taker fee for the real account tier (slippage candidate 1/2.5/5 bps
