@@ -1407,10 +1407,12 @@ umask 077
 git clone https://github.com/omerasik/investing_tradin_platform.git release && cd release && git checkout --detach "$SHA"
 python3 -m venv .venv && . .venv/bin/activate
 pip install --no-deps -r requirements-runtime.txt -r requirements-lite.txt -r requirements-migrate.txt
+pg_dump --version; docker --version                  # pg_dump major version must be >= 16
 read -rs OWNER_DSN; D="$(printf %s "$OWNER_DSN" | dsn_env)" && eval "$D"; unset D OWNER_DSN
 pg_dump --format=custom --no-owner --file=pre-release.dump && sha256sum pre-release.dump
 export POSTGRES_PASSWORD="$(openssl rand -hex 12)"
-docker run -d --name scratch -e POSTGRES_PASSWORD -e POSTGRES_DB=restore_drill_scratch -p 127.0.0.1:55432:5432 postgres:16 && sleep 8
+docker run -d --name scratch -e POSTGRES_PASSWORD -e POSTGRES_DB=restore_drill_scratch -p 127.0.0.1:55432:5432 postgres:16
+until docker exec scratch pg_isready -q -h 127.0.0.1; do sleep 1; done
 env -u PGSSLMODE -u PGCHANNELBINDING -u PGOPTIONS PGHOST=127.0.0.1 PGPORT=55432 PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" \
   pg_restore --no-owner --no-privileges --exit-on-error -d restore_drill_scratch pre-release.dump
 PYTHONPATH=src python scripts/verify_postgres_restore.py --profile evidence --expected-revision 20261020_0067 \
@@ -1421,31 +1423,57 @@ unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOP
 ```
 Pass: `"reconciliation": "MATCHED"`. Store the dump privately outside Cloud Shell.
 
-**E2. Migration (separate owner approval, after blockers 1–4).** Same shell, one revision at a time, applying each
-revision's post-migration and reader checks above. The terminal image contains no Alembic, so run from this checkout.
+**E2. Migration (separate owner approval, after blockers 1–4).** Same shell as D2. The terminal image contains no
+Alembic, so run from this checkout. Run one line at a time; stop on any error or unexpected value.
 
 ```bash
-read -rs POSTGRES_DSN; export POSTGRES_DSN        # owner DSN
-for R in 20261021_0068 20261021_0069 20261022_0070; do
-  PYTHONPATH=src python -m alembic upgrade "$R" || break
-done
+read -rs POSTGRES_DSN; export POSTGRES_DSN; unset POSTGRES_TEST_DSN     # owner DSN; a test DSN would take precedence
+PYTHONPATH=src python -m alembic current                                # must print 20261020_0067
+PYTHONPATH=src python -m alembic upgrade 20261021_0068
+PYTHONPATH=src python -m alembic upgrade 20261021_0069
+PYTHONPATH=src python -m alembic upgrade 20261022_0070
 unset POSTGRES_DSN
 D="$(gcloud secrets versions access latest --secret=lite-reader-dsn | dsn_env)" && eval "$D"; unset D
 psql -wAtX -c "SELECT version_num FROM alembic_version" \
-  -c "SELECT t, has_table_privilege(current_user,t,'SELECT'), has_table_privilege(current_user,t,'INSERT') FROM unnest(array['backtest_trade_ledgers','backtest_trades','experiment_benchmark_associations','personal_portfolios','personal_portfolio_transactions','personal_portfolio_transaction_voids','personal_portfolio_valuations']) t"
+  -c "SELECT t, has_table_privilege(current_user,t,'SELECT'), has_table_privilege(current_user,t,'INSERT'), (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=t::regclass AND NOT g.tgisinternal) FROM unnest(array['backtest_trade_ledgers','backtest_trades','experiment_benchmark_associations','personal_portfolios','personal_portfolio_transactions','personal_portfolio_transaction_voids','personal_portfolio_valuations']) t" \
+  -c "SELECT (SELECT count(*) FROM backtest_trade_ledgers)+(SELECT count(*) FROM backtest_trades)+(SELECT count(*) FROM experiment_benchmark_associations)+(SELECT count(*) FROM personal_portfolios)+(SELECT count(*) FROM personal_portfolio_transactions)+(SELECT count(*) FROM personal_portfolio_transaction_voids)+(SELECT count(*) FROM personal_portfolio_valuations)"
+unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOPTIONS PGCONNECT_TIMEOUT
 ```
-Expected: `20261022_0070`, then seven rows ending `|t|f`. Then run `deploy-cloudrun` with the exact main SHA.
-Expect the old revision to fail on its next database reconnect until the new one is ready.
+Expected: `20261022_0070`, seven rows ending `|t|f|1`, then `0`. Then repeat the D2 drill with
+`--expected-revision 20261022_0070` and the dump named `post-release.dump`; this is the fresh-restore check of the
+`0068` and `0069` runbooks, at the final revision.
+
+**After migration, in this order.** (1) Dispatch `deploy-cloudrun` with the SHA that is current main. (2) Create
+`portfolio_writer` (section above). (3) Create its secret, grant the runtime service account access and attach it with
+`gcloud run services update --update-secrets`; `deploy-cloudrun` changes only the image. The code PR must supply the
+step 3 commands, and its image must start without the writer DSN (Portfolio unavailable) for this order to work. The
+old revision fails on its next database reconnect after migration, until step 1 is ready.
 
 ### Rollback prerequisites
 
 - Record the serving revision name and image digest before migrating (Batch A). The Artifact Registry policy keeps the
   2 newest versions, so a second later push can remove the rollback image.
-- A `0067` image refuses a `0070` database. Either fix forward, or restore the D2 dump into a database that is again
-  named `trade_terminal_lite` (separate Neon branch or project), add a new `lite-reader-dsn` version and route traffic
-  to the recorded revision.
+- A `0067` image refuses a `0070` database. Either fix forward, or restore the D2 dump into a new Neon project with an
+  empty database named `trade_terminal_lite` (a branch copies the migrated database and its roles).
 - The D2 restore omits roles and grants. Recreate the reader with `bootstrap_hosted_db.py` **from a checkout of
   `f22f806`**: the script runs `alembic upgrade head`, so a newer checkout would re-migrate the restored database.
+
+Restore (owner approval; venv as in D2 inside the `f22f806` checkout; `dsn_env` from Batch 0; `REVISION` is the
+recorded serving revision; `DUMP` is the path of `pre-release.dump`):
+
+```bash
+umask 077
+read -rs OWNER_DSN                                   # new project's direct owner DSN, sslmode=require
+D="$(printf %s "$OWNER_DSN" | dsn_env)" && eval "$D"; unset D
+pg_restore --no-owner --no-privileges --exit-on-error -d "$PGDATABASE" "$DUMP"
+export OWNER_DSN LITE_READER_PASSWORD="$(openssl rand -hex 24)"
+PYTHONPATH=src python deploy/cloudrun/bootstrap_hosted_db.py --reader-dsn-out reader.dsn   # schema=20261020_0067
+unset OWNER_DSN LITE_READER_PASSWORD PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOPTIONS PGCONNECT_TIMEOUT
+gcloud secrets versions add lite-reader-dsn --data-file=reader.dsn && shred -u reader.dsn
+gcloud run services update-traffic trade-terminal --region="$REGION" --to-revisions="$REVISION=100"
+```
+Traffic then stays on that revision; a later deploy needs `update-traffic --to-latest`. The new secret version counts
+toward the 6 free versions until the old one is disabled.
 - Once portfolio rows exist, take a new dump before any restore; rows written after the last dump are lost.
 - `alembic downgrade` from `0070` drops the portfolio tables. Do not run it on hosted.
 
