@@ -39,6 +39,13 @@ const REASONS: Record<string, string> = {
   NO_PAPER_ACCOUNT_REGISTERED: "No paper account exists.",
   HOLDOUT_ALREADY_OPENED_FOR_THIS_CYCLE: "The unseen data of this round has already been used. It can be used once.",
 
+  // Trades and equity of one backtest.
+  NO_TRADE_LEDGER_MATERIALIZED_FOR_THIS_EXPERIMENT: "This backtest was run without saving its trades. Nothing is rebuilt or estimated afterwards.",
+  EVERY_CONSECUTIVE_BAR_PAIR_IS_EXACTLY_24_HOURS_APART: "Every bar is exactly one day after the one before it.",
+  RESEARCH_REPLAY_OF_CLOSE_TO_CLOSE_EXPOSURE_NOT_EXECUTABLE_RETURNS: "Simulated from closing prices. Nobody could have traded exactly these returns.",
+  ENGINEERING_ONLY_SYNTHETIC_FIXTURE_NOT_MARKET_DATA: "The prices are made up to test the software. They are not market data.",
+  DESCRIPTIVE_ONLY_RETROSPECTIVE_NO_PERFORMANCE_OR_EXECUTABLE_RETURN_CLAIM: "It describes the past only. It makes no claim about performance.",
+
   // What one candidate still lacks.
   DECIMAL_SELECTION_NOT_ESTABLISHED: "The exact recalculation did not confirm the selection.",
   ESTABLISHED_DECIMAL_SELECTION_OF_THIS_CANDIDATE_NOT_RECORDED: "No exact recalculation confirms this candidate.",

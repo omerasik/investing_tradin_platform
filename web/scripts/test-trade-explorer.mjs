@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import {
-  assembleEquitySeries, chartIdentity, explorerSearch, ledgerBackendQuery, ledgerHref, matchingChartSeries,
+  assembleEquitySeries, chartIdentity, durationText, explorerHref, explorerSearch, explorerView, ledgerBackendQuery, ledgerHref, matchingChartSeries,
   parseExplorerQuery, plotNumber, tradeHref, tradeMarkers,
 } from "../app/lib/trade-explorer.ts";
 
@@ -35,14 +35,28 @@ assert.equal(parseExplorerQuery({ direction: ["LONG", "SHORT"] }).query.directio
   const { query } = parseExplorerQuery({ direction: "LONG", order: "desc", limit: "10", offset: "20" });
   assert.equal(explorerSearch(query), "direction=LONG&order=desc&limit=10&offset=20");
   assert.equal(explorerSearch({ order: "asc", limit: 25, offset: 0 }), "");
-  assert.equal(ledgerHref(ID, query), `/backtests/${ID}/trades?direction=LONG&order=desc&limit=10&offset=20`);
-  assert.equal(ledgerHref(ID, query, { offset: 0 }), `/backtests/${ID}/trades?direction=LONG&order=desc&limit=10`);
+  assert.equal(ledgerHref(ID, query), `/backtests/${ID}/trades?view=trades&direction=LONG&order=desc&limit=10&offset=20`);
+  assert.equal(ledgerHref(ID, query, { offset: 0 }), `/backtests/${ID}/trades?view=trades&direction=LONG&order=desc&limit=10`);
   const detail = tradeHref(ID, 3, query);
   assert.equal(detail, `/backtests/${ID}/trades/3?direction=LONG&order=desc&limit=10&offset=20`);
   const roundTrip = parseExplorerQuery(Object.fromEntries(new URL(detail, "http://x").searchParams)).query;
   assert.deepEqual(roundTrip, query);
   assert.equal(ledgerBackendQuery(query), "limit=10&offset=20&order=desc&direction=LONG");
 }
+
+// ---- the open part; addresses from before the page had parts still open what they showed ---------
+assert.equal(explorerView({}), "result");
+assert.equal(explorerView({ view: "trades" }), "trades");
+assert.equal(explorerView({ view: "nonsense" }), "result");
+assert.equal(explorerView({ view: "result", limit: "10" }), "result", "a stated part wins");
+assert.equal(explorerView({ direction: "LONG" }), "trades");
+assert.equal(explorerView({ direction: "", q: "" }), "result");
+assert.equal(explorerView({ limit: "10", pa_window: "30" }), "time");
+assert.equal(explorerHref(ID), `/backtests/${ID}/trades`);
+assert.equal(explorerHref(ID, "time"), `/backtests/${ID}/trades?view=time`);
+assert.deepEqual([172800, 86400, 7200, 90, 60, 0, 1].map(durationText), ["2 days", "1 day", "2 hours", "90 seconds", "1 minute", "0 seconds", "1 second"]);
+assert.equal(durationText(-1), null);
+assert.equal(durationText(1.5), null);
 
 // ---- equity assembly: missing, duplicated, reordered, mixed, incomplete -------------------------
 const point = (i) => ({ bar_index: i, exposure: "0", strategy_equity: "1", drawdown: "0", realized_balance: "1" });
