@@ -263,6 +263,45 @@ class PersonalPortfolioStoreTests(unittest.TestCase):
             self.store.correct_transaction(other, UUID(t), reason="x", idempotency_key="x", actor="t")
         self.assertEqual(self.store.view(self.pid)["transactions"][0]["status"], "ACTIVE")
 
+    def test_income_and_split_are_stored_replayed_and_shown(self):
+        self.rec(transaction_type="DEPOSIT", amount="1000")
+        self.rec(transaction_type="BUY", instrument_id=self.aapl, quantity="10", price="30.01", fee="1", trade_date=date(2026, 12, 2))
+        self.rec(transaction_type="DIVIDEND", instrument_id=self.aapl, amount="2.55", trade_date=date(2026, 12, 3))
+        self.rec(transaction_type="INTEREST", amount="0.37", trade_date=date(2026, 12, 3))
+        self.rec(transaction_type="FEE", amount="4", trade_date=date(2026, 12, 3))
+        self.store.record_valuation(self.pid, instrument_id=self.aapl, price="33", as_of=date(2026, 12, 3), note=None,
+                                    idempotency_key="old", actor="t")
+        split = TI("SPLIT", date(2026, 12, 4), instrument_id=self.aapl, split_new=3, split_old=1)
+        self.store.record_transaction(self.pid, split, idempotency_key="split", actor="t")
+        self.assertTrue(self.store.record_transaction(self.pid, split, idempotency_key="split", actor="t")["replayed"])
+        with self.assertRaises(PortfolioConflict):
+            self.store.record_transaction(self.pid, TI("SPLIT", date(2026, 12, 4), instrument_id=self.aapl, split_new=2, split_old=1),
+                                          idempotency_key="split", actor="t")
+        view = self.store.view(self.pid)
+        snapshot = view["snapshot"]
+        self.assertEqual((snapshot["cash"], snapshot["dividends_received"], snapshot["interest_received"], snapshot["account_fees"]),
+                         ("697.82000000", "2.55000000", "0.37000000", "4.00000000"))
+        self.assertEqual((snapshot["holdings"][0]["quantity"], snapshot["total_value"], snapshot["prices_before_split"]),
+                         ("30.00000000", None, [self.aapl]))
+        self.assertEqual((view["transactions"][0]["split_new"], view["transactions"][0]["split_old"]), (3, 1))
+        # Voiding the buy would leave a dividend and a split of nothing: refused.
+        buy = next(t for t in view["transactions"] if t["transaction_type"] == "BUY")
+        with self.assertRaises(LedgerError):
+            self.store.correct_transaction(self.pid, UUID(buy["transaction_id"]), reason="x", idempotency_key="v", actor="t")
+
+    def test_the_content_hash_of_the_first_entry_types_is_unchanged(self):
+        """Pinned from the version before splits: a retry of an old request must still be recognised."""
+        import hashlib
+        import json
+        result = self.rec(transaction_type="DEPOSIT", amount="5")
+        expected = hashlib.sha256(json.dumps({
+            "kind": "personal_portfolio_transaction_v1", "portfolio_id": str(self.pid), "type": "DEPOSIT",
+            "trade_date": "2026-12-01", "instrument_id": None, "quantity": None, "price": None, "fee": "0.00000000",
+            "amount": "5.00000000", "currency": "USD", "corrects": None, "note": None}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        with self.db.transaction() as c, c.cursor() as cur:
+            cur.execute("SELECT content_hash FROM personal_portfolio_transactions WHERE transaction_id=%s", (result["transaction_id"],))
+            self.assertEqual(cur.fetchone()[0], expected)
+
     def test_unknown_portfolio(self):
         with self.assertRaises(PortfolioNotFound):
             self.store.view(uuid4())
@@ -305,6 +344,27 @@ class PersonalPortfolioMigrationTests(unittest.TestCase):
             self.assertEqual(tables(), set())
             alembic("upgrade", "head")
             self.assertEqual(len(tables()), 4)
+            # 0072 keeps the rows it finds, and its downgrade refuses once an entry needs the wider types.
+            alembic("downgrade", "20261023_0071")
+            row = ("INSERT INTO personal_portfolio_transactions (transaction_id, portfolio_id, transaction_type, trade_date, amount,"
+                   " currency, idempotency_key, content_hash, recorded_by, recorded_at) VALUES (gen_random_uuid(),"
+                   " '00000000-0000-0000-0000-000000000001', %s, '2026-01-02', 5, 'USD', %s, repeat('a', 64), 't', '2026-01-02T00:00:00Z')")
+            with psycopg.connect(dsn, autocommit=True) as c:
+                c.execute("INSERT INTO personal_portfolios (portfolio_id, name, base_currency, idempotency_key, content_hash, created_by,"
+                          " created_at) VALUES ('00000000-0000-0000-0000-000000000001', 'n', 'USD', 'k', repeat('a', 64), 't',"
+                          " '2026-01-02T00:00:00Z')")
+                c.execute(row, ("DEPOSIT", "d"))
+                with self.assertRaises(psycopg.errors.CheckViolation):
+                    c.execute(row, ("INTEREST", "i"))
+            alembic("upgrade", "head")
+            with psycopg.connect(dsn, autocommit=True) as c:
+                c.execute(row, ("INTEREST", "i"))
+                with self.assertRaises(psycopg.errors.CheckViolation):
+                    c.execute(row, ("DIVIDEND", "x"))  # a dividend needs an instrument
+            with self.assertRaises(subprocess.CalledProcessError):
+                alembic("downgrade", "20261023_0071")
+            with psycopg.connect(dsn, autocommit=True) as c:
+                self.assertEqual(c.execute("SELECT count(*) FROM personal_portfolio_transactions").fetchone()[0], 2)
         finally:
             admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
             admin.close()

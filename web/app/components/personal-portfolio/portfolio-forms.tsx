@@ -5,7 +5,7 @@ import { buttonClass } from "../ui/button";
 import { cn } from "../../lib/cn";
 import { formatRatio } from "../../lib/format-decimal";
 import { codeWords } from "../../lib/status-language";
-import { buildTransactionPayload, newIdempotencyKey, refusalText, tradeTotal, type PortfolioHolding, type PortfolioView, type TradeForm } from "../../lib/personal-portfolio";
+import { TRANSACTION_TYPES, buildTransactionPayload, fieldsOf, newIdempotencyKey, refusalText, tradeTotal, type PortfolioHolding, type PortfolioView, type TradeForm } from "../../lib/personal-portfolio";
 
 /**
  * The write forms of the portfolio page. Every one records something that already happened or a price the
@@ -67,21 +67,22 @@ export function CreatePortfolio({ onDone, onCancel }: { onDone: (id: string) => 
   );
 }
 
-const TYPES = [["BUY", "Buy"], ["SELL", "Sell"], ["DEPOSIT", "Deposit"], ["WITHDRAWAL", "Withdrawal"]] as const;
-
 export function TransactionForm({ view, instruments, today, onDone }: { view: PortfolioView; instruments: Instrument[]; today: string; onDone: () => void }) {
   // Buying needs cash first, so an empty portfolio starts with a deposit.
   const first = view.transactions.length === 0 ? "DEPOSIT" : "BUY";
-  const empty: TradeForm = { transaction_type: first, trade_date: today, instrument_id: "", quantity: "", price: "", fee: "", amount: "", note: "" };
+  const empty: TradeForm = { transaction_type: first, trade_date: today, instrument_id: "", quantity: "", price: "", fee: "", amount: "", note: "", split_new: "", split_old: "" };
   const [form, setForm] = useState<TradeForm>(empty); const [err, setErr] = useState<string | null>(null);
   const [key, setKey] = useState(newIdempotencyKey); const [busy, setBusy] = useState(false); const [ok, setOk] = useState<string | null>(null);
   const group = useId();
   const ccy = view.portfolio.base_currency;
   const type = form.transaction_type;
-  const cash = type === "DEPOSIT" || type === "WITHDRAWAL";
+  const fields = fieldsOf(type);
   const held = new Set(view.snapshot.holdings.map((h) => h.instrument_id));
-  const eligible = instruments.filter((i) => i.currency === ccy && (type !== "SELL" || held.has(i.instrument_id)));
-  const total = cash ? null : tradeTotal(type, form.quantity, form.price, form.fee);
+  // A dividend or a split can be entered late, for something that has been sold since.
+  const traded = new Set(view.transactions.filter((t) => t.status === "ACTIVE").map((t) => t.instrument_id));
+  const offered = (of: string, id: string) => (of === "SELL" ? held.has(id) : of === "BUY" || traded.has(id));
+  const eligible = instruments.filter((i) => i.currency === ccy && offered(type, i.instrument_id));
+  const total = fields === "trade" ? tradeTotal(type, form.quantity, form.price, form.fee) : null;
   const set = (k: keyof TradeForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setOk(null); setForm({ ...form, [k]: e.target.value }); };
   return (
     <form className="flex flex-col gap-4" data-testid="transaction-form" onSubmit={async (e) => {
@@ -98,10 +99,10 @@ export function TransactionForm({ view, instruments, today, onDone }: { view: Po
       <fieldset className="ui m-0 min-w-0 border-0 p-0">
         <legend className="ui mb-1 p-0 text-xs font-medium text-fg-muted">What happened</legend>
         <div className="inline-flex flex-wrap gap-1 rounded-md bg-surface-2 p-1">
-          {TYPES.map(([value, label]) => (
+          {TRANSACTION_TYPES.map(({ type: value, label }) => (
             <label key={value} data-testid={`tx-type-${value}`} className="ui cursor-pointer rounded-sm px-3 py-1 text-sm font-medium text-fg-muted hover:text-fg has-[:checked]:bg-surface has-[:checked]:text-fg has-[:checked]:shadow-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-accent">
               <input type="radio" className="sr-only" name={`${group}-type`} value={value} checked={type === value}
-                onChange={() => { setOk(null); setErr(null); setForm({ ...form, transaction_type: value, instrument_id: value === "SELL" && !held.has(form.instrument_id) ? "" : form.instrument_id }); }} />
+                onChange={() => { setOk(null); setErr(null); setForm({ ...form, transaction_type: value, instrument_id: offered(value, form.instrument_id) ? form.instrument_id : "" }); }} />
               {label}
             </label>
           ))}
@@ -109,16 +110,23 @@ export function TransactionForm({ view, instruments, today, onDone }: { view: Po
       </fieldset>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
         <Field label="Date"><input className={INPUT} type="date" max={today} value={form.trade_date} onChange={set("trade_date")} data-testid="tx-date" /></Field>
-        {cash ? (
-          <Field label={`Amount (${ccy})`}><input className={INPUT} inputMode="decimal" value={form.amount} onChange={set("amount")} data-testid="tx-amount" /></Field>
+        {fields !== "cash" ? (
+          <Field label="Instrument">
+            <select className={INPUT} value={form.instrument_id} onChange={set("instrument_id")} data-testid="tx-instrument">
+              <option value="">Choose</option>
+              {eligible.map((i) => <option key={i.instrument_id} value={i.instrument_id}>{i.symbol} ({codeWords(i.instrument_type)})</option>)}
+            </select>
+          </Field>
+        ) : null}
+        {fields === "cash" || fields === "dividend" ? (
+          <Field label={fields === "dividend" ? `Amount received (${ccy})` : `Amount (${ccy})`}><input className={INPUT} inputMode="decimal" value={form.amount} onChange={set("amount")} data-testid="tx-amount" /></Field>
+        ) : fields === "split" ? (
+          <>
+            <Field label="New shares"><input className={INPUT} inputMode="numeric" value={form.split_new} placeholder="4" onChange={set("split_new")} data-testid="tx-split-new" /></Field>
+            <Field label="For old shares"><input className={INPUT} inputMode="numeric" value={form.split_old} placeholder="1" onChange={set("split_old")} data-testid="tx-split-old" /></Field>
+          </>
         ) : (
           <>
-            <Field label="Instrument">
-              <select className={INPUT} value={form.instrument_id} onChange={set("instrument_id")} data-testid="tx-instrument">
-                <option value="">Choose</option>
-                {eligible.map((i) => <option key={i.instrument_id} value={i.instrument_id}>{i.symbol} ({codeWords(i.instrument_type)})</option>)}
-              </select>
-            </Field>
             <Field label="Quantity"><input className={INPUT} inputMode="decimal" value={form.quantity} onChange={set("quantity")} data-testid="tx-quantity" /></Field>
             <Field label={`Price each (${ccy})`}><input className={INPUT} inputMode="decimal" value={form.price} onChange={set("price")} data-testid="tx-price" /></Field>
             <Field label={`Fee (${ccy})`}><input className={INPUT} inputMode="decimal" value={form.fee} placeholder="0" onChange={set("fee")} data-testid="tx-fee" /></Field>
@@ -126,8 +134,10 @@ export function TransactionForm({ view, instruments, today, onDone }: { view: Po
         )}
         <Field label="Note (optional)"><input className={INPUT} value={form.note} maxLength={500} onChange={set("note")} data-testid="tx-note" /></Field>
       </div>
-      {!cash && eligible.length === 0 ? (
-        <p className="ui m-0 text-sm text-fg-muted">{type === "SELL" ? "You have nothing to sell in this portfolio." : `No stock or fund priced in ${ccy} is on file, so a purchase cannot be recorded yet.`}</p>
+      {fields === "dividend" ? <p className="ui m-0 text-xs text-fg-muted">Enter what reached the account, after any tax that was withheld.</p> : null}
+      {fields === "split" ? <p className="ui m-0 text-xs text-fg-muted">The quantity changes and the total cost stays. If a fraction was paid out in cash, also record a sale of that fraction.</p> : null}
+      {fields !== "cash" && eligible.length === 0 ? (
+        <p className="ui m-0 text-sm text-fg-muted">{type === "SELL" ? "You have nothing to sell in this portfolio." : type !== "BUY" ? "Record a purchase first." : `No stock or fund priced in ${ccy} is on file, so a purchase cannot be recorded yet.`}</p>
       ) : null}
       <Problem testId="tx-error">{err}</Problem>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

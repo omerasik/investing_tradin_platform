@@ -5,7 +5,7 @@ A transaction, void or replacement is accepted only if replaying the *entire res
 :mod:`personal_portfolio_ledger_v1` succeeds, so a backdated entry or a correction can never leave a later row
 invalid (negative holding, negative cash, ...). Retrying a write with the same idempotency key and identical
 content returns the original row; the same key with different content is a conflict. Rows are immutable at the
-database level (migration ``20261022_0070``); a correction is a void row plus an optional linked replacement.
+database level (migrations ``20261022_0070`` and ``20261024_0072``); a correction is a void row plus an optional linked replacement.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import hashlib
 import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, ClassVar
@@ -94,6 +94,8 @@ class TransactionInput:
     fee: Decimal | str | None = None
     amount: Decimal | str | None = None
     note: str | None = None
+    split_new: int | None = None
+    split_old: int | None = None
 
 
 class PostgresPersonalPortfolioStoreV1:
@@ -133,7 +135,7 @@ class PostgresPersonalPortfolioStoreV1:
     def _active_transactions(self, cursor: Any, portfolio_id: UUID) -> list[LedgerTransactionV1]:
         cursor.execute(
             "SELECT t.transaction_id, t.sequence, t.transaction_type, t.trade_date, t.currency, t.instrument_id,"
-            " t.quantity, t.price, t.fee, t.amount FROM personal_portfolio_transactions t"
+            " t.quantity, t.price, t.fee, t.amount, t.split_new, t.split_old FROM personal_portfolio_transactions t"
             " LEFT JOIN personal_portfolio_transaction_voids v ON v.transaction_id=t.transaction_id"
             " WHERE t.portfolio_id=%s AND v.void_id IS NULL ORDER BY t.trade_date, t.sequence LIMIT %s",
             (portfolio_id, MAX_READ_ROWS + 1))
@@ -141,7 +143,7 @@ class PostgresPersonalPortfolioStoreV1:
         if len(rows) > MAX_READ_ROWS:
             raise LedgerError("transaction_volume_exceeds_bound")
         return [LedgerTransactionV1(str(r[0]), int(r[1]), TransactionType(r[2]), r[3], str(r[4]), r[5], r[6], r[7],
-                                    r[8], r[9]) for r in rows]
+                                    r[8], r[9], r[10], r[11]) for r in rows]
 
     def _instrument(self, cursor: Any, instrument_id: str, base_currency: str) -> tuple[str, str]:
         cursor.execute(
@@ -157,7 +159,7 @@ class PostgresPersonalPortfolioStoreV1:
         return str(row[0]), str(row[1])
 
     def _build(self, cursor: Any, portfolio_id: UUID, transaction_id: UUID, tx: TransactionInput, base_currency: str,
-               key: str, actor: str, corrects: UUID | None, now: datetime) -> tuple[dict[str, Any], str, tuple]:
+               key: str, actor: str, corrects: UUID | None, now: datetime) -> tuple[LedgerTransactionV1, str, tuple]:
         try:
             ttype = TransactionType(tx.transaction_type)
         except ValueError:
@@ -167,12 +169,13 @@ class PostgresPersonalPortfolioStoreV1:
         fee = _dec(tx.fee)
         candidate = validate_transaction(
             LedgerTransactionV1(str(transaction_id), 0, ttype, tx.trade_date, base_currency, tx.instrument_id,
-                                _dec(tx.quantity), _dec(tx.price), fee if fee is not None else Decimal(0), _dec(tx.amount)),
+                                _dec(tx.quantity), _dec(tx.price), fee if fee is not None else Decimal(0), _dec(tx.amount),
+                                tx.split_new, tx.split_old),
             base_currency)
         if candidate.instrument_id is not None:
             self._instrument(cursor, candidate.instrument_id, base_currency)
         note = _text(tx.note, MAX_NOTE, "note_too_long")
-        content = {
+        content: dict[str, Any] = {
             "kind": "personal_portfolio_transaction_v1", "portfolio_id": str(portfolio_id),
             "type": ttype.value, "trade_date": tx.trade_date.isoformat(), "instrument_id": candidate.instrument_id,
             "quantity": canonical(candidate.quantity) if candidate.quantity is not None else None,
@@ -180,15 +183,19 @@ class PostgresPersonalPortfolioStoreV1:
             "fee": canonical(candidate.fee), "amount": canonical(candidate.amount) if candidate.amount is not None else None,
             "currency": base_currency, "corrects": str(corrects) if corrects else None, "note": note,
         }
+        if ttype is TransactionType.SPLIT:  # only here: the hash of every other entry stays what it always was
+            content |= {"split_new": candidate.split_new, "split_old": candidate.split_old}
         content_hash = _hash(content)
-        return content, content_hash, (
+        return candidate, content_hash, (
             transaction_id, portfolio_id, ttype.value, tx.trade_date, candidate.instrument_id, candidate.quantity,
-            candidate.price, candidate.fee, candidate.amount, base_currency, note, corrects, key, content_hash, actor, now)
+            candidate.price, candidate.fee, candidate.amount, base_currency, note, corrects, key, content_hash, actor, now,
+            candidate.split_new, candidate.split_old)
 
     _INSERT_TX = (
         "INSERT INTO personal_portfolio_transactions (transaction_id, portfolio_id, transaction_type, trade_date,"
         " instrument_id, quantity, price, fee, amount, currency, note, corrects_transaction_id, idempotency_key,"
-        " content_hash, recorded_by, recorded_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " content_hash, recorded_by, recorded_at, split_new, split_old)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " RETURNING sequence")
 
     _EXISTING_BY_KEY: ClassVar[dict[str, str]] = {
@@ -232,7 +239,7 @@ class PostgresPersonalPortfolioStoreV1:
         with self._session() as cursor:
             _, base = self._lock(cursor, portfolio_id)
             tid = uuid4()
-            _, content_hash, values = self._build(cursor, portfolio_id, tid, tx, base, key, actor, None, self._clock())
+            candidate, content_hash, values = self._build(cursor, portfolio_id, tid, tx, base, key, actor, None, self._clock())
             existing = self._existing_by_key(cursor, "personal_portfolio_transactions", portfolio_id, key)
             if existing is not None:
                 if str(existing[1]) != content_hash:
@@ -241,9 +248,7 @@ class PostgresPersonalPortfolioStoreV1:
             before = self._active_transactions(cursor, portfolio_id)
             cursor.execute(self._INSERT_TX, values)
             sequence = int(cursor.fetchone()[0])
-            added = LedgerTransactionV1(str(tid), sequence, TransactionType(tx.transaction_type), tx.trade_date, base,
-                                        values[4], values[5], values[6], values[7], values[8])
-            replay_ledger_v1(base, [*before, added])  # raises (and rolls the insert back) if the ledger becomes invalid
+            replay_ledger_v1(base, [*before, replace(candidate, sequence=sequence)])  # raises (and rolls the insert back) if the ledger becomes invalid
             return {"transaction_id": str(tid), "sequence": sequence, "replayed": False}
 
     def correct_transaction(
@@ -280,13 +285,11 @@ class PostgresPersonalPortfolioStoreV1:
             result: dict[str, Any] = {"void_id": str(void_id), "replayed": False, "replacement_transaction_id": None}
             if replacement is not None:
                 new_id = uuid4()
-                _, _, values = self._build(cursor, portfolio_id, new_id, replacement, base, f"{key}:replacement", actor,
+                candidate, _, values = self._build(cursor, portfolio_id, new_id, replacement, base, f"{key}:replacement", actor,
                                            transaction_id, now)
                 cursor.execute(self._INSERT_TX, values)
                 sequence = int(cursor.fetchone()[0])
-                before.append(LedgerTransactionV1(str(new_id), sequence, TransactionType(replacement.transaction_type),
-                                                  replacement.trade_date, base, values[4], values[5], values[6],
-                                                  values[7], values[8]))
+                before.append(replace(candidate, sequence=sequence))
                 result["replacement_transaction_id"] = str(new_id)
             replay_ledger_v1(base, before)
             return result
@@ -370,7 +373,7 @@ class PostgresPersonalPortfolioStoreV1:
             cursor.execute(
                 "SELECT t.transaction_id, t.sequence, t.transaction_type, t.trade_date, t.instrument_id, t.quantity,"
                 " t.price, t.fee, t.amount, t.currency, t.note, t.corrects_transaction_id, t.recorded_by, t.recorded_at,"
-                " v.reason, v.voided_at, v.voided_by FROM personal_portfolio_transactions t"
+                " v.reason, v.voided_at, v.voided_by, t.split_new, t.split_old FROM personal_portfolio_transactions t"
                 " LEFT JOIN personal_portfolio_transaction_voids v ON v.transaction_id=t.transaction_id"
                 " WHERE t.portfolio_id=%s ORDER BY t.trade_date DESC, t.sequence DESC LIMIT %s",
                 (portfolio_id, MAX_READ_ROWS))
@@ -386,7 +389,7 @@ class PostgresPersonalPortfolioStoreV1:
                     "amount": canonical(r[8]) if r[8] is not None else None, "currency": str(r[9]), "note": r[10],
                     "corrects_transaction_id": str(r[11]) if r[11] else None, "recorded_by": r[12],
                     "recorded_at": r[13].isoformat(), "status": "VOIDED" if r[14] is not None else "ACTIVE",
-                    "void_reason": r[14], "voided_at": r[15].isoformat() if r[15] else None, "voided_by": r[16],
+                    "split_new": r[17], "split_old": r[18], "void_reason": r[14], "voided_at": r[15].isoformat() if r[15] else None, "voided_by": r[16],
                     "cash_after": canonical(cash_after[tid]) if tid in cash_after else None,
                 })
             return {
@@ -409,6 +412,7 @@ def _snapshot_json(s: PortfolioSnapshotV1, symbols: dict[str, str]) -> dict[str,
         if isinstance(value, Decimal):
             out[key] = dec(value)
     out["unvalued_instruments"] = list(s.unvalued_instruments)
+    out["prices_before_split"] = list(s.prices_before_split)
     out["holdings"] = [{
         "instrument_id": h.instrument_id, "symbol": symbols.get(h.instrument_id, h.instrument_id),
         "quantity": dec(h.quantity), "average_cost": dec(h.average_cost), "cost_basis": dec(h.cost_basis),

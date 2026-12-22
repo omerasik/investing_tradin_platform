@@ -15,7 +15,14 @@ Conventions (all explicit, none configurable):
   a sell whose fee exceeds its gross proceeds is refused. Unsupported states fail closed; they are never clamped.
 * **Single currency:** every cash flow and price is in the portfolio base currency. Nothing is converted and no FX
   rate is ever assumed; a transaction or valuation in another currency is rejected.
-* **Order of replay:** ``(trade_date, sequence)``. A correction voids a transaction and may add a replacement; the
+* **Income and account fees:** a dividend (of an instrument the ledger has held), interest and an account fee are cash
+  amounts as they were booked; tax withheld before the payment is not modelled. They never touch the cost basis or the
+  realised P/L. ``total_pnl = realised + unrealised + dividends + interest - account_fees``, so that, exactly,
+  ``total_value = net_contributions + total_pnl``.
+* **Split:** ``new`` shares replace ``old`` shares. The quantity is scaled, the cost basis stays. A split takes effect
+  before every other entry of its date. A fraction the broker paid out in cash is recorded as a sell of that fraction.
+  A price dated before the latest split of an instrument is in old shares and is therefore not used.
+* **Order of replay:** ``(trade_date, splits first, sequence)``. A correction voids a transaction and may add a replacement; the
   whole resulting active set is replayed, so a correction that would make any later row invalid is refused.
 * **Valuation honesty:** a price the user typed is ``USER_PROVIDED_UNVERIFIED`` and is carried through every derived
   figure as such. Totals that need a price that does not exist are ``None`` with a reason, never zero or an estimate.
@@ -26,7 +33,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Context, Decimal, InvalidOperation, localcontext
 from enum import StrEnum
@@ -37,11 +44,12 @@ from .portfolio_concentration_v1 import (
     compute_concentration_v1,
 )
 
-CALCULATION_VERSION = "personal-portfolio-ledger-v1"
+CALCULATION_VERSION = "personal-portfolio-ledger-v2"
 COST_BASIS_CONVENTION = "WEIGHTED_AVERAGE_COST_FEES_CAPITALISED"
 USER_PROVIDED_UNVERIFIED = "USER_PROVIDED_UNVERIFIED"
 CASH_ASSET_ID = "cash"
 MAX_TRANSACTIONS = 20_000
+MAX_SPLIT_TERM = 100_000
 
 _QUANTUM = Decimal("1E-8")
 _ZERO = Decimal(0)
@@ -66,6 +74,13 @@ class TransactionType(StrEnum):
     WITHDRAWAL = "WITHDRAWAL"
     BUY = "BUY"
     SELL = "SELL"
+    DIVIDEND = "DIVIDEND"
+    INTEREST = "INTEREST"
+    FEE = "FEE"
+    SPLIT = "SPLIT"
+
+
+_CASH_TYPES = frozenset({TransactionType.DEPOSIT, TransactionType.WITHDRAWAL, TransactionType.INTEREST, TransactionType.FEE})
 
 
 def quantize(value: Decimal) -> Decimal:
@@ -107,6 +122,8 @@ class LedgerTransactionV1:
     price: Decimal | None = None
     fee: Decimal = _ZERO
     amount: Decimal | None = None
+    split_new: int | None = None
+    split_old: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +166,10 @@ class LedgerStateV1:
     realized_lots: tuple[RealizedLotV1, ...]
     # Cash after each replayed transaction, keyed by transaction_id (running balance for the history view).
     cash_after: tuple[tuple[str, Decimal], ...]
+    dividends_received: Decimal = _ZERO
+    interest_received: Decimal = _ZERO
+    account_fees: Decimal = _ZERO  # also part of total_fees
+    last_split: tuple[tuple[str, date], ...] = ()
 
 
 def _require_decimal(value: object, reason: str, *, positive: bool) -> Decimal:
@@ -160,6 +181,23 @@ def _require_decimal(value: object, reason: str, *, positive: bool) -> Decimal:
     return q
 
 
+def _require_instrument(tx: LedgerTransactionV1) -> str:
+    if not tx.instrument_id or not tx.instrument_id.strip():
+        raise LedgerError("instrument_required")
+    return tx.instrument_id
+
+
+def _validate_split(tx: LedgerTransactionV1, fee: Decimal) -> LedgerTransactionV1:
+    if tx.quantity is not None or tx.price is not None or tx.amount is not None or fee != _ZERO:
+        raise LedgerError("split_takes_only_an_instrument_and_a_ratio")
+    for term in (tx.split_new, tx.split_old):
+        if type(term) is not int or not 1 <= term <= MAX_SPLIT_TERM:
+            raise LedgerError("split_ratio_must_be_two_positive_whole_numbers")
+    if tx.split_new == tx.split_old:
+        raise LedgerError("split_ratio_changes_nothing")
+    return replace(tx, instrument_id=_require_instrument(tx), fee=_ZERO)
+
+
 def validate_transaction(tx: LedgerTransactionV1, base_currency: str) -> LedgerTransactionV1:
     """Normalise (quantise) and validate one transaction in isolation; returns the normalised copy."""
     if tx.currency != base_currency:
@@ -167,7 +205,16 @@ def validate_transaction(tx: LedgerTransactionV1, base_currency: str) -> LedgerT
     fee = quantize(tx.fee)
     if fee < _ZERO:
         raise LedgerError("fee_must_not_be_negative")
-    if tx.transaction_type in (TransactionType.DEPOSIT, TransactionType.WITHDRAWAL):
+    if tx.transaction_type is TransactionType.SPLIT:
+        return _validate_split(tx, fee)
+    if tx.split_new is not None or tx.split_old is not None:
+        raise LedgerError("split_ratio_only_on_a_split")
+    if tx.transaction_type is TransactionType.DIVIDEND:
+        if tx.quantity is not None or tx.price is not None or fee != _ZERO:
+            raise LedgerError("dividend_takes_only_an_instrument_and_an_amount")
+        return replace(tx, instrument_id=_require_instrument(tx), fee=_ZERO,
+                       amount=_require_decimal(tx.amount, "amount_must_be_positive", positive=True))
+    if tx.transaction_type in _CASH_TYPES:
         if tx.instrument_id is not None or tx.quantity is not None or tx.price is not None:
             raise LedgerError("cash_transaction_must_not_carry_instrument_quantity_or_price")
         if fee != _ZERO:
@@ -177,23 +224,23 @@ def validate_transaction(tx: LedgerTransactionV1, base_currency: str) -> LedgerT
                                    tx.currency, None, None, None, _ZERO, amount)
     if tx.amount is not None:
         raise LedgerError("trade_amount_is_derived_not_accepted")
-    if not tx.instrument_id or not tx.instrument_id.strip():
-        raise LedgerError("instrument_required")
+    instrument_id = _require_instrument(tx)
     qty = _require_decimal(tx.quantity, "quantity_must_be_positive", positive=True)
     price = _require_decimal(tx.price, "price_must_be_positive", positive=True)
     return LedgerTransactionV1(tx.transaction_id, tx.sequence, tx.transaction_type, tx.trade_date,
-                               tx.currency, tx.instrument_id, qty, price, fee, None)
+                               tx.currency, instrument_id, qty, price, fee, None)
 
 
 def replay_ledger_v1(base_currency: str, transactions: Iterable[LedgerTransactionV1]) -> LedgerStateV1:
-    """Replay active transactions in ``(trade_date, sequence)`` order; raises ``LedgerError`` on any invalid state."""
+    """Replay active transactions by date, splits first, then sequence; raises ``LedgerError`` on any invalid state."""
     validate_currency(base_currency)
-    ordered = sorted(transactions, key=lambda t: (t.trade_date, t.sequence))
+    ordered = sorted(transactions, key=lambda t: (t.trade_date, t.transaction_type is not TransactionType.SPLIT, t.sequence))
     if len(ordered) > MAX_TRANSACTIONS:
         raise LedgerError("transaction_volume_exceeds_bound")
     if len({t.transaction_id for t in ordered}) != len(ordered):
         raise LedgerError("transaction_id_duplicate")
-    cash = net_contrib = fees = realized = _ZERO
+    cash = net_contrib = fees = realized = dividends = interest = account_fees = _ZERO
+    last_split: dict[str, date] = {}
     qty_by: dict[str, Decimal] = {}
     cost_by: dict[str, Decimal] = {}
     realized_by: dict[str, Decimal] = {}
@@ -214,6 +261,37 @@ def replay_ledger_v1(base_currency: str, transactions: Iterable[LedgerTransactio
                     raise LedgerError(f"insufficient_cash_for_withdrawal:{tx.transaction_id}")
                 cash = quantize(cash - tx.amount)
                 net_contrib = quantize(net_contrib - tx.amount)
+            elif tx.transaction_type is TransactionType.INTEREST:
+                if tx.amount is None:
+                    raise LedgerError("amount_must_be_positive")
+                cash = quantize(cash + tx.amount)
+                interest = quantize(interest + tx.amount)
+            elif tx.transaction_type is TransactionType.FEE:
+                if tx.amount is None:
+                    raise LedgerError("amount_must_be_positive")
+                if tx.amount > cash:
+                    raise LedgerError(f"insufficient_cash_for_fee:{tx.transaction_id}")
+                cash = quantize(cash - tx.amount)
+                account_fees = quantize(account_fees + tx.amount)
+                fees = quantize(fees + tx.amount)
+            elif tx.transaction_type is TransactionType.DIVIDEND:
+                if tx.amount is None:
+                    raise LedgerError("amount_must_be_positive")
+                if tx.instrument_id not in qty_by:  # it may be sold already: payment follows the ex-date
+                    raise LedgerError(f"dividend_of_an_instrument_never_held:{tx.transaction_id}")
+                cash = quantize(cash + tx.amount)
+                dividends = quantize(dividends + tx.amount)
+            elif tx.transaction_type is TransactionType.SPLIT:
+                if not tx.instrument_id or tx.split_new is None or tx.split_old is None:
+                    raise LedgerError("split_ratio_must_be_two_positive_whole_numbers")
+                before_split = qty_by.get(tx.instrument_id, _ZERO)
+                if before_split <= _ZERO:
+                    raise LedgerError(f"split_without_a_holding:{tx.transaction_id}")
+                after_split = quantize(before_split * tx.split_new / tx.split_old)
+                if after_split <= _ZERO:
+                    raise LedgerError(f"split_leaves_no_quantity:{tx.transaction_id}")
+                qty_by[tx.instrument_id] = after_split
+                last_split[tx.instrument_id] = tx.trade_date
             else:
                 if not tx.instrument_id or tx.quantity is None or tx.price is None:
                     raise LedgerError("trade_fields_required")
@@ -250,7 +328,8 @@ def replay_ledger_v1(base_currency: str, transactions: Iterable[LedgerTransactio
             c = cost_by.get(inst, _ZERO)
             avg = quantize(c / q) if q > _ZERO else _ZERO
             positions.append(PositionV1(inst, q, c, avg, realized_by.get(inst, _ZERO)))
-    return LedgerStateV1(base_currency, cash, net_contrib, fees, tuple(positions), realized, tuple(lots), tuple(running))
+    return LedgerStateV1(base_currency, cash, net_contrib, fees, tuple(positions), realized, tuple(lots), tuple(running),
+                         dividends, interest, account_fees, tuple(sorted(last_split.items())))
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,6 +394,11 @@ class PortfolioSnapshotV1:
     unavailable_metrics: tuple[tuple[str, str], ...]
     verified_market_evidence: str
     calculation_version: str
+    dividends_received: Decimal
+    interest_received: Decimal
+    account_fees: Decimal
+    # Open positions whose latest price is dated before their latest split; they count as unvalued.
+    prices_before_split: tuple[str, ...]
 
 
 def _asset_id(instrument_id: str) -> str:
@@ -335,6 +419,9 @@ def build_snapshot_v1(
         if v.source != USER_PROVIDED_UNVERIFIED:
             raise LedgerError("valuation_source_must_be_user_provided_unverified")
         latest[v.instrument_id] = v
+    split_on = dict(state.last_split)
+    outdated = {i for i, v in latest.items() if i in split_on and v.as_of < split_on[i]}
+    latest = {i: v for i, v in latest.items() if i not in outdated}
     open_positions = [p for p in state.positions if p.quantity > _ZERO]
     unvalued = tuple(p.instrument_id for p in open_positions if p.instrument_id not in latest)
     with localcontext(_ARITH):
@@ -348,7 +435,8 @@ def build_snapshot_v1(
         total = quantize(state.cash + valued_total) if complete else None
         holdings_cost = quantize(sum((p.cost_basis for p in open_positions), _ZERO))
         unrealized = quantize(valued_total - holdings_cost) if complete else None
-        total_pnl = quantize(state.realized_pnl + unrealized) if unrealized is not None else None
+        total_pnl = (quantize(state.realized_pnl + unrealized + state.dividends_received + state.interest_received
+                              - state.account_fees) if unrealized is not None else None)
         views = []
         for p in open_positions:
             val = latest.get(p.instrument_id)
@@ -396,4 +484,6 @@ def build_snapshot_v1(
         state.base_currency, COST_BASIS_CONVENTION, state.cash, state.net_contributions, state.total_fees,
         tuple(views), holdings_cost, state.realized_pnl, status, unvalued, valued_total, holdings_mv, total,
         unrealized, total_pnl, allocation, alloc_reason, concentration, conc_reason, UNAVAILABLE_METRICS,
-        "UNAVAILABLE_NO_VERIFIED_MARKET_DATA_SOURCE", CALCULATION_VERSION)
+        "UNAVAILABLE_NO_VERIFIED_MARKET_DATA_SOURCE", CALCULATION_VERSION,
+        state.dividends_received, state.interest_received, state.account_fees,
+        tuple(p.instrument_id for p in open_positions if p.instrument_id in outdated))

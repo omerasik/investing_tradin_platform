@@ -48,6 +48,7 @@ const terminalPaperEvidencePath = new RegExp(`^/operator-dashboard/research-term
 const parameterlessTargets = new Set([
   "/operator-dashboard/workspace-references",
   "/personal-portfolios",
+  "/personal-watchlist",
   "/operator-dashboard/evidence-catalog",
   "/operator-dashboard/capture-availability",
   "/operator-dashboard/chart-series",

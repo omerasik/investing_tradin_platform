@@ -544,6 +544,38 @@ class CryptoInstrumentAuthorityPostgresTests(unittest.TestCase):
         self.assertIn(marker, [item.instrument_id for item in searched.items])
         self.assertEqual(queries.instrument(marker).instrument_id, marker)
 
+        # A search lists the exact symbol first, then longer symbols, then inner matches.
+        master = PostgresProfessionalInstrumentMaster(database)
+        for symbol in ("AQZORDER", "QZORDERA", "QZORDER"):
+            master.register(
+                ProfessionalInstrument(
+                    instrument_id=f"{RESERVED_TEST_FIXTURE_PREFIX}SEARCH:{symbol}",
+                    asset_class=AssetClass.EQUITY,
+                    instrument_type=InstrumentType.COMMON_STOCK,
+                    exchange_name="NASDAQ",
+                    venue="XNAS",
+                    mic="XNAS",
+                    canonical_symbol=symbol,
+                    listing_date=date(2020, 1, 2),
+                    base_currency="USD",
+                    quote_currency="USD",
+                    settlement_currency="USD",
+                    contract_multiplier=Decimal(1),
+                    contract_size=Decimal(1),
+                    tick_size=Decimal("0.01"),
+                    lot_size=Decimal(1),
+                    price_precision=2,
+                    quantity_precision=0,
+                    trading_timezone="America/New_York",
+                    market_session_type=SessionType.US_EQUITY,
+                    representation_kind=RepresentationKind.DIRECT,
+                    registered_at=datetime(2024, 1, 2, tzinfo=UTC),
+                    lifecycle_status=LifecycleStatus.ACTIVE,
+                )
+            )
+        found = queries.instruments(query="qzorder", limit=8, offset=0)
+        self.assertEqual([item.canonical_symbol for item in found.items], ["QZORDER", "QZORDERA", "AQZORDER"])
+
 
 if __name__ == "__main__":
     unittest.main()
