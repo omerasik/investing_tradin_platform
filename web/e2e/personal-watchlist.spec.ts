@@ -30,6 +30,10 @@ test("stars survive a new browser, and stars kept in this browser can be saved",
   await expect(other.getByTestId("watch-ZZSTK")).toHaveAttribute("aria-pressed", "true");
   await expect(other.getByTestId("watch-ZZETF")).toHaveAttribute("aria-pressed", "false");
   await other.screenshot({ path: "test-results/watchlist.png" });
+  // Home reads the same saved list.
+  await other.goto("/dashboard");
+  await expect(other.getByLabel("Watchlist", { exact: true }).getByText("ZZSTK")).toBeVisible();
+  await other.goto(SCREENER);
   const axe = await new AxeBuilder({ page: other }).analyze();
   expect(axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);
   await other.getByTestId("move-stars").click();
