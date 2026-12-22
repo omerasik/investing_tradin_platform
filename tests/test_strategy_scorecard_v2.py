@@ -94,7 +94,7 @@ class StrategyScorecardV2Tests(unittest.TestCase):
             )
 
         # Hash computed by the code before the tail probability was recorded.
-        self.assertEqual("8bc9949c0b59c0f067f551a082a7e7484ff5432a7883df2264e03c28796239e0", scorecard(()).content_hash())
+        self.assertEqual("8bc9949c0b59c0f067f551a082a7e7484ff5432a7883df2264e03c28796239e0", scorecard(()).content_hash())  # pragma: allowlist secret
         self.assertNotEqual(scorecard(()).scorecard_id, scorecard(("tail_probability:0.05",)).scorecard_id)
 
     def test_blocked_health_cannot_be_represented_as_reviewable_and_manifest_is_required(self) -> None:

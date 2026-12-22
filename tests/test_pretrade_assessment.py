@@ -299,7 +299,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
             UUID(int=1), RiskDecision(UUID(int=2), UUID(int=3), RiskDecisionType.REJECT, ("fixture",), self.now), None, "fixture", datetime(2026, 1, 2, tzinfo=timezone.utc),
             risk_policy_version="risk:default", portfolio_policy_version="portfolio:default",
         )
-        self.assertEqual("64849775fd825273340bc9c6390208e602ee6923eafaac88e5b904bd72edc587", stored.digest)
+        self.assertEqual("64849775fd825273340bc9c6390208e602ee6923eafaac88e5b904bd72edc587", stored.digest)  # pragma: allowlist secret
 
     def test_the_freshness_limits_are_required_recorded_and_part_of_the_digest(self) -> None:
         for name in ("maximum_broker_snapshot_age", "maximum_input_evidence_age"):

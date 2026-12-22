@@ -140,9 +140,9 @@ class QuantValidationTests(unittest.TestCase):
     def test_deciding_thresholds_are_in_the_evidence_and_older_records_verify(self) -> None:
         # Content hashes as the v1 evidence functions produced them for the same inputs and thresholds.
         for name, used, other, legacy_hash in (
-            ("ruin_threshold", "0.5", "0.4", "f89da8591f750105f49c6fe202edc7b5263aa408169a17330e5bab15f9210b29"),
-            ("minimum_return", "-1", "-0.9", "de897232a18d9276206da29ac924c3b4c0976f57f3f57ffcb06fe31c0893d47e"),
-            ("minimum_stability", "0.6", "0.5", "5f7aac7a80849a98c5b284d7596ed8abf1911bfa6fc4f39bf3d81e3562958be9"),
+            ("ruin_threshold", "0.5", "0.4", "f89da8591f750105f49c6fe202edc7b5263aa408169a17330e5bab15f9210b29"),  # pragma: allowlist secret
+            ("minimum_return", "-1", "-0.9", "de897232a18d9276206da29ac924c3b4c0976f57f3f57ffcb06fe31c0893d47e"),  # pragma: allowlist secret
+            ("minimum_stability", "0.6", "0.5", "5f7aac7a80849a98c5b284d7596ed8abf1911bfa6fc4f39bf3d81e3562958be9"),  # pragma: allowlist secret
         ):
             store = SQLiteValidationEvidenceStore()
             evidence, relaxed = self._threshold_evidence(name, used), self._threshold_evidence(name, other)

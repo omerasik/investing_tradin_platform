@@ -674,17 +674,17 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         local = NOW.astimezone(timezone(timedelta(hours=2)))
         self.assertEqual(
             replace(retired_thesis(), created_at=local).content_hash(),
-            "4b93081a01db1c54ae6fb0718f10dcd31f26fd553ad3f47aaebf7c02602f6dab",
+            "4b93081a01db1c54ae6fb0718f10dcd31f26fd553ad3f47aaebf7c02602f6dab",  # pragma: allowlist secret
         )
         long_threshold = InvalidationRuleV2(
             "fundamental:operating_income", RuleOperator.BELOW, Decimal("12345678901234567890123456789.5")
         )
         self.assertEqual(
             replace(retired_thesis(), invalidation_rules=(long_threshold,)).content_hash(),
-            "75a513a8f9e9f1053fa02fee428a331feb02414147d1f53f5e67a14f05229f42",
+            "75a513a8f9e9f1053fa02fee428a331feb02414147d1f53f5e67a14f05229f42",  # pragma: allowlist secret
         )
         policy = self.policy(approved_at=local, policy_schema_version=RETIRED_POLICY_SCHEMA_VERSION)
-        self.assertEqual(policy.content_hash, "e81d76b061759d0516274114c9b330f0f2a6b1c3133f7be32713e26eda4f55eb")
+        self.assertEqual(policy.content_hash, "e81d76b061759d0516274114c9b330f0f2a6b1c3133f7be32713e26eda4f55eb")  # pragma: allowlist secret
         seventh = Decimal("1") / Decimal("7")
         candidate = RebalanceCandidateV2(
             policy.policy_version_id, policy.account_id, local, "a" * 64,
@@ -692,7 +692,7 @@ class InvestmentEngineV2Tests(unittest.TestCase):
             InvestmentReviewStatus.REVIEW_REQUIRED, (),
             candidate_schema_version=RETIRED_CANDIDATE_SCHEMA_VERSION,
         )
-        self.assertEqual(candidate.content_hash, "87fd61624ce18f8fed0a0a45c2d5350f20604daff4dbcb4c30f9ad3444426588")
+        self.assertEqual(candidate.content_hash, "87fd61624ce18f8fed0a0a45c2d5350f20604daff4dbcb4c30f9ad3444426588")  # pragma: allowlist secret
         with self.assertRaisesRegex(InvestmentEngineV2Error, "unknown_policy_schema"):
             self.policy(policy_schema_version="investment-policy-v9")
         with self.assertRaisesRegex(InvestmentEngineV2Error, "unknown_rebalance_schema"):
