@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 
+import { chartIndicatorsResponse, indicatorChartSeries } from "./chart-indicators-stub";
+
 /**
  * A deterministic stand-in for the protected operator API, used only by the evidence-review browser
  * spec. The dashboard's Next.js server reads the backend server-side, so a browser-level request
@@ -167,6 +169,7 @@ function explorerResponse(url: URL, mode: StubMode): { status: number; body: unk
     return { status: 200, body: { state: "AVAILABLE", version: "instrument-chart-v1", items: [
       series(EXPLORER_OTHER_CHART_HASH, "77777777-7777-4777-8777-777777777777", "Another dataset"),
       ...(chartMatches ? [series(EXPLORER_CHART_HASH, String(equityView.dataset_version_id), "Fictional bars")] : []),
+      indicatorChartSeries(),
     ] } };
   }
   if (url.pathname === `/operator-dashboard/chart-series/${EXPLORER_CHART_HASH}/candles`) {
@@ -295,6 +298,8 @@ export async function startStubApi(): Promise<StubApi> {
     requests.push(`${url.pathname}${url.search}`);
     const screenerReply = screenerResponse(url, mode);
     if (screenerReply) return send(screenerReply.status, screenerReply.body);
+    const indicatorReply = chartIndicatorsResponse(url);
+    if (indicatorReply) return send(indicatorReply.status, indicatorReply.body);
     const instrumentReply = instrumentsResponse(url, mode);
     if (instrumentReply) return send(instrumentReply.status, instrumentReply.body);
     const explorerReply = explorerResponse(url, mode);

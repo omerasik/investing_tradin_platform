@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   CHART_TIMEFRAMES,
   getChartCandles,
+  getChartIndicators,
   getChartSeries,
   getChartSeriesCatalog,
   getAllHistoricalDatasets,
@@ -16,6 +17,8 @@ import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { QualityStateBadge } from "../../components/quality-state-badge";
 import { KeyValueGrid } from "../../components/key-value-grid";
 import { ProvenancePanel } from "../../components/provenance-panel";
+import { IndicatorEvidence, IndicatorForm, IndicatorNotices } from "../../components/chart-indicators";
+import { parseIndicatorSelection } from "../../lib/chart-indicators";
 import { MarketChart, type MarketChartPoint } from "../../components/market-chart";
 import { defaultChartSeries } from "../../lib/chart-selection";
 import { cn } from "../../lib/cn";
@@ -60,9 +63,10 @@ const DEFAULT_TIMEFRAME = process.env.TRADE_PLATFORM_LITE === "1" ? "1h" : "1d";
 export default async function ChartPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ series?: string; symbol?: string; instrument?: string; tf?: string; end?: string; terminal_context?: string }>;
+  searchParams?: Promise<{ series?: string; symbol?: string; instrument?: string; tf?: string; end?: string; terminal_context?: string } & Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const indicatorSelection = parseIndicatorSelection(params);
   const synthetic = isSyntheticTerminalFixture();
   const replay = isPhase1BArchiveReplay();
   const ctx = await getWorkspaceContext();
@@ -104,6 +108,7 @@ export default async function ChartPage({
       : new URLSearchParams({series, terminal_context: terminalQuery(selection).toString()});
     if (timeframe) query.set("tf", timeframe);
     if (end) query.set("end", end);
+    for (const [name, value] of indicatorSelection.query) query.append(name, value);
     return `/chart?${query.toString()}`;
   }
   const selectedDataset = selected && datasetsResult.state === "AVAILABLE"
@@ -125,6 +130,10 @@ export default async function ChartPage({
   const candles = candlesResult?.state === "AVAILABLE" ? candlesResult.value : undefined;
   const buckets = bucketsResult?.state === "AVAILABLE" ? bucketsResult.value : undefined;
   const seriesResult = candlesResult ?? bucketsResult;
+  // Read after the candles so the request and its check use exactly the candles on screen.
+  const indicatorsResult = candles && candles.candles.length > 0 && indicatorSelection.specs.length > 0
+    ? await getChartIndicators(ctx, candles, indicatorSelection.specs) : undefined;
+  const indicators = indicatorsResult?.state === "AVAILABLE" ? indicatorsResult.value : undefined;
 
   const points: MarketChartPoint[] = candles
     ? candles.candles.map((c) => ({ ...c }))
@@ -259,6 +268,8 @@ export default async function ChartPage({
           )}
         </div>
 
+        {selected && timeframe ? <IndicatorForm href={chartHref(selected.manifest_hash, timeframe, params?.end)} selection={indicatorSelection} /> : null}
+
         <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 p-3">
             {selectionReason ? (
@@ -274,10 +285,13 @@ export default async function ChartPage({
               </p>
             ) : null}
 
+            <IndicatorNotices result={indicatorsResult} notices={selected && !timeframe && indicatorSelection.selected.length > 0
+              ? ["Indicators UNAVAILABLE: this frame declares no bar interval, so a missing bar could not be detected."] : indicatorSelection.notices} />
             {selected && (candles ?? buckets) && points.length > 0 ? (
               <>
                 <MarketChart
                   points={points}
+                  indicators={indicators?.indicators}
                   stepSeconds={timeframe ? STEP_SECONDS[timeframe] : null}
                   title={`${instrument} ${timeframe ?? "bucketed"} candlestick chart, ${selectedSynthetic ? "synthetic fixture" : selected.label}, ${points.length} candles, times in UTC`}
                 />
@@ -358,6 +372,7 @@ export default async function ChartPage({
               </ul>
             )}
 
+            {indicators && <IndicatorEvidence view={indicators} synthetic={selectedSynthetic} evidenceLabel={EVIDENCE_CLASS_LABEL[selectedClass]} />}
             {candles && (
               <KeyValueGrid
                 columns={4}

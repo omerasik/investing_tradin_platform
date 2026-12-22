@@ -59,6 +59,10 @@
   --blocked-soft: rgba(167, 139, 250, 0.14);
   --neutral-fg: #b4c0cf;
   --neutral-soft: rgba(148, 163, 184, 0.13);
+  /* Chart line identities (validated for colour-vision deficiency against each surface); never a status. */
+  --series-1: #338ced;
+  --series-2: #d28e05;
+  --series-3: #e24d8b;
 
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
   --scrim: rgba(3, 6, 10, 0.62);
@@ -98,6 +102,9 @@
   --blocked-soft: rgba(124, 58, 237, 0.09);
   --neutral-fg: #475569;
   --neutral-soft: rgba(71, 85, 105, 0.09);
+  --series-1: #257de0;
+  --series-2: #b07700;
+  --series-3: #c2347a;
 
   --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--line);
   --scrim: rgba(15, 23, 42, 0.38);

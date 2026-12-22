@@ -25,6 +25,10 @@ import {
 } from "../operator-contracts";
 
 import {
+  validateChartIndicators,
+  type ChartIndicators,
+} from "./chart-indicators";
+import {
   performanceBackendQuery,
   validatePerformanceView,
   type PerformanceAssumptions,
@@ -1393,6 +1397,27 @@ export async function getChartCandles(
     ),
     "Chart candles are unavailable.",
   );
+}
+
+/** Indicators for exactly these candles; a response that describes any other candles is refused. */
+export async function getChartIndicators(
+  ctx: WorkspaceContext, chart: ChartCandles, specs: readonly string[],
+): Promise<EvidenceResult<ChartIndicators>> {
+  const manifestHash = chart.series.manifest_hash;
+  const query = new URLSearchParams({ timeframe: chart.timeframe, limit: String(chart.candles.length) });
+  // The chart's own exclusive bound, so both reads end on the same candle.
+  if (chart.end) query.set("end", chart.end);
+  for (const spec of specs) query.append("indicator", spec);
+  const result = await readEvidence<unknown>(
+    authorityUrl(ctx.origin, `/operator-dashboard/chart-series/${encodeURIComponent(manifestHash)}/indicators?${query.toString()}`),
+    Boolean(/^[0-9a-f]{64}$/.test(manifestHash) && chart.candles.length > 0 && specs.length > 0 && ctx.protectedApi),
+    "Chart indicators are unavailable.",
+  );
+  if (result.state !== "AVAILABLE") return result;
+  const checked = validateChartIndicators(result.value, {
+    manifestHash, timeframe: chart.timeframe, openAt: chart.candles.map((candle) => candle.open_at), specs,
+  });
+  return checked.ok ? { state: "AVAILABLE", value: checked.view } : { state: "ERROR", detail: `Indicator evidence refused: ${checked.reason}` };
 }
 
 export async function getDataHealthAssessments(
