@@ -2,6 +2,13 @@
 
 The module produces immutable evidence and review candidates.  It deliberately
 has no signal, order, broker, or capital-allocation execution interface.
+
+Company quality is reported as four measured ratios, each with its own availability
+and reason. There is deliberately no composite: the 0-100 score of the retired
+``transparent-company-quality-v2`` formula used weights and scales with no recorded
+basis. Analyses stored under that formula are immutable audit records; ``load_analysis``
+still verifies their hashes and marks the score as withdrawn, and the formula version
+inside the hashed quality payload is what tells old from new.
 """
 
 from __future__ import annotations
@@ -10,13 +17,13 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
 from enum import StrEnum
 from typing import Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .persistence import PostgresDatabase
-from .pit_fundamentals import AvailableFilingFact, derive_research_metrics
+from .pit_fundamentals import AvailableFilingFact
 from .pit_macro import PitMacroObservation
 
 
@@ -48,6 +55,18 @@ FIXTURE_LIMITATIONS = (
     "DETERMINISTIC_ATTRIBUTED_FIXTURE_ONLY",
     "NOT_INVESTMENT_RECOMMENDATION",
     "NO_EXECUTION_AUTHORITY",
+)
+
+QUALITY_FORMULA_VERSION = "company-quality-ratios-v3"
+RETIRED_SCORED_QUALITY_FORMULA_VERSION = "transparent-company-quality-v2"
+QUALITY_SCORE_WITHDRAWN = "COMPANY_QUALITY_SCORE_WITHDRAWN_NO_RECORDED_BASIS"
+
+# Each ratio needs only its own inputs; the last input named is the denominator.
+QUALITY_RATIO_INPUTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("operating_margin", ("operating_income", "revenue")),
+    ("free_cash_flow_margin", ("operating_cash_flow", "capital_expenditures", "revenue")),
+    ("roic", ("operating_income", "tax_rate", "invested_capital")),
+    ("debt_to_revenue", ("total_debt", "revenue")),
 )
 
 QUALITY_REQUIRED_METRICS = frozenset(
@@ -85,6 +104,16 @@ def _decimal(value: Decimal) -> str:
         raise InvestmentEngineV2Error("non_finite_investment_decimal")
     normalized = value.normalize()
     return "0" if normalized == 0 else format(normalized, "f")
+
+
+def _numeric_12(value: Decimal) -> Decimal:
+    """Quantize to the scale of a ``NUMERIC(p,12)`` column, before hashing."""
+    try:
+        with localcontext() as context:
+            context.prec = 60
+            return value.quantize(Decimal("0.000000000001"), rounding=ROUND_HALF_EVEN)
+    except InvalidOperation as error:
+        raise InvestmentEngineV2Error("investment_decimal_not_storable") from error
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,21 +247,25 @@ class MetricObservationV2:
     value: Decimal | None
     unit: str
     source_fact_ids: tuple[UUID, ...]
+    reason: str | None = None
 
     def validate(self) -> None:
         if not self.name.strip() or not self.unit.strip():
             raise InvestmentEngineV2Error("invalid_investment_metric")
+        if (self.state is InvestmentEvidenceState.UNAVAILABLE) != bool(self.reason and self.reason.strip()):
+            raise InvestmentEngineV2Error("investment_metric_reason_mismatch")
         if self.state is InvestmentEvidenceState.UNAVAILABLE:
             if self.value is not None or self.source_fact_ids:
                 raise InvestmentEngineV2Error("unavailable_investment_metric_has_evidence")
-        elif self.value is None or not self.source_fact_ids:
+        elif self.value is None or not self.value.is_finite() or not self.source_fact_ids:
             raise InvestmentEngineV2Error("measured_investment_metric_missing_evidence")
 
 
 @dataclass(frozen=True, slots=True)
 class CompanyQualityEvidenceV2:
+    """Measured company ratios. MEASURED only when every ratio and required input is."""
+
     state: InvestmentEvidenceState
-    score: Decimal | None
     formula_version: str
     metrics: tuple[MetricObservationV2, ...]
     missing_metrics: tuple[str, ...]
@@ -242,10 +275,13 @@ class CompanyQualityEvidenceV2:
     def __post_init__(self) -> None:
         for metric in self.metrics:
             metric.validate()
+        complete = not self.missing_metrics and all(
+            metric.state is InvestmentEvidenceState.MEASURED for metric in self.metrics
+        )
         if (
-            not self.formula_version.strip()
-            or (self.state is InvestmentEvidenceState.UNAVAILABLE) != (self.score is None)
-            or (self.state is InvestmentEvidenceState.MEASURED and self.missing_metrics)
+            self.formula_version != QUALITY_FORMULA_VERSION
+            or tuple(metric.name for metric in self.metrics) != tuple(name for name, _ in QUALITY_RATIO_INPUTS)
+            or (self.state is InvestmentEvidenceState.MEASURED) != complete
         ):
             raise InvestmentEngineV2Error("invalid_company_quality_evidence")
         payload = self.payload()
@@ -256,7 +292,6 @@ class CompanyQualityEvidenceV2:
     def payload(self) -> dict[str, object]:
         return {
             "state": self.state.value,
-            "score": None if self.score is None else _decimal(self.score),
             "formula_version": self.formula_version,
             "metrics": tuple(
                 {
@@ -265,6 +300,7 @@ class CompanyQualityEvidenceV2:
                     "value": None if item.value is None else _decimal(item.value),
                     "unit": item.unit,
                     "source_fact_ids": tuple(str(value) for value in item.source_fact_ids),
+                    "reason": item.reason,
                 }
                 for item in self.metrics
             ),
@@ -386,6 +422,97 @@ class InvestmentAnalysisPackageV2:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class StoredInvestmentAnalysisV2:
+    """A persisted analysis whose hashes were re-verified on read.
+
+    ``quality_score_withdrawn`` marks a record made under the retired scored formula.
+    Its score is not a field here, so no caller can use it as a result; it stays only
+    inside ``audit_payload``, the exact canonical JSON the record hashes are over.
+    """
+
+    analysis_id: UUID
+    thesis_id: UUID
+    as_of: datetime
+    content_hash: str
+    status: InvestmentReviewStatus
+    reasons: tuple[str, ...]
+    limitations: tuple[str, ...]
+    data_health_status: str
+    data_health_assessment_ids: tuple[UUID, ...]
+    quality_state: InvestmentEvidenceState
+    quality_formula_version: str
+    quality_metrics: tuple[MetricObservationV2, ...]
+    quality_missing_metrics: tuple[str, ...]
+    quality_score_withdrawn: bool
+    audit_payload: str
+
+
+def restore_stored_analysis(
+    *, analysis_id: UUID, content_hash: str, payload: object,
+) -> StoredInvestmentAnalysisV2:
+    """Verify every stored hash and identity, then expose the record without any score."""
+    try:
+        if not isinstance(payload, dict):
+            raise InvestmentEngineV2Error("invalid_stored_analysis_payload")
+        parts = {name: payload[name] for name in ("quality", "valuation", "drift")}
+        for name, part in parts.items():
+            digest = _digest(part)
+            if payload[f"{name}_hash"] != digest or payload[f"{name}_id"] != str(
+                uuid5(NAMESPACE_URL, f"investment-{name}:{digest}")
+            ):
+                raise InvestmentEngineV2Error("stored_analysis_hash_mismatch")
+        digest = _digest({key: value for key, value in payload.items() if key not in parts})
+        if content_hash != digest or analysis_id != uuid5(NAMESPACE_URL, f"investment-analysis:{digest}"):
+            raise InvestmentEngineV2Error("stored_analysis_hash_mismatch")
+
+        quality = parts["quality"]
+        formula = quality["formula_version"]
+        if formula not in {QUALITY_FORMULA_VERSION, RETIRED_SCORED_QUALITY_FORMULA_VERSION}:
+            raise InvestmentEngineV2Error("unknown_stored_quality_formula")
+        withdrawn = formula == RETIRED_SCORED_QUALITY_FORMULA_VERSION
+        if ("score" in quality) != withdrawn:
+            raise InvestmentEngineV2Error("stored_quality_schema_mismatch")
+        metrics = []
+        for item in quality["metrics"]:
+            state = InvestmentEvidenceState(item["state"])
+            if withdrawn:
+                # The retired schema recorded no per-metric reason; say so, do not infer one.
+                reason = None if state is InvestmentEvidenceState.MEASURED else "reason_not_recorded_by_retired_formula"
+            else:
+                reason = item["reason"]
+            metric = MetricObservationV2(
+                item["name"], state, None if item["value"] is None else Decimal(item["value"]),
+                item["unit"], tuple(UUID(value) for value in item["source_fact_ids"]), reason,
+            )
+            metric.validate()
+            metrics.append(metric)
+        limitations = tuple(payload["limitations"])
+        as_of = datetime.fromisoformat(payload["as_of"])
+        _aware(as_of, "analysis_as_of")
+        return StoredInvestmentAnalysisV2(
+            analysis_id=analysis_id,
+            thesis_id=UUID(payload["thesis_id"]),
+            as_of=as_of,
+            content_hash=content_hash,
+            status=InvestmentReviewStatus(payload["status"]),
+            reasons=tuple(payload["reasons"]),
+            limitations=(*limitations, QUALITY_SCORE_WITHDRAWN) if withdrawn else limitations,
+            data_health_status=payload["data_health_status"],
+            data_health_assessment_ids=tuple(UUID(value) for value in payload["data_health_assessment_ids"]),
+            quality_state=InvestmentEvidenceState(quality["state"]),
+            quality_formula_version=formula,
+            quality_metrics=tuple(metrics),
+            quality_missing_metrics=tuple(quality["missing_metrics"]),
+            quality_score_withdrawn=withdrawn,
+            audit_payload=_canonical(payload),
+        )
+    except InvestmentEngineV2Error:
+        raise
+    except (KeyError, TypeError, ValueError, InvalidOperation) as error:
+        raise InvestmentEngineV2Error("invalid_stored_analysis_payload") from error
+
+
 class FundamentalAuthority(Protocol):
     def available_as_of(
         self, instrument_id: str, as_of: datetime, *, standardized_metric: str | None = None,
@@ -416,6 +543,55 @@ def _latest_standardized(
         ):
             latest[metric] = item
     return latest
+
+
+def _comparability_issue(items: tuple[AvailableFilingFact, ...]) -> str | None:
+    """Why monetary facts may not be combined, or None when they may."""
+    if len({(item.filing.reporting_period_start, item.filing.reporting_period_end) for item in items}) != 1:
+        return "mixed_reporting_periods"
+    currencies = {item.fact.currency for item in items if item.fact.standardized_metric != "tax_rate"}
+    if None in currencies:
+        return "input_currency_unstated"
+    return None if len(currencies) == 1 else "mixed_input_currencies"
+
+
+def _quality_ratio(
+    name: str, inputs: tuple[str, ...], latest: dict[str, AvailableFilingFact],
+) -> MetricObservationV2:
+    def unavailable(reason: str) -> MetricObservationV2:
+        return MetricObservationV2(name, InvestmentEvidenceState.UNAVAILABLE, None, "ratio", (), reason)
+
+    values: dict[str, Decimal] = {}
+    for metric in inputs:
+        item = latest.get(metric)
+        if item is not None and item.fact.standardized_value is not None:
+            values[metric] = item.fact.standardized_value
+    missing = [metric for metric in inputs if metric not in values]
+    if missing:
+        return unavailable("missing_input:" + ",".join(missing))
+    items = tuple(latest[metric] for metric in inputs)
+    issue = _comparability_issue(items)
+    if issue is not None:
+        return unavailable(issue)
+    denominator = inputs[-1]
+    if values[denominator] <= 0:
+        return unavailable(f"non_positive_denominator:{denominator}")
+    if name == "operating_margin":
+        numerator = values["operating_income"]
+    elif name == "free_cash_flow_margin":
+        numerator = values["operating_cash_flow"] - values["capital_expenditures"]
+    elif name == "roic":
+        if not Decimal("0") <= values["tax_rate"] <= Decimal("1"):
+            return unavailable("tax_rate_outside_unit_interval")
+        numerator = values["operating_income"] * (Decimal("1") - values["tax_rate"])
+    elif name == "debt_to_revenue":
+        numerator = values["total_debt"]
+    else:
+        raise InvestmentEngineV2Error("unknown_quality_ratio")
+    return MetricObservationV2(
+        name, InvestmentEvidenceState.MEASURED, numerator / values[denominator], "ratio",
+        tuple(sorted((item.fact.fact_id for item in items), key=str)),
+    )
 
 
 class InvestmentResearchOrchestratorV2:
@@ -459,6 +635,11 @@ class InvestmentResearchOrchestratorV2:
             reasons.append("valuation_unavailable")
         if drift.state is InvestmentEvidenceState.UNAVAILABLE:
             reasons.append("thesis_drift_unavailable")
+        reasons.extend(
+            f"required_macro_series_unavailable:{series}"
+            for series in thesis.required_macro_series
+            if series not in macro_latest
+        )
         if drift.breached_rules:
             reasons.append("thesis_invalidation_breached")
         if data_health_status == "BLOCKED":
@@ -481,40 +662,13 @@ class InvestmentResearchOrchestratorV2:
     def _quality(
         latest: dict[str, AvailableFilingFact], missing: tuple[str, ...],
     ) -> CompanyQualityEvidenceV2:
-        if missing:
-            return CompanyQualityEvidenceV2(
-                InvestmentEvidenceState.UNAVAILABLE,
-                None,
-                "transparent-company-quality-v2",
-                tuple(
-                    MetricObservationV2(name, InvestmentEvidenceState.UNAVAILABLE, None, "ratio", ())
-                    for name in missing
-                ),
-                missing,
-            )
-        values = {
-            name: item.fact.standardized_value
-            for name, item in latest.items()
-            if item.fact.standardized_value is not None
-        }
-        metrics = derive_research_metrics(values, prior_shares=None)
-        fcf_margin = metrics.free_cash_flow / metrics.revenue
-        leverage = metrics.debt / metrics.revenue
-        raw_score = Decimal("50") + metrics.operating_margin * Decimal("25") + fcf_margin * Decimal("25") + metrics.roic * Decimal("30") - leverage * Decimal("10")
-        score = min(Decimal("100"), max(Decimal("0"), raw_score))
-        source_ids = tuple(sorted((item.fact.fact_id for item in latest.values()), key=str))
-        observations = (
-            MetricObservationV2("operating_margin", InvestmentEvidenceState.MEASURED, metrics.operating_margin, "ratio", source_ids),
-            MetricObservationV2("free_cash_flow_margin", InvestmentEvidenceState.MEASURED, fcf_margin, "ratio", source_ids),
-            MetricObservationV2("roic", InvestmentEvidenceState.MEASURED, metrics.roic, "ratio", source_ids),
-            MetricObservationV2("debt_to_revenue", InvestmentEvidenceState.MEASURED, leverage, "ratio", source_ids),
-        )
+        metrics = tuple(_quality_ratio(name, inputs, latest) for name, inputs in QUALITY_RATIO_INPUTS)
+        measured = not missing and all(item.state is InvestmentEvidenceState.MEASURED for item in metrics)
         return CompanyQualityEvidenceV2(
-            InvestmentEvidenceState.MEASURED,
-            score,
-            "transparent-company-quality-v2",
-            observations,
-            (),
+            InvestmentEvidenceState.MEASURED if measured else InvestmentEvidenceState.UNAVAILABLE,
+            QUALITY_FORMULA_VERSION,
+            metrics,
+            missing,
         )
 
     @staticmethod
@@ -530,7 +684,11 @@ class InvestmentResearchOrchestratorV2:
             if operating_cash is not None and capex is not None:
                 fcf_value = operating_cash.fact.standardized_value
                 capex_value = capex.fact.standardized_value
-                if fcf_value is not None and capex_value is not None:
+                if (
+                    fcf_value is not None
+                    and capex_value is not None
+                    and _comparability_issue((operating_cash, capex)) is None
+                ):
                     current_fcf = fcf_value - capex_value
                     fcf_ids = (operating_cash.fact.fact_id, capex.fact.fact_id)
                     fcf_currency = operating_cash.fact.currency
@@ -576,8 +734,8 @@ class InvestmentResearchOrchestratorV2:
             present_value += cash_flow / ((Decimal("1") + thesis.valuation.discount_rate) ** year)
         terminal = cash_flow * (Decimal("1") + thesis.valuation.terminal_growth_rate) / (thesis.valuation.discount_rate - thesis.valuation.terminal_growth_rate)
         present_value += terminal / ((Decimal("1") + thesis.valuation.discount_rate) ** thesis.valuation.forecast_years)
-        currency = shares.fact.currency or fcf_currency
-        if currency is None:
+        # The value is in the cash flow's currency. A share count has none to lend it.
+        if fcf_currency is None:
             return ValuationEvidenceV2(
                 InvestmentEvidenceState.UNAVAILABLE,
                 None,
@@ -589,7 +747,7 @@ class InvestmentResearchOrchestratorV2:
         return ValuationEvidenceV2(
             InvestmentEvidenceState.MEASURED,
             present_value / shares_value,
-            currency,
+            fcf_currency,
             thesis.valuation.model_version,
             tuple(sorted((*fcf_ids, shares.fact.fact_id), key=str)),
             assumptions,
@@ -655,6 +813,11 @@ class InvestmentPortfolioPolicyV2:
 
     def __post_init__(self) -> None:
         _aware(self.approved_at, "policy_approved_at")
+        for name in (
+            "maximum_investment_value", "maximum_single_weight",
+            "minimum_cash_weight", "maximum_rebalance_turnover",
+        ):
+            object.__setattr__(self, name, _numeric_12(getattr(self, name)))
         if (
             not all(value.strip() for value in (self.version, self.account_id, self.approved_by))
             or len(self.base_currency) != 3
@@ -703,6 +866,7 @@ class RebalanceCandidateV2:
 
     def __post_init__(self) -> None:
         _aware(self.as_of, "rebalance_as_of")
+        object.__setattr__(self, "turnover", _numeric_12(self.turnover))
         if (
             not self.account_id.strip()
             or len(self.holdings_snapshot_hash) != 64
@@ -847,6 +1011,39 @@ class PostgresInvestmentEngineV2Store:
             raise
         except Exception as error:
             raise InvestmentEngineV2Error("analysis_publication_failed") from error
+
+    def load_analysis(self, analysis_id: UUID) -> StoredInvestmentAnalysisV2:
+        """Read one analysis, failing closed unless its hashes and bindings still verify."""
+        try:
+            with self._database.transaction() as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT thesis_id,occurred_at,knowledge_cutoff,content_hash,payload FROM investment_evidence "
+                    "WHERE investment_evidence_id=%s AND evidence_type='ANALYSIS_PACKAGE_V2'",
+                    (analysis_id,),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise InvestmentEngineV2Error("investment_analysis_not_found")
+                cursor.execute(
+                    "SELECT assessment_id FROM investment_evidence_data_health_assessments WHERE investment_evidence_id=%s",
+                    (analysis_id,),
+                )
+                assessments = {UUID(str(item[0])) for item in cursor.fetchall()}
+            stored = restore_stored_analysis(
+                analysis_id=analysis_id, content_hash=str(row[3]), payload=row[4],
+            )
+            if (
+                UUID(str(row[0])) != stored.thesis_id
+                or row[1] != stored.as_of
+                or row[2] != stored.as_of
+                or assessments != set(stored.data_health_assessment_ids)
+            ):
+                raise InvestmentEngineV2Error("stored_analysis_binding_mismatch")
+            return stored
+        except InvestmentEngineV2Error:
+            raise
+        except Exception as error:
+            raise InvestmentEngineV2Error("analysis_load_failed") from error
 
     def publish_policy(self, policy: InvestmentPortfolioPolicyV2) -> UUID:
         try:

@@ -1,14 +1,21 @@
+import copy
 import hashlib
+import json
 import unittest
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from trade_platform.fundamentals import StatementType
 from trade_platform.investment_engine_v2 import (
     FIXTURE_LIMITATIONS,
+    QUALITY_FORMULA_VERSION,
     QUALITY_REQUIRED_METRICS,
+    QUALITY_SCORE_WITHDRAWN,
+    RETIRED_SCORED_QUALITY_FORMULA_VERSION,
+    CompanyQualityEvidenceV2,
     InvalidationRuleV2,
     InvestmentEngineV2Error,
     InvestmentEvidenceState,
@@ -19,12 +26,38 @@ from trade_platform.investment_engine_v2 import (
     RuleOperator,
     ValuationAssumptionsV2,
     build_rebalance_candidate,
+    restore_stored_analysis,
 )
 from trade_platform.pit_fundamentals import AvailableFilingFact, FilingFact, FundamentalFiling
 from trade_platform.pit_macro import MacroCategory, PitMacroObservation
 
 NOW = datetime(2025, 5, 1, tzinfo=UTC)
 HEALTH_ID = uuid5(NAMESPACE_URL, "cycle203:data-health")
+
+
+# Written by the engine as it was at commit 589f2a0, before the score was removed.
+SCORED_RECORDS = json.loads(
+    (Path(__file__).parent / "fixtures" / "investment_analysis_scored_v2.json").read_text(encoding="utf-8")
+)
+
+
+def analysis_payload(analysis) -> dict[str, object]:
+    """The JSON document ``publish_analysis`` persists, as PostgreSQL returns it."""
+    payload = {
+        **analysis.payload(),
+        "quality": analysis.quality.payload(),
+        "valuation": analysis.valuation.payload(),
+        "drift": analysis.drift.payload(),
+    }
+    return json.loads(json.dumps(payload, default=str))
+
+
+def all_keys(value: object) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {key for item in value.values() for key in all_keys(item)}
+    if isinstance(value, list):
+        return {key for item in value for key in all_keys(item)}
+    return set()
 
 
 class FixtureFundamentals:
@@ -195,9 +228,15 @@ class InvestmentEngineV2Tests(unittest.TestCase):
             data_health_assessment_ids=(HEALTH_ID,),
         )
         self.assertEqual(analysis.status, InvestmentReviewStatus.BLOCKED)
-        self.assertIsNone(analysis.quality.score)
-        self.assertEqual(analysis.quality.metrics[0].state, InvestmentEvidenceState.UNAVAILABLE)
-        self.assertIsNone(analysis.quality.metrics[0].value)
+        self.assertEqual(analysis.quality.state, InvestmentEvidenceState.UNAVAILABLE)
+        self.assertEqual(analysis.quality.missing_metrics, ("revenue",))
+        ratios = {item.name: item for item in analysis.quality.metrics}
+        for name in ("operating_margin", "free_cash_flow_margin", "debt_to_revenue"):
+            self.assertEqual(ratios[name].state, InvestmentEvidenceState.UNAVAILABLE)
+            self.assertIsNone(ratios[name].value)
+            self.assertEqual(ratios[name].reason, "missing_input:revenue")
+        self.assertEqual(ratios["roic"].value, Decimal("0.2"))
+        self.assertIn("required_macro_series_unavailable:POLICY_RATE", analysis.reasons)
         self.assertIn("macro:POLICY_RATE", analysis.drift.missing_inputs)
 
     def test_future_authority_output_and_breached_invalidation_are_not_hidden(self) -> None:
@@ -259,6 +298,130 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         )
         self.assertEqual(blocked.status, InvestmentReviewStatus.BLOCKED)
         self.assertIn("maximum_single_weight_breached", blocked.reasons)
+
+    def analyze_facts(self, facts, thesis=None):
+        return InvestmentResearchOrchestratorV2(
+            FixtureFundamentals(facts), FixtureMacro({"POLICY_RATE": (fixture_macro(),)})
+        ).analyze(
+            thesis or fixture_thesis(), as_of=NOW, data_health_status="HEALTHY",
+            data_health_assessment_ids=(HEALTH_ID,),
+        )
+
+    @staticmethod
+    def with_fact(metric: str, **changes: object) -> tuple[AvailableFilingFact, ...]:
+        return tuple(
+            replace(item, fact=replace(item.fact, **changes)) if item.fact.standardized_metric == metric else item
+            for item in fixture_facts()
+        )
+
+    def test_new_results_carry_measured_ratios_and_no_composite(self) -> None:
+        analysis = fixture_analysis()
+        self.assertEqual(analysis.quality.formula_version, QUALITY_FORMULA_VERSION)
+        self.assertEqual(
+            {item.name: item.value for item in analysis.quality.metrics},
+            {
+                "operating_margin": Decimal("0.2"),
+                "free_cash_flow_margin": Decimal("0.13"),
+                "roic": Decimal("0.2"),
+                "debt_to_revenue": Decimal("0.3"),
+            },
+        )
+        self.assertFalse(hasattr(analysis.quality, "score"))
+        self.assertFalse([key for key in all_keys(analysis_payload(analysis)) if "score" in key or "rating" in key])
+        # Each ratio cites only the facts it was computed from.
+        self.assertEqual([len(item.source_fact_ids) for item in analysis.quality.metrics], [2, 3, 3, 2])
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "invalid_company_quality_evidence"):
+            CompanyQualityEvidenceV2(
+                InvestmentEvidenceState.MEASURED, RETIRED_SCORED_QUALITY_FORMULA_VERSION,
+                analysis.quality.metrics, (),
+            )
+
+    def test_unusable_ratio_inputs_are_reported_per_ratio(self) -> None:
+        other_period = tuple(
+            replace(item, filing=replace(item.filing, reporting_period_end=date(2024, 9, 30)))
+            if item.fact.standardized_metric == "operating_income" else item
+            for item in fixture_facts()
+        )
+        cases = (
+            (self.with_fact("revenue", standardized_value=Decimal("0")), "operating_margin",
+             "non_positive_denominator:revenue"),
+            (self.with_fact("invested_capital", standardized_value=Decimal("-1")), "roic",
+             "non_positive_denominator:invested_capital"),
+            (self.with_fact("tax_rate", standardized_value=Decimal("1.5")), "roic", "tax_rate_outside_unit_interval"),
+            (self.with_fact("total_debt", currency="EUR"), "debt_to_revenue", "mixed_input_currencies"),
+            (self.with_fact("total_debt", currency=None), "debt_to_revenue", "input_currency_unstated"),
+            (other_period, "operating_margin", "mixed_reporting_periods"),
+        )
+        for facts, name, reason in cases:
+            with self.subTest(reason=reason):
+                analysis = self.analyze_facts(facts)
+                ratio = next(item for item in analysis.quality.metrics if item.name == name)
+                self.assertIsNone(ratio.value)
+                self.assertEqual(ratio.reason, reason)
+                self.assertEqual(analysis.quality.state, InvestmentEvidenceState.UNAVAILABLE)
+                self.assertEqual(analysis.status, InvestmentReviewStatus.BLOCKED)
+
+    def test_valuation_never_borrows_a_currency_from_the_share_count(self) -> None:
+        analysis = self.analyze_facts(self.with_fact("shares_outstanding", currency="EUR"))
+        self.assertEqual(analysis.valuation.currency, "USD")
+        mixed = self.analyze_facts(self.with_fact("capital_expenditures", currency="EUR"))
+        self.assertEqual(mixed.valuation.state, InvestmentEvidenceState.UNAVAILABLE)
+        self.assertIn("valuation_unavailable", mixed.reasons)
+
+    def test_scored_records_still_verify_and_are_marked_withdrawn(self) -> None:
+        for name, state in (("measured", "MEASURED"), ("unavailable", "UNAVAILABLE")):
+            with self.subTest(name):
+                record = SCORED_RECORDS[name]
+                stored = restore_stored_analysis(
+                    analysis_id=UUID(record["analysis_id"]), content_hash=record["content_hash"],
+                    payload=record["payload"],
+                )
+                self.assertTrue(stored.quality_score_withdrawn)
+                self.assertIn(QUALITY_SCORE_WITHDRAWN, stored.limitations)
+                self.assertEqual(stored.quality_state, state)
+                self.assertFalse(hasattr(stored, "score"))
+                self.assertEqual(json.loads(stored.audit_payload), record["payload"])
+        self.assertEqual(SCORED_RECORDS["measured"]["payload"]["quality"]["score"], "61.25")
+
+    def test_new_records_restore_without_withdrawal(self) -> None:
+        analysis = fixture_analysis()
+        stored = restore_stored_analysis(
+            analysis_id=analysis.analysis_id, content_hash=analysis.content_hash, payload=analysis_payload(analysis),
+        )
+        self.assertFalse(stored.quality_score_withdrawn)
+        self.assertEqual(stored.quality_metrics, analysis.quality.metrics)
+        self.assertEqual(stored.limitations, analysis.limitations)
+        self.assertNotEqual(str(stored.analysis_id), SCORED_RECORDS["measured"]["analysis_id"])
+
+    def test_tampered_or_unknown_records_fail_closed(self) -> None:
+        record = SCORED_RECORDS["measured"]
+        tampered = copy.deepcopy(record["payload"])
+        tampered["quality"]["score"] = "99"
+        for payload, content_hash, error in (
+            (tampered, record["content_hash"], "stored_analysis_hash_mismatch"),
+            (record["payload"], "0" * 64, "stored_analysis_hash_mismatch"),
+            ({}, record["content_hash"], "invalid_stored_analysis_payload"),
+            (None, record["content_hash"], "invalid_stored_analysis_payload"),
+        ):
+            with self.subTest(error), self.assertRaisesRegex(InvestmentEngineV2Error, error):
+                restore_stored_analysis(
+                    analysis_id=UUID(record["analysis_id"]), content_hash=content_hash, payload=payload,
+                )
+
+    def test_policy_and_turnover_are_quantized_before_hashing(self) -> None:
+        policy = InvestmentPortfolioPolicyV2(
+            uuid5(NAMESPACE_URL, "cycle203:policy"), "1.0.0", "investment-cycle203", "USD",
+            Decimal("100000"), Decimal("1") / Decimal("3"), Decimal("0.10"), Decimal("1"),
+            "investment-committee", NOW,
+        )
+        self.assertEqual(policy.maximum_single_weight, Decimal("0.333333333333"))
+        self.assertEqual(replace(policy).content_hash, policy.content_hash)
+        candidate = build_rebalance_candidate(
+            policy, as_of=NOW, holdings_snapshot_hash="a" * 64, current_weights={},
+            candidate_weights={"US:XNAS:CYCLE203": Decimal("1") / Decimal("7")}, analyses=(fixture_analysis(),),
+        )
+        self.assertEqual(candidate.turnover, Decimal("0.142857142857"))
+        self.assertEqual(candidate.payload()["turnover"], "0.142857142857")
 
 
 if __name__ == "__main__":

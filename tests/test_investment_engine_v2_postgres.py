@@ -1,13 +1,15 @@
 import hashlib
+import json
 import os
 import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from tests.test_investment_engine_v2 import (
     HEALTH_ID,
+    SCORED_RECORDS,
     fixture_analysis,
     fixture_facts,
     fixture_macro,
@@ -47,7 +49,8 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         command.upgrade(config, "head")
         database = PostgresDatabase(dsn)
         now = datetime(2025, 5, 1, tzinfo=UTC)
-        thesis = fixture_thesis(thesis_id=uuid4())
+        # The stored scored record below belongs to version 1.0.0 of the same instrument.
+        thesis = replace(fixture_thesis(thesis_id=uuid4()), version="1.0.1")
         professional = replace(
             mvp_instrument_universe(now)[0],
             instrument_id=thesis.pit_instrument_id,
@@ -125,6 +128,28 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         self.assertEqual(store.publish_thesis(thesis), thesis.thesis_id)
         self.assertEqual(store.publish_analysis(analysis), analysis.analysis_id)
         self.assertEqual(store.publish_analysis(analysis), analysis.analysis_id)
+        stored = store.load_analysis(analysis.analysis_id)
+        self.assertFalse(stored.quality_score_withdrawn)
+        self.assertEqual(stored.quality_metrics, analysis.quality.metrics)
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "investment_analysis_not_found"):
+            store.load_analysis(uuid4())
+        # A row exactly as the scored engine wrote it stays readable, verified and withdrawn.
+        scored = SCORED_RECORDS["measured"]
+        store.publish_thesis(fixture_thesis())
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO investment_evidence (investment_evidence_id,thesis_id,occurred_at,payload,evidence_type,knowledge_cutoff,content_hash) "
+                "VALUES (%s,%s,%s,%s::jsonb,'ANALYSIS_PACKAGE_V2',%s,%s)",
+                (scored["analysis_id"], fixture_thesis().thesis_id, now, json.dumps(scored["payload"]), now,
+                 scored["content_hash"]),
+            )
+            cursor.execute(
+                "INSERT INTO investment_evidence_data_health_assessments (investment_evidence_id,assessment_id) VALUES (%s,%s)",
+                (scored["analysis_id"], HEALTH_ID),
+            )
+        withdrawn = store.load_analysis(UUID(scored["analysis_id"]))
+        self.assertTrue(withdrawn.quality_score_withdrawn)
+        self.assertEqual(withdrawn.content_hash, scored["content_hash"])
         self.assertEqual(store.publish_policy(policy), policy.policy_version_id)
         self.assertEqual(store.publish_rebalance_candidate(candidate), candidate.candidate_id)
         with self.assertRaisesRegex(
