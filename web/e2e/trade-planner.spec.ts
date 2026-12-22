@@ -73,6 +73,8 @@ test("plan a trade from typed numbers, with refusals, keyboard and themes", asyn
 
   for (const theme of ["dark", "light"]) {
     await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    // Buttons fade to the new theme's colors; contrast is judged on the settled ones.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);
     await page.setViewportSize({ width: 1440, height: 1000 });
