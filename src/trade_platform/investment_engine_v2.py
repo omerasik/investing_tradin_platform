@@ -74,6 +74,9 @@ QUALITY_RATIO_INPUTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("debt_to_revenue", ("total_debt", "revenue")),
 )
 
+# Records written before this marker existed name no instrument and no schema.
+ANALYSIS_SCHEMA_VERSION = "investment-analysis-v3"
+
 # Marks the valuation evidence that names its reason and its cash-flow period.
 VALUATION_EVIDENCE_SCHEMA_VERSION = "annual-cash-flow-valuation-v3"
 
@@ -397,6 +400,7 @@ class ThesisDriftEvidenceV2:
 @dataclass(frozen=True, slots=True)
 class InvestmentAnalysisPackageV2:
     thesis_id: UUID
+    pit_instrument_id: str
     thesis_content_hash: str
     as_of: datetime
     quality: CompanyQualityEvidenceV2
@@ -414,6 +418,7 @@ class InvestmentAnalysisPackageV2:
         _aware(self.as_of, "analysis_as_of")
         if (
             len(self.thesis_content_hash) != 64
+            or not self.pit_instrument_id.strip()
             or self.data_health_status not in {"HEALTHY", "BLOCKED"}
             or not self.data_health_assessment_ids
             or not self.limitations
@@ -427,6 +432,8 @@ class InvestmentAnalysisPackageV2:
 
     def payload(self) -> dict[str, object]:
         return {
+            "schema_version": ANALYSIS_SCHEMA_VERSION,
+            "pit_instrument_id": self.pit_instrument_id,
             "thesis_id": str(self.thesis_id),
             "thesis_content_hash": self.thesis_content_hash,
             "as_of": self.as_of,
@@ -455,6 +462,7 @@ class StoredInvestmentAnalysisV2:
 
     analysis_id: UUID
     thesis_id: UUID
+    pit_instrument_id: str | None
     as_of: datetime
     content_hash: str
     status: InvestmentReviewStatus
@@ -493,7 +501,9 @@ def restore_stored_analysis(
         if formula not in {QUALITY_FORMULA_VERSION, RETIRED_SCORED_QUALITY_FORMULA_VERSION}:
             raise InvestmentEngineV2Error("unknown_stored_quality_formula")
         withdrawn = formula == RETIRED_SCORED_QUALITY_FORMULA_VERSION
-        if ("score" in quality) != withdrawn:
+        if ("score" in quality) != withdrawn or payload.get("schema_version") != (
+            None if withdrawn else ANALYSIS_SCHEMA_VERSION
+        ):
             raise InvestmentEngineV2Error("stored_quality_schema_mismatch")
         metrics = []
         for item in quality["metrics"]:
@@ -519,6 +529,7 @@ def restore_stored_analysis(
         return StoredInvestmentAnalysisV2(
             analysis_id=analysis_id,
             thesis_id=UUID(payload["thesis_id"]),
+            pit_instrument_id=None if withdrawn else payload["pit_instrument_id"],
             as_of=as_of,
             content_hash=content_hash,
             status=InvestmentReviewStatus(payload["status"]),
@@ -726,6 +737,7 @@ class InvestmentResearchOrchestratorV2:
         status = InvestmentReviewStatus.BLOCKED if reasons else InvestmentReviewStatus.REVIEW_REQUIRED
         return InvestmentAnalysisPackageV2(
             thesis.thesis_id,
+            thesis.pit_instrument_id,
             thesis.content_hash(),
             as_of,
             quality,
@@ -949,12 +961,38 @@ def build_rebalance_candidate(
     current_weights: dict[str, Decimal],
     candidate_weights: dict[str, Decimal],
     analyses: tuple[InvestmentAnalysisPackageV2, ...],
+    portfolio_value: Decimal,
+    portfolio_currency: str,
 ) -> RebalanceCandidateV2:
+    """Check candidate weights against the policy and the evidence for each instrument.
+
+    ``portfolio_value`` is the total value, cash included, of the hashed holdings snapshot.
+    The policy has no maximum analysis age, and none is assumed: each analysis age and the
+    absence of that limit are recorded in the candidate's limitations, which are hashed
+    and persisted, for the reviewer to judge.
+    """
+    _aware(as_of, "rebalance_as_of")
+    if not portfolio_value.is_finite() or portfolio_value <= 0:
+        raise InvestmentEngineV2Error("invalid_portfolio_value")
+    if portfolio_currency != policy.base_currency:
+        raise InvestmentEngineV2Error("portfolio_currency_differs_from_policy")
+    if any(item.as_of > as_of for item in analyses):
+        raise InvestmentEngineV2Error("analysis_postdates_rebalance")
     if any(value < 0 for value in (*current_weights.values(), *candidate_weights.values())):
         raise InvestmentEngineV2Error("negative_investment_weight")
     reasons: list[str] = []
+    allocated = sum(candidate_weights.values(), Decimal("0"))
+    investment_value = portfolio_value * allocated
+    if investment_value > policy.maximum_investment_value:
+        reasons.append("maximum_investment_value_breached")
+    analysed = {item.pit_instrument_id for item in analyses}
+    reasons.extend(
+        f"analysis_missing:{name}"
+        for name, weight in sorted(candidate_weights.items())
+        if weight > 0 and name not in analysed
+    )
     maximum_allocated = Decimal("1") - policy.minimum_cash_weight
-    if sum(candidate_weights.values(), Decimal("0")) > maximum_allocated:
+    if allocated > maximum_allocated:
         reasons.append("minimum_cash_weight_breached")
     if any(value > policy.maximum_single_weight for value in candidate_weights.values()):
         reasons.append("maximum_single_weight_breached")
@@ -979,6 +1017,15 @@ def build_rebalance_candidate(
         turnover,
         status,
         tuple(reasons),
+        (
+            *FIXTURE_LIMITATIONS,
+            f"INVESTMENT_VALUE_EVALUATED:{_decimal(investment_value)}:{portfolio_currency}",
+            "POLICY_HAS_NO_MAXIMUM_ANALYSIS_AGE",
+            *(
+                f"ANALYSIS_AGE:{item.pit_instrument_id}:{item.analysis_id}:{as_of - item.as_of}"
+                for item in analyses
+            ),
+        ),
     )
 
 

@@ -285,6 +285,8 @@ class InvestmentEngineV2Tests(unittest.TestCase):
             current_weights={"US:XNAS:CYCLE203": Decimal("0.20")},
             candidate_weights={"US:XNAS:CYCLE203": Decimal("0.30")},
             analyses=(analysis,),
+            portfolio_value=Decimal("100000"),
+            portfolio_currency="USD",
         )
         self.assertEqual(candidate.status, InvestmentReviewStatus.REVIEW_REQUIRED)
         self.assertFalse(candidate.execution_authority)
@@ -295,6 +297,8 @@ class InvestmentEngineV2Tests(unittest.TestCase):
             current_weights={},
             candidate_weights={"US:XNAS:CYCLE203": Decimal("0.50")},
             analyses=(analysis,),
+            portfolio_value=Decimal("100000"),
+            portfolio_currency="USD",
         )
         self.assertEqual(blocked.status, InvestmentReviewStatus.BLOCKED)
         self.assertIn("maximum_single_weight_breached", blocked.reasons)
@@ -468,6 +472,53 @@ class InvestmentEngineV2Tests(unittest.TestCase):
                     analysis_id=UUID(record["analysis_id"]), content_hash=content_hash, payload=payload,
                 )
 
+    def rebalance(self, **changes: object):
+        arguments = {
+            "as_of": NOW,
+            "holdings_snapshot_hash": "a" * 64,
+            "current_weights": {},
+            "candidate_weights": {"US:XNAS:CYCLE203": Decimal("0.30")},
+            "analyses": (fixture_analysis(),),
+            "portfolio_value": Decimal("100000"),
+            "portfolio_currency": "USD",
+        }
+        policy = InvestmentPortfolioPolicyV2(
+            uuid5(NAMESPACE_URL, "cycle203:policy"), "1.0.0", "investment-cycle203", "USD",
+            Decimal("30000"), Decimal("0.40"), Decimal("0.10"), Decimal("1"), "investment-committee", NOW,
+        )
+        return build_rebalance_candidate(policy, **(arguments | changes))
+
+    def test_rebalance_enforces_the_maximum_investment_value(self) -> None:
+        self.assertEqual(self.rebalance().status, InvestmentReviewStatus.REVIEW_REQUIRED)
+        breached = self.rebalance(portfolio_value=Decimal("100000.01"))
+        self.assertEqual(breached.status, InvestmentReviewStatus.BLOCKED)
+        self.assertEqual(breached.reasons, ("maximum_investment_value_breached",))
+        self.assertIn("INVESTMENT_VALUE_EVALUATED:30000.003:USD", breached.limitations)
+        for changes, error in (
+            ({"portfolio_value": Decimal("0")}, "invalid_portfolio_value"),
+            ({"portfolio_value": Decimal("NaN")}, "invalid_portfolio_value"),
+            ({"portfolio_currency": "EUR"}, "portfolio_currency_differs_from_policy"),
+        ):
+            with self.subTest(error), self.assertRaisesRegex(InvestmentEngineV2Error, error):
+                self.rebalance(**changes)
+
+    def test_rebalance_requires_an_analysis_of_every_held_instrument(self) -> None:
+        weights = {"US:XNAS:CYCLE203": Decimal("0.10"), "US:XNAS:OTHER": Decimal("0.10")}
+        uncovered = self.rebalance(candidate_weights=weights)
+        self.assertEqual(uncovered.status, InvestmentReviewStatus.BLOCKED)
+        self.assertEqual(uncovered.reasons, ("analysis_missing:US:XNAS:OTHER",))
+        # Selling out of an instrument does not need a case for holding it.
+        exited = self.rebalance(candidate_weights=weights | {"US:XNAS:OTHER": Decimal("0")})
+        self.assertEqual(exited.status, InvestmentReviewStatus.REVIEW_REQUIRED)
+
+    def test_rebalance_shows_analysis_age_and_the_missing_policy_limit(self) -> None:
+        analysis = fixture_analysis()
+        candidate = self.rebalance(as_of=NOW + timedelta(days=90))
+        self.assertIn(f"ANALYSIS_AGE:US:XNAS:CYCLE203:{analysis.analysis_id}:90 days, 0:00:00", candidate.limitations)
+        self.assertIn("POLICY_HAS_NO_MAXIMUM_ANALYSIS_AGE", candidate.limitations)
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "analysis_postdates_rebalance"):
+            self.rebalance(as_of=NOW - timedelta(days=1))
+
     def test_policy_and_turnover_are_quantized_before_hashing(self) -> None:
         policy = InvestmentPortfolioPolicyV2(
             uuid5(NAMESPACE_URL, "cycle203:policy"), "1.0.0", "investment-cycle203", "USD",
@@ -479,6 +530,7 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         candidate = build_rebalance_candidate(
             policy, as_of=NOW, holdings_snapshot_hash="a" * 64, current_weights={},
             candidate_weights={"US:XNAS:CYCLE203": Decimal("1") / Decimal("7")}, analyses=(fixture_analysis(),),
+            portfolio_value=Decimal("100000"), portfolio_currency="USD",
         )
         self.assertEqual(candidate.turnover, Decimal("0.142857142857"))
         self.assertEqual(candidate.payload()["turnover"], "0.142857142857")

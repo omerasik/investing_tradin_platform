@@ -122,6 +122,8 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
             current_weights={thesis.pit_instrument_id: Decimal("0.20")},
             candidate_weights={thesis.pit_instrument_id: Decimal("0.30")},
             analyses=(analysis,),
+            portfolio_value=Decimal("100000"),
+            portfolio_currency="USD",
         )
         store = PostgresInvestmentEngineV2Store(database)
         self.assertEqual(store.publish_thesis(thesis), thesis.thesis_id)
