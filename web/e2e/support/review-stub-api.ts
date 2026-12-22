@@ -272,7 +272,7 @@ function screenerResponse(url: URL, mode: StubMode): { status: number; body: unk
     schema_version: "research-screener-v1", state: page.length ? "AVAILABLE" : "UNAVAILABLE", reason: page.length ? null : "NO_INSTRUMENT_MATCHES",
     as_of: url.searchParams.get("as_of") ?? fx.as_of, query: url.searchParams.get("query"), asset_class: asset, filters: url.searchParams.getAll("filter"),
     sort: url.searchParams.get("sort") ?? "symbol:asc", universe_size: universe, with_fundamentals: fx.rows.filter((r) => r.state === "AVAILABLE").length,
-    matched: rows.length, excluded_unavailable: excluded, page: { limit, offset, returned: page.length, has_more: offset + limit < rows.length },
+    matched: rows.length, excluded_unavailable: excluded, not_comparable: [], page: { limit, offset, returned: page.length, has_more: offset + limit < rows.length },
     metrics: fx.metrics, rows: page, limitations: ["NO_SCORE_RANKING_OR_BUY_SELL_SIGNAL_IS_PRODUCED", "RESEARCH_EVIDENCE_ONLY_NOT_EXECUTABLE_AUTHORITY"],
     content_hash: "a".repeat(64),
   };

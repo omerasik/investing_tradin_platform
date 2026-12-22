@@ -2,14 +2,15 @@ import React from "react";
 import Link from "next/link";
 import { Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 import { formatCompactAmount, formatMultiple, formatPercent } from "../../lib/format-decimal";
-import { classificationText, reasonText } from "../../lib/fundamentals-workspace";
+import { classificationText, fundamentalsHref, reasonText } from "../../lib/fundamentals-workspace";
 import {
   FILTER_OPERATORS, MAX_COMPARE, OPERATOR_SYMBOL, rowReasonText, screenerHref, toggleCompare,
   type ScreenerCell, type ScreenerMetricDef, type ScreenerQuery, type ScreenerRow, type ScreenerView,
 } from "../../lib/research-screener";
 import { WatchButton } from "./watch-button";
 
-const fundamentalsUrl = (id: string) => `/instruments/${encodeURIComponent(id)}/fundamentals`;
+// The workspace opens at the same as-of day as the screen, so both show the same point-in-time evidence.
+const fundamentalsUrl = (id: string, asOfDay: string | null) => fundamentalsHref(id, { basis: "annual", asOfDay });
 const TABLE_GROUPS = ["growth", "profitability", "valuation", "balance_sheet", "cash_flow"];
 
 function show(def: ScreenerMetricDef, cell: ScreenerCell): string | null {
@@ -94,10 +95,10 @@ function SortHead({ q, def }: { q: ScreenerQuery; def: ScreenerMetricDef }) {
   );
 }
 
-function RowIdentity({ row }: { row: ScreenerRow }) {
+function RowIdentity({ row, asOfDay }: { row: ScreenerRow; asOfDay: string | null }) {
   return (
     <>
-      <Link href={fundamentalsUrl(row.instrument_id)} className="table-link" data-testid={`open-${row.symbol}`} aria-label={`Open fundamentals for ${row.symbol}`}><strong>{row.symbol ?? row.instrument_id}</strong></Link>
+      <Link href={fundamentalsUrl(row.instrument_id, asOfDay)} className="table-link" data-testid={`open-${row.symbol}`} aria-label={`Open fundamentals for ${row.symbol}`}><strong>{row.symbol ?? row.instrument_id}</strong></Link>
       <div className="fw-sub">{row.asset_class}{row.synthetic_demo ? " · DEMO" : ""}</div>
     </>
   );
@@ -143,7 +144,7 @@ export function ScreenerTable({ q, view, watched }: { q: ScreenerQuery; view: Sc
             const full = !inCompare && q.compare.length >= MAX_COMPARE;
             return (
               <tr key={row.instrument_id} data-testid={`row-${row.symbol}`}>
-                <th scope="row"><RowIdentity row={row} /></th>
+                <th scope="row"><RowIdentity row={row} asOfDay={q.asOfDay} /></th>
                 <td className="text-center"><WatchButton instrumentId={row.instrument_id} symbol={row.symbol ?? row.instrument_id} watched={watched.has(row.instrument_id)} /></td>
                 <td>{row.state === "AVAILABLE"
                   ? (full ? <span className="fw-na" title={`At most ${MAX_COMPARE} instruments`}>Full</span>
@@ -176,7 +177,7 @@ export function ComparePanel({ q, view }: { q: ScreenerQuery; view: ScreenerView
               <th scope="col">Metric</th>
               {rows.map((r) => (
                 <th scope="col" key={r.instrument_id} className="text-right">
-                  <Link href={fundamentalsUrl(r.instrument_id)} className="table-link">{r.symbol}</Link>
+                  <Link href={fundamentalsUrl(r.instrument_id, q.asOfDay)} className="table-link">{r.symbol}</Link>{r.synthetic_demo ? <span className="fw-sub"> DEMO</span> : null}
                   <div className="fw-sub">{r.period ? `FY${r.period.fiscal_year} · ${r.period.period_end}` : r.state.replace(/_/g, " ").toLowerCase()}</div>
                   <Link href={screenerHref({ ...q, compare: q.compare.filter((x) => x !== r.instrument_id) })} className="fw-sub" aria-label={`Remove ${r.symbol} from comparison`}>remove</Link>
                 </th>
@@ -197,6 +198,10 @@ export function ComparePanel({ q, view }: { q: ScreenerQuery; view: ScreenerView
           <tbody>
             <tr><th scope="rowgroup" colSpan={rows.length + 1} className="sc-group">Evidence</th></tr>
             <tr><th scope="row">Data coverage</th>{rows.map((r) => <td key={r.instrument_id} className="num text-right">{r.state === "AVAILABLE" ? `${r.available_metric_count}/${r.metric_count} metrics` : "none"}</td>)}</tr>
+            <tr><th scope="row">Declared source</th>{rows.map((r) => <td key={r.instrument_id} className="text-right">{r.coverage ? classificationText(r.coverage.evidence_classification).label : "n/a"}</td>)}</tr>
+            <tr data-testid="cmp-price"><th scope="row">Valuation price</th>{rows.map((r) => <td key={r.instrument_id} className="text-right">{r.market?.state === "AVAILABLE"
+              ? <span title={`${r.market.source ? Object.values(r.market.source).join(" / ") : ""} · ${r.market.content_sha256 ?? ""}`}>{r.market.bar_open_at?.slice(0, 10) ?? r.market.observed_at?.slice(0, 10)} close · {r.market.currency}</span>
+              : <span className="fw-na" title={r.market?.reason ?? ""}>Unavailable</span>}</td>)}</tr>
             <tr><th scope="row">Providers</th>{rows.map((r) => <td key={r.instrument_id} className="text-right">{r.coverage?.providers.join(", ") || "n/a"}</td>)}</tr>
             <tr><th scope="row">Latest filing available</th>{rows.map((r) => <td key={r.instrument_id} className="text-right">{r.freshness?.latest_research_available_at?.slice(0, 10) ?? "n/a"}</td>)}</tr>
             <tr><th scope="row">Period age at as-of</th>{rows.map((r) => <td key={r.instrument_id} className="num text-right">{r.freshness ? `${r.freshness.period_age_days} d` : "n/a"}</td>)}</tr>
@@ -216,6 +221,11 @@ export function ScreenerSummary({ q, view }: { q: ScreenerQuery; view: ScreenerV
       <span><strong className="num">{view.matched}</strong> match{view.matched === 1 ? "" : "es"}</span>
       <span className="fw-sub">as of {view.as_of.slice(0, 10)} UTC · sort {view.sort}</span>
       <Chips q={q} view={view} />
+      {view.not_comparable.length ? (
+        <span role="status" className="fw-restated" data-testid="not-comparable">
+          Not compared (mixed or unstated currency): {view.not_comparable.map((id) => view.metrics.find((m) => m.metric_id === id)?.label ?? id).join(", ")}
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -160,6 +160,16 @@
     "period_end": "2025-12-31"
    },
    "instrument_id": "US:XNAS:FICT",
+   "market": {
+    "bar_open_at": null,
+    "content_sha256": null,
+    "currency": null,
+    "observed_at": null,
+    "price_basis": null,
+    "reason": "NO_VERIFIED_MARKET_EVIDENCE_WIRED_TO_THIS_VIEW",
+    "source": null,
+    "state": "UNAVAILABLE"
+   },
    "metric_count": 19,
    "metrics": {
     "current_ratio": {
@@ -386,6 +396,16 @@
     "period_end": "2025-12-31"
    },
    "instrument_id": "US:XNAS:ALPH",
+   "market": {
+    "bar_open_at": null,
+    "content_sha256": null,
+    "currency": null,
+    "observed_at": null,
+    "price_basis": null,
+    "reason": "NO_VERIFIED_MARKET_EVIDENCE_WIRED_TO_THIS_VIEW",
+    "source": null,
+    "state": "UNAVAILABLE"
+   },
    "metric_count": 19,
    "metrics": {
     "current_ratio": {
@@ -612,6 +632,16 @@
     "period_end": "2025-12-31"
    },
    "instrument_id": "US:XNAS:BETA",
+   "market": {
+    "bar_open_at": null,
+    "content_sha256": null,
+    "currency": null,
+    "observed_at": null,
+    "price_basis": null,
+    "reason": "NO_VERIFIED_MARKET_EVIDENCE_WIRED_TO_THIS_VIEW",
+    "source": null,
+    "state": "UNAVAILABLE"
+   },
    "metric_count": 19,
    "metrics": {
     "current_ratio": {
@@ -824,6 +854,7 @@
    "coverage": null,
    "freshness": null,
    "instrument_id": "US:XNAS:NOFIL",
+   "market": null,
    "metric_count": 19,
    "metrics": {
     "current_ratio": {
@@ -1049,6 +1080,7 @@
    "coverage": null,
    "freshness": null,
    "instrument_id": "US:ARCX:FIXETF",
+   "market": null,
    "metric_count": 19,
    "metrics": {
     "current_ratio": {

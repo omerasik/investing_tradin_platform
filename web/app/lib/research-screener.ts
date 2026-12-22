@@ -8,7 +8,7 @@
  */
 
 export type ScreenerCellState = "AVAILABLE" | "UNAVAILABLE";
-export type ScreenerRowState = "AVAILABLE" | "NOT_APPLICABLE" | "NO_ADMITTED_FILINGS" | "NO_ANNUAL_PERIOD";
+export type ScreenerRowState = "AVAILABLE" | "NOT_APPLICABLE" | "NO_ADMITTED_FILINGS" | "NO_ANNUAL_PERIOD" | "FUNDAMENTALS_UNAVAILABLE";
 
 export type ScreenerMetricDef = { metric_id: string; label: string; group: string; group_label: string; display: "percent" | "multiple" | "currency" | "currency_per_share" };
 export type ScreenerCell = { state: ScreenerCellState; value: string | null; unit: string | null; currency: string | null; reasons: string[]; origin: string | null; result_hash: string | null };
@@ -20,12 +20,13 @@ export type ScreenerRow = {
   available_metric_count: number; metric_count: number;
   coverage: { filing_count: number; fact_count: number; providers: string[]; source_classes: string[]; evidence_classification: string } | null;
   freshness: { period_end: string; period_age_days: number; latest_research_available_at: string | null; latest_ingested_at: string | null; as_of: string } | null;
+  market: { state: string | null; reason: string | null; currency: string | null; price_basis: string | null; bar_open_at: string | null; observed_at: string | null; source: Record<string, string> | null; content_sha256: string | null } | null;
   workspace_content_hash: string | null;
 };
 export type ScreenerView = {
   schema_version: "research-screener-v1"; state: "AVAILABLE" | "UNAVAILABLE"; reason: string | null; as_of: string;
   query: string | null; asset_class: string | null; filters: string[]; sort: string;
-  universe_size: number; with_fundamentals: number; matched: number; excluded_unavailable: Record<string, number>;
+  universe_size: number; with_fundamentals: number; matched: number; excluded_unavailable: Record<string, number>; not_comparable: string[];
   page: { limit: number; offset: number; returned: number; has_more: boolean };
   metrics: ScreenerMetricDef[]; rows: ScreenerRow[]; limitations: string[]; content_hash: string;
 };
@@ -105,6 +106,11 @@ export function screenerBackendQuery(q: ScreenerQuery, ids: string[] = []): stri
   return p.toString();
 }
 
+/** A comparison is an explicit id set: the search box and asset-class filter must not remove members. */
+export function compareQuery(q: ScreenerQuery): ScreenerQuery {
+  return { ...q, query: "", assetClass: "", filters: [], sort: "symbol:asc", offset: 0 };
+}
+
 /** Page URL carrying the UI state; the compare set and watchlist view survive filter changes. */
 export function screenerHref(q: Partial<ScreenerQuery>): string {
   const p = new URLSearchParams();
@@ -141,13 +147,13 @@ export function toggleWatch(ids: string[], id: string): string[] {
 }
 
 const rec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const STATES = new Set(["AVAILABLE", "NOT_APPLICABLE", "NO_ADMITTED_FILINGS", "NO_ANNUAL_PERIOD"]);
+const STATES = new Set(["AVAILABLE", "NOT_APPLICABLE", "NO_ADMITTED_FILINGS", "NO_ANNUAL_PERIOD", "FUNDAMENTALS_UNAVAILABLE"]);
 const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
 
 export function validateScreenerView(raw: unknown): { ok: true; view: ScreenerView } | { ok: false; reason: string } {
   if (!rec(raw) || raw.schema_version !== "research-screener-v1") return { ok: false, reason: "unexpected schema version" };
   if (raw.state !== "AVAILABLE" && raw.state !== "UNAVAILABLE") return { ok: false, reason: "invalid state" };
-  if (!Array.isArray(raw.rows) || !Array.isArray(raw.metrics) || !rec(raw.page)) return { ok: false, reason: "missing rows, metrics or page" };
+  if (!Array.isArray(raw.rows) || !Array.isArray(raw.metrics) || !Array.isArray(raw.not_comparable) || !rec(raw.page)) return { ok: false, reason: "missing rows, metrics or page" };
   if (typeof raw.content_hash !== "string" || raw.content_hash.length !== 64) return { ok: false, reason: "missing content hash" };
   for (const m of raw.metrics) if (!rec(m) || typeof m.metric_id !== "string" || typeof m.label !== "string") return { ok: false, reason: "invalid metric definition" };
   for (const row of raw.rows) {
@@ -167,6 +173,7 @@ export function rowReasonText(row: ScreenerRow): string {
     case "NOT_APPLICABLE": return "Company fundamentals apply to equities only.";
     case "NO_ADMITTED_FILINGS": return "No company filings are admitted at this as-of date.";
     case "NO_ANNUAL_PERIOD": return "No annual (10-K) period is visible at this as-of date.";
+    case "FUNDAMENTALS_UNAVAILABLE": return "Fundamentals could not be shown in full (read bound exceeded); nothing partial is used.";
     default: return "";
   }
 }

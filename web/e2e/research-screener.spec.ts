@@ -93,6 +93,14 @@ test("search, filter, sort, compare, watch and open fundamentals", async ({ page
   await expect(page).toHaveURL(/\/instruments\/US%3AXNAS%3AALPH\/fundamentals/);
 });
 
+test("the as-of day follows into the fundamentals workspace; search never drops a compared company", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/instruments/screener?as_of_day=2026-06-01&query=BETA&compare=US%3AXNAS%3AALPH");
+  await expect(page.getByTestId("compare-table").locator("thead th a.table-link")).toHaveText(["ALPH"]);
+  await expect(page.getByTestId("cmp-price")).toContainText("Unavailable");
+  await expect(page.getByTestId("open-BETA")).toHaveAttribute("href", /\/fundamentals\?.*as_of=2026-06-01/);
+});
+
 test("invalid input is refused visibly; a contract-breaking response is refused, not rendered", async ({ page }) => {
   await signIn(page);
   await page.goto("/instruments/screener?filter=bogus:gte:1&sort=score:desc&as_of_day=2026-02-30");

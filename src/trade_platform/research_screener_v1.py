@@ -9,6 +9,8 @@ A screener row is a *projection* of the fundamentals workspace payload
 * a filter compares only ``AVAILABLE`` values; every instrument it cannot evaluate is *excluded and counted*
   (never treated as passing, never as failing with a made-up value);
 * a sort puts unavailable values last in both directions;
+* monetary metrics are never compared across currencies: when the screened set holds more than one (or an
+  unstated) currency for a metric, its filter evaluates nothing and its sort is not applied, and both say so;
 * there is no score, rank, opportunity measure or buy/sell label, and no threshold that carries economic meaning
   (freshness is reported as an age in days, not judged);
 * ETFs and non-equity classes have no company fundamentals and are listed as ``NOT_APPLICABLE``.
@@ -129,6 +131,23 @@ def parse_sort_v1(text: str | None) -> ScreenerSortV1:
     return ScreenerSortV1(key, direction)
 
 
+_MONETARY: Final = frozenset(k for k, v in _DISPLAY.items() if v in ("currency", "currency_per_share"))
+
+
+def incomparable_metrics_v1(
+    rows: Sequence[Mapping[str, Any]], filters: Sequence[ScreenerFilterV1], sort: ScreenerSortV1,
+) -> list[str]:
+    """Monetary metrics a filter or sort names whose available values are not all in one stated currency."""
+    named = {f.metric_id for f in filters} | {sort.key}
+    refused: list[str] = []
+    for metric in sorted(named & _MONETARY):
+        currencies = {r["metrics"][metric]["currency"] for r in rows
+                      if r["metrics"][metric]["state"] == "AVAILABLE"}
+        if len(currencies) > 1 or None in currencies:
+            refused.append(metric)
+    return refused
+
+
 def _iso(value: datetime) -> str:
     return value.astimezone(UTC).isoformat()
 
@@ -154,8 +173,14 @@ def _unavailable_row(
         "metrics": {m: {"state": "UNAVAILABLE", "value": None, "unit": None, "currency": None,
                         "reasons": [reason], "origin": None, "result_hash": None} for m in sorted(_METRIC_IDS)},
         "available_metric_count": 0, "metric_count": len(_METRIC_IDS),
-        "coverage": None, "freshness": None, "workspace_content_hash": None,
+        "coverage": None, "freshness": None, "market": None, "workspace_content_hash": None,
     }
+
+
+def _market_provenance(market: Mapping[str, Any]) -> dict[str, Any]:
+    """Which price (if any) the valuation ratios used, as the workspace reports it."""
+    keys = ("state", "reason", "currency", "price_basis", "bar_open_at", "observed_at", "source", "content_sha256")
+    return {k: market.get(k) for k in keys}
 
 
 def screener_row_v1(view: Mapping[str, Any], *, as_of: datetime) -> dict[str, Any]:
@@ -169,7 +194,12 @@ def screener_row_v1(view: Mapping[str, Any], *, as_of: datetime) -> dict[str, An
     asset_class = view.get("asset_class")
     reason = str(view.get("reason") or "")
     if view.get("state") != "AVAILABLE":
-        state = "NOT_APPLICABLE" if asset_class != "EQUITY" else "NO_ADMITTED_FILINGS"
+        if asset_class != "EQUITY":
+            state = "NOT_APPLICABLE"
+        elif reason == "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF":
+            state = "NO_ADMITTED_FILINGS"
+        else:  # e.g. a read bound was exceeded: filings exist, so never claim there are none
+            state = "FUNDAMENTALS_UNAVAILABLE"
         return _unavailable_row(**base, state=state, reason=reason or "FUNDAMENTALS_UNAVAILABLE")
     annual = (view.get("periods") or {}).get("annual") or []
     if not annual:
@@ -205,7 +235,8 @@ def screener_row_v1(view: Mapping[str, Any], *, as_of: datetime) -> dict[str, An
             "providers": coverage.get("providers", []), "source_classes": coverage.get("source_classes", []),
             "evidence_classification": view.get("evidence_classification"),
         },
-        "freshness": freshness, "workspace_content_hash": view.get("content_hash"),
+        "freshness": freshness, "market": _market_provenance(view.get("market") or {}),
+        "workspace_content_hash": view.get("content_hash"),
     }
 
 
@@ -218,21 +249,23 @@ def apply_screen_v1(
     rows: Sequence[Mapping[str, Any]], filters: Sequence[ScreenerFilterV1], sort: ScreenerSortV1,
 ) -> tuple[list[Mapping[str, Any]], dict[str, int]]:
     """Filter then sort. Returns the matching rows and, per filter, how many rows could not be evaluated."""
+    refused = set(incomparable_metrics_v1(rows, filters, sort))
     excluded = {f.text: 0 for f in filters}
     kept: list[Mapping[str, Any]] = []
     for row in rows:
         ok = True
-        for f in filters:
+        for f in filters:  # every filter is evaluated, so the counts do not depend on filter order
             cell = row["metrics"].get(f.metric_id)
-            if cell is None or cell["state"] != "AVAILABLE" or cell["value"] is None:
+            if (f.metric_id in refused or cell is None or cell["state"] != "AVAILABLE"
+                    or cell["value"] is None):
                 excluded[f.text] += 1
                 ok = False
-                break
-            if not _passes(Decimal(cell["value"]), f):
+            elif not _passes(Decimal(cell["value"]), f):
                 ok = False
-                break
         if ok:
             kept.append(row)
+    if sort.key in refused:
+        sort = ScreenerSortV1("symbol", "asc")
     if sort.key == "symbol":
         kept.sort(key=lambda r: (r["symbol"] or "", r["instrument_id"]), reverse=sort.direction == "desc")
         return kept, excluded
@@ -258,6 +291,7 @@ def build_screener_page_v1(
         "universe_size": universe_size,
         "with_fundamentals": sum(r["state"] == "AVAILABLE" for r in rows),
         "matched": len(matched), "excluded_unavailable": excluded,
+        "not_comparable": incomparable_metrics_v1(rows, filters, sort),
         "page": {"limit": limit, "offset": offset, "returned": len(page), "has_more": offset + limit < len(matched)},
         "metrics": metric_catalogue_v1(), "rows": page,
         "limitations": [
@@ -276,7 +310,7 @@ def screener_unavailable_v1(*, as_of: datetime, reason: str) -> dict[str, Any]:
     body: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION, "state": "UNAVAILABLE", "reason": reason, "as_of": _iso(as_of),
         "query": None, "asset_class": None, "filters": [], "sort": "symbol:asc", "universe_size": 0,
-        "with_fundamentals": 0, "matched": 0, "excluded_unavailable": {},
+        "with_fundamentals": 0, "matched": 0, "excluded_unavailable": {}, "not_comparable": [],
         "page": {"limit": 0, "offset": 0, "returned": 0, "has_more": False},
         "metrics": metric_catalogue_v1(), "rows": [], "limitations": [],
     }

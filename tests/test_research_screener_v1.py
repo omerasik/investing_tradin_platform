@@ -17,6 +17,7 @@ from trade_platform.research_screener_v1 import (
     ScreenerSortV1,
     apply_screen_v1,
     build_screener_page_v1,
+    incomparable_metrics_v1,
     metric_catalogue_v1,
     parse_filter_v1,
     parse_filters_v1,
@@ -83,6 +84,12 @@ class ScreenerRowTests(unittest.TestCase):
             self.assertEqual(row["available_metric_count"], 0)
             self.assertTrue(all(c["value"] is None and c["state"] == "UNAVAILABLE" for c in row["metrics"].values()))
 
+    def test_a_read_bound_refusal_is_not_reported_as_no_filings(self) -> None:
+        row = screener_row_v1(fundamentals_unavailable_view_v1(
+            instrument_id=INSTR, symbol="E", asset_class="EQUITY", as_of=AS_OF,
+            reason="FACT_VOLUME_EXCEEDS_READ_BOUND"), as_of=AS_OF)
+        self.assertEqual((row["state"], row["reason"]), ("FUNDAMENTALS_UNAVAILABLE", "FACT_VOLUME_EXCEEDS_READ_BOUND"))
+
     def test_naive_as_of_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             screener_row_v1(build(full_year(END25, AVAIL25, scale=1, fid="F")), as_of=AS_OF.replace(tzinfo=None))
@@ -105,6 +112,32 @@ class ScreenAndSortTests(unittest.TestCase):
         self.assertEqual(excluded, {"gross_margin:gte:0": 1})
         kept, _ = apply_screen_v1(self.rows, parse_filters_v1(["gross_margin:lt:0.5"]), parse_sort_v1("symbol"))
         self.assertEqual([r["symbol"] for r in kept], ["AAA", "DDD"])
+
+    def test_unevaluable_counts_do_not_depend_on_filter_order(self) -> None:
+        texts = ["gross_margin:gt:0.5", "net_margin:gte:0"]  # AAA fails the first, BBB cannot answer the second
+        _, forward = apply_screen_v1(self.rows, parse_filters_v1(texts), parse_sort_v1("symbol"))
+        _, backward = apply_screen_v1(self.rows, parse_filters_v1(texts[::-1]), parse_sort_v1("symbol"))
+        self.assertEqual(forward, backward)
+        self.assertEqual(forward, {"gross_margin:gt:0.5": 1, "net_margin:gte:0": 1})
+
+    def test_money_is_never_compared_across_currencies(self) -> None:
+        def money(row, value, currency):
+            out = _with(row, row["instrument_id"], row["symbol"], free_cash_flow=value)
+            out["metrics"]["free_cash_flow"]["currency"] = currency
+            return out
+
+        for other in ("EUR", None):
+            rows = [money(self.rows[0], "10", "USD"), money(self.rows[1], "900", other)]
+            f = parse_filters_v1(["free_cash_flow:gt:1"])
+            sort = parse_sort_v1("free_cash_flow:desc")
+            kept, excluded = apply_screen_v1(rows, f, sort)
+            self.assertEqual((kept, excluded), ([], {"free_cash_flow:gt:1": 2}))
+            kept, _ = apply_screen_v1(rows, (), sort)
+            self.assertEqual([r["symbol"] for r in kept], ["AAA", "BBB"])  # not ranked by amount
+            self.assertEqual(incomparable_metrics_v1(rows, f, sort), ["free_cash_flow"])
+        same = [money(self.rows[0], "10", "USD"), money(self.rows[1], "900", "USD")]
+        kept, _ = apply_screen_v1(same, (), parse_sort_v1("free_cash_flow:desc"))
+        self.assertEqual([r["symbol"] for r in kept], ["BBB", "AAA"])
 
     def test_multiple_filters_are_conjunctive(self) -> None:
         f = parse_filters_v1(["gross_margin:gt:0.3", "net_margin:gte:0.1"])

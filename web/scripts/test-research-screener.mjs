@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  MAX_COMPARE, MAX_WATCHLIST, parseScreenerQuery, parseWatchlist, screenerBackendQuery, screenerHref, serializeWatchlist,
+  MAX_COMPARE, MAX_WATCHLIST, compareQuery, parseScreenerQuery, parseWatchlist, screenerBackendQuery, screenerHref, serializeWatchlist,
   toggleCompare, toggleWatch, validateScreenerView, validFilter,
 } from "../app/lib/research-screener.ts";
 
@@ -35,6 +35,13 @@ assert.equal(new URLSearchParams(screenerBackendQuery({ ...q, offset: 25 })).get
 assert.equal(screenerHref({}), "/instruments/screener");
 assert.equal(screenerHref({ filters: ["gross_margin:gte:0.3"], compare: ["a", "b"], view: "watchlist" }), "/instruments/screener?filter=gross_margin%3Agte%3A0.3&compare=a%2Cb&view=watchlist");
 
+// the comparison is an explicit id set: search and asset class never drop members; as_of is kept
+const cq = new URLSearchParams(screenerBackendQuery(compareQuery({ ...q, query: "zz", assetClass: "ETF", asOfDay: "2026-06-01" }), ["a", "b"]));
+assert.equal(cq.get("query"), null);
+assert.equal(cq.get("asset_class"), null);
+assert.deepEqual(cq.getAll("filter"), []);
+assert.equal(cq.get("as_of"), "2026-06-01T23:59:59Z");
+
 // compare and watch list are bounded sets
 let c = [];
 for (const id of ["a", "b", "c", "d", "e", "f"]) c = toggleCompare(c, id);
@@ -54,7 +61,7 @@ assert.deepEqual(parseWatchlist(encodeURIComponent("ok|<script>|also:ok")), ["ok
 const cell = (over = {}) => ({ state: "AVAILABLE", value: "0.4", unit: "ratio", currency: null, reasons: [], origin: "CALCULATED", result_hash: "h", ...over });
 const view = (metrics) => ({
   schema_version: "research-screener-v1", state: "AVAILABLE", content_hash: "a".repeat(64), metrics: [{ metric_id: "gross_margin", label: "Gross margin" }],
-  page: { limit: 25, offset: 0, returned: 1, has_more: false }, rows: [{ instrument_id: "I", state: "AVAILABLE", metrics }],
+  not_comparable: [], page: { limit: 25, offset: 0, returned: 1, has_more: false }, rows: [{ instrument_id: "I", state: "AVAILABLE", metrics }],
 });
 assert.equal(validateScreenerView(view({ gross_margin: cell() })).ok, true);
 assert.equal(validateScreenerView(view({ gross_margin: cell({ state: "UNAVAILABLE", value: null }) })).ok, true);

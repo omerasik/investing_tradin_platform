@@ -3,10 +3,11 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { getWorkspaceContext } from "../../../lib/data-access";
 import { getScreener } from "../../../lib/research-screener-data";
-import { WATCHLIST_COOKIE, parseScreenerQuery, parseWatchlist, screenerHref, validFilter, type ScreenerQuery } from "../../../lib/research-screener";
+import { WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, parseWatchlist, screenerHref, validFilter, type ScreenerQuery } from "../../../lib/research-screener";
 import { RATIO_LABELS, GROUP_LABELS } from "../../../lib/fundamentals-workspace";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { Panel, StateNotice } from "../../../components/ui/panel";
+import { DemoEvidenceBanner } from "../../../components/demo-evidence-banner";
 import { EvidenceProblem } from "../../../components/trade-explorer/explorer-parts";
 import { ComparePanel, ScreenerControls, ScreenerLimitations, ScreenerSummary, ScreenerTable } from "../../../components/screener/screener-workspace";
 
@@ -38,7 +39,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
 
   const main = watchView && watchedIds.length === 0 ? null : await getScreener(ctx, q, watchView ? watchedIds : []);
   const view = main?.state === "AVAILABLE" ? main.value : undefined;
-  const compareResult = q.compare.length ? await getScreener(ctx, { ...q, filters: [], sort: "symbol:asc", offset: 0 }, q.compare) : null;
+  const compareResult = q.compare.length ? await getScreener(ctx, compareQuery(q), q.compare) : null;
   const compareView = compareResult?.state === "AVAILABLE" ? compareResult.value : undefined;
   const metrics = (view ?? compareView)?.metrics ?? [...KNOWN_METRICS].map((id) => ({ metric_id: id, label: RATIO_LABELS[id] ?? id, group: "", group_label: GROUP_LABELS[""] ?? "", display: "multiple" as const }));
 
@@ -50,6 +51,8 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         status={view ? view.state : main ? main.state : "UNAVAILABLE"}
         asOf={ctx.evidenceTime}
       />
+      {[...(view?.rows ?? []), ...(compareView?.rows ?? [])].some((r) => r.synthetic_demo)
+        ? <DemoEvidenceBanner message="Rows marked DEMO are synthetic instruments; any figures are fixtures, not company data." /> : null}
       <nav className="fw-toggle" aria-label="Universe or local watch list">
         <Link href={screenerHref({ ...q, view: "universe", offset: 0 })} aria-current={!watchView} data-testid="tab-universe">Universe</Link>
         <Link href={screenerHref({ ...q, view: "watchlist", offset: 0 })} aria-current={watchView} data-testid="tab-watchlist">Watch list ({watchedIds.length})</Link>

@@ -144,6 +144,12 @@ class ScreenerPostgresTests(unittest.TestCase):
         self.assertEqual(row["period"]["period_end"], "2024-12-31")
         self.assertEqual(row["metrics"]["revenue_growth_yoy"]["value"], None)  # needs the later, invisible period
 
+    def test_an_instrument_registered_after_as_of_is_not_in_the_universe(self) -> None:
+        before_registration = datetime(2019, 12, 31, tzinfo=UTC)
+        self.assertEqual(self.queries.screener(as_of=before_registration, query="RS").rows, [])
+        self.assertEqual(self.queries.screener(
+            as_of=before_registration, instrument_ids=(self.high.instrument_id,)).rows, [])
+
     def test_comparison_set_and_bounded_universe(self) -> None:
         view = self._screen(instrument_ids=(self.high.instrument_id, self.low.instrument_id))
         self.assertEqual(sorted(r["symbol"] for r in view.rows), ["RSHI", "RSLO"])
@@ -167,6 +173,9 @@ class ScreenerPostgresTests(unittest.TestCase):
                        {"as_of": "2026-06-01T00:00:00"}, {"asset_class": "CRYPTO"}, {"limit": 0}):
             self.assertEqual(client.get(path, params=params, headers=headers).status_code, 422, params)
         self.assertEqual(client.post(path, headers=headers).status_code, 405)
+        self.assertEqual(client.get(path, headers={"Authorization": "Bearer wrong"}).status_code, 401)
+        for params in ({"instrument_id": ["x"] * 26}, {"filter": ["gross_margin:gte:0"] * 7}):
+            self.assertEqual(client.get(path, params=params, headers=headers).status_code, 422, params)
 
 
 if __name__ == "__main__":

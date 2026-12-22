@@ -290,6 +290,7 @@ class ScreenerView(BaseModel):
     with_fundamentals: int
     matched: int
     excluded_unavailable: dict[str, int] = {}
+    not_comparable: list[str] = []
     page: PageInfo
     metrics: list[dict[str, str]] = []
     rows: list[dict[str, Any]] = []
@@ -2198,12 +2199,12 @@ class PostgresOperatorDashboardQueries:
             classes = [asset_class] if asset_class else list(SCREENER_ASSET_CLASSES)
             cursor.execute(
                 "SELECT p.instrument_id FROM professional_instruments p "
-                "WHERE p.asset_class=ANY(%s) "
+                "WHERE p.asset_class=ANY(%s) AND p.registered_at<=%s "
                 "AND (CAST(%s AS text) IS NULL OR p.canonical_symbol ILIKE %s OR p.instrument_id ILIKE %s) "
                 "AND (cardinality(%s::text[])=0 OR p.instrument_id=ANY(%s)) "
                 "AND ((CAST(%s AS text) IS NOT NULL OR cardinality(%s::text[])>0) OR NOT STARTS_WITH(p.instrument_id, %s)) "
                 "ORDER BY p.canonical_symbol,p.instrument_id LIMIT %s",
-                (classes, search, search, search, list(instrument_ids), list(instrument_ids), search,
+                (classes, as_of, search, search, search, list(instrument_ids), list(instrument_ids), search,
                  list(instrument_ids), RESERVED_TEST_FIXTURE_PREFIX, MAX_UNIVERSE + 1),
             )
             ids = [str(row[0]) for row in cursor.fetchall()]
