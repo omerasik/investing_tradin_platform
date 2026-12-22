@@ -2,12 +2,23 @@ import hashlib
 import json
 import os
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from tests.test_quant_validation import legacy_bootstrap_payload
-from trade_platform.quant_validation import evaluate_bootstrap
+from trade_platform.quant_validation import (
+    ParameterResult,
+    evaluate_bootstrap,
+    evaluate_capacity,
+    evaluate_latency_sensitivity,
+    evaluate_monte_carlo_trade_sequence,
+    evaluate_multiple_testing,
+    evaluate_parameter_stability,
+    evaluate_slippage_sensitivity,
+    evaluate_stress,
+)
+from trade_platform.research import CostModel
 
 
 @unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "POSTGRES_TEST_DSN not configured")
@@ -52,6 +63,41 @@ class QuantValidationPostgresTests(unittest.TestCase):
             artifact_id = self.store.append(evidence)
             self.assertEqual(self.store.append(evidence), artifact_id)
             self.assertEqual(self.store.get(artifact_id)["periods_per_year"], periods)
+
+    def test_every_calculated_evidence_type_is_storable(self) -> None:
+        import psycopg
+
+        ids = {"strategy_version": self.strategy, "dataset_version": self.dataset}
+        zero, one = Decimal("0"), Decimal("1")
+        closes, signals = (Decimal("100"), Decimal("101"), Decimal("102")), (one, one, one)
+        times = tuple(datetime(2025, 1, 1, tzinfo=UTC) + timedelta(days=day) for day in range(3))
+        costs = CostModel()
+        grid = tuple(ParameterResult((("n", str(value)),), Decimal("0.1"), None) for value in (1, 2))
+        evidence = {
+            "capacity": evaluate_capacity(
+                **ids, instrument_or_universe="X", closes=closes, signals=signals, base_costs=costs, capital_levels=(one,),
+                average_daily_volume=Decimal("1000"), order_participation_limit=Decimal("0.1"), spread_assumption=zero,
+                spread_deterioration_assumption=zero, impact_coefficient=zero, market_impact_model_version="m1", liquidity_assumptions="fixture",
+            ),
+            "slippage": evaluate_slippage_sensitivity(**ids, cost_model_version="c1", closes=closes, signals=signals, costs=costs, minimum_economic_return=zero),
+            "latency": evaluate_latency_sensitivity(
+                **ids, closes=closes, signals=signals, timestamps=times, costs=costs, data_frequency=timedelta(days=1),
+                latency_levels=(timedelta(0),), maximum_return_degradation=one,
+            ),
+            "bootstrap": evaluate_bootstrap(**ids, period_returns=(Decimal("0.01"),), seed=1, resamples=2),
+            "monte_carlo": evaluate_monte_carlo_trade_sequence(**ids, trade_returns=(Decimal("0.01"),), seed=1, simulations=2, ruin_threshold=Decimal("0.5")),
+            "stress": evaluate_stress(**ids, closes=closes, signals=signals, costs=costs, scenarios=(("s", Decimal("-0.1"), one),), minimum_return=-one),
+            "parameter_stability": evaluate_parameter_stability(**ids, results=grid, selected_parameters=grid[0].parameters, minimum_stability=Decimal("0.5")),
+            "multiple_testing": evaluate_multiple_testing(
+                **ids, p_values={"a": Decimal("0.01")}, observed_sharpe=one, holdout_passed=True, rejected_experiments=(), selected_experiments=("a",),
+                parameter_combinations_tested=1, datasets_or_universes_tested=1, feature_combinations_tested=1, oos_results=(True,),
+            ),
+        }
+        stored = {name: self.store.append(item) for name, item in evidence.items()}
+        with psycopg.connect(self.dsn) as connection, connection.cursor() as cursor:
+            for name, artifact_id in stored.items():
+                cursor.execute("SELECT artifact_type FROM quant_validation_artifacts WHERE quant_artifact_id=%s", (artifact_id,))
+                self.assertEqual(cursor.fetchone(), (name,))
 
     def test_a_record_stored_before_v2_still_verifies(self) -> None:
         import psycopg

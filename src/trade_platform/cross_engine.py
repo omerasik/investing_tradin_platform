@@ -666,7 +666,7 @@ def run_independent_bar_backtest(
 def reconcile_independent_bar_engine(
     vector_result: BacktestResult, closes: tuple[Decimal, ...], signals: tuple[Decimal, ...], *,
     fixed_per_turnover: Decimal, percentage_per_turnover: Decimal, spread_fraction_per_turnover: Decimal,
-    tolerance: Decimal = Decimal("0.00000001"),
+    tolerance: Decimal,
 ) -> IndependentBarEngineReport:
     independent_equity, independent_turnover = run_independent_bar_backtest(
         closes, signals, fixed_per_turnover=fixed_per_turnover,
