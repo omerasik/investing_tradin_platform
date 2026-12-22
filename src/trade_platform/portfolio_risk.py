@@ -1,4 +1,9 @@
-"""Portfolio-level deterministic risk metrics and generalized stress scenarios."""
+"""Portfolio-level deterministic risk metrics and generalized stress scenarios.
+
+A limit is only evaluated on inputs that exist. A non-zero exposure with no shock in a scenario, no value for
+a limited group, no loading for a limited factor, or no beta/duration under such a limit is a blocking reason,
+never an implicit zero. "Not affected" must be stated: an explicit zero shock, loading, beta or duration.
+"""
 
 from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, Decimal
@@ -15,8 +20,8 @@ class PortfolioExposure:
     broker: str = ""
     exchange: str = ""
     correlation_cluster: str = ""
-    beta: Decimal = Decimal("0")
-    duration: Decimal = Decimal("0")
+    beta: Decimal | None = None
+    duration: Decimal | None = None
     factors: dict[str, Decimal] = field(default_factory=dict)
 
 
@@ -72,13 +77,34 @@ class HistoricalRiskResult:
     cvar_loss: Decimal
 
 
+# "UNAVAILABLE" is what portfolio construction records for a sleeve without that group.
+_UNCLASSIFIED = frozenset({"", "UNAVAILABLE"})
+
+
 def gross_and_net(exposures: list[PortfolioExposure]) -> tuple[Decimal, Decimal]:
     return sum((abs(item.notional) for item in exposures), Decimal("0")), sum((item.notional for item in exposures), Decimal("0"))
 
 
-def stress(exposures: list[PortfolioExposure], scenario: StressScenario) -> StressResult:
-    contributions = {item.instrument_id: item.notional * scenario.shocks.get(item.instrument_id, scenario.shocks.get(item.asset_class, Decimal("0"))) for item in exposures}
+def uncovered_exposures(exposures: list[PortfolioExposure], scenario: StressScenario) -> tuple[str, ...]:
+    """Non-zero exposures the scenario shocks neither by instrument nor by asset class."""
+    return tuple(dict.fromkeys(item.instrument_id for item in exposures if item.notional != 0 and item.instrument_id not in scenario.shocks and item.asset_class not in scenario.shocks))
+
+
+def _covered_stress(exposures: list[PortfolioExposure], scenario: StressScenario) -> StressResult:
+    """Loss over the covered exposures only; an uncovered one is absent from ``contributions``."""
+    contributions: dict[str, Decimal] = {}
+    for item in exposures:
+        shock = scenario.shocks.get(item.instrument_id, scenario.shocks.get(item.asset_class))
+        if shock is not None:
+            # Several exposures may share an instrument (two strategies, one symbol): they add up.
+            contributions[item.instrument_id] = contributions.get(item.instrument_id, Decimal("0")) + item.notional * shock
     return StressResult(scenario.name, sum(contributions.values(), Decimal("0")), contributions)
+
+
+def stress(exposures: list[PortfolioExposure], scenario: StressScenario) -> StressResult:
+    if uncovered_exposures(exposures, scenario):
+        raise ValueError("stress_scenario_incomplete_coverage")
+    return _covered_stress(exposures, scenario)
 
 
 def concentration_breaches(exposures: list[PortfolioExposure], equity: Decimal, maximum_single_weight: Decimal) -> tuple[str, ...]:
@@ -109,7 +135,30 @@ def factor_exposures(exposures: list[PortfolioExposure]) -> dict[str, Decimal]:
 def weighted_exposure(exposures: list[PortfolioExposure], field_name: str) -> Decimal:
     if field_name not in {"beta", "duration"}:
         raise ValueError("unsupported_weighted_exposure")
-    return sum((item.notional * getattr(item, field_name) for item in exposures), Decimal("0"))
+    total = Decimal("0")
+    for item in exposures:
+        value = getattr(item, field_name)
+        if value is None:
+            if item.notional != 0:
+                raise ValueError(f"missing_{field_name}")
+            continue
+        total += item.notional * value
+    return total
+
+
+def _missing_inputs(exposures: list[PortfolioExposure], policy: PortfolioRiskPolicy) -> tuple[str, ...]:
+    """Blocking reasons for configured limits that some non-zero exposure cannot be measured against."""
+    held = [item for item in exposures if item.notional != 0]
+    reasons: list[str] = []
+    for group in dict.fromkeys(key.partition(":")[0] for key in policy.maximum_group_notionals):
+        reasons.extend(f"group_exposure_unclassified:{group}:{item.instrument_id}" for item in held if getattr(item, group) in _UNCLASSIFIED)
+    for factor in policy.maximum_factor_notionals:
+        reasons.extend(f"missing_factor_loading:{factor}:{item.instrument_id}" for item in held if factor not in item.factors)
+    if policy.maximum_beta_notional is not None:
+        reasons.extend(f"missing_beta:{item.instrument_id}" for item in held if item.beta is None)
+    if policy.maximum_duration_notional is not None:
+        reasons.extend(f"missing_duration:{item.instrument_id}" for item in held if item.duration is None)
+    return tuple(reasons)
 
 
 def maximum_drawdown_loss(period_returns: list[Decimal]) -> Decimal:
@@ -150,7 +199,7 @@ def evaluate_portfolio(exposures: list[PortfolioExposure], equity: Decimal, scen
     if not selected_scenarios or any(not scenario.name.strip() for scenario in selected_scenarios) or len({scenario.name for scenario in selected_scenarios}) != len(selected_scenarios):
         raise ValueError("invalid_stress_scenarios")
     gross, net = gross_and_net(exposures)
-    stress_results = tuple(stress(exposures, scenario) for scenario in selected_scenarios)
+    stress_results = tuple(_covered_stress(exposures, scenario) for scenario in selected_scenarios)
     worst_stress_loss = min(result.loss for result in stress_results)
     reasons: list[str] = []
     if gross > policy.maximum_gross_notional:
@@ -169,10 +218,14 @@ def evaluate_portfolio(exposures: list[PortfolioExposure], equity: Decimal, scen
             raise ValueError("invalid_factor_exposure_limit")
         if abs(factor_exposures(exposures).get(factor, Decimal("0"))) > limit:
             reasons.append(f"factor_exposure_limit:{factor}")
-    if policy.maximum_beta_notional is not None and abs(weighted_exposure(exposures, "beta")) > policy.maximum_beta_notional:
+    missing_inputs = _missing_inputs(exposures, policy)
+    reasons.extend(missing_inputs)
+    if policy.maximum_beta_notional is not None and not any(reason.startswith("missing_beta:") for reason in missing_inputs) and abs(weighted_exposure(exposures, "beta")) > policy.maximum_beta_notional:
         reasons.append("beta_exposure_limit")
-    if policy.maximum_duration_notional is not None and abs(weighted_exposure(exposures, "duration")) > policy.maximum_duration_notional:
+    if policy.maximum_duration_notional is not None and not any(reason.startswith("missing_duration:") for reason in missing_inputs) and abs(weighted_exposure(exposures, "duration")) > policy.maximum_duration_notional:
         reasons.append("duration_exposure_limit")
+    for scenario in selected_scenarios:
+        reasons.extend(f"stress_scenario_uncovered:{scenario.name}:{instrument}" for instrument in uncovered_exposures(exposures, scenario))
     for result in stress_results:
         if result.loss < -policy.maximum_scenario_loss:
             reasons.append(f"scenario_loss_limit:{result.scenario}")

@@ -86,3 +86,40 @@ class EventDrivenBacktesterTests(unittest.TestCase):
         self.assertEqual((result.positions[0].quantity, result.positions[0].average_cost, result.cash.amount), (Decimal("20"), Decimal("50"), Decimal("20")))
         with self.assertRaisesRegex(EventBacktestValidationError, "future_corporate_action"):
             engine.apply_corporate_actions([CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, T0, action_time + timedelta(days=1), T0, "fixture", "future", ratio=Decimal("2"))], as_of=action_time)
+
+    def test_orders_filled_by_one_event_share_its_participation_cap(self) -> None:
+        engine = EventDrivenBacktester(ExecutionAssumptions(maximum_participation=Decimal("0.1")))
+        for _ in range(3):
+            engine.submit(create_order("US:NYSE:SPY", OrderSide.BUY, SimulatedOrderType.MARKET, Decimal("6"), T0))
+        self.assertEqual([fill.quantity for fill in engine.process(event(1))], [Decimal("6"), Decimal("4")])
+        self.assertEqual(engine.process(event(1)), ())  # the same event offers no fresh volume
+        self.assertEqual([fill.quantity for fill in engine.process(event(2))], [Decimal("2"), Decimal("6")])
+
+    def test_a_limit_order_never_fills_through_its_limit_after_impact(self) -> None:
+        assumptions = ExecutionAssumptions(maximum_participation=Decimal("1"), impact_coefficient=Decimal("0.1"))
+        for side, at_touch, inside in ((OrderSide.BUY, "101", "104.03"), (OrderSide.SELL, "100", "97")):
+            engine = EventDrivenBacktester(assumptions)
+            engine.submit(create_order("US:NYSE:SPY", side, SimulatedOrderType.LIMIT, Decimal("50"), T0, limit_price=Decimal(at_touch)))
+            self.assertEqual(engine.process(event(1)), ())
+            engine = EventDrivenBacktester(assumptions)
+            engine.submit(create_order("US:NYSE:SPY", side, SimulatedOrderType.LIMIT, Decimal("50"), T0, limit_price=Decimal(inside)))
+            (fill,) = engine.process(event(1))
+            # 3 % of headroom at coefficient 0.1 is (0.03 / 0.1)^2 = 9 % of the event volume.
+            self.assertAlmostEqual(fill.quantity, Decimal("9"), places=20)
+            self.assertAlmostEqual(fill.price, Decimal(inside), places=20)
+            self.assertTrue(fill.price <= Decimal(inside) if side is OrderSide.BUY else fill.price >= Decimal(inside))
+
+    def test_a_stop_is_triggered_only_by_its_own_open_session_quote(self) -> None:
+        engine = EventDrivenBacktester(ExecutionAssumptions(maximum_participation=Decimal("1")))
+        engine.submit(create_order("US:NYSE:SPY", OrderSide.SELL, SimulatedOrderType.STOP, Decimal("1"), T0, stop_price=Decimal("90")))
+        engine.process(MarketEvent("CRYPTO:ETHUSDT", T0 + timedelta(seconds=1), Decimal("5"), Decimal("6"), Decimal("100")))
+        engine.process(event(2, bid="80", ask="81", open=False))
+        self.assertFalse(engine.result().orders[0].triggered)
+        self.assertEqual(engine.process(event(3)), ())
+        self.assertEqual(len(engine.process(event(4, bid="90", ask="91"))), 1)
+
+    def test_an_impact_that_would_price_a_sale_at_or_below_zero_is_refused(self) -> None:
+        engine = EventDrivenBacktester(ExecutionAssumptions(maximum_participation=Decimal("1"), impact_coefficient=Decimal("1")))
+        engine.submit(create_order("US:NYSE:SPY", OrderSide.SELL, SimulatedOrderType.MARKET, Decimal("100"), T0))
+        with self.assertRaisesRegex(EventBacktestValidationError, "impact_model_yields_non_positive_price"):
+            engine.process(event(1))
