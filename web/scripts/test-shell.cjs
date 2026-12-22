@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Pure-logic checks for the UX-1 shell, loaded through the TypeScript transpiler. */
+/* eslint-disable @typescript-eslint/no-require-imports -- Pure-logic checks for the application shell, loaded through the TypeScript transpiler. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -9,33 +9,47 @@ for (const extension of [".tsx", ".ts"]) require.extensions[extension] = (module
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, file);
 
 const app = path.join(__dirname, "..", "app");
-const { WORKSPACES, allPages, locate, pageMatches, routeMatches } = require(path.join(app, "lib/navigation.ts"));
+const { SECTIONS, allPages, locate, pageMatches, routeMatches } = require(path.join(app, "lib/navigation.ts"));
 const { resolveEnvironmentInfo } = require(path.join(app, "dashboard-config.ts"));
 const { defaultChartSeries } = require(path.join(app, "lib/chart-selection.ts"));
 const { statusMeaning, needsAttention } = require(path.join(app, "lib/status-language.ts"));
-const { parseTheme, parseRail, preferenceCookie } = require(path.join(app, "lib/preferences.ts"));
+const { parseTheme, parseRail, parseDensity, parseMarketColors, parseIntroHidden, preferenceCookie } = require(path.join(app, "lib/preferences.ts"));
+const { INSTRUMENT_SEARCH_LIMIT, instrumentHits, searchInstruments } = require(path.join(app, "lib/instrument-search.ts"));
+const { GLOSSARY, GLOSSARY_GROUPS } = require(path.join(app, "lib/glossary.ts"));
 const { readAllDatasets, paletteEntries, loadPaletteSeries } = require(path.join(app, "lib/palette-series.ts"));
 
-// --- Navigation: eight workspaces; every protected route exactly once; nothing points nowhere. ---
-assert.deepEqual(WORKSPACES.map((w) => w.label),
-  ["Overview", "Markets", "Research", "Opportunities", "Investing", "Portfolio & Risk", "Paper Trading", "Data & System"]);
-const routes = fs.readdirSync(path.join(app, "(protected)"), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(app, "(protected)", entry.name, "page.tsx")))
-  .map((entry) => `/${entry.name}`).sort();
+// --- Navigation: every protected route exactly once, in one area; nothing points nowhere. ---
+const areas = SECTIONS.flatMap((section) => section.areas);
+assert.deepEqual(areas.map((area) => area.label), ["Home", "Screener", "Instruments", "Charts", "News & events", "Theses", "Portfolios", "Watchlist", "Trade planner",
+  "Strategy lab", "Backtests", "Paper trading", "Risk", "Data", "Status", "Learn", "Settings"]);
+const routes = [];
+const walkRoutes = (dir, route) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  // A record's own page ([id]) is reached from its list, so it is not a navigation destination.
+  if (!entry.isDirectory() || entry.name.startsWith("[")) continue;
+  const next = path.join(dir, entry.name);
+  if (fs.existsSync(path.join(next, "page.tsx"))) routes.push(`${route}/${entry.name}`);
+  walkRoutes(next, `${route}/${entry.name}`);
+} };
+walkRoutes(path.join(app, "(protected)"), "");
 const hrefs = allPages().map((page) => page.href);
 assert.equal(new Set(hrefs).size, hrefs.length, "a destination is listed twice");
-assert.deepEqual([...hrefs].sort(), routes, "navigation and protected routes differ");
+assert.deepEqual([...hrefs].sort(), routes.sort(), "navigation and protected routes differ");
 assert.equal(locate("/").page.href, "/dashboard");
 assert.equal(locate("/strategy-lab/trials/x").page.href, "/strategy-lab");
-assert.equal(locate("/strategy-lab").workspace.id, "research");
-assert.equal(locate("/chart").workspace.label, "Markets");
+assert.equal(locate("/terminal").area.id, "strategy-lab");
+assert.equal(locate("/instruments/screener").area.label, "Screener", "the longest match wins");
+assert.equal(locate("/instruments/X/fundamentals").area.label, "Instruments");
 assert.equal(locate("/nowhere"), undefined);
 assert.equal(routeMatches("/strategies", "/strategy-lab"), false, "prefix is not a match");
 assert.equal(routeMatches("/paper-x", "/paper"), false);
 const page = (href) => allPages().find((item) => item.href === href);
-assert.ok(pageMatches(page("/risk"), "portfolio risk"));
+assert.ok(pageMatches(page("/dashboard"), "command center"), "the old name still finds the page");
 assert.ok(pageMatches(page("/watchlist"), "or-9"));
 assert.ok(!pageMatches(page("/risk"), "risk chart"));
+
+// --- Glossary: one definition per term, every group used, every <Term> resolves. ---
+assert.equal(new Set(GLOSSARY.map((entry) => entry.id)).size, GLOSSARY.length);
+for (const entry of GLOSSARY) assert.ok(GLOSSARY_GROUPS.includes(entry.group) && entry.definition.length > 20 && /\.$/.test(entry.definition), entry.id);
 
 // --- Environment: established from server facts only; never guessed as LOCAL. ---
 const run = { K_SERVICE: "trade-terminal", K_REVISION: "trade-terminal-00042-abc" };
@@ -80,6 +94,7 @@ assert.deepEqual(statusMeaning("EXTERNAL_BLOCKED"), { label: "Awaiting authoriza
 assert.equal(statusMeaning("UNAVAILABLE").kind, "unavailable");
 assert.equal(statusMeaning("ERROR").kind, "error");
 assert.notEqual(statusMeaning("UNAVAILABLE").kind, statusMeaning("EMPTY").kind, "missing is not empty");
+assert.doesNotMatch(statusMeaning("POSTGRES_CONFIGURED").label, /connected/i, "configuration is not a connectivity probe");
 assert.equal(statusMeaning(null).code, "UNAVAILABLE", "absent state is unavailable, never ready");
 assert.equal(statusMeaning("BLOCK_INSTRUMENT").kind, "error");
 assert.deepEqual(statusMeaning("NO_TIMING_AUTHORITY"), { label: "NO_TIMING_AUTHORITY", tone: "neutral", kind: "unknown", code: "NO_TIMING_AUTHORITY" });
@@ -87,8 +102,15 @@ assert.ok(needsAttention("STALE") && needsAttention("ERROR") && !needsAttention(
 
 // --- Preferences: display-only cookies with safe defaults. ---
 assert.equal(parseTheme("light"), "light");
-assert.equal(parseTheme("<x>"), "dark");
-assert.equal(parseTheme(undefined), "dark");
+assert.equal(parseTheme("dark"), "dark");
+assert.equal(parseTheme("<x>"), "system");
+assert.equal(parseTheme(undefined), "system", "without a choice the device decides");
+assert.equal(parseDensity("compact"), "compact");
+assert.equal(parseDensity("x"), "comfortable");
+assert.equal(parseMarketColors("blue-orange"), "blue-orange");
+assert.equal(parseMarketColors(undefined), "green-red");
+assert.equal(parseIntroHidden("hidden"), true);
+assert.equal(parseIntroHidden(undefined), false);
 assert.equal(parseRail("rail"), true);
 assert.equal(parseRail("full"), false);
 assert.equal(preferenceCookie("tip-theme", "light", true), "tip-theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
@@ -139,19 +161,38 @@ assert.ok(!preferenceCookie("tip-theme", "light", false).includes("Secure"));
   // Refresh on reopen, never on a timer.
   const palette = fs.readFileSync(path.join(app, "components/shell/command-palette.tsx"), "utf8");
   assert.ok(!/setInterval|setTimeout/.test(palette), "the palette never polls");
-  console.log("ux1 command palette catalogue: ok");
+  // Instrument search: GET through the authority proxy, bounded, and unavailable is never "no match".
+  const signal = new AbortController().signal;
+  const row = { instrument_id: "X:NASDAQ:ABC", canonical_symbol: "ABC", asset_class: "EQUITY", venue: "XNAS", lifecycle_status: "ACTIVE", synthetic_demo: false };
+  let asked;
+  const search = await searchInstruments("a&b", signal, async (url, init) => { asked = { url, init }; return { ok: true, json: async () => ({ items: [row] }) }; });
+  assert.equal(decodeURIComponent(asked.url.split("target=")[1]), `/operator-dashboard/instruments?query=a%26b&limit=${INSTRUMENT_SEARCH_LIMIT}&offset=0`);
+  assert.ok(!asked.init.method, "read only");
+  assert.deepEqual(search.items[0], { id: "instrument:X:NASDAQ:ABC", href: "/instruments/X%3ANASDAQ%3AABC/fundamentals", title: "ABC", detail: "Equity · XNAS", synthetic: false });
+  assert.equal((await searchInstruments("a", signal, async () => ({ ok: false }))).state, "UNAVAILABLE");
+  assert.equal((await searchInstruments("a", signal, async () => ({ ok: true, json: async () => ({}) }))).state, "UNAVAILABLE", "an unexpected answer is not an empty one");
+  assert.equal((await searchInstruments("a", signal, async () => ({ ok: true, json: async () => ({ items: [] }) }))).state, "READY");
+  const [delisted] = instrumentHits([{ ...row, asset_class: "CRYPTO_PERPETUAL", lifecycle_status: "DELISTED" }]);
+  assert.equal(delisted.href, "/instruments?query=ABC&selected=X%3ANASDAQ%3AABC");
+  assert.equal(delisted.detail, "Crypto perpetual · XNAS · delisted", "a listing that ended says so");
+  console.log("command palette catalogue and instrument search: ok");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
 
 // --- Theme tokens: WCAG AA text contrast in both themes, computed from globals.css. ---
 const css = fs.readFileSync(path.join(app, "globals.css"), "utf8");
-function block(selector) {
-  const start = css.indexOf(selector);
-  return Object.fromEntries([...css.slice(start, css.indexOf("}", start)).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+/** Every ``--name: light-dark(<light>, <dark>)`` of one rule, split into its two themes. */
+function pairs(selector) {
+  const start = css.indexOf(`${selector} {`);
+  assert.ok(start >= 0, `missing ${selector}`);
+  const body = css.slice(start, css.indexOf("\n}", start));
+  const colour = String.raw`#[0-9a-f]{6}|rgba\([^)]*\)`;
+  const found = [...body.matchAll(new RegExp(String.raw`--([a-z0-9-]+):\s*light-dark\((${colour}),\s*(${colour})\);`, "gi"))];
+  return { light: Object.fromEntries(found.map((m) => [m[1], m[2]])), dark: Object.fromEntries(found.map((m) => [m[1], m[3]])) };
 }
 function rgba(value) {
-  const hex = /^#([0-9a-f]{6})$/i.exec(value);
+  const hex = /^#([0-9a-f]{6})$/i.exec(value ?? "");
   if (hex) return [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)).concat(1);
-  const fn = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(value);
+  const fn = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(value ?? "");
   assert.ok(fn, `unparsed colour ${value}`);
   return fn.slice(1).map(Number);
 }
@@ -159,27 +200,33 @@ const over = (top, base) => top.slice(0, 3).map((c, i) => c * top[3] + base[i] *
 const luminance = (rgb) => rgb.map((c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; })
   .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-for (const [name, tokens] of [["dark", block(":root,")], ["light", block('[data-theme="light"] {')]]) {
-  const grounds = ["bg", "surface", "surface-2"].map((key) => rgba(tokens[key]).slice(0, 3));
-  const check = (fg, background, min, label) => {
-    const ratio = contrast(rgba(tokens[fg]).slice(0, 3), background);
+const base = pairs(":root");
+const alternative = pairs('[data-market-colors="blue-orange"]');
+for (const name of ["light", "dark"]) {
+  const tokens = base[name];
+  const grounds = ["bg", "surface", "surface-2", "surface-inset"].map((key) => rgba(tokens[key]).slice(0, 3));
+  const check = (colour, background, min, label) => {
+    const ratio = contrast(rgba(colour).slice(0, 3), background);
     assert.ok(ratio >= min, `${name}: ${label} ${ratio.toFixed(2)} < ${min}`);
   };
   for (const ground of grounds) {
-    check("fg", ground, 12, "fg");
-    check("fg-muted", ground, 6, "fg-muted");
-    check("fg-subtle", ground, 4.5, "fg-subtle");
-    for (const tone of ["accent", "positive", "negative", "warning", "blocked"]) check(`${tone}-fg`, ground, 4.5, `${tone}-fg`);
+    check(tokens.fg, ground, 12, "fg");
+    check(tokens["fg-muted"], ground, 6, "fg-muted");
+    check(tokens["fg-subtle"], ground, 4.5, "fg-subtle");
+    for (const tone of ["accent", "positive", "negative", "warning", "blocked"]) check(tokens[`${tone}-fg`], ground, 4.5, `${tone}-fg`);
+    for (const set of [tokens, alternative[name]]) for (const key of ["up", "down"]) check(set[key], ground, 4.5, `${key} ${set[key]}`);
+    // Status text on its own tinted badge, the tint composited over the surface it sits on.
+    for (const tone of ["accent", "positive", "negative", "warning", "blocked", "neutral"]) {
+      const tint = over(rgba(tokens[`${tone}-soft`]), ground);
+      check(tokens[`${tone}-fg`], tint, 4.5, `${tone}-fg on ${tone}-soft`);
+      check(tokens["fg-muted"], tint, 4.5, `fg-muted on ${tone}-soft`);
+    }
   }
   // White label on the solid accent (primary buttons), at rest and on hover.
   for (const key of ["accent-solid", "accent-solid-hover"]) {
     const ratio = contrast([255, 255, 255], rgba(tokens[key]).slice(0, 3));
     assert.ok(ratio >= 4.5, `${name}: white on ${key} ${ratio.toFixed(2)} < 4.5`);
   }
-  // Status text on its own tinted badge, tint composited over the surface it sits on.
-  for (const tone of ["accent", "positive", "negative", "warning", "blocked", "neutral"]) {
-    for (const ground of grounds) check(`${tone}-fg`, over(rgba(tokens[`${tone}-soft`]), ground), 4.5, `${tone}-fg on ${tone}-soft`);
-  }
 }
 
-console.log("ux1 shell (navigation, environment, chart default, status language, preferences, contrast): ok");
+console.log("shell (navigation, glossary, environment, chart default, status language, preferences, contrast): ok");

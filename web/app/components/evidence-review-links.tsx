@@ -18,7 +18,7 @@ export function EvidenceReviewLinks({ current }: { current: EvidenceReviewPage }
   return (
     <nav aria-label="Evidence review" className="research-workflow mb-4" data-evidence-review-nav>
       <ol className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
-        <li className="mr-1 text-2xs font-semibold uppercase tracking-wider text-fg-subtle" aria-hidden="true">Related</li>
+        <li className="mr-1 text-2xs font-semibold text-fg-subtle" aria-hidden="true">Related</li>
         {EVIDENCE_REVIEW_LINKS.map((link) => {
           const active = link.id === current;
           const className = "inline-flex h-7 items-center rounded-md border px-2.5 text-xs no-underline transition-colors";

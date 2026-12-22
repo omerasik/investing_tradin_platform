@@ -13,13 +13,13 @@ export const buttonClass = cva(
     variants: {
       variant: {
         primary: "border-transparent bg-accent-solid text-white hover:bg-accent-solid-hover",
-        secondary: "border-line bg-surface-2 text-fg hover:bg-surface-3 hover:border-line-strong",
+        secondary: "border-line bg-surface text-fg hover:border-line-strong hover:bg-surface-2",
         ghost: "border-transparent bg-transparent text-fg-muted hover:bg-surface-2 hover:text-fg",
         outline: "border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg",
       },
       size: {
         xs: "h-7 px-2 text-xs",
-        sm: "h-8 px-2.5 text-xs",
+        sm: "h-8 px-3 text-sm",
         md: "h-9 px-3.5 text-sm",
         lg: "h-10 px-4 text-sm",
         icon: "size-8 p-0",

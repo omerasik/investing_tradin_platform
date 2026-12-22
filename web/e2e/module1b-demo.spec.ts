@@ -13,8 +13,9 @@ test("Module 1B synthetic demo auto-discovers every read-only workspace", async 
   await expect(page).toHaveURL(/\/login/);
   await page.getByLabel("Operator Access Credential").fill(viewToken);
   await page.getByRole("button", { name: "Sign In" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
-  await expect(page.getByText("LIVE TRADING: DISABLED", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
+  await page.goto("/system");
   // UX-2: a section link opens the collapsed domain evidence and brings that panel into view.
   await page.getByRole("navigation", { name: "Domain evidence sections" }).getByRole("link", { name: "Operations" }).click();
   await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
@@ -52,7 +53,7 @@ test("Module 1B synthetic demo auto-discovers every read-only workspace", async 
   await expect(page.getByText("postgres-availability")).toBeVisible();
   await expect(page.getByText("TARGET ≠ MEASURED").first()).toBeVisible();
   // UX-2: a direct link to a panel's anchor opens the collapsed domain evidence.
-  await page.goto("/dashboard#portfolio");
+  await page.goto("/system#portfolio");
   await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
 
   // Module 2B-3: the dashboard's Portfolio Construction card was intentionally trimmed to a

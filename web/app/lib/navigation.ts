@@ -1,21 +1,22 @@
 /**
- * UX-1: the product's information architecture. Eight workspaces, each owning its pages; every
- * protected route appears exactly once (scripts/test-navigation.mjs checks this against the
- * route folders, so a new page cannot be orphaned and no destination is listed twice).
+ * The product's information architecture: sections, the areas inside them and each area's pages.
  *
- * Pure data and helpers (no React), so the sidebar, the workspace tabs, the breadcrumb and the
- * command palette all read one source. Icons are mapped by workspace id in the client shell.
+ * A section groups areas by what the reader is doing (research, tracking a portfolio, testing a
+ * strategy, checking the system). An area is one sidebar entry; when it holds more than one page,
+ * the pages are its tabs. Every protected top-level route appears exactly once
+ * (scripts/test-ux1-shell.cjs checks this against the route folders), so a new page cannot be
+ * orphaned and no destination is listed twice.
+ *
+ * Pure data and helpers (no React), so the sidebar, the tabs, the breadcrumb and the command
+ * palette all read one source. Icons are mapped by area id in the client shell.
  * Navigation grants nothing: every page keeps its own server-side authority reads.
  */
-export type WorkspaceId =
-  | "overview"
-  | "markets"
-  | "research"
-  | "opportunities"
-  | "investing"
-  | "portfolio-risk"
-  | "paper"
-  | "data-system";
+export type AreaId =
+  | "home" | "screener" | "instruments" | "charts" | "news" | "theses"
+  | "portfolios" | "watchlist" | "trade-planner"
+  | "strategy-lab" | "backtests" | "paper" | "risk"
+  | "data" | "system"
+  | "learn" | "settings";
 
 export type NavPage = {
   href: string;
@@ -27,96 +28,118 @@ export type NavPage = {
   keywords?: string[];
 };
 
-export type Workspace = {
-  id: WorkspaceId;
+export type NavArea = {
+  id: AreaId;
   label: string;
-  /** What the workspace is for, in the reader's language. */
+  /** What the area is for, in the reader's language. */
   summary: string;
+  /** The first page is where the sidebar entry leads. */
   pages: NavPage[];
 };
 
-export const WORKSPACES: readonly Workspace[] = [
+export type NavSection = {
+  id: "start" | "research" | "portfolio" | "strategies" | "system" | "help";
+  /** Null when the entries stand on their own (Home; Learn and Settings in the footer). */
+  label: string | null;
+  areas: NavArea[];
+};
+
+/** An area whose single page carries the area's own name. */
+function single(id: AreaId, href: string, label: string, description: string, keywords?: string[]): NavArea {
+  return { id, label, summary: description, pages: [{ href, label, description, keywords }] };
+}
+
+export const SECTIONS: readonly NavSection[] = [
   {
-    id: "overview",
-    label: "Overview",
-    summary: "Daily starting point: markets, research status and what needs attention",
-    pages: [
-      { href: "/dashboard", label: "Command Center", description: "Markets, capabilities and required actions", keywords: ["home", "dashboard"] },
-    ],
-  },
-  {
-    id: "markets",
-    label: "Markets",
-    summary: "Historical market data, charts and instruments",
-    pages: [
-      { href: "/chart", label: "Chart", description: "Candlestick chart of one catalogued historical series", keywords: ["market chart", "candles", "ohlc", "price"] },
-      { href: "/markets", label: "Market data", description: "Data sources, admission and sealed datasets", keywords: ["market sources", "datasets", "providers"] },
-      { href: "/instruments", label: "Instruments", description: "Canonical instrument identities and mappings", keywords: ["symbols", "instrument workstation"] },
+    id: "start",
+    label: null,
+    areas: [
+      single("home", "/dashboard", "Home", "Markets, your portfolios and what needs attention", ["dashboard", "command center", "overview", "start"]),
     ],
   },
   {
     id: "research",
     label: "Research",
-    summary: "From evidence to studies, comparison and validation",
-    pages: [
-      { href: "/terminal", label: "Research Terminal", description: "Evidence, studies, validation and paper readiness on one page", keywords: ["terminal", "workflow"] },
-      { href: "/strategy-lab", label: "Strategy Lab", description: "Studies, trials, heatmaps and robustness (search tier, gross)", keywords: ["explorer", "studies", "trials"] },
-      { href: "/strategies", label: "Strategies", description: "Strategy definitions and versions", keywords: ["strategy laboratory"] },
-      { href: "/backtests", label: "Backtests", description: "Recorded backtests and validation runs", keywords: ["validation", "experiments"] },
-      { href: "/scorecards", label: "Scorecards", description: "Strategy scorecard metrics with evidence state", keywords: ["scorecard v2"] },
-      { href: "/signals", label: "Signals", description: "Point-in-time signal lifecycle evidence", keywords: ["signal explorer"] },
-      { href: "/regimes", label: "Regimes", description: "Regime model runs and uncertainty", keywords: ["regime engine"] },
-      { href: "/campaign-summary", label: "Campaign summary", description: "Research campaign counts (gross, not promotable)", keywords: ["campaign"] },
+    areas: [
+      single("screener", "/instruments/screener", "Screener", "Filter companies by their reported fundamentals", ["filter", "stocks", "find", "ideas"]),
+      single("instruments", "/instruments", "Instruments", "Every instrument on file, with its company fundamentals", ["symbols", "companies", "ticker", "fundamentals", "instrument workstation"]),
+      single("charts", "/chart", "Charts", "Candlestick charts of recorded market history", ["market chart", "candles", "ohlc", "price", "technical"]),
+      single("news", "/news", "News & events", "Recorded news and company events", ["events", "headlines"]),
+      {
+        id: "theses", label: "Theses", summary: "Written investment cases and the candidates waiting for review",
+        pages: [
+          { href: "/investments", label: "Theses", description: "Investment cases with their reviews and evidence", keywords: ["investments", "thesis", "investment case"] },
+          { href: "/opportunities", label: "Review queue", description: "Candidates with the evidence each one still lacks", keywords: ["opportunities", "opportunity review", "candidates"] },
+        ],
+      },
     ],
   },
   {
-    id: "opportunities",
-    label: "Opportunities",
-    summary: "Review candidates and the watch list; decision support, never orders",
-    pages: [
-      { href: "/opportunities", label: "Review queue", description: "Candidates with their missing evidence and owner gates", keywords: ["opportunity review"] },
-      { href: "/watchlist", label: "Watch list", description: "Watch list gate status (owner decision OR-9)", keywords: ["or-9", "alerts"] },
+    id: "portfolio",
+    label: "Portfolio",
+    areas: [
+      single("portfolios", "/portfolios", "Portfolios", "Your holdings, transactions and profit or loss", ["holdings", "transactions", "my portfolio", "tracking", "allocation"]),
+      single("watchlist", "/watchlist", "Watchlist", "Instruments you are following", ["watch list", "or-9", "alerts", "favourites"]),
+      single("trade-planner", "/trade-planner", "Trade planner", "Position size, stop loss, target gain and costs from your own numbers", ["position size", "stop", "target", "reward to risk", "calculator"]),
     ],
   },
   {
-    id: "investing",
-    label: "Investing",
-    summary: "Investment theses, fundamentals and news",
-    pages: [
-      { href: "/investments", label: "Investments", description: "Investment theses, reviews and portfolios", keywords: ["theses", "fundamentals"] },
-      { href: "/portfolios", label: "My portfolios", description: "Personal holdings, transactions and P/L (user-entered, unverified)", keywords: ["holdings", "transactions", "my portfolio", "tracking"] },
-      { href: "/news", label: "News & events", description: "Persisted news and event evidence", keywords: ["news", "events"] },
+    id: "strategies",
+    label: "Strategies",
+    areas: [
+      {
+        id: "strategy-lab", label: "Strategy lab", summary: "Define, search and compare trading strategies",
+        pages: [
+          { href: "/strategy-lab", label: "Studies", description: "Parameter searches, trials, heatmaps and robustness", keywords: ["strategy lab", "explorer", "trials", "heatmap"] },
+          { href: "/terminal", label: "Candidate review", description: "One candidate from evidence to paper readiness", keywords: ["research terminal", "workflow", "compare", "validation", "readiness"] },
+          { href: "/strategies", label: "Strategies", description: "Strategy definitions and versions", keywords: ["strategy laboratory"] },
+          { href: "/scorecards", label: "Scorecards", description: "Each strategy's measured, assumed and missing metrics", keywords: ["scorecard v2"] },
+          { href: "/signals", label: "Signals", description: "Recorded signals and how each one ended", keywords: ["signal explorer"] },
+          { href: "/regimes", label: "Regimes", description: "Market regime model runs and their uncertainty", keywords: ["regime engine", "market conditions"] },
+          { href: "/campaign-summary", label: "Campaigns", description: "What each research campaign tried and rejected", keywords: ["campaign summary"] },
+        ],
+      },
+      single("backtests", "/backtests", "Backtests", "Recorded backtests, their trades and performance", ["validation", "experiments", "trade explorer", "performance"]),
+      single("paper", "/paper", "Paper trading", "Simulated orders, fills and account reconciliation", ["paper oms", "simulation", "orders", "fills"]),
+      {
+        id: "risk", label: "Risk", summary: "Risk decisions and how allocations were constrained",
+        pages: [
+          { href: "/risk", label: "Decisions", description: "Risk policies, decisions and reservations", keywords: ["risk", "limits", "portfolio risk"] },
+          { href: "/portfolio", label: "Construction", description: "Allocation runs and the limits that reduced them", keywords: ["portfolio construction", "allocation"] },
+        ],
+      },
     ],
   },
   {
-    id: "portfolio-risk",
-    label: "Portfolio & Risk",
-    summary: "Portfolio construction, exposure and risk decisions",
-    pages: [
-      { href: "/portfolio", label: "Portfolio", description: "Portfolio construction runs and constraints", keywords: ["allocation", "construction"] },
-      { href: "/risk", label: "Risk", description: "Risk policies, decisions and reservations", keywords: ["limits"] },
-      { href: "/trade-planner", label: "Trade planner", description: "Position size, stop loss, target gain and costs from your own numbers", keywords: ["position size", "stop", "target", "reward to risk", "calculator"] },
+    id: "system",
+    label: "System",
+    areas: [
+      {
+        id: "data", label: "Data", summary: "Where data comes from, what is stored and how good it is",
+        pages: [
+          { href: "/markets", label: "Sources", description: "Data sources and sealed datasets", keywords: ["market data", "datasets", "providers", "market sources"] },
+          { href: "/evidence", label: "Evidence", description: "Evidence catalogue and dataset provenance", keywords: ["evidence & data", "provenance"] },
+          { href: "/data-health", label: "Quality", description: "Data quality checks and ingestion schedule", keywords: ["data health"] },
+          { href: "/pit-coverage", label: "Coverage", description: "How much history is usable without look-ahead", keywords: ["pit", "point in time"] },
+          { href: "/features", label: "Features", description: "Calculated inputs and when each value was known", keywords: ["feature authority"] },
+        ],
+      },
+      {
+        id: "system", label: "Status", summary: "Platform health, incidents and the audit log",
+        pages: [
+          { href: "/system", label: "Overview", description: "State of every part of the platform on one page", keywords: ["status", "capabilities", "command center"] },
+          { href: "/operations", label: "Operations", description: "Service health, targets, incidents and kill switches", keywords: ["sre", "slo"] },
+          { href: "/audit", label: "Audit log", description: "The permanent record of what happened", keywords: ["log", "history"] },
+        ],
+      },
     ],
   },
   {
-    id: "paper",
-    label: "Paper Trading",
-    summary: "Simulated orders, fills and reconciliation; no broker",
-    pages: [
-      { href: "/paper", label: "Paper OMS", description: "Paper orders, fills and account reconciliation", keywords: ["paper trading", "simulation"] },
-    ],
-  },
-  {
-    id: "data-system",
-    label: "Data & System",
-    summary: "Evidence, data quality, operations and audit",
-    pages: [
-      { href: "/evidence", label: "Evidence & data", description: "Evidence catalogue and dataset provenance", keywords: ["evidence"] },
-      { href: "/data-health", label: "Data health", description: "Data quality assessments and ingestion cadence", keywords: ["quality"] },
-      { href: "/features", label: "Features", description: "Feature definitions and point-in-time materializations", keywords: ["feature authority"] },
-      { href: "/pit-coverage", label: "PIT coverage", description: "Point-in-time evidence coverage matrix", keywords: ["point in time", "coverage"] },
-      { href: "/operations", label: "Operations", description: "Service health, SLOs, incidents and kill switches", keywords: ["sre"] },
-      { href: "/audit", label: "Audit", description: "Immutable audit events", keywords: ["log"] },
+    id: "help",
+    label: null,
+    areas: [
+      single("learn", "/learn", "Learn", "How the platform works, what the labels mean and a glossary", ["help", "guide", "glossary", "documentation", "shortcuts"]),
+      single("settings", "/settings", "Settings", "Theme, density and market colours", ["preferences", "appearance", "dark", "light", "theme"]),
     ],
   },
 ];
@@ -126,27 +149,29 @@ export function routeMatches(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export type NavLocation = { workspace: Workspace; page: NavPage };
+export type NavLocation = { section: NavSection; area: NavArea; page: NavPage };
 
-/** The workspace and page a pathname belongs to; ``/`` is the Command Center. */
+/** Where a pathname belongs; the longest matching route wins, and ``/`` is Home. */
 export function locate(pathname: string): NavLocation | undefined {
   const path = pathname === "/" ? "/dashboard" : pathname;
-  for (const workspace of WORKSPACES) {
-    const page = workspace.pages.find((item) => routeMatches(path, item.href));
-    if (page) return { workspace, page };
+  let best: NavLocation | undefined;
+  for (const section of SECTIONS) for (const area of section.areas) for (const page of area.pages) {
+    if (routeMatches(path, page.href) && (!best || page.href.length > best.page.href.length)) best = { section, area, page };
   }
-  return undefined;
+  return best;
 }
 
-/** Every navigable page once, in workspace order. */
-export function allPages(): Array<NavPage & { workspace: Workspace }> {
-  return WORKSPACES.flatMap((workspace) => workspace.pages.map((page) => ({ ...page, workspace })));
+export type PalettePage = NavPage & { area: NavArea };
+
+/** Every navigable page once, in sidebar order. */
+export function allPages(): PalettePage[] {
+  return SECTIONS.flatMap((section) => section.areas.flatMap((area) => area.pages.map((page) => ({ ...page, area }))));
 }
 
-/** Command-palette match: every query word must appear in the label, workspace, description or keywords. */
-export function pageMatches(page: NavPage & { workspace: Workspace }, query: string): boolean {
+/** Command-palette match: every query word must appear in the label, area, description or keywords. */
+export function pageMatches(page: PalettePage, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const haystack = [page.label, page.workspace.label, page.description, ...(page.keywords ?? [])].join(" ").toLowerCase();
+  const haystack = [page.label, page.area.label, page.description, ...(page.keywords ?? [])].join(" ").toLowerCase();
   return words.every((word) => haystack.includes(word));
 }

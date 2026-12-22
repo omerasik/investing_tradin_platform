@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Metric, Panel, StateNotice, TechnicalDetails } from "../../ui/panel";
+import { Metric, StateNotice, TechnicalDetails } from "../../ui/panel";
 import { formatRatio } from "../../../lib/format-decimal";
 import {
   PERFORMANCE_PERIODS_PER_YEAR, PERFORMANCE_WINDOWS, reasonText, type Episode, type PerformanceAssumptions, type PerformanceView,

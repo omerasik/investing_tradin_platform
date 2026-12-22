@@ -25,6 +25,15 @@ export const EVIDENCE_CLASS_LABEL: Record<EvidenceClass, string> = {
   UNVERIFIED: "PROVENANCE UNVERIFIED",
 };
 
+/** The same classes in one word, for dense rows; the full label belongs in the tooltip. */
+export const EVIDENCE_CLASS_SHORT: Record<EvidenceClass, string> = {
+  SYNTHETIC: "Synthetic",
+  REAL: "Verified",
+  RECOVERED: "Reconstructed",
+  CONFLICT: "Conflicting",
+  UNVERIFIED: "Unverified",
+};
+
 export const EVIDENCE_CLASS_BADGE: Record<EvidenceClass, string> = {
   SYNTHETIC: "badge badge-warning",
   REAL: "badge badge-available",

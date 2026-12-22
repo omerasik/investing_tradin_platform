@@ -59,7 +59,7 @@ test.describe("Module 2B-4 Investment Research & News Intelligence Workspaces", 
     await expect(page.getByRole("button", { name: /buy|sell|execute|order|auto-trade|auto-promote|auto-invest|apply.*portfolio|rebalance(?!.*candidate)/i })).toHaveCount(0);
     const applyButtons = page.getByRole("button", { name: /apply/i });
     await expect(applyButtons).toHaveCount(2);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);
@@ -118,7 +118,7 @@ test.describe("Module 2B-4 Investment Research & News Intelligence Workspaces", 
 
     // No execution/order-generation control anywhere on this page.
     await expect(page.getByRole("button", { name: /buy|sell|execute|order|auto-trade|trade/i })).toHaveCount(0);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);

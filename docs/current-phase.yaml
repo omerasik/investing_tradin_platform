@@ -91,14 +91,14 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: P1-DAILY-TERMINAL
+  id: P1-UX-REDESIGN
   goal: >-
-    MASTER_ROADMAP.md P1. P0-1 to P0-5, P1-7 (chart indicators) and P1-8 (trade planner) are done.
-    Next without an owner decision: P1-10 (fewer pages, instrument search), the navigation entry and
-    server-side watch lists of P1-1, then P1-4 (income and corporate actions).
+    MASTER_ROADMAP.md section 4, "Redesign of the user interface". UX-A (design foundation, navigation,
+    Home, Learn, Settings, System status) is merged (PR #397). Next is UX-B, the research pages.
+    P1-7 (chart indicators) and P1-8 (trade planner) are done (PR #396).
   scope: >-
-    The modules, pages and tests of the slice in progress. P0-6 waits for owner decision D3, P1-2 for
-    D1, P1-3 for D2.
+    web/ only. P0-1 to P0-5 are merged (PR #393, PR #395).
+    P0-6 waits for owner decision D3.
   in_flight_elsewhere: none.
 
 # Roadmap P3 input. Blocked on owner decision D4.
@@ -128,11 +128,10 @@ hosted_terminal: >-
   fixture and the real T1 series with its claim ceiling.
 
 frontend_track: >-
-  UX-1 design foundation and primary experience (owner-directed 2026-12-14; web/ only: design tokens,
-  theme, app shell and navigation, command palette, login, Command Center, Market Chart, Research
-  Terminal; no backend, schema, data or deploy change). One PR, stops at owner review; UX-2
-  research/market pages, UX-3 investing/portfolio/risk/paper, UX-4 data/operations/final consistency
-  follow only after owner acceptance.
+  Owner-directed redesign of 2026-12-22, full design freedom; it replaces the UX-1 to UX-4 split of
+  2026-12-14 and its stop at owner review. Slices UX-A to UX-E, order and acceptance are in MASTER_ROADMAP.md
+  section 4. Ordinary web changes merge on green CI with a recorded self-review; authentication, security
+  headers and CI stay owner-approved.
 
 blockers:
   data_source: see research_campaign_task.blocked.

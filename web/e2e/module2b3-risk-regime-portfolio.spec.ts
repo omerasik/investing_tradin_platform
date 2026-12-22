@@ -44,7 +44,7 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
 
     // "Apply Filters" is a GET-only discovery-filter submit, not a mutation control.
     await expect(page.getByRole("button", { name: /override|increase|release|reserve|approve|execute/i })).toHaveCount(0);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);
@@ -128,7 +128,7 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
     const portfolioApplyButtons = page.getByRole("button", { name: /apply/i });
     await expect(portfolioApplyButtons).toHaveCount(1);
     await expect(portfolioApplyButtons.first()).toHaveText("Apply Filters");
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);

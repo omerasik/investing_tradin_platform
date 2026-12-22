@@ -9,15 +9,15 @@ const configPath = process.env.TRADE_PLATFORM_DASHBOARD_CONFIG_PATH;
 test.skip(!configPath, "Configured disposable PostgreSQL dashboard evidence is required");
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
+  await page.goto("/system");
+  await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
   // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
   await page.getByText(/Show all \d+ domain evidence sections/).click();
   await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
 });
 
-test("authenticated command center and disabled execution boundary render", async ({ page, request }) => {
-  await expect(page.getByText("LIVE TRADING: DISABLED", { exact: true })).toBeVisible();
+test("authenticated system status and disabled execution boundary render", async ({ page, request }) => {
+  await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("POSTGRES_CONFIGURED");
   const unauthenticated = await request.get(`${apiUrl}/operator-dashboard/command-center`);
   expect(unauthenticated.status()).toBe(401);
@@ -31,7 +31,7 @@ test("authenticated command center and disabled execution boundary render", asyn
 });
 
 test("configured dashboard headers and WCAG A/AA scan pass", async ({ page }) => {
-  const response = await page.goto("/");
+  const response = await page.goto("/system");
   expect(response?.headers()["x-content-type-options"]).toBe("nosniff");
   expect(response?.headers()["x-frame-options"]).toBe("DENY");
   const policy = response?.headers()["content-security-policy"] ?? "";
@@ -201,10 +201,10 @@ test("backend outage renders a safe ERROR state", async ({ page }) => {
   const config = JSON.parse(original) as Record<string, string>;
   try {
     writeFileSync(configPath!, JSON.stringify({ ...config, api_base_url: "http://127.0.0.1:1" }));
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
+    await page.goto("/system");
+    await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
     await expect(page.locator("#scorecard")).toContainText("ERROR");
-    await expect(page.getByText("LIVE TRADING: DISABLED", { exact: true })).toBeVisible();
+    await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
   } finally {
     writeFileSync(configPath!, original);
   }
@@ -216,10 +216,10 @@ test("invalid object ID produces a controlled empty state without client crash",
   const config = JSON.parse(original) as Record<string, string>;
   try {
     writeFileSync(configPath!, JSON.stringify({ ...config, scorecard_id: "00000000-0000-0000-0000-000000000000" }));
-    const response = await page.goto("/");
+    const response = await page.goto("/system");
     expect(response?.status()).toBe(200);
     await expect(page.locator("#scorecard")).toContainText("EMPTY: No durable evidence matched this configured reference.");
-    await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
   } finally {
     writeFileSync(configPath!, original);
   }

@@ -17,9 +17,9 @@ test.describe("Human Browser Authentication Flow", () => {
     // 1. Unauthenticated visit to / redirects to /login
     await page.goto("/");
     await expect(page).toHaveURL(/\/login/);
-    await expect(page.getByRole("heading", { name: "Trade Investing Panel", level: 1 })).toBeVisible();
-    await expect(page.getByText("LIVE TRADING: DISABLED")).toBeVisible();
-    await expect(page.getByText("RESEARCH / PAPER ONLY")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Assay", level: 1 })).toBeVisible();
+    await expect(page.getByText("Live trading: disabled")).toBeVisible();
+    await expect(page.getByText("no page can place a real order")).toBeVisible();
 
     // 2. Query string authentication must be strictly rejected
     await page.goto(`/?token=${encodeURIComponent(viewToken)}`);
@@ -40,8 +40,8 @@ test.describe("Human Browser Authentication Flow", () => {
     await page.getByRole("button", { name: "Sign In" }).click();
 
     // Arrives at dashboard
-    await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
-    await expect(page.getByText("LIVE TRADING: DISABLED", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
 
     // Verify session cookie properties
     const cookies = await context.cookies();
@@ -59,7 +59,7 @@ test.describe("Human Browser Authentication Flow", () => {
 
     // 5. Visiting /login while authenticated redirects back to /
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
 
     // 6. Direct API access without authentication header or session is protected
     const unauthFetch = await fetch(`${dashboardUrl}/api/operator`, {
@@ -81,7 +81,7 @@ test.describe("Human Browser Authentication Flow", () => {
     // Re-authenticate to test logout button
     await page.getByLabel("Operator Access Credential").fill(viewToken);
     await page.getByRole("button", { name: "Sign In" }).click();
-    await expect(page.getByRole("heading", { name: "Command Center", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
 
     // 8. Sign Out action clears session and redirects to /login
     await page.getByRole("button", { name: "Sign Out" }).click();
