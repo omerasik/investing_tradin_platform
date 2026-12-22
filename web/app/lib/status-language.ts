@@ -47,6 +47,10 @@ const MEANINGS: Record<string, StatusMeaning> = {
   STALE: { label: "Stale", tone: "warning", kind: "stale" },
   OVERDUE: { label: "Overdue", tone: "warning", kind: "stale" },
   DUE: { label: "Due", tone: "warning", kind: "attention" },
+  WITHDRAWN: { label: "Withdrawn", tone: "negative", kind: "attention" },
+  DELISTED: { label: "Delisted", tone: "neutral", kind: "unavailable" },
+  RESEARCH_ONLY: { label: "Research only", tone: "neutral", kind: "unknown" },
+  RETIRED: { label: "Retired", tone: "neutral", kind: "unavailable" },
   REVIEW_REQUIRED: { label: "Needs review", tone: "warning", kind: "attention" },
   WARN: { label: "Warning", tone: "warning", kind: "attention" },
   SUSPECT: { label: "Suspect", tone: "warning", kind: "attention" },
@@ -68,4 +72,17 @@ export function statusMeaning(status: string | null | undefined): StatusMeaning 
 export function needsAttention(status: string | null | undefined): boolean {
   const { kind } = statusMeaning(status);
   return kind === "error" || kind === "stale" || kind === "attention";
+}
+
+/** Abbreviations that keep their capitals when a code is written as words. */
+const ABBREVIATIONS = new Set(["ETF", "FX", "US", "USD", "UTC", "ISIN", "CUSIP", "MIC", "SEC"]);
+
+/**
+ * A recorded code written as words: "COMMON_STOCK" becomes "Common stock". Only the form changes,
+ * never the meaning; the caller keeps the exact code in a tooltip or in technical detail.
+ */
+export function codeWords(code: string): string {
+  if (!/^[A-Za-z][A-Za-z0-9]*([_][A-Za-z0-9]+)*$/.test(code)) return code;
+  const words = code.split("_").map((word) => ABBREVIATIONS.has(word.toUpperCase()) ? word.toUpperCase() : word.toLowerCase());
+  return words.map((word, index) => index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word).join(" ");
 }

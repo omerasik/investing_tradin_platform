@@ -12,11 +12,30 @@ const app = path.join(__dirname, "..", "app");
 const { SECTIONS, allPages, locate, pageMatches, routeMatches } = require(path.join(app, "lib/navigation.ts"));
 const { resolveEnvironmentInfo } = require(path.join(app, "dashboard-config.ts"));
 const { defaultChartSeries } = require(path.join(app, "lib/chart-selection.ts"));
-const { statusMeaning, needsAttention } = require(path.join(app, "lib/status-language.ts"));
+const { statusMeaning, needsAttention, codeWords } = require(path.join(app, "lib/status-language.ts"));
 const { parseTheme, parseRail, parseDensity, parseMarketColors, parseIntroHidden, preferenceCookie } = require(path.join(app, "lib/preferences.ts"));
 const { INSTRUMENT_SEARCH_LIMIT, instrumentHits, searchInstruments } = require(path.join(app, "lib/instrument-search.ts"));
+const { newsStanding } = require(path.join(app, "lib/news-standing.ts"));
 const { GLOSSARY, GLOSSARY_GROUPS } = require(path.join(app, "lib/glossary.ts"));
 const { readAllDatasets, paletteEntries, loadPaletteSeries } = require(path.join(app, "lib/palette-series.ts"));
+
+// --- A report is judged by what was recorded about it later, not only by its own kind. ---
+const report = (revision_kind, ...links) => ({ document_revision_id: "a", revision_kind,
+  correction_chain: links.map(([predecessor_id, successor_id, relation]) => ({ predecessor_id, successor_id, relation })) });
+assert.equal(newsStanding(report("INITIAL")), "CURRENT");
+assert.equal(newsStanding(report("INITIAL", ["a", "b", "RETRACTS"])), "RETRACTED");
+assert.equal(newsStanding(report("INITIAL", ["a", "b", "CORRECTS"])), "CORRECTED");
+assert.equal(newsStanding(report("INITIAL", ["a", "b", "CORRECTS"], ["a", "c", "RETRACTS"])), "RETRACTED", "a retraction outweighs a correction");
+assert.equal(newsStanding(report("CORRECTION", ["b", "a", "CORRECTS"])), "CORRECTS");
+assert.equal(newsStanding(report("CORRECTION", ["b", "a", "CORRECTS"], ["a", "c", "RETRACTS"])), "RETRACTED");
+assert.equal(newsStanding(report("RETRACTION", ["b", "a", "RETRACTS"])), "RETRACTS");
+assert.equal(newsStanding(report("FOLLOW_UP", ["b", "a", "FOLLOWS_UP"])), "CURRENT");
+
+// --- A code written as words keeps its meaning; anything that is not a code is left alone. ---
+assert.equal(codeWords("COMMON_STOCK"), "Common stock");
+assert.equal(codeWords("investment_single_weight_exceeded"), "Investment single weight exceeded");
+assert.equal(codeWords("ETF"), "ETF");
+assert.equal(codeWords("Reviewed by hand, twice."), "Reviewed by hand, twice.");
 
 // --- Navigation: every protected route exactly once, in one area; nothing points nowhere. ---
 const areas = SECTIONS.flatMap((section) => section.areas);

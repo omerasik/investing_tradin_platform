@@ -1,410 +1,174 @@
-import React from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  getWorkspaceContext,
-  getInstrumentDiscovery,
-  getInstrumentDetail,
-  stateText,
-  utc,
-} from "../../lib/data-access";
-import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { getInstrumentDetail, getInstrumentDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
+import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
-import { SearchField } from "../../components/search-field";
-import { DataTable, IdText } from "../../components/data-table";
-import { StatusPill } from "../../components/ui/badge";
 import { Pagination } from "../../components/pagination";
-import { InstrumentIdentity } from "../../components/instrument-identity";
-import { QualityStateBadge } from "../../components/quality-state-badge";
-import { DatasetVersionBadge } from "../../components/dataset-version-badge";
-import { KeyValueGrid } from "../../components/key-value-grid";
-import { DemoEvidenceBanner } from "../../components/demo-evidence-banner";
 import { ProvenancePanel } from "../../components/provenance-panel";
+import { SearchField } from "../../components/search-field";
+import { StatusPill } from "../../components/ui/badge";
+import { buttonClass } from "../../components/ui/button";
+import { StateNotice } from "../../components/ui/panel";
+import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { codeWords } from "../../lib/status-language";
+import { trimDecimal } from "../../lib/format-decimal";
 
+export const metadata: Metadata = { title: "Instruments" };
 export const dynamic = "force-dynamic";
 
-export default async function InstrumentsPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    query?: string;
-    asset_class?: string;
-    lifecycle_status?: string;
-    selected?: string;
-    offset?: string;
-    limit?: string;
-  }>;
+/** The asset classes and lifecycle states the instrument master stores. */
+const ASSET_CLASSES = [
+  { value: "EQUITY", label: "Stocks" }, { value: "ETF", label: "ETFs" }, { value: "CRYPTO", label: "Crypto" },
+  { value: "FOREX", label: "Currencies" }, { value: "COMMODITY", label: "Commodities" },
+];
+const LIFECYCLES = [{ value: "ACTIVE", label: "Active" }, { value: "DELISTED", label: "Delisted" }];
+
+const assetLabel = (code: string) =>
+  ({ EQUITY: "Stock", ETF: "ETF", CRYPTO: "Crypto", FOREX: "Currency pair", COMMODITY: "Commodity" } as Record<string, string>)[code] ?? codeWords(code);
+
+export default async function InstrumentsPage({ searchParams }: {
+  searchParams?: Promise<{ query?: string; asset_class?: string; lifecycle_status?: string; selected?: string; offset?: string; limit?: string }>;
 }) {
-  const resolvedParams = await searchParams;
-  const query = resolvedParams?.query?.trim() || undefined;
-  const assetClass = resolvedParams?.asset_class || undefined;
-  const lifecycleStatus = resolvedParams?.lifecycle_status || undefined;
-  const offset = Number(resolvedParams?.offset ?? 0) || 0;
-  const limit = Number(resolvedParams?.limit ?? 20) || 20;
+  const params = await searchParams;
+  const query = params?.query?.trim() || undefined;
+  const assetClass = params?.asset_class && params.asset_class !== "ALL" ? params.asset_class : undefined;
+  const lifecycle = params?.lifecycle_status && params.lifecycle_status !== "ALL" ? params.lifecycle_status : undefined;
+  const offset = Number(params?.offset ?? 0) || 0;
+  const limit = Number(params?.limit ?? 20) || 20;
 
   const ctx = await getWorkspaceContext();
-  const discoveryResult = await getInstrumentDiscovery(ctx, {
-    query,
-    asset_class: assetClass,
-    lifecycle_status: lifecycleStatus,
-    limit,
-    offset,
-  });
-
-  const discoveryPage = discoveryResult.state === "AVAILABLE" ? discoveryResult.value : undefined;
-  const items = discoveryPage?.items ?? [];
-
-  const selectedId = resolvedParams?.selected || (items.length > 0 ? items[0].instrument_id : undefined);
-
-  let selectedDetailResult = undefined;
-  if (selectedId) {
-    selectedDetailResult = await getInstrumentDetail(ctx, selectedId);
-  }
-
-  const selectedDetail = selectedDetailResult?.state === "AVAILABLE" ? selectedDetailResult.value : undefined;
-
-  const hasDemo = items.some((i) => i.synthetic_demo) || (selectedDetail?.synthetic_demo ?? false);
+  const discovery = await getInstrumentDiscovery(ctx, { query, asset_class: assetClass, lifecycle_status: lifecycle, limit, offset });
+  const page = discovery.state === "AVAILABLE" ? discovery.value : undefined;
+  const items = page?.items ?? [];
+  const selectedId = params?.selected || items[0]?.instrument_id;
+  const detailResult = selectedId ? await getInstrumentDetail(ctx, selectedId) : undefined;
+  const detail = detailResult?.state === "AVAILABLE" ? detailResult.value : undefined;
+  const filters = { query, asset_class: assetClass, lifecycle_status: lifecycle };
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Instrument Workstation"
-        subtitle="Canonical point-in-time instrument identities, venue symbol mappings, and lifecycle provenance."
-        status={discoveryResult.state}
-        asOf={ctx.evidenceTime}
-      />
+      <WorkspaceToolbar title="Instruments" asOf={ctx.evidenceTime}
+        subtitle="Every stock, fund, currency and coin on file, with the names and codes it has traded under."
+        actions={<Link href="/instruments/screener" data-testid="open-screener" className={buttonClass()}>Compare companies</Link>} />
 
-      {hasDemo && (
-        <DemoEvidenceBanner message="Some instruments listed below are synthetic test instruments designated with DEMO tags. No live market orders or broker execution are supported." />
-      )}
-
-      <p className="m-0 text-xs">
-        <Link href="/instruments/screener" className="table-link" data-testid="open-screener">Stock screener and comparison workspace &rarr;</Link>
-      </p>
-
-      {/* Filter and Search Bar */}
-      <FilterBar
-        groups={[
-          {
-            id: "filter-asset-class",
-            name: "asset_class",
-            label: "Asset Class",
-            defaultValue: assetClass ?? "ALL",
-            options: [
-              { label: "All Asset Classes", value: "ALL" },
-              { label: "Equity", value: "EQUITY" },
-              { label: "ETF", value: "ETF" },
-              { label: "Commodity", value: "COMMODITY" },
-              { label: "Fixed Income", value: "FIXED_INCOME" },
-              { label: "FX", value: "FX" },
-              { label: "Crypto", value: "CRYPTO" },
-            ],
-          },
-          {
-            id: "filter-lifecycle-status",
-            name: "lifecycle_status",
-            label: "Lifecycle Status",
-            defaultValue: lifecycleStatus ?? "ALL",
-            options: [
-              { label: "All Statuses", value: "ALL" },
-              { label: "Active", value: "ACTIVE" },
-              { label: "Delisted", value: "DELISTED" },
-              { label: "Suspended", value: "SUSPENDED" },
-              { label: "Halted", value: "HALTED" },
-            ],
-          },
-        ]}
-        resetHref="/instruments"
-        ariaLabel="Instrument Discovery Filters"
-      >
-        <SearchField
-          id="instrument-search"
-          name="query"
-          defaultValue={query ?? ""}
-          placeholder="Symbol or ID (e.g. SPY, AAPL, DEMO)..."
-          label="Search Instruments"
-        />
+      <FilterBar resetHref="/instruments" ariaLabel="Instrument filters" groups={[
+        { id: "filter-asset-class", name: "asset_class", label: "Type", defaultValue: assetClass ?? "ALL", options: [{ label: "All types", value: "ALL" }, ...ASSET_CLASSES] },
+        { id: "filter-lifecycle-status", name: "lifecycle_status", label: "Status", defaultValue: lifecycle ?? "ALL", options: [{ label: "All", value: "ALL" }, ...LIFECYCLES] },
+      ]}>
+        <SearchField id="instrument-search" name="query" defaultValue={query ?? ""} placeholder="Symbol or ID" label="Search instruments" />
       </FilterBar>
 
-      <div className="workspace-split-layout">
-        {/* Left Column: Instruments Table */}
-        <section aria-label="Discovered Instruments List">
-          <article className="panel">
-            <h2>
-              <span>Discovered Instruments</span>
-              <span className="badge tabular-num">{items.length} returned</span>
-            </h2>
+      <BrowseLayout list={
+        <BrowseList title="On file" selectedId={selectedId}
+          items={items.map((item) => ({
+            id: item.instrument_id,
+            href: hrefWith("/instruments", { ...filters, offset: offset > 0 ? String(offset) : undefined, selected: item.instrument_id }),
+            title: item.canonical_symbol,
+            label: `Show ${item.canonical_symbol}`,
+            note: `${assetLabel(item.asset_class)}, ${item.venue}`,
+            aside: item.ambiguous_mapping ? <span className="badge badge-warning">Ambiguous</span>
+              : item.synthetic_demo ? <OriginBadge classification={null} syntheticFlag />
+              : item.lifecycle_status !== "ACTIVE" ? <StatusPill status={item.lifecycle_status} className="text-xs" /> : null,
+          }))}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY"
+            ? (query || assetClass || lifecycle ? "Nothing on file matches these filters." : "No instrument has been registered yet.")
+            : stateText(discovery)}
+          footer={page && items.length > 0 && (page.page.has_more || offset > 0) ? (
+            <div className="px-4 pb-3">
+              <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more}
+                basePath="/instruments" searchParams={filters} />
+            </div>
+          ) : null} />
+      }>
+        {detail ? (
+          <RecordView label="Instrument details" title={detail.canonical_symbol}
+            note={`${codeWords(detail.instrument_type)} on ${detail.exchange_name}, quoted in ${detail.quote_currency}`}
+            badges={<>
+              <StatusPill status={detail.lifecycle_status} />
+              {detail.synthetic_demo ? <OriginBadge classification={null} syntheticFlag /> : null}
+              {detail.ambiguous_mapping ? <span className="badge badge-warning">Symbol is ambiguous</span> : null}
+            </>}
+            actions={<>
+              {detail.asset_class === "EQUITY" ? (
+                <Link href={`/instruments/${encodeURIComponent(detail.instrument_id)}/fundamentals`} data-testid="open-fundamentals"
+                  className={buttonClass({ variant: "primary" })}>Company fundamentals</Link>
+              ) : null}
+              <Link href={hrefWith("/news", { instrument: detail.instrument_id })} className={buttonClass()}>News</Link>
+              <Link href={hrefWith("/investments", { instrument: detail.instrument_id })} className={buttonClass()}>Theses</Link>
+            </>}>
+            <RecordSection title="How it trades">
+              <Facts items={[
+                { label: "Type", value: assetLabel(detail.asset_class) },
+                { label: "Exchange", value: detail.mic ? `${detail.exchange_name} (${detail.mic})` : detail.exchange_name },
+                { label: "Priced in", value: detail.quote_currency },
+                { label: "Settled in", value: detail.settlement_currency },
+                { label: "Smallest price step", value: <span title={detail.tick_size}>{trimDecimal(detail.tick_size)}</span> },
+                { label: "Smallest quantity", value: <span title={detail.lot_size}>{trimDecimal(detail.lot_size)}</span> },
+                { label: "Trading time zone", value: detail.trading_timezone.replaceAll("_", " ") },
+                { label: "ISIN", value: detail.isin },
+                { label: "CUSIP", value: detail.cusip },
+              ]} />
+            </RecordSection>
 
-            {items.length > 0 ? (
-              <>
-                <DataTable caption="Canonical Instruments Table" ariaLabel="Canonical Instruments">
-                  <thead>
-                    <tr>
-                      <th scope="col">Instrument</th>
-                      <th scope="col">Lifecycle</th>
-                      <th scope="col">Validity (UTC)</th>
-                      <th scope="col">Dataset</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
+            {detail.asset_class !== "EQUITY" ? (
+              <p className="ui m-0 text-sm text-fg-muted" data-testid="company-research">Company fundamentals exist for equities only, so there are none for this instrument.</p>
+            ) : null}
+
+            <RecordSection title="Symbols and codes" description="A lookup for a past date uses the symbol that was valid on that date.">
+              {detail.symbol_mappings.length + detail.identifier_mappings.length > 0 ? (
+                <DataTable caption="Symbols and codes" captionHidden className="mb-0">
+                  <thead><tr><th scope="col">Source</th><th scope="col">Symbol or code</th><th scope="col">From</th><th scope="col">Until</th></tr></thead>
                   <tbody>
-                    {items.map((item) => {
-                      const isSelected = item.instrument_id === selectedId;
-                      const inspectParams = new URLSearchParams();
-                      if (query) inspectParams.set("query", query);
-                      if (assetClass && assetClass !== "ALL") inspectParams.set("asset_class", assetClass);
-                      if (lifecycleStatus && lifecycleStatus !== "ALL") inspectParams.set("lifecycle_status", lifecycleStatus);
-                      if (offset > 0) inspectParams.set("offset", String(offset));
-                      inspectParams.set("selected", item.instrument_id);
-
-                      return (
-                        <tr key={item.instrument_id} className={isSelected ? "row-selected" : ""}>
-                          <th scope="row" className="font-normal">
-                            <InstrumentIdentity
-                              symbol={item.canonical_symbol}
-                              venue={item.venue}
-                              assetClass={item.asset_class}
-                              syntheticDemo={item.synthetic_demo}
-                              ambiguousMapping={item.ambiguous_mapping}
-                            />
-                            <IdText value={item.instrument_id} className="inspector-id-code" />
-                          </th>
-                          <td>
-                            <StatusPill status={item.lifecycle_status} />
-                          </td>
-                          <td>
-                            <small>
-                              {utc(item.valid_from)}
-                              {item.valid_until ? ` → ${utc(item.valid_until)}` : " → Present"}
-                            </small>
-                          </td>
-                          <td>
-                            <DatasetVersionBadge version={item.latest_dataset_version} />
-                          </td>
-                          <td className="cell-action">
-                            {item.asset_class === "EQUITY" ? (
-                              <Link
-                                href={`/instruments/${encodeURIComponent(item.instrument_id)}/fundamentals`}
-                                className="table-link"
-                                aria-label={`Fundamentals for ${item.canonical_symbol}`}
-                              >
-                                Fundamentals &rarr;{" "}
-                              </Link>
-                            ) : null}
-                            <Link
-                              href={`/instruments?${inspectParams.toString()}`}
-                              className="table-link"
-                              aria-label={`Inspect ${item.canonical_symbol}`}
-                            >
-                              Inspect &rarr;
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {[
+                      ...detail.symbol_mappings.map((row) => ({ id: row.mapping_id, source: row.venue, value: row.symbol, from: row.valid_from, until: row.valid_until })),
+                      ...detail.identifier_mappings.map((row) => ({ id: row.mapping_id, source: row.namespace, value: row.value, from: row.valid_from, until: row.valid_until })),
+                    ].map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.source}</td><td className="font-medium">{row.value}</td>
+                        <td><When value={row.from} dateOnly /></td>
+                        <td>{row.until ? <When value={row.until} dateOnly /> : "Still valid"}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </DataTable>
+              ) : <Missing>No other symbol or code is recorded.</Missing>}
+            </RecordSection>
 
-                {discoveryPage && (
-                  <Pagination
-                    limit={discoveryPage.page.limit}
-                    offset={discoveryPage.page.offset}
-                    returned={discoveryPage.page.returned}
-                    hasMore={discoveryPage.page.has_more}
-                    basePath="/instruments"
-                    searchParams={{
-                      query: query ?? "",
-                      asset_class: assetClass ?? "",
-                      lifecycle_status: lifecycleStatus ?? "",
-                      selected: selectedId ?? "",
-                    }}
-                  />
-                )}
-              </>
-            ) : (
-              <p className="empty-state">{stateText(discoveryResult)}</p>
-            )}
-          </article>
-        </section>
+            <RecordSection title="Listing history">
+              {detail.lifecycle_events.length > 0 ? (
+                <ul className="ui m-0 flex list-none flex-col gap-1.5 p-0">
+                  {detail.lifecycle_events.map((event) => (
+                    <li key={event.event_id} className="ui flex flex-wrap items-center gap-x-4 gap-y-0.5">
+                      <When value={event.effective_at} dateOnly />
+                      <StatusPill status={event.status} />
+                      <span className="text-fg-muted" title={event.reason}>{codeWords(event.reason)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <Missing>No listing event is recorded.</Missing>}
+            </RecordSection>
 
-        {/* Right Column: Deep Instrument Inspector */}
-        <aside aria-label="Instrument Detail Inspector">
-          {selectedDetail ? (
-            <div className="inspector-card">
-              <header className="inspector-header">
-                <div className="inspector-title-group">
-                  <div className="inspector-title-row">
-                    <h2>{selectedDetail.canonical_symbol}</h2>
-                    {selectedDetail.synthetic_demo && <span className="demo-mini-tag">DEMO</span>}
-                    {selectedDetail.ambiguous_mapping && <span className="warning-mini-tag">AMBIGUOUS</span>}
-                    <QualityStateBadge status={selectedDetail.lifecycle_status} />
-                  </div>
-                  <code className="inspector-id-code">{selectedDetail.instrument_id}</code>
-                </div>
-              </header>
-
-              <div className="inspector-section inspector-section-first" data-testid="company-research">
-                <span className="inspector-section-title">Company research</span>
-                {selectedDetail.asset_class === "EQUITY" ? (
-                  <Link
-                    href={`/instruments/${encodeURIComponent(selectedDetail.instrument_id)}/fundamentals`}
-                    className="table-link"
-                    data-testid="open-fundamentals"
-                  >
-                    Open fundamentals workspace &rarr;
-                  </Link>
-                ) : (
-                  <p className="empty-notice">Company fundamentals apply to equities only ({selectedDetail.asset_class}).</p>
-                )}
-              </div>
-
-              {/* Canonical Specifications */}
-              <div className="inspector-section inspector-section-first">
-                <span className="inspector-section-title">Canonical Specifications</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "asset_class", label: "Asset Class", value: selectedDetail.asset_class },
-                    { key: "instrument_type", label: "Type", value: selectedDetail.instrument_type },
-                    { key: "exchange", label: "Exchange / Venue", value: `${selectedDetail.exchange_name} (${selectedDetail.venue})` },
-                    { key: "mic", label: "MIC Code", value: selectedDetail.mic ?? "N/A" },
-                    { key: "currency", label: "Base / Quote", value: `${selectedDetail.base_currency} / ${selectedDetail.quote_currency}` },
-                    { key: "settlement", label: "Settlement", value: selectedDetail.settlement_currency },
-                    { key: "lot_size", label: "Lot Size", value: selectedDetail.lot_size },
-                    { key: "tick_size", label: "Tick Size", value: selectedDetail.tick_size },
-                    { key: "precision", label: "Price / Qty Decimals", value: `${selectedDetail.price_precision} / ${selectedDetail.quantity_precision}` },
-                    { key: "timezone", label: "Trading Timezone", value: selectedDetail.trading_timezone },
-                    { key: "isin", label: "ISIN", value: selectedDetail.isin ?? "N/A" },
-                    { key: "cusip", label: "CUSIP", value: selectedDetail.cusip ?? "N/A" },
-                    { key: "registered_at", label: "Registered At (UTC)", value: <time dateTime={selectedDetail.registered_at}>{utc(selectedDetail.registered_at)}</time> },
-                  ]}
-                />
-              </div>
-
-              {/* Identifier Mappings */}
-              <div className="inspector-section">
-                <span className="inspector-section-title">
-                  Identifier Mappings ({selectedDetail.identifier_mappings.length})
-                </span>
-                {selectedDetail.identifier_mappings.length > 0 ? (
-                  <DataTable caption="Identifier Mappings Table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Namespace</th>
-                        <th scope="col">Value</th>
-                        <th scope="col">Valid (UTC)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedDetail.identifier_mappings.map((m) => (
-                        <tr key={m.mapping_id}>
-                          <td><strong>{m.namespace}</strong></td>
-                          <td><code>{m.value}</code></td>
-                          <td>
-                            <small>{utc(m.valid_from)} &rarr; {m.valid_until ? utc(m.valid_until) : "Present"}</small>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </DataTable>
-                ) : (
-                  <p className="empty-notice">No external identifier mappings recorded.</p>
-                )}
-              </div>
-
-              {/* Symbol Mappings */}
-              <div className="inspector-section">
-                <span className="inspector-section-title">
-                  Venue Symbol Mappings ({selectedDetail.symbol_mappings.length})
-                </span>
-                {selectedDetail.symbol_mappings.length > 0 ? (
-                  <DataTable caption="Venue Symbol Mappings Table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Venue</th>
-                        <th scope="col">Symbol</th>
-                        <th scope="col">Valid (UTC)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedDetail.symbol_mappings.map((m) => (
-                        <tr key={m.mapping_id}>
-                          <td><code>{m.venue}</code></td>
-                          <td><strong>{m.symbol}</strong></td>
-                          <td>
-                            <small>{utc(m.valid_from)} &rarr; {m.valid_until ? utc(m.valid_until) : "Present"}</small>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </DataTable>
-                ) : (
-                  <p className="empty-notice">No venue symbol mappings recorded.</p>
-                )}
-              </div>
-
-              {/* Lifecycle Events */}
-              <div className="inspector-section">
-                <span className="inspector-section-title">
-                  Lifecycle Events ({selectedDetail.lifecycle_events.length})
-                </span>
-                {selectedDetail.lifecycle_events.length > 0 ? (
-                  <DataTable caption="Instrument Lifecycle Events Table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Status</th>
-                        <th scope="col">Effective (UTC)</th>
-                        <th scope="col">Reason</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedDetail.lifecycle_events.map((e) => (
-                        <tr key={e.event_id}>
-                          <td><QualityStateBadge status={e.status} /></td>
-                          <td><time dateTime={e.effective_at}>{utc(e.effective_at)}</time></td>
-                          <td>{e.reason}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </DataTable>
-                ) : (
-                  <p className="empty-notice">No lifecycle events recorded.</p>
-                )}
-              </div>
-
-              {/* Associated Dataset Versions */}
-              <div className="inspector-section">
-                <span className="inspector-section-title">
-                  Associated Dataset Versions ({selectedDetail.dataset_versions.length})
-                </span>
-                {selectedDetail.dataset_versions.length > 0 ? (
-                  <div className="badge-wrap-group">
-                    {selectedDetail.dataset_versions.map((ver) => (
-                      <DatasetVersionBadge key={ver} version={ver} />
-                    ))}
-                  </div>
-                ) : (
-                  <p className="empty-notice">No associated sealed datasets.</p>
-                )}
-              </div>
-
-              <ProvenancePanel
-                source="PostgresOperatorDashboardQueries: professional_instruments"
-                recordId={selectedDetail.instrument_id}
-                version="instruments-v1"
-                asOf={ctx.evidenceTime}
+            <RecordSection title="Data on file">
+              {detail.dataset_versions.length > 0 ? (
+                <ul className="ui m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+                  {detail.dataset_versions.map((version) => <li key={version} className="ui"><code>{version}</code></li>)}
+                </ul>
+              ) : <Missing>No sealed dataset holds this instrument yet.</Missing>}
+              <ProvenancePanel source="PostgresOperatorDashboardQueries: professional_instruments" recordId={detail.instrument_id}
+                version="instruments-v1" asOf={ctx.evidenceTime}
                 limitations={[
-                  "Ambiguous symbol lookups are rejected at boundary.",
-                  "Zero broker or trading execution actions available.",
-                ]}
-              />
-            </div>
-          ) : (
-            <div className="inspector-card">
-              <p className="empty-state">Select an instrument from the table to inspect details.</p>
-            </div>
-          )}
-        </aside>
-      </div>
+                  `Registered ${detail.registered_at}. Representation: ${detail.representation_kind}. Session: ${detail.market_session_type}.`,
+                  "A symbol that could mean more than one instrument is refused, not guessed.",
+                ]} />
+            </RecordSection>
+          </RecordView>
+        ) : (
+          <StateNotice title={selectedId ? "This instrument could not be shown" : "Nothing selected"}>
+            {selectedId && detailResult ? stateText(detailResult) : "Choose an instrument from the list."}
+          </StateNotice>
+        )}
+      </BrowseLayout>
     </div>
   );
 }

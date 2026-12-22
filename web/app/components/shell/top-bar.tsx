@@ -51,7 +51,7 @@ function Breadcrumb() {
   // The parts the page is inside of, without repeating a name (a single-page area is its page).
   const parents = [
     section.label ? { key: "section", label: section.label } : null,
-    area.pages.length > 1 ? { key: "area", label: area.label, href: area.pages[0].href } : null,
+    area.pages.length > 1 && area.label !== page.label ? { key: "area", label: area.label, href: area.pages[0].href } : null,
   ].filter((part): part is { key: string; label: string; href?: string } => part !== null);
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">

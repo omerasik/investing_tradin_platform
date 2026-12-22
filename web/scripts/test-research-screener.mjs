@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   MAX_COMPARE, MAX_WATCHLIST, compareQuery, parseScreenerQuery, parseWatchlist, screenerBackendQuery, screenerHref, serializeWatchlist,
-  toggleCompare, toggleWatch, validateScreenerView, validFilter,
+  toggleCompare, toggleWatch, validateScreenerView, validFilter, visibleMetrics,
 } from "../app/lib/research-screener.ts";
 
 const M = new Set(["gross_margin", "revenue_growth_yoy", "pe_annual"]);
@@ -33,6 +33,17 @@ assert.deepEqual(bq.getAll("instrument_id"), ["US:XNAS:A"]);
 assert.equal(bq.get("offset"), null); // explicit id sets are not paged
 assert.equal(new URLSearchParams(screenerBackendQuery({ ...q, offset: 25 })).get("offset"), "25");
 assert.equal(screenerHref({}), "/instruments/screener");
+
+// columns: an unknown set falls back to the key figures; a metric that sorts or filters the list is always shown
+assert.equal(parseScreenerQuery({ columns: "nope" }, M).columns, "key");
+assert.equal(screenerHref({ columns: "valuation" }), "/instruments/screener?columns=valuation");
+assert.equal(screenerHref({ columns: "key" }), "/instruments/screener");
+const defs = [["revenue_growth_yoy", "growth"], ["gross_margin", "profitability"], ["pe_annual", "valuation"]].map(([metric_id, group]) => ({ metric_id, group, label: metric_id, group_label: group, display: "multiple" }));
+const shown = (over) => visibleMetrics({ columns: "key", sort: "symbol:asc", filters: [], ...over }, defs).map((m) => m.metric_id);
+assert.deepEqual(shown({}), ["revenue_growth_yoy", "pe_annual"]);
+assert.deepEqual(shown({ columns: "valuation" }), ["pe_annual"]);
+assert.deepEqual(shown({ columns: "valuation", sort: "revenue_growth_yoy:desc", filters: ["gross_margin:gte:0.3"] }), ["revenue_growth_yoy", "gross_margin", "pe_annual"]);
+assert.deepEqual(shown({ columns: "valuation", sort: "pe_annual:asc" }), ["pe_annual"]);
 assert.equal(screenerHref({ filters: ["gross_margin:gte:0.3"], compare: ["a", "b"], view: "watchlist" }), "/instruments/screener?filter=gross_margin%3Agte%3A0.3&compare=a%2Cb&view=watchlist");
 
 // the comparison is an explicit id set: search and asset class never drop members; as_of is kept

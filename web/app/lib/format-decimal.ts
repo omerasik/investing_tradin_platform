@@ -181,3 +181,18 @@ export function formatCompactAmount(text: string | null | undefined): string | n
   const scaled = roundScaled(parsed.digits, parsed.scale + exponent, 2);
   return `${parsed.negative && scaled !== 0n ? MINUS : ""}${render(scaled, 2, 2)}${suffix}`;
 }
+
+/** An exact decimal without its padding zeros: "0.010000000000" -> "0.01". Nothing is rounded. */
+export function trimDecimal(text: string): string {
+  return /^-?\d+\.\d+$/.test(text) ? text.replace(/\.?0+$/, "") : text;
+}
+
+/** A share of a whole, such as a margin or a weight: "0.4" -> "40.00%". A level, so it carries no plus sign. */
+export function formatShare(fraction: string | null | undefined, places = 2): string | null {
+  return formatPercent(fraction, places)?.replace(/^\+/, "") ?? null;
+}
+
+/** A percentage metric as text. Growth is a change and keeps its sign; a margin or a return is a level. */
+export function percentText(metricId: string, value: string | null): string | null {
+  return metricId.includes("growth") ? formatPercent(value) : formatShare(value);
+}

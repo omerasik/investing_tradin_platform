@@ -39,9 +39,9 @@ async function expectAccessible(page: Page) {
 }
 
 const PAGES = [
-  { path: "/opportunities", title: "Opportunity Review Queue", marker: '[data-opportunity-state="AVAILABLE"]', hash: "[data-content-hash]" },
-  { path: "/pit-coverage", title: "PIT Evidence Coverage", marker: '[data-pit-state="AVAILABLE"]', hash: "[data-content-hash]" },
-  { path: "/campaign-summary", title: "Research Campaign Summary", marker: '[data-campaign-state="AVAILABLE"]', hash: "[data-content-hash]" },
+  { path: "/opportunities", title: "Review queue", marker: '[data-opportunity-state="AVAILABLE"]', hash: "[data-content-hash]", empty: /Nothing is waiting for review|could not be built/, unavailable: "could not be read" },
+  { path: "/pit-coverage", title: "PIT Evidence Coverage", marker: '[data-pit-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "UNAVAILABLE", unavailable: "UNAVAILABLE" },
+  { path: "/campaign-summary", title: "Research Campaign Summary", marker: '[data-campaign-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "UNAVAILABLE", unavailable: "UNAVAILABLE" },
 ] as const;
 
 test.describe("unauthenticated access", () => {
@@ -54,7 +54,7 @@ test.describe("unauthenticated access", () => {
 });
 
 test.describe("evidence-review states", () => {
-  for (const { path, title, marker, hash } of PAGES) {
+  for (const { path, title, marker, hash, empty, unavailable } of PAGES) {
     test(`${path} populated renders the read-only page`, async ({ page }) => {
       await signIn(page, "populated");
       await page.goto(path);
@@ -69,7 +69,7 @@ test.describe("evidence-review states", () => {
       await signIn(page, "empty");
       await page.goto(path);
       await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
-      await expect(page.getByRole("main")).toContainText("UNAVAILABLE");
+      await expect(page.getByRole("main")).toContainText(empty);
       await expect(page.getByRole("main").getByRole("table")).toHaveCount(0);
       await expectNoActionControls(page);
       await expectAccessible(page);
@@ -78,7 +78,7 @@ test.describe("evidence-review states", () => {
     test(`${path} backend unavailable is UNAVAILABLE, never empty or ready`, async ({ page }) => {
       await signIn(page, "unavailable");
       await page.goto(path);
-      await expect(page.getByRole("main")).toContainText("UNAVAILABLE");
+      await expect(page.getByRole("main")).toContainText(unavailable);
       await expect(page.getByRole("main").getByRole("table")).toHaveCount(0);
       await expect(page.getByRole("main")).not.toContainText("Dashboard evidence unavailable.");
       await expectNoActionControls(page);
@@ -98,9 +98,9 @@ test.describe("evidence-review states", () => {
     const table = page.getByRole("region", { name: "Review queue table" });
     await expect(table).toContainText("ETHUSDT");
     await expect(table).toContainText("SOLUSDT");
-    await expect(table).toContainText("NOT_VALIDATED");
+    await expect(table).toContainText("Not validated");
     await expect(page.locator("[data-missing-evidence]").first()).toBeVisible();
-    await expect(page.getByText("Alphabetical index order, not a preference")).toBeVisible();
+    await expect(page.getByText("Alphabetical order, not a preference.", { exact: false })).toBeVisible();
     await expect(page.getByRole("note")).toContainText("no ranking");
   });
 
@@ -162,18 +162,20 @@ test.describe("navigation", () => {
       await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("href", href);
       await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
     }
-    await page.goto("/opportunities");
+    await page.goto("/pit-coverage");
     const review = page.getByRole("navigation", { name: "Evidence review" });
     await expect(review.getByRole("link")).toHaveCount(6);
-    await expect(review.locator('[aria-current="page"]')).toContainText("Opportunity Review");
+    await expect(review.locator('[aria-current="page"]')).toContainText("PIT coverage");
     for (const [label, url] of [
-      ["PIT coverage", /\/pit-coverage/], ["Campaign summary", /\/campaign-summary/], ["Watch list (OR-9)", /\/watchlist/],
+      ["Campaign summary", /\/campaign-summary/], ["Watch list (OR-9)", /\/watchlist/],
       ["Market data", /\/markets/], ["Charts", /\/chart/],
     ] as const) {
       await page.getByRole("navigation", { name: "Evidence review" }).getByRole("link", { name: label }).click();
       await expect(page).toHaveURL(url);
       await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
-      await page.goto("/opportunities");
+      await page.goto("/pit-coverage");
     }
+    await review.getByRole("link", { name: "Opportunity Review" }).click();
+    await expect(page).toHaveURL(/\/opportunities/);
   });
 });

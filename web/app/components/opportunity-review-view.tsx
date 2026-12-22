@@ -1,10 +1,9 @@
 import React from "react";
+import { Missing, OriginBadge, When } from "./browse";
 import { DataTable } from "./data-table";
-import { ResearchStatusBadge } from "./research-status-badge";
-import { utc } from "../lib/data-access";
-import { EVIDENCE_CLASS_BADGE, EVIDENCE_CLASS_LABEL, combinedEvidenceClass } from "../lib/evidence-class";
+import { Panel, StateNotice, TechnicalDetails } from "./ui/panel";
+import { codeWords } from "../lib/status-language";
 import {
-  OPPORTUNITY_REVIEW_BANNER,
   missingEvidenceChip,
   type OpportunityReviewItem,
   type OpportunityReviewPage,
@@ -23,22 +22,19 @@ const REASON_TEXT: Readonly<Record<string, string>> = {
 };
 
 function reasonText(code: string): string {
-  return REASON_TEXT[code] ?? code;
+  return REASON_TEXT[code] ?? codeWords(code);
 }
 
-export function OpportunityReviewBanner() {
-  return <p className="panel" role="note" data-opportunity-banner><strong>{OPPORTUNITY_REVIEW_BANNER}</strong></p>;
-}
-
-function MissingChips({ item }: { item: OpportunityReviewItem }) {
-  if (item.missing_evidence.length === 0) return <small>None listed</small>;
+function MissingList({ item }: { item: OpportunityReviewItem }) {
+  if (item.missing_evidence.length === 0) return <Missing>None listed</Missing>;
   return (
-    <ul className="chip-list" aria-label={`Missing evidence for ${item.instrument}`}>
+    <ul className="ui m-0 flex list-none flex-col gap-1 p-0" aria-label={`Missing evidence for ${item.instrument}`}>
       {item.missing_evidence.map((code) => {
         const chip = missingEvidenceChip(code);
         return (
-          <li key={code} className="badge badge-warning" data-missing-evidence={code}>
-            <strong>{chip.gate ?? "No owner gate"}</strong> <small>{chip.label}</small>
+          <li key={code} className="ui flex items-baseline gap-2" data-missing-evidence={code}>
+            <span>{chip.label}</span>
+            {chip.gate ? <span className="whitespace-nowrap text-xs text-fg-muted" title="The owner decision that closes this gap">decision {chip.gate}</span> : null}
           </li>
         );
       })}
@@ -46,73 +42,55 @@ function MissingChips({ item }: { item: OpportunityReviewItem }) {
   );
 }
 
-/** Read-only review queue: identity, provenance and missing evidence only. Index order is not a preference. */
+/** Read-only review queue: what each item still lacks. The order is alphabetical and says nothing about preference. */
 export function OpportunityReviewView({ page }: { page: OpportunityReviewPage }) {
-  const pageClass = combinedEvidenceClass(page.items.map((item) => item.evidence_class));
+  // An empty queue is stated as empty only when every source could be read.
+  const unread = page.reasons.some((code) => /UNAVAILABLE|FAILED/.test(code));
+  const empty = page.state === "UNAVAILABLE" || page.items.length === 0;
   return (
     <>
-      <section className="panel" aria-label="Review queue identity">
-        <dl className="key-value-grid">
-          <div><dt>Queue as of (UTC)</dt><dd><time dateTime={page.as_of}>{utc(page.as_of)}</time></dd></div>
-          <div><dt>Content hash</dt><dd><code data-content-hash>{page.content_hash}</code></dd></div>
-          <div><dt>Authority</dt><dd><span className="badge badge-unavailable" data-authority="NOT_VALIDATED">NOT_VALIDATED</span></dd></div>
-          <div>
-            <dt>Evidence class</dt>
-            <dd>{pageClass ? <span className={EVIDENCE_CLASS_BADGE[pageClass]} data-evidence-class={pageClass}><strong>{EVIDENCE_CLASS_LABEL[pageClass]}</strong></span> : "UNAVAILABLE"}</dd>
-          </div>
-          <div><dt>Listed</dt><dd>{page.returned} of limit {page.limit}{page.truncated ? " (truncated; more exist)" : ""}</dd></div>
-          <div><dt>Order</dt><dd>Alphabetical index order, not a preference</dd></div>
-        </dl>
-        {page.reasons.length > 0 && (
-          <ul aria-label="Queue notes">{page.reasons.map((code) => <li key={code}>{reasonText(code)}</li>)}</ul>
-        )}
-      </section>
-
-      {page.state === "UNAVAILABLE" || page.items.length === 0 ? (
-        <section className="panel" aria-label="Review queue items" data-opportunity-state="UNAVAILABLE">
-          <p className="empty-state">UNAVAILABLE: nothing is listed for review. No evidence is inferred in its place.</p>
+      {empty ? (
+        <section aria-label="Review queue items" data-opportunity-state="UNAVAILABLE">
+          <StateNotice tone={unread ? "warning" : "neutral"} title={unread ? "The queue could not be built" : "Nothing is waiting for review"}>
+            {page.reasons.length > 0 ? page.reasons.map((code) => <span key={code} title={code} className="block">{reasonText(code)}</span>) : "Items appear here once a study produces a candidate."}
+          </StateNotice>
         </section>
       ) : (
-        <section className="panel" aria-label="Review queue items" data-opportunity-state="AVAILABLE">
-          <DataTable caption="Items still lacking evidence, in index order" ariaLabel="Review queue table">
-            <thead>
-              <tr>
-                <th scope="col">Instrument</th>
-                <th scope="col">Evidence class</th>
-                <th scope="col">Authority</th>
-                <th scope="col">Missing evidence and owner gate</th>
-                <th scope="col">Watch list</th>
-                <th scope="col">Notes</th>
-              </tr>
-            </thead>
+        <Panel aria-label="Review queue items" data-opportunity-state="AVAILABLE" title="Items and what they lack" bodyClassName="p-0"
+          description={`${page.returned} listed${page.truncated ? ", and more exist" : ""}. Alphabetical order, not a preference.`}>
+          <DataTable caption="Items still lacking evidence" ariaLabel="Review queue table" captionHidden className="mb-0 rounded-none border-0">
+            <thead><tr><th scope="col">Instrument</th><th scope="col">Still missing</th><th scope="col">Evidence</th><th scope="col">Watch list</th><th scope="col">Last signal</th></tr></thead>
             <tbody>
               {page.items.map((item) => (
-                <tr key={`${item.instrument}:${item.study_id}:${item.trial_id}`} data-instrument={item.instrument}>
-                  <th scope="row">
+                <tr key={`${item.instrument}:${item.study_id}:${item.trial_id}`} data-instrument={item.instrument} className="[&>*]:!align-top">
+                  <th scope="row" title={`Study ${item.study_id}, trial ${item.trial_id}`}>
                     {item.instrument}
-                    <br /><small><code>{item.study_id}</code></small>
-                    <br /><small><code>{item.trial_id}</code></small>
+                    <span className="block text-xs font-normal text-fg-muted">{item.lifecycle_stage ? `Stage: ${codeWords(item.lifecycle_stage).toLowerCase()}` : "Stage not loaded"}</span>
                   </th>
-                  <td><ResearchStatusBadge classification={item.evidence_class} /></td>
-                  <td><span className="badge badge-unavailable">{item.authority}</span></td>
+                  <td className="min-w-64"><MissingList item={item} /></td>
                   <td>
-                    <MissingChips item={item} />
-                    {item.owner_gates.length > 0 && <small>Open owner gates: {item.owner_gates.join(", ")}</small>}
+                    <OriginBadge classification={item.evidence_class} />
+                    <span className="mt-1 block whitespace-nowrap text-xs text-fg-muted" data-authority={item.authority} title={item.authority}>{codeWords(item.authority)}</span>
                   </td>
-                  <td><small>{item.watchlist_status === "APPROVED_ACTIVE" ? "In the active approved list" : "Not in the active approved list"}</small></td>
-                  <td>
-                    <small>
-                      {item.lifecycle_stage ? `Stage ${item.lifecycle_stage}. ` : "Stage not loaded. "}
-                      {item.signal_decided_at ? `Stored signal at ${utc(item.signal_decided_at)}. ` : "No stored signal. "}
-                      {item.reasons.map(reasonText).join(" ")}
-                    </small>
-                  </td>
+                  <td className="whitespace-nowrap">{item.watchlist_status === "APPROVED_ACTIVE" ? "Approved" : <Missing>Not on it</Missing>}</td>
+                  <td>{item.signal_decided_at ? <When value={item.signal_decided_at} dateOnly /> : <Missing>None stored</Missing>}</td>
                 </tr>
               ))}
             </tbody>
           </DataTable>
-        </section>
+        </Panel>
       )}
+      <TechnicalDetails summary="Record details" className="mt-4">
+        {!empty ? (
+          <ul className="m-0 mb-3 list-disc pl-4" aria-label="Item notes">
+            {page.items.map((item) => (
+              <li key={`${item.instrument}:${item.study_id}:${item.trial_id}`}>{item.instrument}: study <code>{item.study_id}</code>, trial <code>{item.trial_id}</code>. {item.reasons.map(reasonText).join(" ")}</li>
+            ))}
+          </ul>
+        ) : null}
+        {!empty && page.reasons.length > 0 ? <ul aria-label="Queue notes" className="m-0 mb-3 list-disc pl-4">{page.reasons.map((code) => <li key={code}>{reasonText(code)}</li>)}</ul> : null}
+        <p className="m-0 break-all">Queue as of <When value={page.as_of} />, at most {page.limit} items. Content hash <code data-content-hash>{page.content_hash}</code></p>
+      </TechnicalDetails>
     </>
   );
 }

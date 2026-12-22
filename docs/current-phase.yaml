@@ -94,7 +94,8 @@ active_task:
   id: P1-UX-REDESIGN
   goal: >-
     MASTER_ROADMAP.md section 4, "Redesign of the user interface". UX-A (design foundation, navigation,
-    Home, Learn, Settings, System status) is in review. Next is UX-B, the research pages.
+    Home, Learn, Settings, System status) is merged (PR #397). UX-B, the research pages, is in
+    review; its chart page waits for PR #396. Next is UX-C, the portfolio pages.
   scope: >-
     web/ only. P0-1 to P0-5 are merged (PR #393, PR #395).
     P0-6 waits for owner decision D3.

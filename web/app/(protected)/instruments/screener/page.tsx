@@ -6,13 +6,13 @@ import { getScreener } from "../../../lib/research-screener-data";
 import { WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, parseWatchlist, screenerHref, validFilter, type ScreenerQuery } from "../../../lib/research-screener";
 import { RATIO_LABELS, GROUP_LABELS } from "../../../lib/fundamentals-workspace";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
-import { Panel, StateNotice } from "../../../components/ui/panel";
-import { DemoEvidenceBanner } from "../../../components/demo-evidence-banner";
+import { buttonClass } from "../../../components/ui/button";
+import { StateNotice } from "../../../components/ui/panel";
 import { EvidenceProblem } from "../../../components/trade-explorer/explorer-parts";
-import { ComparePanel, ScreenerControls, ScreenerLimitations, ScreenerSummary, ScreenerTable } from "../../../components/screener/screener-workspace";
+import { ComparePanel, ScreenerControls, ScreenerLimitations, ScreenerSummary, ScreenerTable, ScreenerViews } from "../../../components/screener/screener-workspace";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Stock Screener" };
+export const metadata = { title: "Screener" };
 
 // The metric ids a filter may name; the backend re-validates against the engine's own catalogue and refuses anything else.
 const KNOWN_METRICS = new Set([
@@ -45,54 +45,47 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
 
   return (
     <div className="workspace-container" data-testid="screener-page">
-      <WorkspaceToolbar
-        title="Stock Screener and Research Workspace"
-        subtitle="Equity and ETF universe from the instrument master, filtered and compared on the fundamentals engine's own annual ratios. Read-only research evidence: no scores, no signals."
-        status={view ? view.state : main ? main.state : "UNAVAILABLE"}
-        asOf={ctx.evidenceTime}
-      />
-      {[...(view?.rows ?? []), ...(compareView?.rows ?? [])].some((r) => r.synthetic_demo)
-        ? <DemoEvidenceBanner message="Rows marked DEMO are synthetic instruments; any figures are fixtures, not company data." /> : null}
-      <nav className="fw-toggle" aria-label="Universe or local watch list">
-        <Link href={screenerHref({ ...q, view: "universe", offset: 0 })} aria-current={!watchView} data-testid="tab-universe">Universe</Link>
-        <Link href={screenerHref({ ...q, view: "watchlist", offset: 0 })} aria-current={watchView} data-testid="tab-watchlist">Watch list ({watchedIds.length})</Link>
-      </nav>
+      <WorkspaceToolbar title="Screener" asOf={ctx.evidenceTime}
+        subtitle="Find and compare companies by their annual figures. Nothing is scored or ranked, and a missing figure stays missing." />
       <ScreenerControls q={q} metrics={metrics} />
       {q.notices.length > 0 ? (
-        <StateNotice tone="warning" title="Some options were ignored" role="note" className="mb-2">
+        <StateNotice tone="warning" title="Some options were ignored" role="note" className="mb-4">
           <ul className="m-0 list-disc pl-4">{q.notices.map((n) => <li key={n}>{n}</li>)}</ul>
         </StateNotice>
       ) : null}
 
-      {compareView && compareView.rows.length > 0 ? <ComparePanel q={q} view={compareView} /> : null}
-      {compareResult && !compareView ? <EvidenceProblem title="Comparison unavailable" result={compareResult} retryHref={screenerHref(q)} /> : null}
+      <section aria-label="Results" className="ui min-w-0 rounded-lg border border-line bg-surface">
+        <ScreenerViews q={q} watchedCount={watchedIds.length} />
+        {watchView && watchedIds.length === 0 ? (
+          <StateNotice title="Your watch list is empty" role="status" className="m-3">
+            Use the star next to a company to add it. The list is kept in this browser only.
+          </StateNotice>
+        ) : !view ? (
+          main ? <div className="p-3"><EvidenceProblem title="Screener unavailable" result={main} retryHref={screenerHref(q)} /></div> : null
+        ) : (
+          <>
+            <ScreenerSummary q={q} view={view} />
+            {view.rows.length === 0 ? (
+              <StateNotice title={view.reason === "UNIVERSE_EXCEEDS_SCREENER_BOUND_NARROW_THE_SEARCH" ? "Too many companies to screen at once" : "No company matches"} role="status" className="m-3">
+                {view.reason === "UNIVERSE_EXCEEDS_SCREENER_BOUND_NARROW_THE_SEARCH"
+                  ? "Narrow the search. A partial list is never shown."
+                  : "Loosen or remove a condition. A company without the figure cannot meet a condition on it."}
+              </StateNotice>
+            ) : <ScreenerTable q={q} view={view} watched={watched} />}
+            {view.page.offset > 0 || view.page.has_more ? (
+              <nav className="flex items-center justify-between gap-4 border-t border-line-subtle px-4 py-2.5 text-sm" aria-label="Pagination">
+                {view.page.offset > 0 ? <Link href={screenerHref({ ...q, offset: Math.max(0, view.page.offset - view.page.limit) })} className={buttonClass()}>Previous</Link> : <span />}
+                <span className="num text-fg-muted">{view.page.offset + 1} to {view.page.offset + view.page.returned} of {view.matched}</span>
+                {view.page.has_more ? <Link href={screenerHref({ ...q, offset: view.page.offset + view.page.limit })} className={buttonClass()}>Next</Link> : <span />}
+              </nav>
+            ) : null}
+          </>
+        )}
+      </section>
 
-      {watchView && watchedIds.length === 0 ? (
-        <StateNotice tone="neutral" title="Your local watch list is empty" role="status">
-          Use the ☆ in the universe table to add instruments. The list lives in this browser only.
-        </StateNotice>
-      ) : !view ? (
-        main ? <EvidenceProblem title="Screener unavailable" result={main} retryHref={screenerHref(q)} /> : null
-      ) : (
-        <Panel title={watchView ? "Watch list" : "Universe"} bodyClassName="p-2 sc-body">
-          <ScreenerSummary q={q} view={view} />
-          {view.rows.length === 0 ? (
-            <StateNotice tone="blocked" title="No instruments match" role="status">
-              {view.reason === "UNIVERSE_EXCEEDS_SCREENER_BOUND_NARROW_THE_SEARCH"
-                ? "The universe exceeds the bounded screen; narrow the search. Nothing partial is shown."
-                : "Instruments whose metric is unavailable cannot satisfy a filter and are excluded, never treated as zero. Loosen or remove a filter."}
-            </StateNotice>
-          ) : <ScreenerTable q={q} view={view} watched={watched} />}
-          {view.page.offset > 0 || view.page.has_more ? (
-            <nav className="sc-pager" aria-label="Pagination">
-              {view.page.offset > 0 ? <Link href={screenerHref({ ...q, offset: Math.max(0, view.page.offset - view.page.limit) })} className="table-link">← Previous</Link> : <span />}
-              <span className="fw-sub">{view.page.offset + 1}–{view.page.offset + view.page.returned} of {view.matched}</span>
-              {view.page.has_more ? <Link href={screenerHref({ ...q, offset: view.page.offset + view.page.limit })} className="table-link">Next →</Link> : <span />}
-            </nav>
-          ) : null}
-          <ScreenerLimitations view={view} />
-        </Panel>
-      )}
+      {compareView && compareView.rows.length > 0 ? <ComparePanel q={q} view={compareView} /> : null}
+      {compareResult && !compareView ? <div className="mt-5"><EvidenceProblem title="Comparison unavailable" result={compareResult} retryHref={screenerHref(q)} /></div> : null}
+      {view ? <ScreenerLimitations view={view} /> : null}
     </div>
   );
 }

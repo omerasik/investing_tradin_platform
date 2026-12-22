@@ -1,340 +1,196 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { getWorkspaceContext, getNewsEventDiscovery, stateText, utc } from "../../lib/data-access";
-import { WorkspaceToolbar } from "../../components/workspace-toolbar";
-import { FilterBar } from "../../components/filter-bar";
+import { getNewsEventDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
+import { FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
-import { StatusBadge } from "../../components/status-badge";
-import { KeyValueGrid } from "../../components/key-value-grid";
 import { ProvenancePanel } from "../../components/provenance-panel";
-import { DemoEvidenceBanner } from "../../components/demo-evidence-banner";
+import { SearchField } from "../../components/search-field";
+import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
+import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { newsStanding, type NewsStanding } from "../../lib/news-standing";
+import { codeWords, statusMeaning } from "../../lib/status-language";
+import { trimDecimal } from "../../lib/format-decimal";
 
+export const metadata: Metadata = { title: "News & events" };
 export const dynamic = "force-dynamic";
 
-export default async function NewsPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    instrument?: string; entity?: string; category?: string; correction_state?: string;
-    start?: string; end?: string; selected?: string; offset?: string;
-  }>;
+/** The event types and revision kinds the news authority stores. */
+const EVENT_TYPES = ["EARNINGS", "GUIDANCE", "CORPORATE_ACTION", "INDEX_CHANGE", "MERGER_ACQUISITION", "REGULATORY", "MANAGEMENT",
+  "PRODUCT", "LITIGATION", "CREDIT", "MACRO_RELEASE", "GEOPOLITICAL", "OTHER"];
+const REVISIONS = [
+  { value: "INITIAL", label: "First reports" }, { value: "FOLLOW_UP", label: "Follow-ups" },
+  { value: "CORRECTION", label: "Corrections" }, { value: "RETRACTION", label: "Retractions" },
+];
+
+const STANDING_BADGE: Record<NewsStanding, { label: string; className: string } | null> = {
+  CURRENT: null,
+  CORRECTS: { label: "Correction", className: "badge badge-warning" },
+  CORRECTED: { label: "Corrected later", className: "badge badge-warning" },
+  RETRACTS: { label: "Retraction", className: "badge badge-danger" },
+  RETRACTED: { label: "Withdrawn", className: "badge badge-danger" },
+};
+
+export default async function NewsPage({ searchParams }: {
+  searchParams?: Promise<{ instrument?: string; entity?: string; category?: string; correction_state?: string; start?: string; end?: string; selected?: string; offset?: string }>;
 }) {
-  const resolvedParams = await searchParams;
-  const instrument = resolvedParams?.instrument?.trim() || undefined;
-  const entity = resolvedParams?.entity?.trim() || undefined;
-  const category = resolvedParams?.category?.trim() || undefined;
-  const correctionState = resolvedParams?.correction_state?.trim() || undefined;
-  const start = resolvedParams?.start?.trim() || undefined;
-  const end = resolvedParams?.end?.trim() || undefined;
-  const offset = Number(resolvedParams?.offset ?? 0) || 0;
+  const params = await searchParams;
+  const pick = (value: string | undefined) => (value && value.trim() !== "ALL" ? value.trim() || undefined : undefined);
+  const filters = {
+    instrument: pick(params?.instrument), entity: pick(params?.entity), category: pick(params?.category),
+    correction_state: pick(params?.correction_state), start: pick(params?.start), end: pick(params?.end),
+  };
+  const offset = Number(params?.offset ?? 0) || 0;
 
   const ctx = await getWorkspaceContext();
-  const discoveryResult = await getNewsEventDiscovery(ctx, {
-    instrument, entity, category, correction_state: correctionState, start, end, limit: 20, offset,
-  });
-  const discoveryPage = discoveryResult.state === "AVAILABLE" ? discoveryResult.value : undefined;
-  const items = discoveryPage?.items ?? [];
-  const providerState = discoveryPage?.provider_state ?? "EXTERNAL_BLOCKED";
-
-  const selectedId = resolvedParams?.selected || (items.length > 0 ? items[0].event_id : undefined);
+  const discovery = await getNewsEventDiscovery(ctx, { ...filters, limit: 20, offset });
+  const page = discovery.state === "AVAILABLE" ? discovery.value : undefined;
+  const items = page?.items ?? [];
+  const providerState = page?.provider_state ?? "EXTERNAL_BLOCKED";
+  const selectedId = params?.selected || items[0]?.event_id;
   const selected = items.find((item) => item.event_id === selectedId);
-
-  const baseFilters = {
-    instrument: instrument ?? "", entity: entity ?? "", category: category ?? "",
-    correction_state: correctionState ?? "", start: start ?? "", end: end ?? "", selected: selectedId ?? "",
-  };
+  const standing = selected ? newsStanding(selected) : "CURRENT";
+  const filtered = Object.values(filters).some(Boolean);
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="News / Event Intelligence Workspace"
-        subtitle="Persisted, correction-aware research event evidence read directly from PostgreSQL. This page never resembles a live feed and cannot generate an order."
-        status={discoveryResult.state}
-        asOf={ctx.evidenceTime}
-      />
+      <WorkspaceToolbar title="News & events" asOf={ctx.evidenceTime}
+        subtitle="Company and market events on record, with every correction. This is not a live feed, and an event never creates an order." />
 
-      <div className="transitional-banner">
-        <strong>NOT LIVE NEWS.</strong> RESEARCH EVIDENCE ONLY. NEWS EVENT &ne; ORDER. No order-generation action exists on this platform.
-      </div>
+      {providerState === "EXTERNAL_BLOCKED" ? (
+        <div className="mb-4" data-state={providerState}>
+          <StateNotice tone="blocked" title="No news provider is connected">
+            {items.length > 0 ? "The events below did not come from an approved provider. They show how corrections are handled and are not news to act on." : "Real news appears here once a provider is approved."}
+          </StateNotice>
+        </div>
+      ) : null}
 
-      <article className="panel" aria-label="Provider State">
-        <h2>
-          <span>Provider State</span>
-          <StatusBadge status={providerState} />
-        </h2>
-        <p className="warning">
-          {providerState}{providerState === "EXTERNAL_BLOCKED" ? ": NO EXTERNAL NEWS PROVIDER AUTHORIZED." : "."}
-        </p>
-        {items.some((item) => !item.provider_activated) && (
-          <DemoEvidenceBanner message="Persisted event evidence shown here is synthetic / demo event evidence unless a real news provider has been authorized and activated (it has not)." />
-        )}
-      </article>
-
-      <FilterBar
-        groups={[
-          {
-            id: "filter-news-correction-state", name: "correction_state", label: "Correction State",
-            defaultValue: correctionState ?? "ALL",
-            options: [
-              { label: "All", value: "ALL" },
-              { label: "Initial", value: "INITIAL" },
-              { label: "Correction", value: "CORRECTION" },
-              { label: "Retraction", value: "RETRACTION" },
-              { label: "Follow-Up", value: "FOLLOW_UP" },
-            ],
-          },
-        ]}
-        resetHref="/news"
-        ariaLabel="News Event Discovery Filters"
-      >
-        <div className="filter-item">
-          <label htmlFor="filter-news-instrument" className="filter-label">Instrument</label>
-          <input id="filter-news-instrument" name="instrument" type="text" defaultValue={instrument ?? ""} className="filter-select" />
-        </div>
-        <div className="filter-item">
-          <label htmlFor="filter-news-entity" className="filter-label">Entity / Event Type</label>
-          <input id="filter-news-entity" name="entity" type="text" defaultValue={entity ?? ""} className="filter-select" />
-        </div>
-        <div className="filter-item">
-          <label htmlFor="filter-news-category" className="filter-label">Category</label>
-          <input id="filter-news-category" name="category" type="text" defaultValue={category ?? ""} className="filter-select" />
-        </div>
+      <FilterBar resetHref="/news" ariaLabel="News filters" groups={[
+        { id: "filter-news-category", name: "category", label: "Kind of event", defaultValue: filters.category ?? "ALL",
+          options: [{ label: "All kinds", value: "ALL" }, ...EVENT_TYPES.map((value) => ({ value, label: codeWords(value) }))] },
+        { id: "filter-news-correction-state", name: "correction_state", label: "Revision", defaultValue: filters.correction_state ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, ...REVISIONS] },
+      ]}>
+        <SearchField id="filter-news-instrument" name="instrument" defaultValue={filters.instrument ?? ""} placeholder="Exact instrument ID" label="Instrument" />
       </FilterBar>
 
-      <div className="workspace-split-layout">
-        <section aria-label="News Event Discovery">
-          <article className="panel">
-            <h2>
-              <span>Event Discovery</span>
-              <span className="badge tabular-num">{items.length} returned</span>
-            </h2>
-            {items.length > 0 ? (
-              <>
-                <DataTable caption="Persisted News / Event Discovery" ariaLabel="Persisted News / Event Discovery">
-                  <thead>
-                    <tr>
-                      <th scope="col">Headline</th>
-                      <th scope="col">Source</th>
-                      <th scope="col">Category</th>
-                      <th scope="col">Published</th>
-                      <th scope="col">Revision</th>
-                      <th scope="col">Urgency</th>
-                      <th scope="col">Uncertainty</th>
-                      <th scope="col">Credibility</th>
-                      <th scope="col">Rights State</th>
-                      <th scope="col">Linked Instrument(s)</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
+      <BrowseLayout list={
+        <BrowseList title="Events" selectedId={selectedId}
+          items={items.map((item) => {
+            const badge = STANDING_BADGE[newsStanding(item)];
+            return {
+              id: item.event_id,
+              href: hrefWith("/news", { ...filters, offset: offset > 0 ? String(offset) : undefined, selected: item.event_id }),
+              title: item.headline,
+              note: <>{codeWords(item.category)}, <When value={item.published_at} dateOnly /></>,
+              aside: badge ? <span className={badge.className}>{badge.label}</span> : null,
+            };
+          })}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No event matches these filters." : "No event is on record.") : stateText(discovery)}
+          footer={page && items.length > 0 && (page.page.has_more || offset > 0) ? (
+            <div className="px-4 pb-3">
+              <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/news" searchParams={filters} />
+            </div>
+          ) : null} />
+      }>
+        {selected ? (
+          <RecordView label="Event details" title={selected.headline}
+            note={<>{codeWords(selected.category)}, published <When value={selected.published_at} /></>}
+            badges={<>
+              {STANDING_BADGE[standing] ? <span className={STANDING_BADGE[standing]!.className} data-revision-kind={selected.revision_kind}>{STANDING_BADGE[standing]!.label}</span> : null}
+              <OriginBadge classification={selected.source} />
+            </>}>
+            {standing === "RETRACTED" || standing === "RETRACTS" ? (
+              <StateNotice tone="negative" title={standing === "RETRACTED" ? "This report was withdrawn" : "This withdraws an earlier report"}>
+                Do not treat the original claim as current.
+              </StateNotice>
+            ) : standing === "CORRECTED" ? (
+              <StateNotice tone="warning" title="A later report corrects this one">Read the correction before you use these details.</StateNotice>
+            ) : null}
+
+            <RecordSection title="Instruments it mentions">
+              {selected.entities.length > 0 ? (
+                <DataTable caption="Linked instruments" captionHidden className="mb-0">
+                  <thead><tr><th scope="col">Instrument</th><th scope="col">Match</th><th scope="col">How it was matched</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
                   <tbody>
-                    {items.map((item) => {
-                      const isSelected = item.event_id === selectedId;
-                      const params = new URLSearchParams();
-                      for (const [key, value] of Object.entries(baseFilters)) {
-                        if (value && key !== "selected") params.set(key, value);
-                      }
-                      if (offset > 0) params.set("offset", String(offset));
-                      params.set("selected", item.event_id);
-                      return (
-                        <tr key={item.event_id} className={isSelected ? "row-selected" : ""}>
-                          <td>{item.headline}</td>
-                          <td><small>{item.source}</small></td>
-                          <td>{item.category}</td>
-                          <td><small>{utc(item.published_at)}</small></td>
-                          <td>
-                            <StatusBadge status={item.revision_kind} /> <span className="tabular-num">#{item.revision}</span>
-                          </td>
-                          <td className="tabular-num">{item.urgency}</td>
-                          <td className="tabular-num">{item.uncertainty}</td>
-                          <td className="tabular-num">{item.credibility ?? "UNAVAILABLE"}</td>
-                          <td>{item.rights_state}</td>
-                          <td>
-                            <small>
-                              {item.entities.length > 0
-                                ? item.entities.map((entity_) => `${entity_.instrument}${entity_.ambiguous ? " (AMBIGUOUS)" : ""}`).join(", ")
-                                : "UNAVAILABLE"}
-                            </small>
-                          </td>
-                          <td className="cell-action">
-                            <Link href={`/news?${params.toString()}`} className="table-link" aria-label={`Inspect event ${item.headline}`}>
-                              Inspect &rarr;
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {selected.entities.map((entity) => (
+                      <tr key={entity.entity_link_id}>
+                        <td className="font-medium">{entity.instrument}</td>
+                        <td title={`Recorded confidence ${entity.confidence}`}>
+                          {entity.ambiguous ? <span className="badge badge-warning">Ambiguous, not exact</span> : "Exact"}
+                        </td>
+                        <td>{codeWords(entity.method)}</td>
+                        <td>
+                          <span className="flex gap-4">
+                            <Link href={hrefWith("/instruments", { selected: entity.instrument })} className="text-accent-fg">Instrument</Link>
+                            <Link href={hrefWith("/investments", { instrument: entity.instrument })} className="text-accent-fg">Theses</Link>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </DataTable>
-                {discoveryPage && (
-                  <Pagination
-                    limit={discoveryPage.page.limit} offset={discoveryPage.page.offset}
-                    returned={discoveryPage.page.returned} hasMore={discoveryPage.page.has_more}
-                    basePath="/news" searchParams={baseFilters}
-                  />
-                )}
-              </>
-            ) : (
-              <p className="empty-state">{stateText(discoveryResult)}</p>
-            )}
-          </article>
-        </section>
+              ) : <Missing>No instrument is linked to this event.</Missing>}
+            </RecordSection>
 
-        <aside aria-label="News Event Inspector">
-          {selected ? (
-            <div className="inspector-card">
-              <header className="inspector-header">
-                <div className="inspector-title-group">
-                  <div className="inspector-title-row">
-                    <h2>{selected.headline}</h2>
-                    <StatusBadge status={selected.revision_kind} />
-                  </div>
-                  <span className="badge">{selected.assessment_status ?? "UNAVAILABLE"}</span>
-                </div>
-              </header>
+            <RecordSection title="When it was known" description="Research may use an event only from the moment it was received here.">
+              <Facts items={[
+                { label: "Published", value: <When value={selected.published_at} /> },
+                { label: "Last changed by the source", value: <When value={selected.source_updated_at} /> },
+                { label: "Received here", value: <When value={selected.ingested_at} /> },
+              ]} />
+            </RecordSection>
 
-              {!selected.provider_activated && (
-                <DemoEvidenceBanner message="SYNTHETIC / DEMO EVENT EVIDENCE. No external news provider is authorized or activated for this event." />
-              )}
-
-              <div className="inspector-section inspector-section-first">
-                <span className="inspector-section-title">Source</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "source", label: "Source", value: selected.source },
-                    { key: "source-version", label: "Source Version", value: selected.source_version },
-                    { key: "terms-version", label: "Terms Version", value: selected.source_terms_version },
-                    { key: "rights-state", label: "Rights State", value: selected.rights_state },
-                    { key: "authorization-state", label: "Authorization State", value: selected.authorization_state },
-                    { key: "provider-active", label: "Provider Activated", value: selected.provider_activated ? "YES" : "NO" },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Time Semantics</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "published", label: "Published At", value: utc(selected.published_at) },
-                    { key: "source-updated", label: "Source Updated At", value: utc(selected.source_updated_at) },
-                    { key: "ingested", label: "Ingested At", value: utc(selected.ingested_at) },
-                    { key: "correction-time", label: "Correction / Retraction Time", value: selected.correction_or_retraction_at ? utc(selected.correction_or_retraction_at) : "UNAVAILABLE -- no correction/retraction recorded" },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Category / Novelty / Urgency</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "category", label: "Category", value: selected.category },
-                    { key: "novelty", label: "Novelty", value: selected.novelty },
-                    { key: "urgency", label: "Urgency", value: selected.urgency },
-                    { key: "horizon", label: "Horizon", value: selected.horizon },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section inspector-section-warning">
-                <span className="inspector-section-title">Credibility / Uncertainty</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "credibility", label: "Credibility", value: selected.credibility ?? "UNAVAILABLE (never treated as 100%)" },
-                    { key: "uncertainty", label: "Uncertainty", value: selected.uncertainty ?? "UNAVAILABLE (never treated as zero)" },
-                    { key: "assessment-status", label: "Assessment Status", value: selected.assessment_status ?? "UNAVAILABLE" },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Entity Links</span>
-                {selected.entities.length > 0 ? (
-                  <DataTable caption="Linked Entities" ariaLabel="Linked Entities">
-                    <thead>
-                      <tr>
-                        <th scope="col">Instrument</th>
-                        <th scope="col">Linking Method</th>
-                        <th scope="col">Confidence</th>
-                        <th scope="col">Ambiguous</th>
-                        <th scope="col">Related Thesis</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selected.entities.map((entity_) => (
-                        <tr key={entity_.entity_link_id}>
-                          <td>{entity_.instrument}</td>
-                          <td>{entity_.method}</td>
-                          <td className="tabular-num">{entity_.confidence}</td>
-                          <td>
-                            {entity_.ambiguous
-                              ? <span className="badge badge-warning">AMBIGUOUS &mdash; NOT EXACT</span>
-                              : <span className="badge badge-available">RESOLVED</span>}
-                          </td>
-                          <td>
-                            <Link href={`/investments?instrument=${encodeURIComponent(entity_.instrument)}`} className="workspace-link">
-                              View thesis &rarr;
-                            </Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </DataTable>
-                ) : (
-                  <p className="empty-state">UNAVAILABLE &mdash; no persisted entity link.</p>
-                )}
-              </div>
-
-              <div className="inspector-section inspector-section-warning">
-                <span className="inspector-section-title">Correction / Retraction Chain</span>
-                <ol className="revision-chain" aria-label="Revision chain">
-                  <li>
-                    <strong>{selected.revision_kind} #{selected.revision}</strong>
-                    {" -- "}{utc(selected.published_at)}
-                    {selected.revision_kind === "RETRACTION" && (
-                      <span className="badge badge-danger"> WITHDRAWN &mdash; DO NOT TREAT INITIAL CLAIM AS CURRENT</span>
-                    )}
-                  </li>
-                  {selected.correction_chain.length > 0 ? (
-                    selected.correction_chain.map((link, index) => (
-                      <li key={index}>
-                        <strong>{link.relation}</strong>: <code>{link.predecessor_id}</code> &rarr; <code>{link.successor_id}</code>
+            <RecordSection title="Corrections">
+              {selected.correction_chain.length > 0 ? (
+                <ol aria-label="Revision history" className="ui m-0 flex list-none flex-col gap-1.5 p-0">
+                  {selected.correction_chain.map((link) => {
+                    const otherId = link.predecessor_id === selected.document_revision_id ? link.successor_id : link.predecessor_id;
+                    const other = items.find((item) => item.document_revision_id === otherId);
+                    const verb = link.relation.toLowerCase().replaceAll("_", " ");
+                    const headline = other
+                      ? <Link href={hrefWith("/news", { ...filters, offset: offset > 0 ? String(offset) : undefined, selected: other.event_id })} className="text-accent-fg">{other.headline}</Link>
+                      : <code title={otherId}>{otherId.slice(0, 8)}</code>;
+                    return (
+                      <li key={`${link.predecessor_id}-${link.successor_id}`} className="ui" data-relation={link.relation}>
+                        {link.successor_id === selected.document_revision_id ? <>This report {verb}: {headline}</> : <>A later report {verb} this one: {headline}</>}
                       </li>
-                    ))
-                  ) : (
-                    <li className="empty-state">No further correction/retraction relationship persisted for this event.</li>
-                  )}
+                    );
+                  })}
                 </ol>
-                <p><small>Sequence shown is the persisted revision chain (INITIAL &rarr; CORRECTION &rarr; RETRACTION where present). A retracted event is marked WITHDRAWN above; it is never shown as current without this marking.</small></p>
-              </div>
+              ) : <Missing>No correction or retraction is recorded.</Missing>}
+            </RecordSection>
 
-              <ProvenancePanel
-                source="News / Event Intelligence Authority"
-                recordId={selected.event_id}
-                version={String(selected.revision)}
-                contentHash={selected.content_fingerprint}
-                asOf={selected.published_at}
-                limitations={[
-                  ...selected.limitations,
-                  "No historical point-in-time (as-of) query is supported by this authority; only the persisted current revision state is shown.",
-                  "No raw credential or provider secret is exposed here.",
-                ]}
-              />
-              <p><small>Provenance reference: {selected.provenance_reference}</small></p>
+            <div className="flex flex-col gap-2">
+              <TechnicalDetails summary="Source, rights and recorded scores">
+                <Facts items={[
+                  { label: "Source", value: selected.source },
+                  { label: "Source version", value: selected.source_version },
+                  { label: "Terms version", value: selected.source_terms_version },
+                  { label: "Rights", value: codeWords(selected.rights_state) },
+                  { label: "Provider connected", value: selected.provider_activated ? "Yes" : "No" },
+                  { label: "Assessment", value: selected.assessment_status ? statusMeaning(selected.assessment_status).label : null },
+                  { label: "Time horizon", value: codeWords(selected.horizon) },
+                  { label: "Novelty", value: trimDecimal(selected.novelty) },
+                  { label: "Urgency", value: trimDecimal(selected.urgency) },
+                  { label: "Uncertainty", value: trimDecimal(selected.uncertainty) },
+                  { label: "Credibility", value: selected.credibility === null ? null : trimDecimal(selected.credibility) },
+                ]} />
+                <p className="ui m-0 mt-3 text-xs">The scores run from 0 to 1 on fixed scales with no recorded basis. Do not rank events by them.</p>
+              </TechnicalDetails>
+              <ProvenancePanel source="News / Event Intelligence Authority" recordId={selected.event_id} version={String(selected.revision)}
+                contentHash={selected.content_fingerprint} asOf={selected.published_at}
+                limitations={[...selected.limitations, `Recorded reference: ${selected.provenance_reference}`,
+                  "Only the latest recorded state is shown; a past state cannot be queried here."]} />
             </div>
-          ) : (
-            <div className="inspector-card">
-              <p className="empty-state">{stateText(discoveryResult)}</p>
-            </div>
-          )}
-        </aside>
-      </div>
-
-      <div className="panel-footer-row">
-        <span className="status">NOT LIVE NEWS / RESEARCH EVIDENCE ONLY / NEWS EVENT &ne; ORDER</span>
-      </div>
+          </RecordView>
+        ) : (
+          <StateNotice title={items.length > 0 ? "That event is not on this page of results" : "Nothing to show"}>
+            {items.length > 0 ? "Choose an event from the list." : filtered ? "Change or reset the filters." : "Events appear here once they are recorded."}
+          </StateNotice>
+        )}
+      </BrowseLayout>
     </div>
   );
 }
