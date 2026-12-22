@@ -45,6 +45,7 @@ from .operational_alerts import PostgresOperationalAlertStore
 from .operator_dashboard import PostgresOperatorDashboardQueries
 from .persistence import PersistenceError, PersistenceTarget, PostgresDatabase
 from .personal_portfolio_store_v1 import PostgresPersonalPortfolioStoreV1
+from .personal_watchlist_v1 import PostgresPersonalWatchlistV1
 from .postgres_audit import PostgresAuditStore
 from .postgres_paper_oms import PostgresPaperOms
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
@@ -310,6 +311,7 @@ def compose_protected_postgres_app(
             operator_dashboard_queries=authorities.operator_dashboard_queries,
             terminal_commands=PostgresTerminalCommandLedgerV1(authorities.database),
             personal_portfolio=PostgresPersonalPortfolioStoreV1(authorities.database),
+            personal_watchlist=PostgresPersonalWatchlistV1(authorities.database),
             research_data_root=research_data_root,
             capture_archive_root=capture_archive_root,
             universe_capture_archive_root=universe_capture_archive_root,

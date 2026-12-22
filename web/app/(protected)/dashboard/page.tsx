@@ -31,6 +31,7 @@ import { formatPrice, readableTimestamp } from "../../lib/format-decimal";
 import { SPARK_DAYS, marketDay, type MarketDay } from "../../lib/home";
 import { INTRO_COOKIE, parseIntroHidden } from "../../lib/preferences";
 import { WATCHLIST_COOKIE, parseWatchlist } from "../../lib/research-screener";
+import { getSavedWatchlist } from "../../lib/research-screener-data";
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
 import { statusMeaning } from "../../lib/status-language";
 import { cn } from "../../lib/cn";
@@ -186,7 +187,9 @@ async function Portfolios({ ctx }: { ctx: WorkspaceContext }) {
   );
 }
 
-async function Watchlist({ ctx, ids }: { ctx: WorkspaceContext; ids: string[] }) {
+/** The saved list; while it cannot be read, the stars kept in this browser. */
+async function Watchlist({ ctx, browserIds }: { ctx: WorkspaceContext; browserIds: string[] }) {
+  const ids = (await getSavedWatchlist(ctx)) ?? browserIds;
   const shown = ids.slice(0, WATCH_ROWS);
   const details = await Promise.all(shown.map((id) => getInstrumentDetail(ctx, id)));
   return (
@@ -310,7 +313,7 @@ export default async function HomePage() {
         </div>
         <div className="grid min-w-0 gap-5 md:grid-cols-2 xl:grid-cols-1">
           <Suspense fallback={<PanelLoading title="Your portfolios" />}><Portfolios ctx={ctx} /></Suspense>
-          <Suspense fallback={<PanelLoading title="Watchlist" />}><Watchlist ctx={ctx} ids={watched} /></Suspense>
+          <Suspense fallback={<PanelLoading title="Watchlist" />}><Watchlist ctx={ctx} browserIds={watched} /></Suspense>
           <Suspense fallback={<PanelLoading title="Needs attention" lines={2} />}><Attention ctx={ctx} /></Suspense>
         </div>
       </div>

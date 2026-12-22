@@ -121,7 +121,7 @@ function Coverage({ row }: { row: ScreenerRow }) {
   );
 }
 
-export function ScreenerTable({ q, view, watched }: { q: ScreenerQuery; view: ScreenerView; watched: Set<string> }) {
+export function ScreenerTable({ q, view, watched, saved }: { q: ScreenerQuery; view: ScreenerView; watched: Set<string>; saved: boolean }) {
   const cols = view.metrics.filter((m) => TABLE_GROUPS.includes(m.group));
   const groups = TABLE_GROUPS.map((g) => ({ g, items: cols.filter((c) => c.group === g) })).filter((x) => x.items.length);
   return (
@@ -145,7 +145,7 @@ export function ScreenerTable({ q, view, watched }: { q: ScreenerQuery; view: Sc
             return (
               <tr key={row.instrument_id} data-testid={`row-${row.symbol}`}>
                 <th scope="row"><RowIdentity row={row} asOfDay={q.asOfDay} /></th>
-                <td className="text-center"><WatchButton instrumentId={row.instrument_id} symbol={row.symbol ?? row.instrument_id} watched={watched.has(row.instrument_id)} /></td>
+                <td className="text-center"><WatchButton instrumentId={row.instrument_id} symbol={row.symbol ?? row.instrument_id} watched={watched.has(row.instrument_id)} saved={saved} /></td>
                 <td>{row.state === "AVAILABLE"
                   ? (full ? <span className="fw-na" title={`At most ${MAX_COMPARE} instruments`}>Full</span>
                     : <Link href={screenerHref({ ...q, compare: toggled })} className="table-link" data-testid={`compare-${row.symbol}`}>{inCompare ? "Remove" : "Compare"}</Link>)
@@ -230,12 +230,12 @@ export function ScreenerSummary({ q, view }: { q: ScreenerQuery; view: ScreenerV
   );
 }
 
-export function ScreenerLimitations({ view }: { view: ScreenerView }) {
+export function ScreenerLimitations({ view, saved }: { view: ScreenerView; saved: boolean }) {
   return (
     <TechnicalDetails summary="Method, provenance and limitations" className="mt-2">
       <ul className="m-0 list-disc pl-4 text-xs">
         {view.limitations.map((l) => <li key={l}>{l.toLowerCase().replace(/_/g, " ")}</li>)}
-        <li>The watch list is stored only in a cookie in this browser. It is not persisted server-side and grants no authority.</li>
+        <li>{saved ? "The watch list is saved in the platform." : "The saved watch list cannot be read. Stars are kept only in a cookie of this browser."} It is a personal bookmark and grants no authority.</li>
       </ul>
       <p className="text-xs">Schema {view.schema_version} · content hash <code>{view.content_hash}</code></p>
     </TechnicalDetails>

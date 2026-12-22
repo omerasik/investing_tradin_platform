@@ -2,13 +2,14 @@ import React from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { getWorkspaceContext } from "../../../lib/data-access";
-import { getScreener } from "../../../lib/research-screener-data";
+import { getSavedWatchlist, getScreener } from "../../../lib/research-screener-data";
 import { WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, parseWatchlist, screenerHref, validFilter, type ScreenerQuery } from "../../../lib/research-screener";
 import { RATIO_LABELS, GROUP_LABELS } from "../../../lib/fundamentals-workspace";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { Panel, StateNotice } from "../../../components/ui/panel";
 import { DemoEvidenceBanner } from "../../../components/demo-evidence-banner";
 import { EvidenceProblem } from "../../../components/trade-explorer/explorer-parts";
+import { MoveBrowserStars } from "../../../components/screener/watch-button";
 import { ComparePanel, ScreenerControls, ScreenerLimitations, ScreenerSummary, ScreenerTable } from "../../../components/screener/screener-workspace";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,10 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     else if (!validFilter(added, KNOWN_METRICS)) q = { ...q, notices: [...q.notices, "The new filter needs a metric and a decimal value (0.15 means 15%); it was ignored."] };
   }
   const ctx = await getWorkspaceContext();
-  const watchedIds = parseWatchlist((await cookies()).get(WATCHLIST_COOKIE)?.value);
+  const browserIds = parseWatchlist((await cookies()).get(WATCHLIST_COOKIE)?.value);
+  const savedIds = await getSavedWatchlist(ctx);
+  const saved = savedIds !== null;
+  const watchedIds = savedIds ?? browserIds;
   const watched = new Set(watchedIds);
   const watchView = q.view === "watchlist";
 
@@ -53,10 +57,11 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       />
       {[...(view?.rows ?? []), ...(compareView?.rows ?? [])].some((r) => r.synthetic_demo)
         ? <DemoEvidenceBanner message="Rows marked DEMO are synthetic instruments; any figures are fixtures, not company data." /> : null}
-      <nav className="fw-toggle" aria-label="Universe or local watch list">
+      <nav className="fw-toggle" aria-label="Universe or watch list">
         <Link href={screenerHref({ ...q, view: "universe", offset: 0 })} aria-current={!watchView} data-testid="tab-universe">Universe</Link>
         <Link href={screenerHref({ ...q, view: "watchlist", offset: 0 })} aria-current={watchView} data-testid="tab-watchlist">Watch list ({watchedIds.length})</Link>
       </nav>
+      {saved && browserIds.length > 0 ? <MoveBrowserStars instrumentIds={browserIds} /> : null}
       <ScreenerControls q={q} metrics={metrics} />
       {q.notices.length > 0 ? (
         <StateNotice tone="warning" title="Some options were ignored" role="note" className="mb-2">
@@ -68,8 +73,8 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       {compareResult && !compareView ? <EvidenceProblem title="Comparison unavailable" result={compareResult} retryHref={screenerHref(q)} /> : null}
 
       {watchView && watchedIds.length === 0 ? (
-        <StateNotice tone="neutral" title="Your local watch list is empty" role="status">
-          Use the ☆ in the universe table to add instruments. The list lives in this browser only.
+        <StateNotice tone="neutral" title="Your watch list is empty" role="status">
+          Use the ☆ in the universe table to add instruments. {saved ? "The list is saved in the platform." : "The saved list cannot be read, so stars stay in this browser only."}
         </StateNotice>
       ) : !view ? (
         main ? <EvidenceProblem title="Screener unavailable" result={main} retryHref={screenerHref(q)} /> : null
@@ -82,7 +87,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                 ? "The universe exceeds the bounded screen; narrow the search. Nothing partial is shown."
                 : "Instruments whose metric is unavailable cannot satisfy a filter and are excluded, never treated as zero. Loosen or remove a filter."}
             </StateNotice>
-          ) : <ScreenerTable q={q} view={view} watched={watched} />}
+          ) : <ScreenerTable q={q} view={view} watched={watched} saved={saved} />}
           {view.page.offset > 0 || view.page.has_more ? (
             <nav className="sc-pager" aria-label="Pagination">
               {view.page.offset > 0 ? <Link href={screenerHref({ ...q, offset: Math.max(0, view.page.offset - view.page.limit) })} className="table-link">← Previous</Link> : <span />}
@@ -90,7 +95,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               {view.page.has_more ? <Link href={screenerHref({ ...q, offset: view.page.offset + view.page.limit })} className="table-link">Next →</Link> : <span />}
             </nav>
           ) : null}
-          <ScreenerLimitations view={view} />
+          <ScreenerLimitations view={view} saved={saved} />
         </Panel>
       )}
     </div>

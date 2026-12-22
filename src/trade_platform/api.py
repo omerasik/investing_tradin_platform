@@ -103,6 +103,7 @@ from .personal_portfolio_store_v1 import (
     PostgresPersonalPortfolioStoreV1,
     TransactionInput,
 )
+from .personal_watchlist_v1 import PostgresPersonalWatchlistV1, personal_watchlist_router
 from .pit_evidence_coverage_v1 import FAMILIES_V1 as PIT_COVERAGE_FAMILIES
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage
 from .portfolio_risk import (
@@ -441,6 +442,7 @@ def build_app(
     research_data_root: Path | None = None,
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
+    personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -484,7 +486,9 @@ def build_app(
     app.state.research_data_root = research_data_root
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
+    app.state.personal_watchlist = personal_watchlist
     app.include_router(trade_planner_router)
+    app.include_router(personal_watchlist_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:

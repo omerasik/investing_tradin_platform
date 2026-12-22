@@ -1,0 +1,23 @@
+import { NextResponse } from "next/server";
+
+import { loadDashboardConfig, resolveDashboardOperatorToken } from "../../dashboard-config";
+
+const MAX_BODY_CHARS = 8_192;
+
+/** Server-side write boundary to one exact backend path; the token never reaches the browser. */
+export async function POST(request: Request) {
+  const origin = request.headers.get("origin"); const host = request.headers.get("host");
+  let originHost: string | null = null;
+  try { originHost = origin ? new URL(origin).host : null; } catch { originHost = null; }
+  if (!originHost || !host || originHost !== host) return NextResponse.json({ detail: "Cross-origin watch list write refused." }, { status: 403 });
+  try {
+    const config = loadDashboardConfig(); const token = resolveDashboardOperatorToken(config);
+    if (!config.apiBaseUrl || !token) return NextResponse.json({ detail: "Server-side watch list configuration is unavailable." }, { status: 503 });
+    const text = await request.text();
+    if (text.length > MAX_BODY_CHARS) return NextResponse.json({ detail: "Request too large." }, { status: 413 });
+    const response = await fetch(`${config.apiBaseUrl}/personal-watchlist`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: text, cache: "no-store",
+    });
+    return new NextResponse(await response.text(), { status: response.status, headers: { "Content-Type": response.headers.get("Content-Type") ?? "application/json" } });
+  } catch { return NextResponse.json({ detail: "Watch list backend is unavailable." }, { status: 502 }); }
+}

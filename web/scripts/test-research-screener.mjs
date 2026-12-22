@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   MAX_COMPARE, MAX_WATCHLIST, compareQuery, parseScreenerQuery, parseWatchlist, screenerBackendQuery, screenerHref, serializeWatchlist,
-  toggleCompare, toggleWatch, validateScreenerView, validFilter,
+  savedWatchlist, toggleCompare, toggleWatch, validateScreenerView, validFilter,
 } from "../app/lib/research-screener.ts";
 
 const M = new Set(["gross_margin", "revenue_growth_yoy", "pe_annual"]);
@@ -55,6 +55,10 @@ assert.deepEqual(toggleWatch([], "bad id;"), []);
 assert.deepEqual(parseWatchlist(serializeWatchlist(["US:XNAS:A", "US:XNAS:A", "CRYPTO:SPOT:B"])), ["US:XNAS:A", "CRYPTO:SPOT:B"]);
 assert.deepEqual(parseWatchlist("%E0%A4%A"), []);
 assert.deepEqual(parseWatchlist(undefined), []);
+// The saved list: an answer that is not a list is "cannot be read", never "empty".
+assert.deepEqual(savedWatchlist({ instrument_ids: ["US:XNAS:A"], maximum: 25 }), ["US:XNAS:A"]);
+assert.deepEqual(savedWatchlist({ instrument_ids: [] }), []);
+for (const bad of [null, {}, [], { instrument_ids: "US:XNAS:A" }, { instrument_ids: [1] }, { instrument_ids: Array(MAX_WATCHLIST + 1).fill("a") }]) assert.equal(savedWatchlist(bad), null);
 assert.deepEqual(parseWatchlist(encodeURIComponent("ok|<script>|also:ok")), ["ok", "also:ok"]);
 
 // contract: an unavailable metric may carry no value (never zero); an available one must be exact decimal text

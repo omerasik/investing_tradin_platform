@@ -22,7 +22,7 @@ result from a real source is available in it.
 | Finding | Evidence |
 | :--- | :--- |
 | Data, not features, is the main blocker | Screener, fundamentals, valuation, portfolio valuation and campaigns all work on fixtures and wait for the same few source decisions |
-| The hosted release is behind `main` | Schema pins name `0068`, head is `0070`; the hosted API is read-only, so My portfolios cannot be used there (`docs/DEPLOYMENT_RUNBOOK.md`) |
+| The hosted release is behind `main` | Schema pins name `0068`, head is `0071`; the hosted API is read-only, so My portfolios cannot be used there and stars stay in the browser (`docs/DEPLOYMENT_RUNBOOK.md`) |
 | Much code has no user path | 54 modules (about 26,600 lines, after 11 were removed) are reached by no service entry point and no script, including the prop firm rulebook, opportunity cards and risk contribution |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | No net result, no opened holdout, no forward observation. Nothing here may be called profitable |
@@ -111,7 +111,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 
 | ID | Slice | Acceptance |
 | :--- | :--- | :--- |
-| P1-1 | Screener V1 (merged) with its navigation entry; server-side watch lists remain (one migration) | Watch list survives a new browser |
+| P1-1 | Screener V1, its navigation entry and a saved watch list | DONE. Watch list survives a new browser (`personal_watchlist_v1`, migration `0071`). Stars of an earlier browser can be saved with one click |
 | P1-2 | SEC filings for a bounded company list | Real filings reproduce by hash; amendment and late-filing tests on real responses |
 | P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | Hand-computed ledgers reconcile to the last decimal |
