@@ -6,7 +6,7 @@ from decimal import Decimal
 from inspect import Parameter, signature
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from tests.risk_policy_fixtures import fixture_risk_payload
 from trade_platform.broker_adapter import (
@@ -260,7 +260,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
     def test_an_assessment_stored_before_the_tail_probability_column_still_verifies(self) -> None:
         def assessment(tail_probability: Decimal | None) -> PreTradeAssessment:
             decision = PortfolioRiskDecision(False, ("var_limit",), Decimal("1"), Decimal("1"), Decimal("0"), Decimal("0.2"), Decimal("0.3"), None, (), tail_probability)
-            return PreTradeAssessment(uuid4(), RiskDecision.create(uuid4(), RiskDecisionType.REJECT, ["fixture"]), decision)
+            return PreTradeAssessment(uuid4(), RiskDecision.create(uuid4(), RiskDecisionType.REJECT, ["fixture"]), decision, risk_policy_version="risk:fixture", portfolio_policy_version="portfolio:fixture")
 
         legacy, current = assessment(None), assessment(Decimal("0.05"))
         self.assertNotEqual(current.digest, replace(current, portfolio_decision=replace(current.portfolio_decision, tail_probability=None)).digest)
@@ -278,6 +278,20 @@ class PreTradeAssessmentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest_mismatch"):
                 store.get_for_intent(current.risk_decision.intent_id)
             store.close()
+
+    def test_an_assessment_names_its_policy_versions_and_stored_labels_still_verify(self) -> None:
+        decision = RiskDecision.create(uuid4(), RiskDecisionType.REJECT, ["fixture"])
+        with self.assertRaises(TypeError):
+            PreTradeAssessment(uuid4(), decision, None)  # type: ignore[call-arg]
+        for blank in ({"risk_policy_version": " "}, {"portfolio_policy_version": ""}):
+            with self.subTest(blank=blank), self.assertRaisesRegex(ValueError, "policy_version_missing"):
+                PreTradeAssessment(uuid4(), decision, None, **{"risk_policy_version": "risk:v1", "portfolio_policy_version": "portfolio:v1", **blank})
+        # Digest computed by the code before the labels were removed: a row stored under them must verify.
+        stored = PreTradeAssessment(
+            UUID(int=1), RiskDecision(UUID(int=2), UUID(int=3), RiskDecisionType.REJECT, ("fixture",), self.now), None, "fixture", datetime(2026, 1, 2, tzinfo=timezone.utc),
+            risk_policy_version="risk:default", portfolio_policy_version="portfolio:default",
+        )
+        self.assertEqual("64849775fd825273340bc9c6390208e602ee6923eafaac88e5b904bd72edc587", stored.digest)
 
     def test_keyed_assessment_integrity_rejects_wrong_key_after_reopen(self) -> None:
         proposal = self._proposal(); self.signals.append(proposal); self.signals.append_validation(SignalEngine().validate(proposal, {stage: True for stage in ValidationStage}))

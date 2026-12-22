@@ -48,12 +48,18 @@ class PreTradeAssessment:
     portfolio_decision: PortfolioRiskDecision | None
     evidence_block_reason: str | None = None
     assessed_at: datetime = field(default_factory=utc_now)
-    risk_policy_version: str = "risk:default"
-    portfolio_policy_version: str = "portfolio:default"
+    # The versions actually used. No default: a label no registry holds would be false provenance.
+    risk_policy_version: str = field(kw_only=True)
+    portfolio_policy_version: str = field(kw_only=True)
     risk_policy_digest: str = ""
     portfolio_policy_digest: str = ""
     input_evidence: "PreTradeInputEvidence | None" = None
     per_trade_risk: PerTradeRiskEvidence | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("risk_policy_version", "portfolio_policy_version"):
+            if not getattr(self, name).strip():
+                raise ValueError(f"pretrade_assessment_{name}_missing")
 
     @property
     def approved(self) -> bool:
@@ -189,16 +195,17 @@ class SQLitePreTradeAssessmentStore:
             risk_decision_id TEXT NOT NULL, risk_decision TEXT NOT NULL, risk_reasons_json TEXT NOT NULL,
             portfolio_approved INTEGER, portfolio_reasons_json TEXT, gross TEXT, net TEXT, stress_loss TEXT,
             var_loss TEXT, cvar_loss TEXT, drawdown_loss TEXT, evidence_block_reason TEXT, assessed_at TEXT NOT NULL,
-            risk_policy_version TEXT NOT NULL DEFAULT 'risk:default', portfolio_policy_version TEXT NOT NULL DEFAULT 'portfolio:default',
+            risk_policy_version TEXT NOT NULL, portfolio_policy_version TEXT NOT NULL,
             risk_policy_digest TEXT NOT NULL DEFAULT '', portfolio_policy_digest TEXT NOT NULL DEFAULT '',
             input_evidence_json TEXT, assessment_digest TEXT NOT NULL DEFAULT '', assessment_mac TEXT NOT NULL DEFAULT '',
             stress_results_json TEXT NOT NULL DEFAULT '[]',
             per_trade_risk_json TEXT, tail_probability TEXT)""")
         columns = {row[1] for row in self._connection.execute("PRAGMA table_info(pretrade_assessments)")}
+        # Rows older than the version columns also have no digest, so they never verify; '' names no policy.
         if "risk_policy_version" not in columns:
-            self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN risk_policy_version TEXT NOT NULL DEFAULT 'risk:default'")
+            self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN risk_policy_version TEXT NOT NULL DEFAULT ''")
         if "portfolio_policy_version" not in columns:
-            self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN portfolio_policy_version TEXT NOT NULL DEFAULT 'portfolio:default'")
+            self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN portfolio_policy_version TEXT NOT NULL DEFAULT ''")
         if "risk_policy_digest" not in columns:
             self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN risk_policy_digest TEXT NOT NULL DEFAULT ''")
         if "portfolio_policy_digest" not in columns:
@@ -259,7 +266,7 @@ class SQLitePreTradeAssessmentStore:
         risk = RiskDecision(UUID(row[2]), UUID(row[1]), RiskDecisionType(row[3]), tuple(json.loads(row[4])), datetime.fromisoformat(row[14]))
         evidence = None if row[19] is None else PreTradeInputEvidence.from_payload(json.loads(row[19]))
         per_trade_risk = None if row[23] is None else PerTradeRiskEvidence.from_payload(json.loads(row[23]))
-        assessment = PreTradeAssessment(UUID(row[0]), risk, portfolio, row[13], datetime.fromisoformat(row[14]), row[15], row[16], row[17], row[18], evidence, per_trade_risk)
+        assessment = PreTradeAssessment(UUID(row[0]), risk, portfolio, row[13], datetime.fromisoformat(row[14]), row[17], row[18], evidence, per_trade_risk, risk_policy_version=row[15], portfolio_policy_version=row[16])
         if assessment.digest != row[20]:
             raise ValueError("pretrade_assessment_digest_mismatch")
         if self._integrity_key is not None and not hmac.compare_digest(self._mac(assessment.digest), row[21]):

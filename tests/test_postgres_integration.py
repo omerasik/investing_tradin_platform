@@ -159,10 +159,10 @@ class PostgresIntegrationTests(unittest.TestCase):
             None,
             "fixture_rejection",
             self.now,
-            version,
-            "portfolio:fixture",
             document.digest,
             "portfolio-digest",
+            risk_policy_version=version,
+            portfolio_policy_version="portfolio:fixture",
         )
         store = PostgresPreTradeAssessmentStore(database, integrity_key=b"integration-key")
         store.append(assessment)

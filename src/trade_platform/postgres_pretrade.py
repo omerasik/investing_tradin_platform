@@ -215,8 +215,6 @@ def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
             if payload.get("evidence_block_reason") is None
             else str(payload["evidence_block_reason"]),
             assessed_at,
-            str(payload["risk_policy_version"]),
-            str(payload["portfolio_policy_version"]),
             str(payload["risk_policy_digest"]),
             str(payload["portfolio_policy_digest"]),
             None
@@ -225,6 +223,8 @@ def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
             None
             if not isinstance(per_trade_payload, dict)
             else PerTradeRiskEvidence.from_payload(per_trade_payload),
+            risk_policy_version=str(payload["risk_policy_version"]),
+            portfolio_policy_version=str(payload["portfolio_policy_version"]),
         )
     except (KeyError, TypeError, ValueError, ArithmeticError) as error:
         raise ValueError("invalid_postgres_pretrade_assessment_payload") from error
