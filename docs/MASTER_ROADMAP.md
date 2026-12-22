@@ -40,11 +40,11 @@ Status describes the whole target module, not whether some code exists.
 | E Portfolio | PARTIALLY COMPLETE | Ledger, cost basis, P/L, allocation, concentration | Dividends, splits, fees and interest as entries; FX; money- and time-weighted return; verified valuation; risk views |
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, trade explorer | Technical indicators (none exist), drawing, multi-chart, trade planner, journal, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
-| H Backtesting | NEEDS CORRECTION | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | P0-2; portfolio-level runs; funding in net results; historical universes |
+| H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
-| J Risk | NEEDS CORRECTION | Pre-trade checks, kill switch, VaR and shortfall, stress, limits | P0-1, P0-3, P0-4; margin and liquidation; risk of ruin; portfolio risk page on real holdings |
+| J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits | Margin and liquidation; risk of ruin; portfolio risk page on real holdings |
 | K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline) | Storage, API, page, challenge simulation, a named firm |
-| L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | P0-4; an admitted strategy; forward data |
+| L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
 | N Opportunities | PARTIALLY COMPLETE | Review queue, card contract with thesis, invalidation, expiry | Card storage and page, real evidence, outcome tracking |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
@@ -67,13 +67,28 @@ trail, migrations, authentication, evidence identities, and the build and supply
 
 | ID | Defect or gap | Acceptance | Status |
 | :--- | :--- | :--- | :--- |
-| P0-1 | **Portfolio risk approved what it could not measure.** An exposure no stress scenario covered counted as zero loss, two exposures in one instrument kept only the last, and a missing beta, duration, factor or group passed its limit | Each case blocks with a named reason; explicit zero still passes | DONE in the PR that adds this file |
-| P0-2a | **Event backtester was optimistic.** Three orders could take 30 % of an event under a 10 % cap, a buy limit at 100 filled at 110 after impact, and another instrument's quote could trigger a stop | Regression tests for each | DONE in the same PR |
-| P0-2b | Same engine: silent defaults (10 % participation, zero cost and latency), random order IDs, unquantized prices, impact computed per order, so splitting an order lowers it | Assumptions required; identical input gives identical hashes; split and single orders cost the same | OPEN |
-| P0-3 | Risk inputs with hidden defaults: 5 % VaR tail, numeric `RiskPolicy` defaults, `float` in the `/risk/portfolio` request. Portfolio construction hashes values before rounding to column scale and inserts without column lists | Policy states every value; stored value equals hashed value | OPEN |
-| P0-4 | Paper path does not consult the kill switch, and drawdown is only seen at the next fill | Active switch refuses new risk; limits evaluated on each proven bar | OPEN |
-| P0-5 | `investment_engine_v2` computes a 0 to 100 company quality score from weights with no recorded basis | Score removed; its four measured ratios stay | OPEN, needs owner agreement because stored results carry it |
+| P0-1 | **Portfolio risk approved what it could not measure.** An exposure no stress scenario covered counted as zero loss, two exposures in one instrument kept only the last, and a missing beta, duration, factor or group passed its limit | Each case blocks with a named reason; explicit zero still passes | DONE (PR #393) |
+| P0-2a | **Event backtester was optimistic.** Three orders could take 30 % of an event under a 10 % cap, a buy limit at 100 filled at 110 after impact, and another instrument's quote could trigger a stop | Regression tests for each | DONE (PR #393) |
+| P0-2b | Same engine: silent defaults (10 % participation, zero cost and latency), random order IDs, unquantized prices, impact computed per order, so splitting an order lowers it | Assumptions required; identical input gives identical hashes; split and single orders cost the same | DONE in the P0 correctness PR |
+| P0-3 | Risk inputs with hidden defaults: 5 % VaR tail, numeric `RiskPolicy` defaults, `float` in the `/risk/portfolio` request. Portfolio construction hashes values before rounding to column scale and inserts without column lists | Policy states every value; stored value equals hashed value | DONE in the P0 correctness PR |
+| P0-4 | Paper path does not consult the kill switch, and drawdown is only seen at the next fill | Active switch refuses new risk; limits evaluated on each proven bar | DONE in the P0 correctness PR |
+| P0-5 | `investment_engine_v2` computes a 0 to 100 company quality score from weights with no recorded basis | Score removed; its four measured ratios stay | DONE in the P0 correctness PR; analyses stored before keep their own score and hash |
 | P0-6 | Hosted release cannot start from `main`; portfolio writes are refused there | V1 release checklist in `docs/DEPLOYMENT_RUNBOOK.md` passes, including restore drill and smoke test | OPEN, owner steps |
+
+### Found while fixing P0, still open
+
+None of these blocks P1. Each is fixed when its module is next changed, or before the use named here.
+
+| Finding | Fix before |
+| :--- | :--- |
+| Paper rules the owner has not set: the 5-minute freshness limit for broker and input evidence, and whether new risk may resume after a gap in the bars of a held position (today it never does in that ledger) | Paper observation (P3) |
+| The risk policy names data-provider and model-version kill switches that do not exist. An exchange or asset-class switch stops every order, because an order does not name either | Paper observation (P3) |
+| The per-trade loss limit (`risk.evaluate_per_trade_risk`) multiplies stop distance by quantity, without a contract multiplier or fees | Any instrument with a multiplier other than 1 |
+| Paper orders decided before this fix may have been approved while a switch was active: compare `risk_decisions` and `oms_events` times with `kill_switch_events` | Any use of old paper results |
+| Economic defaults remain in `research.py`, `strategy_promotion.py` (90-day evidence age), `research_validation.py` and `strategy_scorecard_v2.py` (252 periods a year) | First campaign (P3) |
+| Some `quant_validation` evidence hashes contain float-derived or unrounded values | First campaign (P3) |
+| Investment analyses: no maximum age in the policy, no stored schema version, share-count period and threshold currency not checked, macro rules accept unlisted series | Company pages on real filings (P1-2) |
+| About 210 positional INSERTs remain in 28 test files | When the table gains a column |
 
 ## 4. Phases
 
