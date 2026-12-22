@@ -92,6 +92,19 @@ export function changeFraction(previous: string | null | undefined, current: str
   return `${difference < 0n && rounded !== 0n ? "-" : ""}${text.slice(0, -10)}.${text.slice(-10)}`;
 }
 
+/** ``left - right`` as exact decimal text, padding zeros removed. Null when either value is missing or malformed. */
+export function subtractDecimal(left: string | null | undefined, right: string | null | undefined): string | null {
+  const a = parse(left);
+  const b = parse(right);
+  if (!a || !b) return null;
+  const scale = Math.max(a.scale, b.scale);
+  const aligned = (value: Parsed) => (value.negative ? -1n : 1n) * value.digits * 10n ** BigInt(scale - value.scale);
+  const difference = aligned(a) - aligned(b);
+  const text = (difference < 0n ? -difference : difference).toString().padStart(scale + 1, "0");
+  const whole = scale === 0 ? text : `${text.slice(0, -scale)}.${text.slice(-scale)}`;
+  return trimDecimal(`${difference < 0n ? "-" : ""}${whole}`);
+}
+
 /** A dimensionless ratio (Sharpe, Sortino) to two decimals, signed with a real minus: "1.2345" -> "1.23". */
 export function formatRatio(text: string | null | undefined, places = 2): string | null {
   const parsed = parse(text);

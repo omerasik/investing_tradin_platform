@@ -82,8 +82,8 @@ test.describe("Application shell and navigation", () => {
 
     await main.getByRole("link", { name: "Risk", exact: true }).click();
     await expect(page).toHaveURL(/\/risk/);
-    await expect(page.getByRole("heading", { name: "Risk Workspace", level: 1 })).toBeVisible();
-    await expect(page.getByText("NO RISK OVERRIDE")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Risk decisions", level: 1 })).toBeVisible();
+    await expect(page.getByText("No decision can be overridden here.")).toBeVisible();
 
     await main.getByRole("link", { name: "Status", exact: true }).click();
     await expect(page).toHaveURL(/\/system/);

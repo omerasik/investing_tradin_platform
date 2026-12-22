@@ -145,3 +145,28 @@ export function hrefWith(path: string, params: Record<string, string | undefined
   const text = query.toString();
   return text ? `${path}?${text}` : path;
 }
+
+/** A filter value from the address. "ALL" and blanks mean the filter is off. */
+export function chosen(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  return text && text !== "ALL" ? text : undefined;
+}
+
+/**
+ * A recorded share between 0 and 1 as a labelled bar with its value. The width is drawing only; the
+ * text is the recorded value, and one that is missing or outside the range is drawn as an empty bar.
+ */
+export function ShareBar({ label, value, text, name }: { label: React.ReactNode; value: string | null; text: React.ReactNode; name: string }) {
+  const numeric = value === null ? NaN : Number(value);
+  const width = numeric >= 0 && numeric <= 1 ? Math.round(numeric * 1000) / 10 : 0;
+  return (
+    <div className="grid grid-cols-[6rem_minmax(0,1fr)_4.5rem] sm:grid-cols-[9rem_minmax(0,1fr)_4.5rem] items-center gap-3 py-1">
+      <span className="text-sm text-fg-muted">{label}</span>
+      <svg viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={name} className="h-2 w-full">
+        <rect width="100" height="8" rx="1" className="fill-surface-3" />
+        <rect width={width} height="8" rx="1" className="fill-accent" />
+      </svg>
+      <span className="num text-right text-sm font-medium" title={value ?? undefined}>{text}</span>
+    </div>
+  );
+}

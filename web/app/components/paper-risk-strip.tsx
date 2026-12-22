@@ -1,25 +1,20 @@
 import React from "react";
-import { StatusBadge } from "./status-badge";
+import { StatusPill } from "./ui/badge";
+import { Term } from "./ui/tip";
 
-/** Read-only paper-trading boundary strip. Kill-switch state is copied from the SRE read model, never inferred. */
+/**
+ * The paper-trading boundary in one line. The kill switch and the platform risk status are copied from the
+ * operations read model, never inferred, and nothing here can change them.
+ */
 export function PaperRiskStrip({ killSwitchState, riskStatus }: { killSwitchState?: string; riskStatus?: string }) {
   return (
-    <aside className="metrics-strip" role="status" aria-label="Paper trading boundary">
-      <div className="metric-card">
-        <span className="metric-label">Mode</span>
-        <span className="metric-value">PAPER / RESEARCH ONLY</span>
-        <span className="metric-sub">Live trading: DISABLED. No orders, broker or real funds.</span>
-      </div>
-      <div className="metric-card">
-        <span className="metric-label">Kill Switch</span>
-        <span className="metric-value">{killSwitchState ? <StatusBadge status={killSwitchState} /> : "UNAVAILABLE"}</span>
-        <span className="metric-sub">Reported by the operations read model; this console cannot change it.</span>
-      </div>
-      <div className="metric-card">
-        <span className="metric-label">Platform Risk Status</span>
-        <span className="metric-value">{riskStatus ? <StatusBadge status={riskStatus} /> : "UNAVAILABLE"}</span>
-        <span className="metric-sub">Per-decision limit evidence is shown in the inspector.</span>
-      </div>
+    <aside role="status" aria-label="Paper trading boundary"
+      className="ui mb-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
+      <span><strong>Paper only.</strong> No broker, no real order, no real money.</span>
+      <span className="flex items-center gap-2"><span className="text-fg-muted"><Term id="kill-switch">Kill switch</Term></span>
+        {killSwitchState ? <StatusPill status={killSwitchState} /> : "Not reported"}</span>
+      <span className="flex items-center gap-2"><span className="text-fg-muted">Platform risk checks</span>
+        {riskStatus ? <StatusPill status={riskStatus} /> : "Not reported"}</span>
     </aside>
   );
 }

@@ -61,7 +61,7 @@ test("Module 1B synthetic demo auto-discovers every read-only workspace", async 
   // inline now lives on the dedicated /portfolio workspace instead.
   await page.getByRole("link", { name: "Open Portfolio Workspace" }).click();
   await expect(page).toHaveURL(/\/portfolio/);
-  await expect(page.getByText("reduced_to_review_limit")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Limits applied" }).getByText("Reduced to review limit")).toBeVisible();
   await expect(page.getByRole("button", { name: /execute|submit|buy|sell|apply.*portfolio|rebalance/i })).toHaveCount(0);
 
   await context.close();

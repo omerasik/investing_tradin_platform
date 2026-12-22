@@ -243,6 +243,23 @@ export type InstrumentDiscovery = {
   ambiguous_mapping: boolean;
 };
 
+/** The rules a strategy version recorded. A field that was never recorded is null or empty. */
+export type StrategyDefinition = {
+  rationale: string | null;
+  entry_logic: string | null;
+  exit_logic: string | null;
+  invalidation_logic: string | null;
+  sizing_policy: string | null;
+  maximum_research_exposure: string | null;
+  holding_horizon: string | null;
+  capacity_assumptions: string | null;
+  required_dataset_type: string | null;
+  universe_requirements: string[];
+  failure_conditions: string[];
+  limitations: string[];
+  parameters: Record<string, string>;
+};
+
 export type StrategyDiscovery = {
   strategy_id: string;
   strategy_version_id: string;
@@ -255,6 +272,7 @@ export type StrategyDiscovery = {
   cost_model_version: string;
   created_at: string;
   evidence_classification: string;
+  definition?: StrategyDefinition | null;
 };
 
 export type ExperimentDiscovery = {

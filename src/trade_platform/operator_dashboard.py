@@ -550,6 +550,24 @@ class DataHealthAssessmentPage(BaseModel):
     page: PageInfo
 
 
+class StrategyDefinitionView(BaseModel):
+    """The rules a strategy version recorded in its contract. A field the contract never stored is absent, not assumed."""
+
+    rationale: str | None = None
+    entry_logic: str | None = None
+    exit_logic: str | None = None
+    invalidation_logic: str | None = None
+    sizing_policy: str | None = None
+    maximum_research_exposure: str | None = None
+    holding_horizon: str | None = None
+    capacity_assumptions: str | None = None
+    required_dataset_type: str | None = None
+    universe_requirements: list[str] = []
+    failure_conditions: list[str] = []
+    limitations: list[str] = []
+    parameters: dict[str, str] = {}
+
+
 class StrategyDiscoveryView(BaseModel):
     strategy_id: UUID
     strategy_version_id: UUID
@@ -562,6 +580,8 @@ class StrategyDiscoveryView(BaseModel):
     cost_model_version: str
     created_at: datetime
     evidence_classification: str
+    #: None when the recorded contract states no rules at all.
+    definition: StrategyDefinitionView | None = None
 
 
 class StrategyDiscoveryPage(BaseModel):
@@ -950,17 +970,20 @@ class RegimeRunDiscoveryPage(BaseModel):
 
 
 class PortfolioSleeveView(BaseModel):
+    """One strategy's recorded inputs and result. An input the run never recorded is None, never zero."""
+
     sleeve_input_id: UUID
     strategy_key: str
-    requested_allocation: str
+    #: Only what the run recorded as a requested weight. The risk budget is not a weight and never stands in for it.
+    requested_allocation: str | None
     review_allocation: str | None
     effective_notional: str | None
-    risk_budget: str
-    capacity_weight: str
-    liquidity_score: str
-    drawdown: str
-    regime_current_multiplier: str
-    regime_proposed_multiplier: str
+    risk_budget: str | None
+    capacity_weight: str | None
+    liquidity_score: str | None
+    drawdown: str | None
+    regime_current_multiplier: str | None
+    regime_proposed_multiplier: str | None
     marginal_risk: str | None
     component_risk: str | None
     adjustment_reasons: list[str]
@@ -1191,6 +1214,48 @@ def _strings(value: object) -> list[str]:
 
 def _mapping(value: object) -> dict[str, Any]:
     return {str(key): item for key, item in _json(value, {}).items()}
+
+
+def _recorded(payload: dict[str, Any], key: str) -> str | None:
+    """A recorded scalar as exact text, or None when the record does not hold it."""
+    value = payload.get(key)
+    return str(value) if isinstance(value, str | int | Decimal) and not isinstance(value, bool) else None
+
+
+def _feature_versions(manifest: object) -> list[str]:
+    """``name:version`` keys of a feature manifest, stored either as those keys or as one object per feature."""
+    keys: list[str] = []
+    for item in _json(manifest, []):
+        if isinstance(item, dict):
+            name, version = item.get("name"), item.get("semantic_version")
+            keys.append(f"{name}:{version}" if name and version else str(item.get("feature_id") or item))
+        else:
+            keys.append(str(item))
+    return keys
+
+
+def _strategy_definition(contract: dict[str, Any]) -> StrategyDefinitionView | None:
+    """Copy the rules out of a recorded contract. Only strings and lists of strings are read; nothing is inferred."""
+    def text(key: str) -> str | None:
+        value = contract.get(key)
+        return value if isinstance(value, str) and value.strip() else None
+
+    def texts(key: str) -> list[str]:
+        value = contract.get(key)
+        return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+    recorded = contract.get("parameters")
+    pairs = recorded.items() if isinstance(recorded, dict) else recorded if isinstance(recorded, list) else []
+    parameters = {str(pair[0]): str(pair[1]) for pair in pairs if isinstance(pair, list | tuple) and len(pair) == 2}
+    definition = StrategyDefinitionView(
+        rationale=text("economic_rationale"), entry_logic=text("entry_logic"), exit_logic=text("exit_logic"),
+        invalidation_logic=text("invalidation_logic"), sizing_policy=text("sizing_policy"),
+        maximum_research_exposure=text("maximum_research_exposure"), holding_horizon=text("holding_horizon"),
+        capacity_assumptions=text("capacity_assumptions"), required_dataset_type=text("required_dataset_type"),
+        universe_requirements=texts("universe_requirements"),
+        failure_conditions=texts("expected_failure_regimes"), limitations=texts("limitations"), parameters=parameters,
+    )
+    return None if definition == StrategyDefinitionView() else definition
 
 
 def _decimal(value: object | None) -> str | None:
@@ -1918,7 +1983,8 @@ class PostgresOperatorDashboardQueries:
                 items.append(StrategyDiscoveryView(
                     strategy_id=row[0], strategy_version_id=row[1], version=str(row[2]), family=str(row[3]),
                     hypothesis=str(row[4]), status="RESEARCH_ONLY", dataset_requirements=dataset_requirements,
-                    feature_versions=_strings(row[5]), cost_model_version=str(row[6]), created_at=row[8],
+                    feature_versions=_feature_versions(row[5]), cost_model_version=str(row[6]), created_at=row[8],
+                    definition=_strategy_definition(contract),
                     evidence_classification=classify_research_evidence(
                         synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete,
                     ),
@@ -1996,7 +2062,7 @@ class PostgresOperatorDashboardQueries:
                     persisted[key] = str(value)
             return ExperimentDetailView(
                 experiment_id=row[0], strategy_id=row[1], strategy_version_id=row[2], strategy_version=str(row[3]),
-                dataset_version_id=row[4], dataset_version=str(row[5]), feature_versions=_strings(row[6]),
+                dataset_version_id=row[4], dataset_version=str(row[5]), feature_versions=_feature_versions(row[6]),
                 cost_model_version=str(row[7]), parameters=_mapping(row[8]), created_at=row[9],
                 evidence_classification=classify_research_evidence(
                     synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete),
@@ -2282,7 +2348,7 @@ class PostgresOperatorDashboardQueries:
                 synthetic, real_verified, complete = _provenance_flags(str(row[9]), str(row[4]))
                 items.append(ExperimentDiscoveryView(
                     experiment_id=row[0], strategy_id=row[1], strategy_version_id=row[2], strategy_version=str(row[3]),
-                    dataset_version=str(row[4]), feature_versions=_strings(row[5]), cost_model_version=str(row[6]),
+                    dataset_version=str(row[4]), feature_versions=_feature_versions(row[5]), cost_model_version=str(row[6]),
                     created_at=row[7], evaluated_at=row[8], status="RESEARCH_ONLY",
                     evidence_classification=classify_research_evidence(
                         synthetic_provenance=synthetic, real_data_provenance_verified=real_verified, lineage_complete=complete,
@@ -3036,11 +3102,12 @@ class PostgresOperatorDashboardQueries:
                 rejected = review is None or review == "0"
                 sleeves.append(PortfolioSleeveView(
                     sleeve_input_id=item[0], strategy_key=str(item[1]),
-                    requested_allocation=str(payload.get("risk_budget", "0")), review_allocation=review,
-                    effective_notional=_decimal(item[4]), risk_budget=str(payload.get("risk_budget", "0")),
-                    capacity_weight=str(payload.get("capacity_weight", "0")), liquidity_score=str(payload.get("liquidity_score", "0")),
-                    drawdown=str(payload.get("drawdown", "0")), regime_current_multiplier=str(payload.get("regime_current_multiplier", "0")),
-                    regime_proposed_multiplier=str(payload.get("regime_proposed_multiplier", "0")),
+                    requested_allocation=_recorded(payload, "requested_allocation"), review_allocation=review,
+                    effective_notional=_decimal(item[4]), risk_budget=_recorded(payload, "risk_budget"),
+                    capacity_weight=_recorded(payload, "capacity_weight"), liquidity_score=_recorded(payload, "liquidity_score"),
+                    drawdown=_recorded(payload, "drawdown"),
+                    regime_current_multiplier=_recorded(payload, "regime_current_multiplier"),
+                    regime_proposed_multiplier=_recorded(payload, "regime_proposed_multiplier"),
                     marginal_risk=_decimal(item[5]), component_risk=_decimal(item[6]), adjustment_reasons=reasons,
                     rejected=rejected, rejection_reasons=reasons if rejected else [],
                 ))

@@ -1,7 +1,10 @@
 import React from "react";
+import { Facts, When } from "./browse";
 import { DataTable } from "./data-table";
-import { utc } from "../lib/data-access";
-import { CAMPAIGN_SUMMARY_BANNER, type CampaignStudy, type CampaignSummaryPage } from "../lib/campaign-summary";
+import { StatusPill } from "./ui/badge";
+import { Panel, StateNotice, TechnicalDetails } from "./ui/panel";
+import { Term } from "./ui/tip";
+import type { CampaignStudy, CampaignSummaryPage } from "../lib/campaign-summary";
 
 const REASON_TEXT: Readonly<Record<string, string>> = {
   NO_STUDIES_SUPPLIED: "No study with a recorded walk-forward report exists.",
@@ -22,91 +25,116 @@ function reasonText(code: string): string {
   return REASON_TEXT[code] ?? code;
 }
 
+/** The evidence labels every page of this summary must carry, in reader language. */
+const LABEL_TEXT: Readonly<Record<string, string>> = {
+  GROSS_NON_PROMOTABLE: "Before costs, cannot be promoted",
+  SEARCH_NON_AUTHORITATIVE: "Exploratory search",
+  RESEARCH_ONLY: "Research only",
+};
+
 export function CampaignSummaryBanner() {
-  return <p className="panel" role="note" data-campaign-banner><strong>{CAMPAIGN_SUMMARY_BANNER}</strong></p>;
+  return (
+    <p className="ui m-0 mb-5 max-w-[90ch] text-sm text-fg-muted" role="note" data-campaign-banner>
+      These are counts of recorded tests, before costs. No verdict, no ranking, no p-value and no claim of profit is made from them.
+    </p>
+  );
 }
 
 function StudyDetail({ study }: { study: CampaignStudy }) {
+  const name = <code className="break-all">{study.study_id}</code>;
   if (study.status === "UNAVAILABLE") {
     return (
-      <section className="panel" aria-label={`Study ${study.study_id}`} data-campaign-study={study.study_id} data-study-status="UNAVAILABLE">
-        <h3><code>{study.study_id}</code></h3>
-        <p className="empty-state">UNAVAILABLE: {study.reason_codes.map(reasonText).join(" ")}</p>
-      </section>
+      <Panel title={name} headingLevel={3} aria-label={`Study ${study.study_id}`} data-campaign-study={study.study_id} data-study-status="UNAVAILABLE">
+        <StateNotice title="Unavailable" tone="warning">{study.reason_codes.map(reasonText).join(" ")}</StateNotice>
+      </Panel>
     );
   }
   const totals = study.interval_totals;
   return (
-    <section className="panel" aria-label={`Study ${study.study_id}`} data-campaign-study={study.study_id} data-study-status="AVAILABLE">
-      <h3><code>{study.study_id}</code></h3>
-      <dl className="key-value-grid">
-        <div><dt>Planned trials (multiple-testing denominator)</dt><dd>{study.planned_trial_count}</dd></div>
-        <div><dt>Folds</dt><dd>{study.fold_count}{totals ? ` (${totals.selected_folds} selected, ${totals.excluded_folds} excluded, ${totals.tied_selection_folds} tied)` : ""}</dd></div>
-        <div><dt>Distinct selected trials</dt><dd>{study.distinct_selected_trials}</dd></div>
-        {totals && <div><dt>Purged / censored intervals</dt><dd>{totals.purged_intervals} / {totals.censored_intervals}</dd></div>}
-        <div><dt>Walk-forward report hash</dt><dd><code>{study.walk_forward_report_hash}</code></dd></div>
-        <div><dt>Authority rerun hash</dt><dd><code>{study.authority_rerun_hash}</code></dd></div>
-      </dl>
-      <DataTable caption="Per-fold selection counts (counts only, not a judgement)" ariaLabel={`Folds of study ${study.study_id}`}>
+    <Panel title={name} headingLevel={3} aria-label={`Study ${study.study_id}`} data-campaign-study={study.study_id} data-study-status="AVAILABLE">
+      <Facts items={[
+        { label: "Variants planned", value: study.planned_trial_count },
+        { label: "Different variants chosen", value: study.distinct_selected_trials },
+        { label: "Test rounds", value: study.fold_count },
+        { label: "Rounds with a choice", value: totals ? `${totals.selected_folds}, of which ${totals.tied_selection_folds} tied` : null },
+        { label: "Rounds left out", value: totals?.excluded_folds },
+        { label: "Periods removed to avoid overlap", value: totals?.purged_intervals },
+        { label: "Periods cut off at the end", value: totals?.censored_intervals },
+      ]} />
+      <DataTable caption="Test rounds" captionHidden ariaLabel={`Test rounds of study ${study.study_id}`} className="mb-3 mt-4">
         <thead>
           <tr>
-            <th scope="col">Fold</th><th scope="col">Status</th><th scope="col">Train / purged / test / censored</th>
-            <th scope="col">Eligible / ineligible trials</th><th scope="col">Selected trial</th><th scope="col">Tie</th>
+            <th scope="col">Round</th><th scope="col">Outcome</th><th scope="col" className="text-right">Learned from</th><th scope="col" className="text-right">Removed</th>
+            <th scope="col" className="text-right">Tested on</th><th scope="col" className="text-right">Cut off</th><th scope="col" className="text-right">Usable variants</th><th scope="col">Variant chosen</th>
           </tr>
         </thead>
         <tbody>
           {study.folds.map((fold) => (
             <tr key={fold.fold}>
-              <th scope="row">{fold.fold}</th>
-              <td>{fold.status}</td>
-              <td>{fold.train_intervals} / {fold.purged_intervals} / {fold.test_intervals} / {fold.censored_intervals}</td>
-              <td>{fold.eligible_trials} / {fold.ineligible_trials}</td>
-              <td>{fold.selected_trial_content_hash ? <code>{fold.selected_trial_content_hash.slice(0, 16)}</code> : "none"}</td>
-              <td>{fold.selection_tie === null ? "n/a" : fold.selection_tie ? "yes" : "no"}</td>
+              <th scope="row" className="num">{fold.fold}</th>
+              <td>{fold.status === "SELECTED_ON_TRAIN"
+                ? <StatusPill status={fold.status} label={fold.selection_tie ? "Chosen, tied" : "Chosen"} />
+                : <StatusPill status={fold.status} label="No usable variant" />}</td>
+              <td className="num text-right">{fold.train_intervals}</td>
+              <td className="num text-right">{fold.purged_intervals}</td>
+              <td className="num text-right">{fold.test_intervals}</td>
+              <td className="num text-right">{fold.censored_intervals}</td>
+              <td className="num text-right">{fold.eligible_trials} of {fold.eligible_trials + fold.ineligible_trials}</td>
+              <td>{fold.selected_trial_content_hash ? <code title={fold.selected_trial_content_hash}>{fold.selected_trial_content_hash.slice(0, 12)}</code> : "None"}</td>
             </tr>
           ))}
         </tbody>
       </DataTable>
-    </section>
+      <TechnicalDetails summary="Record hashes">
+        <Facts items={[
+          { label: "Walk-forward report", value: <code className="break-all">{study.walk_forward_report_hash}</code> },
+          { label: "Exact recalculation", value: <code className="break-all">{study.authority_rerun_hash}</code> },
+        ]} />
+      </TechnicalDetails>
+    </Panel>
   );
 }
 
 /** Read-only campaign tabulation: counts and identities only. No verdict, order of merit or p-value. */
 export function CampaignSummaryView({ page }: { page: CampaignSummaryPage }) {
   return (
-    <>
-      <section className="panel" aria-label="Campaign identity">
-        <ul className="chip-list" aria-label="Evidence labels">
-          {page.labels.map((label) => <li key={label} className="badge badge-warning" data-campaign-label={label}><strong>{label}</strong></li>)}
+    <div className="flex flex-col gap-5">
+      <Panel title="All studies together" aria-label="Campaign identity">
+        <ul className="ui m-0 mb-4 flex list-none flex-wrap gap-2 p-0" aria-label="Evidence labels">
+          {page.labels.map((label) => <li key={label} className="badge badge-warning" data-campaign-label={label} title={label}>{LABEL_TEXT[label] ?? label}</li>)}
         </ul>
-        <dl className="key-value-grid">
-          <div><dt>As of (UTC)</dt><dd><time dateTime={page.as_of}>{utc(page.as_of)}</time></dd></div>
-          <div><dt>Content hash</dt><dd><code data-content-hash>{page.content_hash}</code></dd></div>
-          <div><dt>Studies</dt><dd>{page.study_count} of limit {page.limit}{page.truncated ? " (truncated; more exist)" : ""}</dd></div>
-          <div>
-            <dt>Planned-trial denominator (sum)</dt>
-            <dd data-denominator>{page.planned_trial_denominator_sum}{page.planned_trial_denominator_complete ? "" : " (incomplete: some studies have no readable report)"}</dd>
-          </div>
-          <div><dt>Holdout boundary (exclusive, UTC)</dt><dd><time dateTime={page.holdout_boundary_exclusive}>{utc(page.holdout_boundary_exclusive)}</time> — never read</dd></div>
-          <div><dt>Claim</dt><dd>{page.claim_statement}</dd></div>
-        </dl>
+        <Facts items={[
+          { label: "Studies", value: `${page.study_count}${page.truncated ? ` (only the first ${page.limit} are shown)` : ""}` },
+          { label: "Variants planned in total", value: <span data-denominator>{page.planned_trial_denominator_sum}{page.study_count === 0 || page.planned_trial_denominator_complete ? "" : " or more: some studies have no readable report"}</span> },
+          { label: "Data kept unseen from", value: <When value={page.holdout_boundary_exclusive} /> },
+        ]} />
+        <p className="ui m-0 mt-3 max-w-[80ch] text-xs text-fg-muted">
+          Data after that date is the <Term id="holdout">holdout</Term>. No study may read it. Counting every variant that was tried is what later makes an honest test possible.
+        </p>
         {page.reason_codes.length > 0 && (
-          <ul aria-label="Campaign notes">
+          <ul aria-label="Campaign notes" className="ui m-0 mt-3 flex list-disc flex-col gap-1 pl-4 text-sm">
             {page.reason_codes.map((entry) => (
-              <li key={`${entry.study_id}:${entry.code}`}>{entry.study_id ? <code>{entry.study_id}</code> : "Campaign"}: {reasonText(entry.code)}</li>
+              <li key={`${entry.study_id}:${entry.code}`} className="ui">{entry.study_id ? <code className="break-all">{entry.study_id}</code> : "All studies"}: {reasonText(entry.code)}</li>
             ))}
           </ul>
         )}
-      </section>
+        <TechnicalDetails summary="Record details" className="mt-4">
+          <Facts items={[
+            { label: "Read at", value: <When value={page.as_of} /> },
+            { label: "Claim", value: page.claim_statement },
+            { label: "Content hash", value: <code className="break-all" data-content-hash>{page.content_hash}</code> },
+          ]} />
+        </TechnicalDetails>
+      </Panel>
       {page.studies.length === 0 ? (
-        <section className="panel" aria-label="Campaign studies" data-campaign-state="UNAVAILABLE">
-          <p className="empty-state">UNAVAILABLE: no study is tabulated. No evidence is inferred in its place.</p>
+        <section aria-label="Campaign studies" data-campaign-state="UNAVAILABLE">
+          <StateNotice title="No study to show">No study with a recorded report exists. Nothing is estimated in its place.</StateNotice>
         </section>
       ) : (
-        <div aria-label="Campaign studies" data-campaign-state={page.state}>
+        <div aria-label="Campaign studies" role="group" data-campaign-state={page.state} className="flex flex-col gap-5">
           {page.studies.map((study) => <StudyDetail key={study.study_id} study={study} />)}
         </div>
       )}
-    </>
+    </div>
   );
 }

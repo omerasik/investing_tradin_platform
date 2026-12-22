@@ -23,6 +23,7 @@ class TrendResearchV2PostgresTests(unittest.TestCase):
             FeatureFamily,
             PostgresFeatureAuthority,
         )
+        from trade_platform.operator_dashboard import PostgresOperatorDashboardQueries
         from trade_platform.persistence import PersistenceError, PostgresDatabase
         from trade_platform.trend_research_v2 import (
             PostgresTrendResearchV2Store,
@@ -121,6 +122,14 @@ class TrendResearchV2PostgresTests(unittest.TestCase):
                 (run.definition.strategy_version_id,),
             )
             self.assertEqual(int(cursor.fetchone()[0]), 0)
+        # The operator page reads the same recorded rules back, never a second registry.
+        listed = PostgresOperatorDashboardQueries(reopened).strategies(family="TREND", limit=100, offset=0).items
+        recorded = next(item for item in listed if item.strategy_version_id == run.definition.strategy_version_id)
+        assert recorded.definition is not None
+        self.assertEqual(recorded.definition.entry_logic, run.definition.entry_logic)
+        self.assertEqual(recorded.definition.failure_conditions, list(run.definition.expected_failure_regimes))
+        self.assertEqual(recorded.definition.parameters, dict(run.definition.parameters))
+        self.assertEqual(recorded.feature_versions, list(run.definition.feature_versions))
         reopened.close()
 
 

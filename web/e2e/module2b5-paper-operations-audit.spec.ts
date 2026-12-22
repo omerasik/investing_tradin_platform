@@ -23,31 +23,24 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await login(page);
     await page.goto("/paper");
     await expect(page).toHaveURL(/\/paper/);
-    await expect(page.getByRole("heading", { name: "Paper OMS", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Paper trading", level: 1 })).toBeVisible();
 
     // Safety boundary, always visible.
-    await expect(page.getByText("PAPER ONLY", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("NO BROKER CONNECTIVITY", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("NO LIVE ORDER SUBMISSION", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("No broker is connected, and nothing here can place, change or cancel a real order.")).toBeVisible();
 
-    // Order discovery.
-    await expect(page.getByLabel("Paper Order Filters")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Paper Order Discovery" })).toBeVisible();
-    await expect(page.getByText("DEMO_EQ_A", { exact: false }).first()).toBeVisible();
+    await expect(page.getByLabel("Paper order filters")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Paper orders" })).toContainText("DEMO_EQ_A");
 
-    // Order Inspector: identity, lifecycle, fills, fill summary.
-    const inspector = page.getByLabel("Paper Order Inspector");
-    await expect(inspector.getByText("Identity")).toBeVisible();
-    await expect(inspector.getByText("Execution Boundary")).toBeVisible();
-    await expect(inspector.getByText("NO BROKER TRANSPORT")).toBeVisible();
-    await expect(inspector.getByText("NO LIVE EXECUTION")).toBeVisible();
-    await expect(inspector.getByText("Lifecycle Timeline")).toBeVisible();
-    await expect(inspector.getByText("Fills", { exact: true })).toBeVisible();
-    await expect(inspector.getByText("Paper Fill Summary")).toBeVisible();
+    // Fills, what is still open (exact arithmetic) and the history.
+    const record = page.getByRole("article", { name: "Paper order details" });
+    await expect(record.getByText("Paper only", { exact: true })).toBeVisible();
+    await expect(record.locator("dt", { hasText: "Still open" }).locator("xpath=following-sibling::dd")).toHaveText("0");
+    await expect(record.getByRole("region", { name: "Paper fills" }).locator("tbody tr")).toHaveCount(2);
+    await expect(record.getByRole("list", { name: "Order history" }).getByRole("listitem")).toHaveCount(4);
 
-    // Reconciliation: truthful paper-only labeling, never "BROKER RECONCILED".
-    await expect(page.getByRole("heading", { name: "Paper Reconciliation" })).toBeVisible();
-    await expect(page.getByText("PAPER ACCOUNT RECONCILED", { exact: false }).first()).toBeVisible();
+    // The account check is about the paper account, never a broker.
+    await expect(record.getByRole("heading", { name: "Does the paper account agree?" })).toBeVisible();
+    await expect(record).toContainText("No broker is involved.");
     await expect(page.getByText("BROKER RECONCILED", { exact: false })).toHaveCount(0);
 
     // No live/broker controls anywhere on this page.
@@ -153,7 +146,7 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
 
     await login(page);
     await page.goto("/paper");
-    await expect(page.getByRole("heading", { name: "Paper OMS", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Paper trading", level: 1 })).toBeVisible();
     await page.goto("/operations");
     await expect(page.getByRole("heading", { name: "Operations & SRE", level: 1 })).toBeVisible();
     await page.goto("/audit");

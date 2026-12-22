@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  formatCompactAmount, formatEquityMultiple, formatExposure, formatMultiple, formatPercent, formatPrice, readableTimestamp, signOf,
+  formatCompactAmount, formatEquityMultiple, formatExposure, formatMultiple, formatPercent, formatPrice, readableTimestamp, signOf, subtractDecimal,
 } from "../app/lib/format-decimal.ts";
 
 const M = "\u2212";
@@ -54,6 +54,13 @@ assert.equal(readableTimestamp("2026-01-05T14:30:07.250Z").text, "5 Jan 2026, 14
 assert.equal(readableTimestamp("2026-01-05T15:30:00+01:00").text, "5 Jan 2026, 14:30 UTC");
 assert.equal(readableTimestamp("2026-01-05T15:30:00+01:00").iso, "2026-01-05T15:30:00+01:00");
 for (const bad of ["2026-01-05", "yesterday", "2026-13-45T00:00:00Z", null, undefined, ""]) assert.equal(readableTimestamp(bad), null, String(bad));
+// differences are exact, whatever the two scales are
+assert.equal(subtractDecimal("10", "10.000"), "0");
+assert.equal(subtractDecimal("0.3", "0.1"), "0.2");
+assert.equal(subtractDecimal("1", "1.5"), "-0.5");
+assert.equal(subtractDecimal("-1", "-1.25"), "0.25");
+assert.equal(subtractDecimal("12345678901234567890.12", "0.02"), "12345678901234567890.1");
+for (const bad of ["", "x", null, undefined]) assert.equal(subtractDecimal("1", bad), null, String(bad));
 console.log("format-decimal: OK");
 
 // fundamentals: compact monetary amounts and multiples (exact, single half-even rounding, no float)

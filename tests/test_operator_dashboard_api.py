@@ -50,6 +50,8 @@ from trade_platform.operator_dashboard import (
     SreOverviewView,
     StrategyScorecardView,
     _decimal,
+    _feature_versions,
+    _strategy_definition,
 )
 from trade_platform.security import InMemoryRateLimiter, OperatorAuthenticator
 
@@ -376,6 +378,30 @@ class OperatorDashboardApiTests(unittest.TestCase):
             _decimal(Decimal("NaN"))
         with self.assertRaises(DashboardQueryError):
             _decimal(Decimal("Infinity"))
+
+    def test_strategy_definition_copies_only_recorded_rules(self) -> None:
+        self.assertIsNone(_strategy_definition({"required_datasets": ["bars-v1"], "execution_authority": False}))
+        definition = _strategy_definition({
+            "entry_logic": "Enter when momentum is positive.", "exit_logic": "  ", "sizing_policy": 5,
+            "maximum_research_exposure": "0.5", "parameters": [["threshold", "0"], ["broken"]],
+            "expected_failure_regimes": ["Whipsaw", 7], "limitations": "not a list",
+        })
+        assert definition is not None
+        self.assertEqual(definition.entry_logic, "Enter when momentum is positive.")
+        self.assertIsNone(definition.exit_logic)
+        self.assertIsNone(definition.sizing_policy)
+        self.assertEqual(definition.maximum_research_exposure, "0.5")
+        self.assertEqual(definition.parameters, {"threshold": "0"})
+        self.assertEqual(definition.failure_conditions, ["Whipsaw"])
+        self.assertEqual(definition.limitations, [])
+
+    def test_feature_manifest_objects_read_as_name_and_version(self) -> None:
+        self.assertEqual(
+            _feature_versions([{"feature_id": "f-1", "name": "momentum", "semantic_version": "1.0.0"}, "return:1.0.0"]),
+            ["momentum:1.0.0", "return:1.0.0"],
+        )
+        self.assertEqual(_feature_versions([{"feature_id": "f-1"}]), ["f-1"])
+        self.assertEqual(_feature_versions(None), [])
 
 if __name__ == "__main__":
     unittest.main()

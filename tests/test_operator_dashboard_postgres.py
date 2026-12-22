@@ -314,6 +314,8 @@ class OperatorDashboardPostgresTests(unittest.TestCase):
         self.assertEqual(risks_wrong_account.items, [])
         self.assertEqual((regime.dimensions[0].dimension, regime.risk_effects[0].action), ("TREND", "REDUCE"))
         self.assertFalse(regime.risk_effects[0].automatic_authority)
+        # The fixture records a risk budget but no requested weight: the budget never stands in for it.
+        self.assertEqual((portfolio.sleeves[0].requested_allocation, portfolio.sleeves[0].risk_budget), (None, "0.5"))
         self.assertEqual((portfolio.review_only, portfolio.sleeves[0].adjustment_reasons, portfolio.covariance.provider_backed), (True, ["capacity_reduction", "regime_reduction"], False))
         self.assertEqual((news.provider_state, news.items[0].revision_kind, news.items[0].correction_chain[0].relation), ("EXTERNAL_BLOCKED", "RETRACTION", "RETRACTS"))
         self.assertEqual((sre.slos[0].target_state, sre.slos[0].measured_state, sre.incidents[0].status, sre.reconciliation_status), ("TARGET", "MEASURED", "DECLARED", "UNAVAILABLE"))

@@ -1,10 +1,12 @@
+import type { Metadata } from "next";
 import { CampaignSummaryBanner, CampaignSummaryView } from "../../components/campaign-summary-view";
-import { EvidenceReviewLinks } from "../../components/evidence-review-links";
+import { StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { authorityUrl, getWorkspaceContext, stateText } from "../../lib/data-access";
 import { CAMPAIGN_SUMMARY_LIMIT, parseCampaignSummary } from "../../lib/campaign-summary";
 import { readEvidence } from "../../operator-contracts";
 
+export const metadata: Metadata = { title: "Research campaigns" };
 export const dynamic = "force-dynamic";
 
 export default async function CampaignSummaryPage() {
@@ -15,24 +17,17 @@ export default async function CampaignSummaryPage() {
     "The research campaign summary is unavailable.",
   );
   const page = result.state === "AVAILABLE" ? parseCampaignSummary(result.value) : null;
-  const unavailable = result.state !== "AVAILABLE"
-    ? stateText(result)
-    : page === null ? "UNAVAILABLE: the response did not match the expected campaign-summary contract and is not shown." : null;
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Research Campaign Summary"
-        subtitle="Counts and identities of recorded walk-forward reports across studies. Gross, search-tier, read only."
-        status={page?.state ?? "UNAVAILABLE"}
-        statusLabel={page ? "GROSS_NON_PROMOTABLE" : undefined}
-        asOf={page?.as_of ?? ctx.evidenceTime}
-      />
-      <EvidenceReviewLinks current="campaign" />
+      <WorkspaceToolbar title="Research campaigns" asOf={page?.as_of ?? ctx.evidenceTime}
+        subtitle="How many variants each study tried and how they were tested. The more variants are tried, the easier it is to find a good result by luck." />
       <CampaignSummaryBanner />
       {page ? <CampaignSummaryView page={page} /> : (
-        <section className="panel" aria-label="Campaign studies" data-campaign-state="UNAVAILABLE">
-          <p className="empty-state">{unavailable}</p>
+        <section aria-label="Campaign studies" data-campaign-state="UNAVAILABLE">
+          <StateNotice title="The summary is unavailable" tone="warning">
+            {result.state !== "AVAILABLE" ? stateText(result) : "The answer did not match the expected format, so it is not shown."}
+          </StateNotice>
         </section>
       )}
     </div>
