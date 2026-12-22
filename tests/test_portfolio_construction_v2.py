@@ -1,6 +1,6 @@
 import random
 import unittest
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -76,6 +76,9 @@ def sleeve(key: str, *, volatility: str, regime: str = "1") -> StrategySleeveInp
             ("correlation_cluster", "RISK"),
         ),
         factor_loadings=(("market", Decimal("1")),),
+        scorecard_status=ConstructionStatus.REVIEW_REQUIRED,
+        validation_integrity="VERIFIED",
+        regime_status=ConstructionStatus.REVIEW_REQUIRED,
     )
 
 
@@ -210,6 +213,13 @@ class PortfolioConstructionV2Tests(unittest.TestCase):
             item.state for item in hidden_run.constraints if item.name == "aggregate_exposure_limits"
         )
         self.assertEqual(state, ConstraintState.BLOCKED)
+
+    def test_a_sleeve_must_state_its_eligibility_evidence(self) -> None:
+        complete = sleeve("trend", volatility="0.30")
+        values = {item.name: getattr(complete, item.name) for item in fields(complete) if item.init}
+        for name in ("scorecard_status", "validation_integrity", "regime_status"):
+            with self.subTest(name=name), self.assertRaisesRegex(TypeError, name):
+                StrategySleeveInputV2(**{key: value for key, value in values.items() if key != name})
 
     def test_every_persisted_value_is_at_column_scale_and_keeps_its_limit_after_rounding(self) -> None:
         """Seeded books whose weights never terminate: long, short, mixed, with pending and FX weights."""

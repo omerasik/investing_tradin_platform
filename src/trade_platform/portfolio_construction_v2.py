@@ -251,9 +251,10 @@ class StrategySleeveInputV2:
     fx_weight: Decimal
     groups: tuple[tuple[str, str], ...]
     factor_loadings: tuple[tuple[str, Decimal], ...]
-    scorecard_status: ConstructionStatus = ConstructionStatus.REVIEW_REQUIRED
-    validation_integrity: str = "VERIFIED"
-    regime_status: ConstructionStatus = ConstructionStatus.REVIEW_REQUIRED
+    # Eligibility evidence has no default: a sleeve is never assumed verified or reviewable.
+    scorecard_status: ConstructionStatus
+    validation_integrity: str
+    regime_status: ConstructionStatus
     automatic_authority: bool = False
     sleeve_input_id: UUID = field(init=False)
     content_hash: str = field(init=False)
