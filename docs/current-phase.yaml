@@ -98,7 +98,7 @@ active_task:
   scope: >-
     src/trade_platform/{portfolio_risk,event_backtest,cross_engine,quant_validation}.py and their
     tests. P0-6 waits for owner decision D3.
-  in_flight_elsewhere: "PR #391 (hosted release runbook), PR #392 (screener V1)."
+  in_flight_elsewhere: "PR #392 (screener V1)."
 
 # Roadmap P3 input. Blocked on owner decision D4.
 research_campaign_task:

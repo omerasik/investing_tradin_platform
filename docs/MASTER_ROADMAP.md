@@ -22,7 +22,7 @@ result from a real source is available in it.
 | Finding | Evidence |
 | :--- | :--- |
 | Data, not features, is the main blocker | Screener, fundamentals, valuation, portfolio valuation and campaigns all work on fixtures and wait for the same few source decisions |
-| The hosted release is behind `main` | Schema pins name `0068`, head is `0070`; the hosted API is read-only, so My portfolios cannot be used there (runbook, PR #391) |
+| The hosted release is behind `main` | Schema pins name `0068`, head is `0070`; the hosted API is read-only, so My portfolios cannot be used there (`docs/DEPLOYMENT_RUNBOOK.md`) |
 | Much code has no user path | 65 modules (about 29,000 lines) are reached by no service entry point and no script, including the prop firm rulebook, opportunity cards and risk contribution |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | No net result, no opened holdout, no forward observation. Nothing here may be called profitable |
@@ -73,7 +73,7 @@ trail, migrations, authentication, evidence identities, and the build and supply
 | P0-3 | Risk inputs with hidden defaults: 5 % VaR tail, numeric `RiskPolicy` defaults, `float` in the `/risk/portfolio` request. Portfolio construction hashes values before rounding to column scale and inserts without column lists | Policy states every value; stored value equals hashed value | OPEN |
 | P0-4 | Paper path does not consult the kill switch, and drawdown is only seen at the next fill | Active switch refuses new risk; limits evaluated on each proven bar | OPEN |
 | P0-5 | `investment_engine_v2` computes a 0 to 100 company quality score from weights with no recorded basis | Score removed; its four measured ratios stay | OPEN, needs owner agreement because stored results carry it |
-| P0-6 | Hosted release cannot start from `main`; portfolio writes are refused there | Runbook checklist of PR #391 passes, including restore drill and smoke test | OPEN, owner steps |
+| P0-6 | Hosted release cannot start from `main`; portfolio writes are refused there | V1 release checklist in `docs/DEPLOYMENT_RUNBOOK.md` passes, including restore drill and smoke test | OPEN, owner steps |
 
 ## 4. Phases
 
