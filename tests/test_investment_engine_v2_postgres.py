@@ -3,7 +3,7 @@ import json
 import os
 import unittest
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -95,6 +95,24 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         fundamental_store = PostgresPitFundamentalStore(database)
         fundamental_store.register_source(filing_source)
         fundamental_store.ingest(facts[0].filing, tuple(item.fact for item in facts))
+        # Accepted and ingested before the analysis, but public for research only after it.
+        pending_id = uuid4()
+        pending = replace(
+            facts[0].filing, filing_id="cycle203-10q", form_type="10-Q", filing_record_id=pending_id,
+            filing_at=now - timedelta(hours=2), accepted_at=now - timedelta(hours=2),
+            ingested_at=now - timedelta(hours=1), research_available_at=now + timedelta(hours=8),
+            reporting_period_start=date(2025, 1, 1), reporting_period_end=date(2025, 3, 31), fiscal_period="Q1",
+        )
+        fundamental_store.ingest(
+            pending, tuple(replace(item.fact, filing_record_id=pending_id, fact_id=uuid4()) for item in facts)
+        )
+        self.assertIn(
+            pending_id,
+            {
+                item.filing.filing_record_id
+                for item in fundamental_store.available_as_of(thesis.pit_instrument_id, now)
+            },
+        )
         macro_observation = fixture_macro()
         macro_source = AuthorizedMacroSource(
             "cycle203-macro-fixture", "test-only", "fixture://cycle203/macro-authorization",
@@ -112,6 +130,7 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         )
         expected = replace(fixture_analysis(), thesis_id=thesis.thesis_id, thesis_content_hash=thesis.content_hash())
         self.assertEqual(analysis.content_hash, expected.content_hash)
+        self.assertEqual({item.period[1] for item in analysis.quality.metrics}, {date(2024, 12, 31)})
         policy = InvestmentPortfolioPolicyV2(
             uuid4(), "1.0.0", "investment-cycle203", "USD", Decimal("100000"),
             Decimal("0.40"), Decimal("0.10"), Decimal("0.30"), "investment-committee", now,

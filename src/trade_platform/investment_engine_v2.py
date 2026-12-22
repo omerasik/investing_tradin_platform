@@ -24,7 +24,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .fundamentals_ratio_engine_v1 import DurationClassV1, _duration_class
 from .persistence import PostgresDatabase
-from .pit_fundamentals import AvailableFilingFact
+from .pit_fundamentals import AvailableFilingFact, FundamentalFiling
 from .pit_macro import PitMacroObservation
 
 
@@ -591,8 +591,9 @@ def restore_stored_analysis(
 
 
 class FundamentalAuthority(Protocol):
-    def available_as_of(
-        self, instrument_id: str, as_of: datetime, *, standardized_metric: str | None = None,
+    def available_point_in_time(
+        self, instrument_id: str, effective_at: datetime, known_at: datetime,
+        *, standardized_metric: str | None = None,
     ) -> tuple[AvailableFilingFact, ...]: ...
 
 
@@ -620,6 +621,16 @@ def _latest_standardized(
         ):
             latest[metric] = item
     return latest
+
+
+def _research_availability_known(filing: FundamentalFiling) -> bool:
+    """Whether a policy dates the filing's visibility. Acceptance time is no substitute."""
+    available_at = filing.research_available_at
+    return (
+        available_at is not None
+        and available_at.utcoffset() is not None
+        and bool(filing.availability_policy_version.strip())
+    )
 
 
 def _by_period(
@@ -742,8 +753,14 @@ class InvestmentResearchOrchestratorV2:
             raise InvestmentEngineV2Error("data_health_evidence_required")
         if as_of < thesis.knowledge_cutoff:
             raise InvestmentEngineV2Error("analysis_precedes_thesis_knowledge_cutoff")
-        facts = self._fundamentals.available_as_of(thesis.pit_instrument_id, as_of)
-        if any(item.filing.accepted_at > as_of or item.filing.ingested_at > as_of for item in facts):
+        # Both clocks stand at as_of: public for research by then, and ingested here by then.
+        supplied = self._fundamentals.available_point_in_time(thesis.pit_instrument_id, as_of, as_of)
+        facts = tuple(item for item in supplied if _research_availability_known(item.filing))
+        undated = sorted({item.filing.filing_id for item in supplied if not _research_availability_known(item.filing)})
+        if any(
+            max(item.filing.research_available_at, item.filing.accepted_at, item.filing.ingested_at) > as_of
+            for item in facts
+        ):
             raise InvestmentEngineV2Error("future_fundamental_evidence_rejected")
         latest = _latest_standardized(facts)
         history = _by_period(facts)
@@ -765,7 +782,7 @@ class InvestmentResearchOrchestratorV2:
             if observations:
                 macro_latest[series] = observations[-1]
         drift = self._drift(thesis, latest, macro_latest)
-        reasons = []
+        reasons = [f"filing_research_availability_unknown:{filing_id}" for filing_id in undated]
         if quality.state is InvestmentEvidenceState.UNAVAILABLE:
             reasons.append("company_quality_unavailable")
         if valuation.state is InvestmentEvidenceState.UNAVAILABLE:

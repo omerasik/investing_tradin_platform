@@ -69,10 +69,11 @@ class FixtureFundamentals:
     def __init__(self, facts: tuple[AvailableFilingFact, ...]) -> None:
         self.facts = facts
 
-    def available_as_of(
-        self, instrument_id: str, as_of: datetime, *, standardized_metric: str | None = None,
+    def available_point_in_time(
+        self, instrument_id: str, effective_at: datetime, known_at: datetime,
+        *, standardized_metric: str | None = None,
     ) -> tuple[AvailableFilingFact, ...]:
-        del instrument_id, as_of
+        del instrument_id, effective_at, known_at
         if standardized_metric is None:
             return self.facts
         return tuple(item for item in self.facts if item.fact.standardized_metric == standardized_metric)
@@ -405,6 +406,26 @@ class InvestmentEngineV2Tests(unittest.TestCase):
             )
             for item in fixture_facts()
         )
+
+    def test_filings_without_known_research_availability_are_not_used(self) -> None:
+        for changes in ({"research_available_at": None}, {"availability_policy_version": " "}):
+            with self.subTest(changes):
+                undated = tuple(
+                    replace(item, filing=replace(item.filing, **changes))
+                    for item in self.in_period(date(2025, 1, 1), date(2025, 3, 31), tag="undated")
+                )
+                analysis = self.analyze_facts(fixture_facts() + undated)
+                self.assertEqual(analysis.reasons, ("filing_research_availability_unknown:undated",))
+                self.assertEqual(analysis.status, InvestmentReviewStatus.BLOCKED)
+                self.assertEqual(analysis.quality, fixture_analysis().quality)
+
+    def test_accepted_but_not_yet_research_available_filing_is_rejected(self) -> None:
+        facts = tuple(
+            replace(item, filing=replace(item.filing, research_available_at=NOW + timedelta(seconds=1)))
+            for item in fixture_facts()
+        )
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "future_fundamental"):
+            self.analyze_facts(facts)
 
     def test_only_a_fiscal_year_cash_flow_is_valued(self) -> None:
         for start, end, annual in (
