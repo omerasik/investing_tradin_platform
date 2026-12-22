@@ -154,7 +154,15 @@ def _assessment_payload(assessment: PreTradeAssessment) -> dict[str, object]:
         "per_trade_risk": None
         if assessment.per_trade_risk is None
         else assessment.per_trade_risk.to_payload(),
+        **assessment.freshness_limits(),
     }
+
+
+def _recorded_seconds(payload: dict[str, object], name: str) -> int | None:
+    value = payload.get(name)
+    if value is not None and type(value) is not int:
+        raise TypeError(f"invalid_{name}")
+    return value
 
 
 def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
@@ -225,6 +233,8 @@ def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
             else PerTradeRiskEvidence.from_payload(per_trade_payload),
             risk_policy_version=str(payload["risk_policy_version"]),
             portfolio_policy_version=str(payload["portfolio_policy_version"]),
+            maximum_broker_snapshot_age_seconds=_recorded_seconds(payload, "maximum_broker_snapshot_age_seconds"),
+            maximum_input_evidence_age_seconds=_recorded_seconds(payload, "maximum_input_evidence_age_seconds"),
         )
     except (KeyError, TypeError, ValueError, ArithmeticError) as error:
         raise ValueError("invalid_postgres_pretrade_assessment_payload") from error

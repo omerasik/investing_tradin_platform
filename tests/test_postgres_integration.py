@@ -163,6 +163,8 @@ class PostgresIntegrationTests(unittest.TestCase):
             "portfolio-digest",
             risk_policy_version=version,
             portfolio_policy_version="portfolio:fixture",
+            maximum_broker_snapshot_age_seconds=300,
+            maximum_input_evidence_age_seconds=240,
         )
         store = PostgresPreTradeAssessmentStore(database, integrity_key=b"integration-key")
         store.append(assessment)

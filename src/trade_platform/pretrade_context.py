@@ -9,6 +9,22 @@ from .instruments import SQLiteInstrumentStore
 from .model_registry import SQLiteModelRegistry
 from .risk import PreTradeExecutionContext
 
+PRETRADE_FRESHNESS_LIMIT_NOT_OWNER_APPROVED = timedelta(minutes=5)
+"""Age above which broker state and pre-trade inputs count as stale.
+
+The owner has not approved this value. It is the one the code already applied as a hidden default, kept in
+one named place so that behaviour is unchanged and every assessment records it. Setting it is the owner's
+decision; do not read it as an accepted risk limit.
+"""
+
+
+def freshness_limit_seconds(name: str, limit: timedelta) -> int:
+    """The recorded form of a freshness limit: a positive number of whole seconds."""
+    seconds = limit // timedelta(seconds=1)
+    if seconds <= 0 or timedelta(seconds=seconds) != limit:
+        raise ValueError(f"invalid_pretrade_freshness_limit:{name}")
+    return seconds
+
 
 def build_pre_trade_execution_context(
     *,
@@ -25,7 +41,7 @@ def build_pre_trade_execution_context(
     quote_available: bool,
     expected_slippage_fraction: Decimal,
     event_risk: Decimal,
-    maximum_broker_snapshot_age: timedelta = timedelta(minutes=5),
+    maximum_broker_snapshot_age: timedelta,
 ) -> PreTradeExecutionContext:
     """Build only from known local records; missing/stale records produce blocking values."""
     if observed_at.tzinfo is None or observed_at.utcoffset() is None or maximum_broker_snapshot_age <= timedelta(0):

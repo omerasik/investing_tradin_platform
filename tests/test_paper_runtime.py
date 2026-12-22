@@ -163,6 +163,7 @@ class PaperRuntimeTests(unittest.TestCase):
                 intent = OrderIntent(uuid4(), proposal.signal_id, "TEST:SPY", "paper", OrderSide.BUY, Decimal("10"), Decimal("100"))
                 result = runtime.assess_and_submit(intent, observed_at=now)
                 self.assertTrue(result.assessment.approved, result.assessment.risk_decision.reasons)
+                self.assertEqual({"maximum_broker_snapshot_age_seconds": 300, "maximum_input_evidence_age_seconds": 300}, result.assessment.freshness_limits())
                 self.assertEqual(result.assessment.portfolio_decision.var_loss, Decimal("0.01"))
                 self.assertEqual(result.assessment.per_trade_risk.loss_at_stop, Decimal("20"))
                 self.assertEqual(result.assessment.per_trade_risk.gap_adjusted_loss, Decimal("39.60"))

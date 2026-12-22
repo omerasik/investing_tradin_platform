@@ -20,6 +20,7 @@ from .policy_registry import SQLitePolicyRegistry
 from .portfolio_evidence import OmsReconciledAccountStore
 from .portfolio_risk import StressScenario
 from .pretrade_assessment import PreTradeAssessment, SQLitePreTradeAssessmentStore, assess_pretrade
+from .pretrade_context import PRETRADE_FRESHNESS_LIMIT_NOT_OWNER_APPROVED
 from .quotes import SQLiteQuoteStore
 from .return_history import (
     PortfolioReturnProvider,
@@ -151,6 +152,8 @@ class PaperRuntime:
             portfolio_policy_version=self.policy_selection.portfolio_policy_version,
             policy_registry=self.policies,
             kill_switch_registry=self.durable_kill_switches,
+            maximum_broker_snapshot_age=PRETRADE_FRESHNESS_LIMIT_NOT_OWNER_APPROVED,
+            maximum_input_evidence_age=PRETRADE_FRESHNESS_LIMIT_NOT_OWNER_APPROVED,
         )
         if self.durable_risk_store is not None:
             risk_policy = self.policies.resolve_risk_policy(

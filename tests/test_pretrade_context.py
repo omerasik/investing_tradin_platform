@@ -35,7 +35,7 @@ class PreTradeContextTests(unittest.TestCase):
             instrument_id="US:NYSE:SPY", account_id="paper-main", observed_at=self.observed_at,
             instruments=self.instruments, broker_snapshot=self.snapshot(), broker_healthy=True,
             models=self.models, model_id=self.model.model_id, strategy_enabled=True,
-            instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"),
+            instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), maximum_broker_snapshot_age=timedelta(minutes=5),
         )
         self.assertTrue(context.session_open)
         self.assertTrue(context.broker_state_certain)
@@ -47,7 +47,7 @@ class PreTradeContextTests(unittest.TestCase):
             instrument_id="US:NYSE:SPY", account_id="paper-main", observed_at=self.observed_at,
             instruments=self.instruments, broker_snapshot=self.snapshot(self.observed_at - timedelta(minutes=6)), broker_healthy=True,
             models=self.models, model_id=uuid4(), strategy_enabled=True,
-            instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"),
+            instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), maximum_broker_snapshot_age=timedelta(minutes=5),
         )
         self.assertFalse(context.broker_state_certain)
         self.assertEqual(context.available_buying_power, Decimal("0"))
