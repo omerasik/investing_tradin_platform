@@ -37,7 +37,9 @@ authorization until separately approved.
 
 ## 2. SEC fundamentals activation package
 
-The existing SEC-style PIT core remains **EXTERNAL_BLOCKED**. `data.sec.gov`
+Active for local databases since 2026-12-22 (`scripts/sec_fundamentals.py`); the hosted database
+is not. The table states the full target: conditional retrieval, response headers and the filing
+documents themselves are not implemented. `data.sec.gov`
 does not require an API key, but that does not waive the SEC fair-access
 requirements or this project's operator-identity gate.
 

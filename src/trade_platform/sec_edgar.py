@@ -35,13 +35,10 @@ as an SEC-provided fact:
   platform-derived lineage-matching policy, not an SEC-asserted link between
   accession numbers.
 
-Provenance limitation, disclosed rather than hidden: this module records a
-SHA-256 of each HTTP response body plus its source URI as evidence, but does
-not archive the raw response bytes anywhere (no raw-payload blob store exists
-in this codebase yet). This is hash-and-URI provenance, not full immutable
-source-content capture -- if data.sec.gov's historical response for a given
-URL ever became unavailable, the hash alone cannot reconstruct it. Persisting
-raw payloads durably would be a separate, explicitly-authorized module.
+Provenance: the database keeps a SHA-256 of each HTTP response body plus its source
+URI, never the body itself. ``trade_platform.sec_fundamentals_refresh_v1`` keeps the
+exact bytes in a local archive named by that hash, so its runs can be replayed; a
+filing stored by any other caller has only the hash and the URI.
 """
 
 from __future__ import annotations
@@ -49,11 +46,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from datetime import time as time_of_day
 from decimal import Decimal
+from http.client import HTTPException
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -76,6 +75,10 @@ from .professional_instruments import (
 
 SEC_SUBMISSIONS_URL_TEMPLATE = "https://data.sec.gov/submissions/CIK{cik10}.json"
 SEC_COMPANYFACTS_URL_TEMPLATE = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik10}.json"
+
+#: Older filings of a company with many of them, in files the main response names.
+SEC_OLDER_FILINGS_URL_TEMPLATE = "https://data.sec.gov/submissions/{name}"
+_OLDER_FILE = re.compile(r"CIK(\d{10})-submissions-\d{3}\.json")
 
 SEC_CIK_NAMESPACE = "SEC:CIK"
 
@@ -161,6 +164,14 @@ class SecResponseShapeError(SecEdgarError):
     """Raised when a response does not match the documented submissions/companyfacts shape."""
 
 
+class SecFilingOrderError(SecEdgarError):
+    """Raised when a later filing for the same period is already stored.
+
+    The revision number is the order of storage, so storing an original after its
+    amendment would let the superseded figures win.
+    """
+
+
 class SecUnsupportedFormError(SecEdgarError):
     """Raised when asked to ingest facts for a form outside SUPPORTED_FACT_FORMS."""
 
@@ -191,12 +202,22 @@ class SecFilingHeader:
 
 
 @dataclass(frozen=True, slots=True)
+class SecOlderFilingsFile:
+    """A file holding older filings; ``filings`` of the main response is not the whole history."""
+
+    name: str
+    filing_from: date
+    filing_to: date
+
+
+@dataclass(frozen=True, slots=True)
 class SecSubmissions:
     cik10: str
     entity_name: str
     tickers: tuple[str, ...]
     exchanges: tuple[str, ...]
     filings: tuple[SecFilingHeader, ...]
+    older_files: tuple[SecOlderFilingsFile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +247,22 @@ def parse_submissions_response(payload: dict[str, Any]) -> SecSubmissions:
         tickers = tuple(str(value) for value in payload.get("tickers", ()))
         exchanges = tuple(str(value) for value in payload.get("exchanges", ()))
         recent = payload["filings"]["recent"]
+        older = tuple(
+            SecOlderFilingsFile(str(item["name"]), date.fromisoformat(item["filingFrom"]), date.fromisoformat(item["filingTo"]))
+            for item in payload["filings"].get("files", ())
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise SecResponseShapeError("sec_submissions_response_shape_unexpected") from error
+    for item in older:
+        named = _OLDER_FILE.fullmatch(item.name)
+        if named is None or named.group(1) != cik10:
+            raise SecResponseShapeError("sec_submissions_older_file_name_unexpected")
+    return SecSubmissions(cik10, entity_name, tickers, exchanges, parse_filing_columns(recent), older)
+
+
+def parse_filing_columns(recent: dict[str, Any]) -> tuple[SecFilingHeader, ...]:
+    """The filings of one block of parallel arrays: ``filings.recent``, or a whole older-filings file."""
+    try:
         accession_numbers = recent["accessionNumber"]
         forms = recent["form"]
         filing_dates = recent["filingDate"]
@@ -269,7 +306,7 @@ def parse_submissions_response(payload: dict[str, Any]) -> SecSubmissions:
                 ),
             )
         )
-    return SecSubmissions(cik10, entity_name, tickers, exchanges, tuple(headers))
+    return tuple(headers)
 
 
 def _parse_sec_datetime(value: str) -> datetime:
@@ -326,6 +363,16 @@ def parse_company_facts_response(payload: dict[str, Any]) -> tuple[SecXbrlFact, 
     return tuple(facts)
 
 
+def decode_response(raw_body: bytes) -> dict[str, Any]:
+    try:
+        payload = json.loads(raw_body)
+    except ValueError as error:
+        raise SecResponseShapeError("sec_edgar_response_undecodable") from error
+    if not isinstance(payload, dict):
+        raise SecResponseShapeError("sec_edgar_response_not_an_object")
+    return payload
+
+
 class SecEdgarClient:
     """Fair-access, rate-limited HTTP client for data.sec.gov. No account, no API key.
 
@@ -362,7 +409,10 @@ class SecEdgarClient:
                 time.sleep(remaining)
         self._last_request_monotonic = time.monotonic()
 
-    def _get_json(self, url: str) -> tuple[dict[str, Any], str]:
+    def fetch(self, url: str) -> bytes:
+        """The exact response body of a data.sec.gov URL."""
+        if not url.startswith("https://data.sec.gov/"):
+            raise SecEdgarError("sec_url_outside_data_sec_gov")
         attempt = 0
         while True:
             self._throttle()
@@ -370,27 +420,23 @@ class SecEdgarClient:
                 url, headers={"User-Agent": self._user_agent, "Accept": "application/json"}
             )
             try:
-                # url is always built from the fixed data.sec.gov templates above with
-                # only a pre-validated 10-digit CIK interpolated -- never caller-supplied.
+                # The host is fixed by the check above.
                 with urlopen(request, timeout=self._timeout_seconds) as response:  # nosec B310
-                    raw_body = response.read()
-                break
+                    body: bytes = response.read()
+                return body
             except HTTPError as error:
                 if error.code in (403, 429, 500, 502, 503, 504) and attempt < self._max_retries:
                     attempt += 1
                     time.sleep(min(2**attempt, 8))
                     continue
                 raise SecRateLimitError(f"sec_edgar_request_failed:{error.code}") from error
-            except URLError as error:
+            except (URLError, TimeoutError, ConnectionError, HTTPException) as error:
                 raise SecRequestError("sec_edgar_request_failed") from error
-        response_hash = hashlib.sha256(raw_body).hexdigest()
-        try:
-            payload = json.loads(raw_body)
-        except json.JSONDecodeError as error:
-            raise SecResponseShapeError("sec_edgar_response_undecodable") from error
-        if not isinstance(payload, dict):
-            raise SecResponseShapeError("sec_edgar_response_not_an_object")
-        return payload, response_hash
+
+    def _get_json(self, url: str) -> tuple[dict[str, Any], str]:
+        raw_body = self.fetch(url)
+        payload = decode_response(raw_body)
+        return payload, hashlib.sha256(raw_body).hexdigest()
 
     def get_submissions(self, cik10: str) -> tuple[SecSubmissions, str]:
         _validate_cik10(cik10)
@@ -614,6 +660,11 @@ def ingest_filing_from_company_facts(
     fiscal_year = own_period_facts[0].fiscal_year
     fiscal_period = own_period_facts[0].fiscal_period
 
+    latest_accepted_at = fundamental_store.latest_accepted_at_for_reporting_period(
+        source_id, instrument_id, filing_header.form, reporting_period_end
+    )
+    if latest_accepted_at is not None and latest_accepted_at > filing_header.acceptance_date_time:
+        raise SecFilingOrderError(f"later_filing_already_stored:{filing_header.accession_number}")
     prior_revision = fundamental_store.latest_revision_for_reporting_period(
         source_id, instrument_id, filing_header.form, reporting_period_end
     )
