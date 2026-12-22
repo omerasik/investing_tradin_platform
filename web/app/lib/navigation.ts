@@ -95,6 +95,7 @@ export const WORKSPACES: readonly Workspace[] = [
     pages: [
       { href: "/portfolio", label: "Portfolio", description: "Portfolio construction runs and constraints", keywords: ["allocation", "construction"] },
       { href: "/risk", label: "Risk", description: "Risk policies, decisions and reservations", keywords: ["limits"] },
+      { href: "/trade-planner", label: "Trade planner", description: "Position size, stop loss, target gain and costs from your own numbers", keywords: ["position size", "stop", "target", "reward to risk", "calculator"] },
     ],
   },
   {
