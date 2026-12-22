@@ -23,7 +23,6 @@ BASELINE = {
     "quant_validation.py": 46,
     "research.py": 9,
     "return_history.py": 1,
-    "strategy_scorecard.py": 3,
 }
 ERROR = re.compile(r"^src[\\/]trade_platform[\\/]([^:]+):\d+: error:")
 
