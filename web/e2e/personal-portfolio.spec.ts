@@ -76,6 +76,7 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
   // value unavailable until every holding is user-priced
   await expect(page.getByTestId("overview")).toContainText("Needs 2 more prices");
   await expect(page.getByTestId("allocation-unavailable")).toBeVisible();
+  await expect(page.getByTestId("money-return")).toContainText("Enter a price for every holding");
   await page.screenshot({ path: `${SHOTS}/partial.png`, fullPage: true });
 
   for (const [inst, price] of [["ZZSTK", "180"], ["ZZETF", "52"]]) {
@@ -132,6 +133,9 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
   await page.reload();
   await expect(page.getByTestId("overview")).toContainText("8,884.50");
   await expect(page.getByTestId("overview")).toContainText("13,204.50");
+  // one deposit of 10000, ten days ago: 13204.501 / 10000 - 1; too short for a yearly rate
+  await expect(page.getByTestId("money-return")).toContainText("+32.05%");
+  await expect(page.getByTestId("money-return")).not.toContainText("a year");
   await expect(stk).toContainText("24");
   await expect(stk).toContainText("1,229.60");
   await expect(page.getByTestId("tx-SPLIT")).toContainText("Split 3 for 1");

@@ -25,6 +25,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
 
   { id: "cost-basis", term: "Cost basis", group: "Portfolio and risk", definition: "What you paid for a holding, fees included. Portfolios here use the average cost of all your purchases." },
   { id: "realized-pnl", term: "Realised profit or loss", group: "Portfolio and risk", definition: "Locked in by selling. Unrealised profit or loss is what you would lock in at today's price, and it keeps moving." },
+  { id: "money-weighted-return", term: "Money-weighted return", group: "Portfolio and risk", definition: "The one steady rate at which the money you paid in would have grown to what you have now. It takes into account when you added or withdrew money, so it describes your result, not the skill of a strategy." },
   { id: "allocation", term: "Allocation", group: "Portfolio and risk", definition: "How a portfolio's value is split between holdings." },
   { id: "concentration", term: "Concentration", group: "Portfolio and risk", definition: "How much depends on a few holdings. A high value means one bad outcome hurts the whole portfolio." },
   { id: "drawdown", term: "Drawdown", group: "Portfolio and risk", definition: "The fall from a previous high to a later low. Maximum drawdown is the worst one in the period." },
