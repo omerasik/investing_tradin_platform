@@ -325,6 +325,7 @@ class TrendResearchOrchestratorV2:
             fixed_per_turnover=request.costs.fixed_per_turnover,
             percentage_per_turnover=request.costs.percentage_per_turnover,
             spread_fraction_per_turnover=request.costs.spread_fraction_per_turnover,
+            tolerance=Decimal("0.00000001"),
         )
         event = self._event_reconciliation(request, exposures)
         walk_forward = self._walk_forward(request, closes, exposures)
@@ -457,6 +458,7 @@ class TrendResearchOrchestratorV2:
             bars=bars,
             signals=exposures,
             scenario=request.execution_scenario,
+            tolerance=Decimal("0.00000001"),
         )
         artifact_id = uuid5(NAMESPACE_URL, f"trend-golden-v2:{report.payload_digest}")
         return replace(report, artifact_id=artifact_id, created_at=request.evaluated_at)
@@ -551,6 +553,7 @@ class TrendResearchOrchestratorV2:
             trade_returns=vector.period_returns,
             seed=202,
             simulations=request.bootstrap_resamples,
+            ruin_threshold=Decimal("0.5"),
         )
         stress = evaluate_stress(
             strategy_version=strategy,

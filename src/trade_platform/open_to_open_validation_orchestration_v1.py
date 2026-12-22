@@ -2069,6 +2069,7 @@ def run_open_to_open_professional_validation_v1(
         dataset_version=dataset_version,
         results=tuple(parameter_results),
         selected_parameters=definition_parameter_tuple(baseline_definition),
+        minimum_stability=Decimal("0.6"),
     )
 
     pre_holdout_bar_series = slice_authoritative_bar_series_v1(
@@ -2176,6 +2177,7 @@ def run_open_to_open_professional_validation_v1(
         trade_returns=monte_carlo_trade_returns,
         seed=request.monte_carlo_seed,
         simulations=request.monte_carlo_simulations,
+        ruin_threshold=Decimal("0.5"),
     )
     stress_summary = build_open_to_open_stress_summary_v1(
         cost_sensitivity=cost_sensitivity,

@@ -29,6 +29,7 @@ from trade_platform.event_backtest import (
 from trade_platform.paper_execution import PaperOrder, Position, progress_to_acknowledged
 from trade_platform.research import CostModel, run_vectorized_backtest
 
+TOLERANCE = Decimal("0.00000001")
 START = datetime(2025, 1, 2, 14, 30, tzinfo=timezone.utc)
 
 
@@ -46,11 +47,11 @@ class CrossEngineTests(unittest.TestCase):
         self.order = progress_to_acknowledged(PaperOrder(intent())).fill(Decimal("10"), Decimal("100"))
 
     def test_matching_outputs_reconcile(self) -> None:
-        report = reconcile_engines(self.vector, Decimal("1.1"), {"US:NYSE:SPY": Decimal("10")}, {"US:NYSE:SPY": Position("US:NYSE:SPY", Decimal("10"), Decimal("100"))}, Decimal("10"), [self.order])
+        report = reconcile_engines(self.vector, Decimal("1.1"), {"US:NYSE:SPY": Decimal("10")}, {"US:NYSE:SPY": Position("US:NYSE:SPY", Decimal("10"), Decimal("100"))}, Decimal("10"), [self.order], tolerance=Decimal("0.0001"), timestamp_tolerance=timedelta(0))
         self.assertTrue(report.reconciled)
 
     def test_material_difference_blocks_reconciliation(self) -> None:
-        report = reconcile_engines(self.vector, Decimal("1.0"), {}, {}, Decimal("0"), [self.order])
+        report = reconcile_engines(self.vector, Decimal("1.0"), {}, {}, Decimal("0"), [self.order], tolerance=Decimal("0.0001"), timestamp_tolerance=timedelta(0))
         self.assertFalse(report.reconciled)
         self.assertIn("final_equity_mismatch", report.differences)
         self.assertIn("fill_quantity_mismatch", report.differences)
@@ -59,9 +60,9 @@ class CrossEngineTests(unittest.TestCase):
         timestamp = datetime(2025, 1, 2, 14, 30, tzinfo=timezone.utc)
         expected = ExecutionRecord("order-1", "US:NYSE:SPY", timestamp, "BUY", Decimal("2"), Decimal("100"), Decimal("0.2"))
         actual = ExecutionRecord("order-1", "US:NYSE:SPY", timestamp + timedelta(seconds=1), "BUY", Decimal("1"), Decimal("101"), Decimal("0.3"))
-        differences = compare_execution_records((expected,), (actual,))
+        differences = compare_execution_records((expected,), (actual,), tolerance=Decimal("0.0001"), timestamp_tolerance=timedelta(0))
         self.assertEqual(differences, ("fill:0:timestamp_mismatch", "fill:0:quantity_mismatch", "fill:0:price_mismatch", "fill:0:fee_mismatch"))
-        report = reconcile_engines(self.vector, Decimal("1.1"), {"US:NYSE:SPY": Decimal("10")}, {"US:NYSE:SPY": Position("US:NYSE:SPY", Decimal("10"), Decimal("100"))}, Decimal("10"), [self.order], expected_executions=(expected,), event_executions=(actual,))
+        report = reconcile_engines(self.vector, Decimal("1.1"), {"US:NYSE:SPY": Decimal("10")}, {"US:NYSE:SPY": Position("US:NYSE:SPY", Decimal("10"), Decimal("100"))}, Decimal("10"), [self.order], tolerance=Decimal("0.0001"), timestamp_tolerance=timedelta(0), expected_executions=(expected,), event_executions=(actual,))
         self.assertFalse(report.reconciled)
         self.assertIn("fill:0:fee_mismatch", report.differences)
 
@@ -73,7 +74,7 @@ class CrossEngineTests(unittest.TestCase):
             GoldenMarketBar(start + timedelta(days=2), Decimal("55"), Decimal("55"), Decimal("55"), Decimal("1")),
         )
         split = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, start, start + timedelta(days=1), start, "fixture", "split-2-for-1", ratio=Decimal("2"))
-        report = run_golden_vector_event_reconciliation(dataset_version="golden-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("0")), corporate_actions=(split,))
+        report = run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="golden-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("0")), corporate_actions=(split,))
         self.assertTrue(report.reconciled)
         self.assertEqual((report.vector_final_equity, report.event_final_equity, report.final_event_exposure, report.fill_count), (Decimal("1.10"), Decimal("1.10"), Decimal("1"), 1))
         self.assertEqual(report.applied_corporate_actions, ("fixture:split-2-for-1:0",))
@@ -86,11 +87,11 @@ class CrossEngineTests(unittest.TestCase):
         start = datetime(2025, 1, 2, 14, 30, tzinfo=timezone.utc)
         bars = (GoldenMarketBar(start, Decimal("100"), Decimal("99"), Decimal("100"), Decimal("10")), GoldenMarketBar(start + timedelta(days=1), Decimal("101"), Decimal("101"), Decimal("101"), Decimal("10")))
         with self.assertRaisesRegex(GoldenRunValidationError, "single_price"):
-            run_golden_vector_event_reconciliation(dataset_version="golden-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("0")))
+            run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="golden-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("0")))
         late = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, start, start + timedelta(days=1), start + timedelta(days=2), "fixture", "late-split", ratio=Decimal("2"))
         liquid_bars = (GoldenMarketBar(start, Decimal("100"), Decimal("100"), Decimal("100"), Decimal("10")), GoldenMarketBar(start + timedelta(days=1), Decimal("50"), Decimal("50"), Decimal("50"), Decimal("10")))
         with self.assertRaisesRegex(GoldenRunValidationError, "point_in_time_available"):
-            run_golden_vector_event_reconciliation(dataset_version="golden-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=liquid_bars, signals=(Decimal("1"), Decimal("0")), corporate_actions=(late,))
+            run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="golden-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=liquid_bars, signals=(Decimal("1"), Decimal("0")), corporate_actions=(late,))
 
     def test_realistic_golden_run_reconciles_dividend_split_and_symbol_change_at_parity(self) -> None:
         start = datetime(2025, 1, 2, 14, 30, tzinfo=timezone.utc)
@@ -103,7 +104,7 @@ class CrossEngineTests(unittest.TestCase):
         split = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, start, start + timedelta(days=1), start, "fixture", "split", ratio=Decimal("2"))
         dividend = CorporateAction("US:NYSE:SPY", CorporateActionType.CASH_DIVIDEND, start, start + timedelta(days=2), start, "fixture", "dividend", amount_per_share=Decimal("1"), currency="USD")
         symbol = CorporateAction("US:NYSE:SPY", CorporateActionType.SYMBOL_CHANGE, start, start + timedelta(days=3), start, "fixture", "symbol", successor_instrument_id="US:NASDAQ:SPY")
-        report = run_realistic_golden_vector_event_reconciliation(dataset_version="golden-corporate-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")), scenario=frictionless("close-auction-v1"), corporate_actions=(split, dividend, symbol))
+        report = run_realistic_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="golden-corporate-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")), scenario=frictionless("close-auction-v1"), corporate_actions=(split, dividend, symbol))
         self.assertTrue(report.exact_parity); self.assertTrue(report.reconciled)
         self.assertEqual((report.vector_final_equity, report.applied_corporate_actions), (Decimal("1"), ("fixture:split:0", "fixture:dividend:0", "fixture:symbol:0")))
         self.assertLess(abs(report.event_final_equity - Decimal("1")), Decimal("0.00000001"))
@@ -114,7 +115,7 @@ class CrossEngineTests(unittest.TestCase):
         start = datetime(2025, 1, 2, 14, 30, tzinfo=timezone.utc)
         bars = tuple(GoldenMarketBar(start + timedelta(days=index), Decimal("100") + Decimal(index), Decimal("99") + Decimal(index), Decimal("101") + Decimal(index), Decimal("0.01")) for index in range(4))
         scenario = GoldenExecutionScenario("pessimistic-v1", latency=timedelta(days=1), maximum_participation=Decimal("0.5"), commission_bps=Decimal("10"), fixed_fee=Decimal("0.001"), impact_coefficient=Decimal("0.1"))
-        report = run_realistic_golden_vector_event_reconciliation(dataset_version="golden-realism-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")), scenario=scenario)
+        report = run_realistic_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="golden-realism-v1", strategy_version="trend-v1", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")), scenario=scenario)
         self.assertFalse(report.exact_parity); self.assertTrue(report.reconciled); self.assertEqual(report.unexplained_differences, ())
         self.assertTrue({"latency", "participation_limit", "commission_or_fixed_fee", "market_impact", "bid_ask_spread"}.issubset(set(report.explained_by)))
         self.assertEqual(report.assumptions["version"], "pessimistic-v1")
@@ -125,7 +126,7 @@ class CrossEngineTests(unittest.TestCase):
     def _realistic(self, *, bars: tuple[GoldenMarketBar, ...] | None = None, scenario: GoldenExecutionScenario | None = None, ratio: str = "2") -> RealisticGoldenRunReport:
         split = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, START, START + timedelta(days=1), START, "fixture", "split", ratio=Decimal(ratio))
         return run_realistic_golden_vector_event_reconciliation(
-            dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars or priced_bars("100", "50", "49"),
+            tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars or priced_bars("100", "50", "49"),
             signals=(Decimal("1"), Decimal("1"), Decimal("0")), scenario=scenario or frictionless("v1"), corporate_actions=(split,),
         )
 
@@ -139,7 +140,7 @@ class CrossEngineTests(unittest.TestCase):
         self.assertEqual(len({first.artifact_id, *(item.artifact_id for item in changed)}), 4)
         with patch("trade_platform.cross_engine.EXECUTION_MODEL_VERSION", "event-execution-next"):
             self.assertNotEqual(self._realistic().payload_digest, first.payload_digest)
-        golden = [run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=priced_bars("100", "101"), signals=(Decimal("1"), Decimal("0"))) for _ in range(2)]
+        golden = [run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=priced_bars("100", "101"), signals=(Decimal("1"), Decimal("0"))) for _ in range(2)]
         self.assertEqual((golden[0].artifact_id, golden[0].payload_digest), (golden[1].artifact_id, golden[1].payload_digest))
 
     def test_recorded_scale_does_not_break_parity_at_a_high_unit_price(self) -> None:
@@ -147,19 +148,19 @@ class CrossEngineTests(unittest.TestCase):
         closes = tuple(str(100000 + 137 * index * (-1) ** index) + ".3" for index in range(60))
         bars = priced_bars(*closes)
         signals = tuple(Decimal("1") for _ in bars)
-        report = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="CRYPTO:BTC", bars=bars, signals=signals)
+        report = run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="CRYPTO:BTC", bars=bars, signals=signals)
         self.assertEqual(report.differences, ())
         # A quote one part in 10^5 away from the research close is a real difference and still blocks.
         shifted = (*bars[:-1], replace(bars[-1], bid=bars[-1].bid + 1, ask=bars[-1].ask + 1))
-        report = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="CRYPTO:BTC", bars=shifted, signals=signals)
+        report = run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="CRYPTO:BTC", bars=shifted, signals=signals)
         self.assertIn("final_equity_mismatch", report.differences)
 
     def test_expected_exposure_drifts_with_the_last_return(self) -> None:
         half = Decimal("0.5")
         for closes, expected in ((("100", "110"), "0.523809523810"), (("100", "100", "80"), "0.444444444444"), (("100", "100"), "0.5")):
             bars, signals = priced_bars(*closes), tuple(half for _ in closes)
-            golden = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=signals)
-            realistic = run_realistic_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=signals, scenario=frictionless("v1"))
+            golden = run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=signals)
+            realistic = run_realistic_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=signals, scenario=frictionless("v1"))
             for report in (golden, realistic):
                 self.assertEqual((report.expected_event_exposure, report.differences), (Decimal(expected), ()))
                 self.assertTrue(report.reconciled)
@@ -170,7 +171,7 @@ class CrossEngineTests(unittest.TestCase):
         at = bars[-1].occurred_at
         split = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, START, at - timedelta(hours=1), START, "fixture", "split", ratio=Decimal("2"))
         dividend = CorporateAction("US:NYSE:SPY", CorporateActionType.CASH_DIVIDEND, START, at, START, "fixture", "dividend", amount_per_share=Decimal("1"), currency="USD")
-        report = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1")), corporate_actions=(split, dividend))
+        report = run_golden_vector_event_reconciliation(tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1")), corporate_actions=(split, dividend))
         self.assertEqual((report.expected_event_exposure, report.final_event_exposure, report.differences), (Decimal("0.98"), Decimal("0.98"), ()))
 
     # --- rebalancing with orders still working ---------------------------------
@@ -178,7 +179,7 @@ class CrossEngineTests(unittest.TestCase):
     def _run(self, bars: tuple[GoldenMarketBar, ...], signals: str, **assumptions: object) -> RealisticGoldenRunReport:
         scenario = replace(frictionless("v1"), **assumptions)  # type: ignore[arg-type]
         return run_realistic_golden_vector_event_reconciliation(
-            dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=tuple(Decimal(item) for item in signals.split()), scenario=scenario,
+            tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=tuple(Decimal(item) for item in signals.split()), scenario=scenario,
         )
 
     def test_latency_of_two_bars_orders_the_target_once(self) -> None:
@@ -215,7 +216,7 @@ class CrossEngineTests(unittest.TestCase):
         bars = tuple(replace(bar, adjusted_close=Decimal("50")) for bar in bars)
         split = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, START, START + timedelta(days=1), START, "fixture", "split", ratio=Decimal("2"))
         report = run_realistic_golden_vector_event_reconciliation(
-            dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"),) * 4, scenario=replace(frictionless("v1"), latency=timedelta(days=2)), corporate_actions=(split,),
+            tolerance=TOLERANCE, dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"),) * 4, scenario=replace(frictionless("v1"), latency=timedelta(days=2)), corporate_actions=(split,),
         )
         self.assertEqual((report.final_event_exposure, report.fill_count, report.unexplained_differences), (Decimal("1"), 1, ()))
 
@@ -250,6 +251,28 @@ class CrossEngineTests(unittest.TestCase):
             for fill in path.fills:
                 held += fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
                 self.assertGreaterEqual(held, Decimal("0"), seed)
+
+    def test_the_tolerance_is_stated_recorded_and_part_of_the_identity(self) -> None:
+        inputs = {"dataset_version": "d", "strategy_version": "s", "instrument_id": "US:NYSE:SPY", "bars": priced_bars("100", "101"), "signals": (Decimal("1"), Decimal("0"))}
+        for run, extra, append, get in (
+            (run_golden_vector_event_reconciliation, {}, "append", "get"),
+            (run_realistic_golden_vector_event_reconciliation, {"scenario": frictionless("v1")}, "append_realistic", "get_realistic"),
+        ):
+            with self.assertRaises(TypeError):
+                run(**inputs, **extra)  # type: ignore[operator]
+            with self.assertRaisesRegex(GoldenRunValidationError, "invalid_reconciliation_tolerance"):
+                run(**inputs, **extra, tolerance=Decimal("NaN"))  # type: ignore[operator]
+            strict, loose = (run(**inputs, **extra, tolerance=Decimal(item)) for item in ("0.00000001", "0.0001"))  # type: ignore[operator]
+            self.assertNotEqual(strict.payload_digest, loose.payload_digest)
+            store = SQLiteGoldenRunStore()
+            getattr(store, append)(loose)
+            self.assertEqual(getattr(store, get)(loose.artifact_id).tolerance, Decimal("0.0001"))
+            table = "golden_run_reports" if append == "append" else "realistic_golden_run_reports"
+            store._connection.execute(f"UPDATE {table} SET report_json = json_remove(report_json, '$.tolerance')")  # nosec B608 - constant table names
+            self.assertEqual(getattr(store, get)(loose.artifact_id), replace(loose, tolerance=None))  # a record from before the field
+            store.close()
+        report = reconcile_engines(self.vector, Decimal("1.1"), {}, {}, Decimal("10"), [self.order], tolerance=Decimal("0.0001"), timestamp_tolerance=timedelta(0))
+        self.assertEqual((report.tolerance, report.timestamp_tolerance), (Decimal("0.0001"), timedelta(0)))
 
 
 if __name__ == "__main__":

@@ -112,7 +112,7 @@ class QuantValidationTests(unittest.TestCase):
         first = evaluate_bootstrap(strategy_version="trend-v1", dataset_version="daily-v1", period_returns=returns, seed=7, resamples=30)
         second = evaluate_bootstrap(strategy_version="trend-v1", dataset_version="daily-v1", period_returns=returns, seed=7, resamples=30)
         self.assertEqual(first.return_distribution, second.return_distribution)
-        monte = evaluate_monte_carlo_trade_sequence(strategy_version="trend-v1", dataset_version="daily-v1", trade_returns=returns, seed=9, simulations=30)
+        monte = evaluate_monte_carlo_trade_sequence(ruin_threshold=Decimal(".5"), strategy_version="trend-v1", dataset_version="daily-v1", trade_returns=returns, seed=9, simulations=30)
         self.assertIn("not a forecast", monte.limitations[0])
         self.assertEqual(len(monte.maximum_drawdown_distribution), 30)
 
@@ -127,6 +127,39 @@ class QuantValidationTests(unittest.TestCase):
         self.assertEqual(len(hashes), 2)
         store.close()
 
+    def _threshold_evidence(self, name: str, threshold: str) -> object:
+        inputs: dict[str, object] = {"strategy_version": "legacy-s", "dataset_version": "legacy-d"}
+        value = Decimal(threshold)
+        if name == "ruin_threshold":
+            return evaluate_monte_carlo_trade_sequence(trade_returns=(Decimal("0.01"), Decimal("-0.02"), Decimal("0.03")), seed=7, simulations=3, ruin_threshold=value, **inputs)  # type: ignore[arg-type]
+        if name == "minimum_return":
+            return evaluate_stress(closes=(Decimal(100), Decimal(110)), signals=(Decimal(1), Decimal(1)), costs=CostModel(), scenarios=(("x", Decimal("-0.1"), Decimal(1)),), minimum_return=value, **inputs)  # type: ignore[arg-type]
+        first, second = (("p", "1"),), (("p", "2"),)
+        return evaluate_parameter_stability(results=tuple(ParameterResult(item, Decimal("0.1"), Decimal(1)) for item in (first, second)), selected_parameters=first, minimum_stability=value, **inputs)  # type: ignore[arg-type]
+
+    def test_deciding_thresholds_are_in_the_evidence_and_older_records_verify(self) -> None:
+        # Content hashes as the v1 evidence functions produced them for the same inputs and thresholds.
+        for name, used, other, legacy_hash in (
+            ("ruin_threshold", "0.5", "0.4", "f89da8591f750105f49c6fe202edc7b5263aa408169a17330e5bab15f9210b29"),
+            ("minimum_return", "-1", "-0.9", "de897232a18d9276206da29ac924c3b4c0976f57f3f57ffcb06fe31c0893d47e"),
+            ("minimum_stability", "0.6", "0.5", "5f7aac7a80849a98c5b284d7596ed8abf1911bfa6fc4f39bf3d81e3562958be9"),
+        ):
+            store = SQLiteValidationEvidenceStore()
+            evidence, relaxed = self._threshold_evidence(name, used), self._threshold_evidence(name, other)
+            self.assertNotEqual(evidence.identity.content_hash, relaxed.identity.content_hash)  # type: ignore[attr-defined]
+            stored = store.get(store.append(evidence))
+            self.assertEqual(stored[name], str(Decimal(used)))
+            self.assertTrue(stored["identity"]["artifact_version"].endswith("-v2"))
+            legacy = _wire(evidence)
+            del legacy[name]
+            legacy["identity"].update(artifact_id=str(uuid5(NAMESPACE_URL, name)), content_hash=legacy_hash)
+            self.assertNotIn(name, store.get(insert_sqlite_payload(store, type(evidence).__name__, legacy)))
+            tampered = dict(legacy, seed=99, identity=dict(legacy["identity"], artifact_id=str(uuid5(NAMESPACE_URL, name + "x")), content_hash="0" * 64))
+            with self.assertRaisesRegex(QuantValidationError, "content_hash_mismatch"):
+                store.get(insert_sqlite_payload(store, type(evidence).__name__, tampered))
+            store.close()
+        self.assertEqual(self._latency().maximum_return_degradation, Decimal("1"))
+
     def test_bootstrap_records_stored_before_v2_still_verify(self) -> None:
         store = SQLiteValidationEvidenceStore()
         payload = legacy_bootstrap_payload()
@@ -136,7 +169,7 @@ class QuantValidationTests(unittest.TestCase):
 
     def test_fragile_parameter_peak_fails_stability(self) -> None:
         selected = (("lookback", "10"),)
-        evidence = evaluate_parameter_stability(strategy_version="trend-v1", dataset_version="daily-v1", selected_parameters=selected,
+        evidence = evaluate_parameter_stability(minimum_stability=Decimal(".6"), strategy_version="trend-v1", dataset_version="daily-v1", selected_parameters=selected,
             results=(ParameterResult((("lookback", "9"),), Decimal(".01"), Decimal(".1")), ParameterResult(selected, Decimal(".5"), Decimal("2")), ParameterResult((("lookback", "11"),), Decimal(".01"), Decimal(".1"))))
         self.assertTrue(evidence.narrow_performance_spike)
         self.assertFalse(evidence.passed)
@@ -160,9 +193,9 @@ class QuantValidationTests(unittest.TestCase):
             slippage = evaluate_slippage_sensitivity(strategy_version=run_card.strategy_version, dataset_version=dataset, cost_model_version=run_card.cost_model_version, closes=self.closes, signals=self.signals, costs=self.costs, minimum_economic_return=Decimal("0"))
             latency = evaluate_latency_sensitivity(strategy_version=run_card.strategy_version, dataset_version=dataset, closes=self.closes, signals=self.signals, timestamps=self.timestamps, costs=self.costs, data_frequency=timedelta(days=1), latency_levels=(timedelta(days=1),), maximum_return_degradation=Decimal("1"))
             bootstrap = evaluate_bootstrap(strategy_version=run_card.strategy_version, dataset_version=dataset, period_returns=(Decimal(".01"), Decimal(".02")), seed=1, resamples=5)
-            monte = evaluate_monte_carlo_trade_sequence(strategy_version=run_card.strategy_version, dataset_version=dataset, trade_returns=(Decimal(".01"), Decimal("-.005")), seed=1, simulations=5)
+            monte = evaluate_monte_carlo_trade_sequence(ruin_threshold=Decimal(".5"), strategy_version=run_card.strategy_version, dataset_version=dataset, trade_returns=(Decimal(".01"), Decimal("-.005")), seed=1, simulations=5)
             stress = evaluate_stress(strategy_version=run_card.strategy_version, dataset_version=dataset, closes=self.closes, signals=self.signals, costs=self.costs, scenarios=(("sharp_equity_selloff", Decimal("-.1"), Decimal("1")),), minimum_return=Decimal("0"))
-            stability = evaluate_parameter_stability(strategy_version=run_card.strategy_version, dataset_version=dataset, selected_parameters=(("lookback", "10"),), results=(ParameterResult((("lookback", "9"),), Decimal(".1"), Decimal("1")), ParameterResult((("lookback", "10"),), Decimal(".11"), Decimal("1")), ParameterResult((("lookback", "11"),), Decimal(".1"), Decimal("1"))))
+            stability = evaluate_parameter_stability(minimum_stability=Decimal(".6"), strategy_version=run_card.strategy_version, dataset_version=dataset, selected_parameters=(("lookback", "10"),), results=(ParameterResult((("lookback", "9"),), Decimal(".1"), Decimal("1")), ParameterResult((("lookback", "10"),), Decimal(".11"), Decimal("1")), ParameterResult((("lookback", "11"),), Decimal(".1"), Decimal("1"))))
             multiple = evaluate_multiple_testing(strategy_version=run_card.strategy_version, dataset_version=dataset, p_values={run_card.strategy_version: Decimal(".001")}, observed_sharpe=Decimal("3"), holdout_passed=True, rejected_experiments=(), selected_experiments=(run_card.strategy_version,), parameter_combinations_tested=1, datasets_or_universes_tested=1, feature_combinations_tested=1, oos_results=(True, True, True))
             evidence = {name: store.append(item) for name, item in external.items()}
             for name, item in (("capacity", capacity), ("slippage", slippage), ("latency", latency), ("bootstrap", bootstrap), ("monte_carlo", monte), ("stress", stress), ("parameter_stability", stability), ("multiple_testing", multiple)):

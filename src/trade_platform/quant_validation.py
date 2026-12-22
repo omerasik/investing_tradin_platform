@@ -6,7 +6,9 @@ persists the assumptions needed to reproduce the result.
 
 Every value that decides an outcome is a field of the evidence, so the stored payload alone reproduces the content
 hash. Evidence written before a field existed keeps its own shape and still verifies: stores hash the payload they
-hold. ``artifact_version`` tells the shapes apart (``bootstrap-v2`` added ``periods_per_year``).
+hold. ``artifact_version`` tells the shapes apart (v2 added ``periods_per_year`` to bootstrap,
+``ruin_threshold`` to Monte Carlo, ``minimum_return`` to stress, ``minimum_stability`` to parameter stability and
+``maximum_return_degradation`` to latency evidence).
 """
 
 from __future__ import annotations
@@ -267,6 +269,7 @@ class LatencySensitivityEvidence:
     dataset_version: str
     data_frequency: timedelta
     baseline_total_return: Decimal
+    maximum_return_degradation: Decimal
     scenarios: tuple[LatencyScenario, ...]
     limitations: tuple[str, ...]
 
@@ -326,7 +329,7 @@ def evaluate_latency_sensitivity(*, strategy_version: str, dataset_version: str,
                                          degradation, sharpe_decay, result.max_drawdown - baseline.max_drawdown,
                                          degradation, degradation <= maximum_return_degradation))
     payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "data_frequency": data_frequency,
-               "baseline_total_return": baseline.total_return, "scenarios": scenarios,
+               "baseline_total_return": baseline.total_return, "maximum_return_degradation": maximum_return_degradation, "scenarios": scenarios,
                "limitations": ("Latency is evaluated in whole data-frequency bars; no artificial sub-bar precision.",
                                f"Fill counts come from {EXECUTION_MODEL_VERSION} with full participation, unconstrained liquidity, zero spread and zero market impact.")}
     return LatencySensitivityEvidence(_identity("latency", artifact_version, payload), **payload)
@@ -383,6 +386,7 @@ class MonteCarloEvidence:
     dataset_version: str
     seed: int
     simulations: int
+    ruin_threshold: Decimal
     terminal_equity_distribution: tuple[Decimal, ...]
     maximum_drawdown_distribution: tuple[Decimal, ...]
     ruin_or_threshold_breach_probability: Decimal
@@ -391,9 +395,9 @@ class MonteCarloEvidence:
 
 
 def evaluate_monte_carlo_trade_sequence(*, strategy_version: str, dataset_version: str, trade_returns: tuple[Decimal, ...],
-                                        seed: int, simulations: int, ruin_threshold: Decimal = Decimal(".5"),
-                                        artifact_version: str = "monte-carlo-v1") -> MonteCarloEvidence:
-    if not strategy_version.strip() or not dataset_version.strip() or not trade_returns or simulations < 1 or ruin_threshold <= 0:
+                                        seed: int, simulations: int, ruin_threshold: Decimal,
+                                        artifact_version: str = "monte-carlo-v2") -> MonteCarloEvidence:
+    if not strategy_version.strip() or not dataset_version.strip() or not trade_returns or simulations < 1 or not ruin_threshold.is_finite() or ruin_threshold <= 0:
         raise QuantValidationError("invalid_monte_carlo_inputs")
     rng = random.Random(seed)  # nosec B311 - deterministic statistical simulation, not security randomness
     terminal: list[Decimal] = []; drawdowns: list[Decimal] = []; breached = 0
@@ -403,7 +407,7 @@ def evaluate_monte_carlo_trade_sequence(*, strategy_version: str, dataset_versio
         terminal.append(equity); dd = min(item / max(curve[: index + 1]) - Decimal("1") for index, item in enumerate(curve)); drawdowns.append(dd)
         breached += int(min(curve) <= ruin_threshold)
     percentiles = {"p01_terminal_equity": _quantile(terminal, Decimal(".01")), "p05_terminal_equity": _quantile(terminal, Decimal(".05")), "p05_max_drawdown": _quantile(drawdowns, Decimal(".05"))}
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "seed": seed, "simulations": simulations,
+    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "seed": seed, "simulations": simulations, "ruin_threshold": ruin_threshold,
                "terminal_equity_distribution": tuple(terminal), "maximum_drawdown_distribution": tuple(drawdowns),
                "ruin_or_threshold_breach_probability": Decimal(breached) / Decimal(simulations), "downside_percentiles": percentiles,
                "limitations": ("Trade-order randomization is path-risk analysis, not a forecast of future market returns.",)}
@@ -426,13 +430,14 @@ class StressEvidence:
     identity: ArtifactIdentity
     strategy_version: str
     dataset_version: str
+    minimum_return: Decimal
     scenarios: tuple[StressScenario, ...]
     limitations: tuple[str, ...]
 
 
 def evaluate_stress(*, strategy_version: str, dataset_version: str, closes: tuple[Decimal, ...], signals: tuple[Decimal, ...],
                     costs: CostModel, scenarios: tuple[tuple[str, Decimal, Decimal], ...],
-                    minimum_return: Decimal, artifact_version: str = "stress-v1") -> StressEvidence:
+                    minimum_return: Decimal, artifact_version: str = "stress-v2") -> StressEvidence:
     if not strategy_version.strip() or not dataset_version.strip() or not scenarios:
         raise QuantValidationError("invalid_stress_inputs")
     reports: list[StressScenario] = []
@@ -442,7 +447,7 @@ def evaluate_stress(*, strategy_version: str, dataset_version: str, closes: tupl
         stressed = list(closes); stressed[-1] = stressed[-1] * (Decimal("1") + shock)
         result = run_vectorized_backtest(stressed, list(signals), CostModel(costs.fixed_per_turnover * multiplier, costs.percentage_per_turnover * multiplier, costs.spread_fraction_per_turnover * multiplier))
         reports.append(StressScenario(name, shock, multiplier, result.total_return, result.max_drawdown, result.total_return >= minimum_return, "Deterministic historical/fixture shock with explicit cost deterioration."))
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "scenarios": reports,
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "minimum_return": minimum_return, "scenarios": reports,
                "limitations": ("Scenarios are reusable deterministic fixtures where full historical regime data is unavailable.",)}
     return StressEvidence(_identity("stress", artifact_version, payload), **payload)
 
@@ -462,6 +467,7 @@ class ParameterStabilityEvidence:
     tested_parameter_grid: tuple[ParameterResult, ...]
     selected_parameters: tuple[tuple[str, str], ...]
     neighboring_results: tuple[ParameterResult, ...]
+    minimum_stability: Decimal
     stability_score: Decimal
     plateau_width: int
     narrow_performance_spike: bool
@@ -469,8 +475,8 @@ class ParameterStabilityEvidence:
 
 
 def evaluate_parameter_stability(*, strategy_version: str, dataset_version: str, results: tuple[ParameterResult, ...],
-                                 selected_parameters: tuple[tuple[str, str], ...], minimum_stability: Decimal = Decimal(".6"),
-                                 artifact_version: str = "parameter-stability-v1") -> ParameterStabilityEvidence:
+                                 selected_parameters: tuple[tuple[str, str], ...], minimum_stability: Decimal,
+                                 artifact_version: str = "parameter-stability-v2") -> ParameterStabilityEvidence:
     if not strategy_version.strip() or not dataset_version.strip() or not results or selected_parameters not in tuple(item.parameters for item in results):
         raise QuantValidationError("invalid_parameter_stability_inputs")
     selected = next(item for item in results if item.parameters == selected_parameters)
@@ -482,7 +488,7 @@ def evaluate_parameter_stability(*, strategy_version: str, dataset_version: str,
     score = Decimal(sum(item.total_return >= selected.total_return * Decimal(".75") for item in neighbours)) / Decimal(len(neighbours))
     narrow = len(plateau) <= 1 or score < minimum_stability
     payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "tested_parameter_grid": results,
-               "selected_parameters": selected_parameters, "neighboring_results": neighbours, "stability_score": score,
+               "selected_parameters": selected_parameters, "neighboring_results": neighbours, "minimum_stability": minimum_stability, "stability_score": score,
                "plateau_width": len(plateau), "narrow_performance_spike": narrow, "passed": not narrow}
     return ParameterStabilityEvidence(_identity("parameter_stability", artifact_version, payload), **payload)
 

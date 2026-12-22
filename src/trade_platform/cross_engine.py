@@ -66,6 +66,9 @@ class CrossEngineReport:
     differences: tuple[str, ...]
     vector_final_equity: Decimal
     event_final_equity: Decimal
+    # None: the report does not say which tolerance decided it.
+    tolerance: Decimal | None = None
+    timestamp_tolerance: timedelta | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +85,7 @@ class IndependentBarEngineReport:
     independent_final_equity: Decimal
     vector_turnover: Decimal
     independent_turnover: Decimal
+    tolerance: Decimal | None = None
 
 
 class GoldenRunValidationError(ValueError):
@@ -129,6 +133,7 @@ class GoldenRunReport:
     applied_corporate_actions: tuple[str, ...]
     payload_digest: str
     created_at: datetime
+    tolerance: Decimal | None = None  # None: stored before the parity tolerance was recorded
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +183,7 @@ class RealisticGoldenRunReport:
     applied_corporate_actions: tuple[str, ...]
     payload_digest: str
     created_at: datetime
+    tolerance: Decimal | None = None  # None: stored before the parity tolerance was recorded
 
 
 def _action_payload(action: CorporateAction) -> dict[str, str | None]:
@@ -257,9 +263,8 @@ def _expected_final_exposure(bars: tuple[GoldenMarketBar, ...], signals: tuple[D
 
 def _parity_differences(
     bars: tuple[GoldenMarketBar, ...], vector: BacktestResult, event_equity: Decimal, exposure: Decimal, expected_exposure: Decimal,
-    *, has_actions: bool, quote_allowance: Decimal = Decimal("0"),
+    *, tolerance: Decimal, has_actions: bool, quote_allowance: Decimal = Decimal("0"),
 ) -> tuple[str, ...]:
-    tolerance = Decimal("0.00000001")
     allowance = _rounding_allowance(bars, vector.equity_curve, has_actions=has_actions) + quote_allowance
     unit = 2 * max(bar.ask for bar in bars) * QUANTUM
     exposure_allowance = (unit + 2 * allowance) / event_equity if event_equity > 0 else Decimal("0")
@@ -269,6 +274,11 @@ def _parity_differences(
     if abs(exposure - expected_exposure) > tolerance + exposure_allowance:
         differences.append("final_exposure_mismatch")
     return tuple(differences)
+
+
+def _require_tolerance(tolerance: Decimal) -> None:
+    if not tolerance.is_finite() or tolerance < 0:
+        raise GoldenRunValidationError("invalid_reconciliation_tolerance")
 
 
 def _signed(order: SimulatedOrder) -> Decimal:
@@ -391,7 +401,7 @@ def _verified_causes(
 
 def run_golden_vector_event_reconciliation(
     *, dataset_version: str, strategy_version: str, instrument_id: str, bars: tuple[GoldenMarketBar, ...],
-    signals: tuple[Decimal, ...], corporate_actions: tuple[CorporateAction, ...] = (),
+    signals: tuple[Decimal, ...], tolerance: Decimal, corporate_actions: tuple[CorporateAction, ...] = (),
 ) -> GoldenRunReport:
     """Reconcile one transparent close-auction vector run with the event engine.
 
@@ -402,6 +412,7 @@ def run_golden_vector_event_reconciliation(
     vector engine's existing close-to-next-close semantics and must never be
     presented as a latency/spread/market-impact execution result.
     """
+    _require_tolerance(tolerance)
     if not dataset_version.strip() or not strategy_version.strip() or len(bars) < 2 or len(bars) != len(signals):
         raise GoldenRunValidationError("invalid_golden_run_inputs")
     if any(not Decimal("0") <= signal <= Decimal("1") for signal in signals):
@@ -461,10 +472,10 @@ def run_golden_vector_event_reconciliation(
     event_final_equity = quantize_to_scale(event_result.cash.amount + final_position.quantity * final_bar.bid, ROUND_FLOOR)
     expected_exposure = _expected_final_exposure(bars, signals, corporate_actions)
     event_exposure = Decimal("0") if event_final_equity == 0 else quantize_to_scale(final_position.quantity * final_bar.bid / event_final_equity, ROUND_HALF_EVEN)
-    differences = _parity_differences(bars, vector, event_final_equity, event_exposure, expected_exposure, has_actions=bool(corporate_actions))
+    differences = _parity_differences(bars, vector, event_final_equity, event_exposure, expected_exposure, tolerance=tolerance, has_actions=bool(corporate_actions))
     vector_final_equity = quantize_to_scale(vector.equity_curve[-1], ROUND_HALF_EVEN)
     payload: dict[str, object] = {
-        "dataset_version": dataset_version, "strategy_version": strategy_version, "instrument_id": instrument_id,
+        "dataset_version": dataset_version, "strategy_version": strategy_version, "instrument_id": instrument_id, "tolerance": canonical_decimal(tolerance),
         "bars": [_bar_payload(item, instrument_id) for item in bars],
         "signals": [canonical_decimal(item) for item in signals],
         "corporate_actions": [_action_payload(item) for item in corporate_actions],
@@ -475,12 +486,12 @@ def run_golden_vector_event_reconciliation(
         },
     }
     digest = _payload_digest(payload)
-    return GoldenRunReport(uuid5(_NAMESPACE, f"golden-run:{digest}"), dataset_version, strategy_version, instrument_id, not differences, differences, vector_final_equity, event_final_equity, event_exposure, expected_exposure, len(event_result.fills), tuple(applied_actions), digest, utc_now())
+    return GoldenRunReport(uuid5(_NAMESPACE, f"golden-run:{digest}"), dataset_version, strategy_version, instrument_id, not differences, differences, vector_final_equity, event_final_equity, event_exposure, expected_exposure, len(event_result.fills), tuple(applied_actions), digest, utc_now(), tolerance)
 
 
 def run_realistic_golden_vector_event_reconciliation(
     *, dataset_version: str, strategy_version: str, instrument_id: str, bars: tuple[GoldenMarketBar, ...],
-    signals: tuple[Decimal, ...], scenario: GoldenExecutionScenario,
+    signals: tuple[Decimal, ...], scenario: GoldenExecutionScenario, tolerance: Decimal,
     corporate_actions: tuple[CorporateAction, ...] = (),
 ) -> RealisticGoldenRunReport:
     """Run the same data and strategy through event realism without hiding gaps.
@@ -491,6 +502,7 @@ def run_realistic_golden_vector_event_reconciliation(
     still reconcile economically through the supplied adjusted-close series.
     """
     assumptions = scenario.assumptions()
+    _require_tolerance(tolerance)
     if not dataset_version.strip() or not strategy_version.strip() or not instrument_id.strip() or len(bars) < 2 or len(bars) != len(signals):
         raise GoldenRunValidationError("invalid_realistic_golden_run_inputs")
     if any(not Decimal("0") <= signal <= Decimal("1") for signal in signals):
@@ -531,11 +543,11 @@ def run_realistic_golden_vector_event_reconciliation(
     path = _simulate(bars, signals, actions, assumptions, instrument_id)
     expected_exposure = _expected_final_exposure(bars, signals, actions)
     has_actions = bool(actions)
-    divergence = _parity_differences(bars, vector, path.equity, path.exposure, expected_exposure, has_actions=has_actions)
+    divergence = _parity_differences(bars, vector, path.equity, path.exposure, expected_exposure, tolerance=tolerance, has_actions=has_actions)
     control_bars = tuple(replace(bar, available_volume=_UNLIMITED_VOLUME) for bar in _at_mid(bars))
     control = _simulate(control_bars, signals, actions, _FRICTIONLESS, instrument_id)
     control_divergence = _parity_differences(
-        control_bars, vector, control.equity, control.exposure, expected_exposure, has_actions=has_actions, quote_allowance=_quote_allowance(bars, vector.equity_curve),
+        control_bars, vector, control.equity, control.exposure, expected_exposure, tolerance=tolerance, has_actions=has_actions, quote_allowance=_quote_allowance(bars, vector.equity_curve),
     )
     explained_by = _verified_causes(path, bars, signals, actions, assumptions, instrument_id)
     unverified = tuple(f"frictionless_control_{item}" for item in control_divergence)
@@ -552,7 +564,7 @@ def run_realistic_golden_vector_event_reconciliation(
         "fixed_fee": canonical_decimal(scenario.fixed_fee), "impact_coefficient": canonical_decimal(scenario.impact_coefficient),
     }
     payload: dict[str, object] = {
-        "dataset_version": dataset_version, "strategy_version": strategy_version, "instrument_id": instrument_id, "scenario": recorded_assumptions,
+        "dataset_version": dataset_version, "strategy_version": strategy_version, "instrument_id": instrument_id, "tolerance": canonical_decimal(tolerance), "scenario": recorded_assumptions,
         "bars": [_bar_payload(item, instrument_id) for item in bars],
         "signals": [canonical_decimal(item) for item in signals], "actions": [_action_payload(item) for item in corporate_actions],
         "outcome": {
@@ -563,7 +575,12 @@ def run_realistic_golden_vector_event_reconciliation(
         },
     }
     digest = _payload_digest(payload)
-    return RealisticGoldenRunReport(uuid5(_NAMESPACE, f"realistic-golden-run:{digest}"), dataset_version, strategy_version, instrument_id, scenario.version, recorded_assumptions, not differences, not unexplained, differences, explained_by, unexplained, vector_final_equity, path.equity, path.exposure, expected_exposure, len(path.fills), partial, working, path.applied_actions, digest, utc_now())
+    return RealisticGoldenRunReport(uuid5(_NAMESPACE, f"realistic-golden-run:{digest}"), dataset_version, strategy_version, instrument_id, scenario.version, recorded_assumptions, not differences, not unexplained, differences, explained_by, unexplained, vector_final_equity, path.equity, path.exposure, expected_exposure, len(path.fills), partial, working, path.applied_actions, digest, utc_now(), tolerance)
+
+
+def _stored_tolerance(item: dict[str, object]) -> Decimal | None:
+    value = item.get("tolerance")
+    return None if value is None else Decimal(str(value))
 
 
 class SQLiteGoldenRunStore:
@@ -608,22 +625,22 @@ class SQLiteGoldenRunStore:
         if row is None:
             raise KeyError(str(artifact_id))
         item = json.loads(row[0])
-        return RealisticGoldenRunReport(UUID(item["artifact_id"]), item["dataset_version"], item["strategy_version"], item["initial_instrument_id"], item["scenario_version"], item["assumptions"], bool(item["exact_parity"]), bool(item["reconciled"]), tuple(item["differences"]), tuple(item["explained_by"]), tuple(item["unexplained_differences"]), Decimal(item["vector_final_equity"]), Decimal(item["event_final_equity"]), Decimal(item["final_event_exposure"]), Decimal(item["expected_event_exposure"]), int(item["fill_count"]), int(item["partially_filled_orders"]), int(item["working_orders"]), tuple(item["applied_corporate_actions"]), item["payload_digest"], datetime.fromisoformat(item["created_at"]))
+        return RealisticGoldenRunReport(UUID(item["artifact_id"]), item["dataset_version"], item["strategy_version"], item["initial_instrument_id"], item["scenario_version"], item["assumptions"], bool(item["exact_parity"]), bool(item["reconciled"]), tuple(item["differences"]), tuple(item["explained_by"]), tuple(item["unexplained_differences"]), Decimal(item["vector_final_equity"]), Decimal(item["event_final_equity"]), Decimal(item["final_event_exposure"]), Decimal(item["expected_event_exposure"]), int(item["fill_count"]), int(item["partially_filled_orders"]), int(item["working_orders"]), tuple(item["applied_corporate_actions"]), item["payload_digest"], datetime.fromisoformat(item["created_at"]), _stored_tolerance(item))
 
     def close(self) -> None:
         self._connection.close()
 
     @staticmethod
     def _serialize(report: GoldenRunReport) -> dict[str, object]:
-        return {"artifact_id": str(report.artifact_id), "dataset_version": report.dataset_version, "strategy_version": report.strategy_version, "instrument_id": report.instrument_id, "reconciled": report.reconciled, "differences": report.differences, "vector_final_equity": str(report.vector_final_equity), "event_final_equity": str(report.event_final_equity), "final_event_exposure": str(report.final_event_exposure), "expected_event_exposure": str(report.expected_event_exposure), "fill_count": report.fill_count, "applied_corporate_actions": report.applied_corporate_actions, "payload_digest": report.payload_digest, "created_at": report.created_at.isoformat()}
+        return {"artifact_id": str(report.artifact_id), "dataset_version": report.dataset_version, "strategy_version": report.strategy_version, "instrument_id": report.instrument_id, "reconciled": report.reconciled, "differences": report.differences, "vector_final_equity": str(report.vector_final_equity), "event_final_equity": str(report.event_final_equity), "final_event_exposure": str(report.final_event_exposure), "expected_event_exposure": str(report.expected_event_exposure), "fill_count": report.fill_count, "applied_corporate_actions": report.applied_corporate_actions, "payload_digest": report.payload_digest, "created_at": report.created_at.isoformat(), "tolerance": None if report.tolerance is None else str(report.tolerance)}
 
     @staticmethod
     def _deserialize(item: dict[str, object]) -> GoldenRunReport:
-        return GoldenRunReport(UUID(str(item["artifact_id"])), str(item["dataset_version"]), str(item["strategy_version"]), str(item["instrument_id"]), bool(item["reconciled"]), tuple(item["differences"]), Decimal(str(item["vector_final_equity"])), Decimal(str(item["event_final_equity"])), Decimal(str(item["final_event_exposure"])), Decimal(str(item["expected_event_exposure"])), int(item["fill_count"]), tuple(item["applied_corporate_actions"]), str(item["payload_digest"]), datetime.fromisoformat(str(item["created_at"])))
+        return GoldenRunReport(UUID(str(item["artifact_id"])), str(item["dataset_version"]), str(item["strategy_version"]), str(item["instrument_id"]), bool(item["reconciled"]), tuple(item["differences"]), Decimal(str(item["vector_final_equity"])), Decimal(str(item["event_final_equity"])), Decimal(str(item["final_event_exposure"])), Decimal(str(item["expected_event_exposure"])), int(item["fill_count"]), tuple(item["applied_corporate_actions"]), str(item["payload_digest"]), datetime.fromisoformat(str(item["created_at"])), _stored_tolerance(item))
 
     @staticmethod
     def _serialize_realistic(report: RealisticGoldenRunReport) -> dict[str, object]:
-        return {"artifact_id": str(report.artifact_id), "dataset_version": report.dataset_version, "strategy_version": report.strategy_version, "initial_instrument_id": report.initial_instrument_id, "scenario_version": report.scenario_version, "assumptions": report.assumptions, "exact_parity": report.exact_parity, "reconciled": report.reconciled, "differences": report.differences, "explained_by": report.explained_by, "unexplained_differences": report.unexplained_differences, "vector_final_equity": str(report.vector_final_equity), "event_final_equity": str(report.event_final_equity), "final_event_exposure": str(report.final_event_exposure), "expected_event_exposure": str(report.expected_event_exposure), "fill_count": report.fill_count, "partially_filled_orders": report.partially_filled_orders, "working_orders": report.working_orders, "applied_corporate_actions": report.applied_corporate_actions, "payload_digest": report.payload_digest, "created_at": report.created_at.isoformat()}
+        return {"artifact_id": str(report.artifact_id), "dataset_version": report.dataset_version, "strategy_version": report.strategy_version, "initial_instrument_id": report.initial_instrument_id, "scenario_version": report.scenario_version, "assumptions": report.assumptions, "exact_parity": report.exact_parity, "reconciled": report.reconciled, "differences": report.differences, "explained_by": report.explained_by, "unexplained_differences": report.unexplained_differences, "vector_final_equity": str(report.vector_final_equity), "event_final_equity": str(report.event_final_equity), "final_event_exposure": str(report.final_event_exposure), "expected_event_exposure": str(report.expected_event_exposure), "fill_count": report.fill_count, "partially_filled_orders": report.partially_filled_orders, "working_orders": report.working_orders, "applied_corporate_actions": report.applied_corporate_actions, "payload_digest": report.payload_digest, "created_at": report.created_at.isoformat(), "tolerance": None if report.tolerance is None else str(report.tolerance)}
 
 
 def run_independent_bar_backtest(
@@ -662,7 +679,7 @@ def reconcile_independent_bar_engine(
         differences.append("turnover_mismatch")
     return IndependentBarEngineReport(
         not differences, tuple(differences), vector_result.equity_curve[-1], independent_equity,
-        vector_result.turnover, independent_turnover,
+        vector_result.turnover, independent_turnover, tolerance,
     )
 
 
@@ -681,7 +698,7 @@ class ExecutionRecord:
 
 def compare_execution_records(
     expected: tuple[ExecutionRecord, ...], actual: tuple[ExecutionRecord, ...], *,
-    tolerance: Decimal = Decimal("0.0001"), timestamp_tolerance: timedelta = timedelta(0),
+    tolerance: Decimal, timestamp_tolerance: timedelta,
 ) -> tuple[str, ...]:
     """Compare order/fill timing, prices, quantities and fees without hiding differences."""
     differences: list[str] = []
@@ -705,10 +722,9 @@ def compare_execution_records(
 def reconcile_engines(vector_result: BacktestResult, event_final_equity: Decimal,
                       expected_positions: dict[str, Decimal], event_positions: dict[str, Position],
                       expected_filled_quantity: Decimal, event_orders: list[PaperOrder],
-                      tolerance: Decimal = Decimal("0.0001"), *,
+                      *, tolerance: Decimal, timestamp_tolerance: timedelta,
                       expected_executions: tuple[ExecutionRecord, ...] = (),
-                      event_executions: tuple[ExecutionRecord, ...] = (),
-                      timestamp_tolerance: timedelta = timedelta(0)) -> CrossEngineReport:
+                      event_executions: tuple[ExecutionRecord, ...] = ()) -> CrossEngineReport:
     differences: list[str] = []
     if abs(vector_result.equity_curve[-1] - event_final_equity) > tolerance:
         differences.append("final_equity_mismatch")
@@ -720,4 +736,4 @@ def reconcile_engines(vector_result: BacktestResult, event_final_equity: Decimal
         if actual is None or abs(expected_positions.get(instrument_id, Decimal("0")) - actual.quantity) > tolerance:
             differences.append(f"position_mismatch:{instrument_id}")
     differences.extend(compare_execution_records(expected_executions, event_executions, tolerance=tolerance, timestamp_tolerance=timestamp_tolerance))
-    return CrossEngineReport(not differences, tuple(differences), vector_result.equity_curve[-1], event_final_equity)
+    return CrossEngineReport(not differences, tuple(differences), vector_result.equity_curve[-1], event_final_equity, tolerance, timestamp_tolerance)

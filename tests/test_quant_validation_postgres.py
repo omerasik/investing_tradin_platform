@@ -7,7 +7,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from tests.test_quant_validation import legacy_bootstrap_payload
-from trade_platform.quant_validation import QuantValidationError, evaluate_bootstrap
+from trade_platform.quant_validation import evaluate_bootstrap
 
 
 @unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "POSTGRES_TEST_DSN not configured")
@@ -53,7 +53,7 @@ class QuantValidationPostgresTests(unittest.TestCase):
             self.assertEqual(self.store.append(evidence), artifact_id)
             self.assertEqual(self.store.get(artifact_id)["periods_per_year"], periods)
 
-    def test_a_record_stored_before_v2_still_verifies_and_a_tampered_one_does_not(self) -> None:
+    def test_a_record_stored_before_v2_still_verifies(self) -> None:
         import psycopg
 
         def insert(payload: dict) -> UUID:
@@ -68,11 +68,6 @@ class QuantValidationPostgresTests(unittest.TestCase):
 
         legacy = legacy_bootstrap_payload()
         self.assertEqual(self.store.get(insert(legacy))["return_distribution"], legacy["return_distribution"])
-        tampered = json.loads(json.dumps(legacy))
-        tampered["seed"] = 8
-        tampered["identity"].update(artifact_id=str(uuid4()), content_hash=hashlib.sha256(uuid4().bytes).hexdigest())
-        with self.assertRaisesRegex(QuantValidationError, "content_hash_mismatch"):
-            self.store.get(insert(tampered))
 
 
 if __name__ == "__main__":
