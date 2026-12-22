@@ -96,6 +96,9 @@ class PersonalPortfolioStoreTests(unittest.TestCase):
         self.assertEqual(snap["valuation_status"], "COMPLETE_USER_PROVIDED_UNVERIFIED")
         self.assertEqual(view["evidence_classification"], "USER_RECORDED_NOT_BROKER_VERIFIED")
         self.assertEqual(len(view["transactions"]), 4)
+        earned = view["money_weighted_return"]  # one deposit: value / deposit - 1
+        self.assertEqual(D(earned["period_return"]), (D(snap["total_value"]) / 10000 - 1).quantize(D("1E-8")))
+        self.assertEqual((earned["end"], earned["annual_return"]), ("2026-12-05", None))
 
     def test_duplicate_submission_is_idempotent_and_conflicts_detected(self):
         self.fund()

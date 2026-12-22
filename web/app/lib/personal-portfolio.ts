@@ -47,7 +47,13 @@ export type PortfolioSnapshot = {
   verified_market_evidence: string;
   dividends_received: string; interest_received: string; account_fees: string; prices_before_split: string[];
 };
+/** The return on the money paid in. Annual only for a period of a year or more; a missing figure has its reason. */
+export type PortfolioReturn = {
+  period_return: string | null; annual_return: string | null; unavailable_reason: string | null; annual_unavailable_reason: string | null;
+  start: string | null; end: string | null; days: number | null; calculation_version: string;
+};
 export type PortfolioView = {
+  money_weighted_return: PortfolioReturn;
   schema_version: string;
   portfolio: { portfolio_id: string; name: string; base_currency: string; created_at: string };
   snapshot: PortfolioSnapshot; transactions: PortfolioTransaction[];
@@ -92,6 +98,10 @@ export function validatePortfolioView(body: unknown): Checked<PortfolioView> {
     if (!isObj(t) || typeof t.transaction_id !== "string" || !dec(t.fee) || !dec(t.amount, true) || !dec(t.quantity, true) || !dec(t.price, true)
       || (t.transaction_type === "SPLIT") !== (Number.isInteger(t.split_new) && Number.isInteger(t.split_old))) return { ok: false, reason: "PORTFOLIO_TRANSACTION_INVALID" };
   }
+  const earned = body.money_weighted_return;
+  if (!isObj(earned) || !dec(earned.period_return, true) || !dec(earned.annual_return, true)
+    || (earned.period_return === null) !== (typeof earned.unavailable_reason === "string")
+    || (earned.annual_return !== null && (earned.period_return === null || !Number.isInteger(earned.days) || Number(earned.days) < 365))) return { ok: false, reason: "PORTFOLIO_RETURN_INVALID" };
   if (Array.isArray(snap.allocation)) {
     for (const a of snap.allocation as unknown[]) if (!isObj(a) || !dec(a.weight) || !dec(a.value)) return { ok: false, reason: "PORTFOLIO_ALLOCATION_INVALID" };
   }
@@ -140,6 +150,11 @@ export function reasonLabel(reason: string | null | undefined): string {
   if (reason.startsWith("MISSING_USER_VALUATION")) return "Enter a price for every holding to see this.";
   if (reason === "NO_VERIFIED_VALUATION_HISTORY") return "Needs verified prices over time. Prices you type in are not enough.";
   if (reason === "NO_BENCHMARK_AND_NO_VERIFIED_VALUATION_HISTORY") return "Needs a benchmark and verified prices over time.";
+  if (reason === "NO_MONEY_PAID_IN") return "Record a deposit first.";
+  if (reason === "NO_TIME_HAS_PASSED") return "Needs at least one day between the first deposit and the latest price.";
+  if (reason === "PRICES_OF_DIFFERENT_DAYS") return "Enter prices of the same day for every holding to see this.";
+  if (reason === "PRICES_OLDER_THAN_LAST_ENTRY") return "Enter prices from the day of your last transaction or later.";
+  if (reason === "NO_UNIQUE_RATE") return "No single rate describes these deposits and withdrawals.";
   if (reason === "NO_VALUE_TO_ALLOCATE") return "Nothing to split up yet.";
   return `${reason.replaceAll("_", " ").toLowerCase()}.`;
 }

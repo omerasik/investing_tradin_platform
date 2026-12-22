@@ -34,6 +34,7 @@ function Amount({ value }: { value: string }) {
 
 function Overview({ view }: { view: PortfolioView }) {
   const s = view.snapshot;
+  const earned = view.money_weighted_return;
   const missing = s.holdings.filter((h) => h.price === null).map((h) => h.symbol);
   const facts: { label: React.ReactNode; value: React.ReactNode }[] = [
     { label: "Cash", value: <Amount value={s.cash} /> },
@@ -57,6 +58,15 @@ function Overview({ view }: { view: PortfolioView }) {
         <div>
           <p className="ui m-0 text-sm text-fg-muted">Total gain or loss</p>
           <p className="ui m-0 mt-1 text-lg font-semibold"><Gain value={s.total_pnl} missing="Needs prices" /></p>
+        </div>
+        <div className="max-w-xs" data-testid="money-return">
+          <p className="ui m-0 text-sm text-fg-muted"><Term id="money-weighted-return">Return on your money</Term></p>
+          {earned.period_return !== null ? (
+            <p className="ui m-0 mt-1 text-lg font-semibold" title={`${earned.period_return} from ${earned.start} to ${earned.end}`}>
+              <span className={cn("num", signOf(earned.period_return) === "positive" ? "text-up" : signOf(earned.period_return) === "negative" ? "text-down" : "text-fg")}>{formatPercent(earned.period_return)}</span>
+              <span className="ml-2 text-xs font-normal text-fg-muted">{earned.annual_return !== null ? `${formatPercent(earned.annual_return)} a year, ` : ""}{day(earned.start)} to {day(earned.end)}</span>
+            </p>
+          ) : <p className="ui m-0 mt-1 text-sm text-fg-muted" title={earned.unavailable_reason ?? undefined}>{reasonLabel(earned.unavailable_reason)}</p>}
         </div>
       </div>
       {missing.length > 0 ? (
@@ -189,6 +199,7 @@ function Limits({ view }: { view: PortfolioView }) {
       <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
         <li>Cost is a weighted average. A purchase fee is part of the cost; a sale fee is taken from what you receive.</li>
         <li>Dividends, interest and account fees count in the total gain or loss. They never change the cost of a holding.</li>
+        <li>Return on your money is the one steady rate that turns your deposits and withdrawals into today&apos;s value. A yearly rate is shown only after a full year.</li>
         <li>A split changes the quantity and keeps the cost. A price from before the split is not used after it.</li>
         <li>A price you enter is used only to value a holding. Verified market prices are not connected.</li>
         {s.unavailable_metrics.map((m) => <li key={m.metric} title={m.reason}>{codeWords(m.metric)}: {reasonLabel(m.reason)}</li>)}
