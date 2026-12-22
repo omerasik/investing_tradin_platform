@@ -1,4 +1,4 @@
-"""Static guard: an INSERT in ``src/`` must name its columns.
+"""Static guard: an INSERT in ``src/`` or the demo seed must name its columns.
 
 A positional INSERT writes values into the wrong columns, or fails, as soon as a migration adds one. The files in
 ``KNOWN_POSITIONAL`` predate the rule. The numbers may only go down: lower one when its INSERTs are fixed, never
@@ -124,6 +124,10 @@ class SqlInsertColumnTests(unittest.TestCase):
             found[path.relative_to(SOURCE / "trade_platform").as_posix()] = len(positional_inserts(path.read_text(encoding="utf-8")))
         new = {name: count for name, count in found.items() if count > KNOWN_POSITIONAL.get(name, 0)}
         self.assertEqual({}, new, "name the columns of these INSERTs (file: positional INSERTs found)")
+
+    def test_the_demo_seed_names_its_columns(self) -> None:
+        seed = SOURCE.parent / "scripts" / "seed_demo_evidence.py"
+        self.assertEqual([], positional_inserts(seed.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":
