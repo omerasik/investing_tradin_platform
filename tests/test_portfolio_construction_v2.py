@@ -1,6 +1,7 @@
+import random
 import unittest
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -11,6 +12,7 @@ from trade_platform.portfolio_construction_v2 import (
     PortfolioConstructionPolicyV2,
     PortfolioConstructionV2Error,
     StrategySleeveInputV2,
+    _decimal,
     construct_multi_strategy_portfolio,
 )
 
@@ -208,6 +210,92 @@ class PortfolioConstructionV2Tests(unittest.TestCase):
             item.state for item in hidden_run.constraints if item.name == "aggregate_exposure_limits"
         )
         self.assertEqual(state, ConstraintState.BLOCKED)
+
+    def test_every_persisted_value_is_at_column_scale_and_keeps_its_limit_after_rounding(self) -> None:
+        """Seeded books whose weights never terminate: long, short, mixed, with pending and FX weights."""
+        generator = random.Random(20260816)
+        third = Decimal(1) / Decimal(3)
+        reviewed = reduced = 0
+        for case in range(120):
+            sleeves = tuple(
+                replace(
+                    sleeve(key, volatility=volatility),
+                    normalized_signal=generator.choice((-1, 1)) * third * generator.randint(1, 3),
+                    risk_budget=Decimal(generator.randint(1, 9)) / 7,
+                    capacity_weight=Decimal(generator.randint(1, 13)) / 13,
+                    delta_adjusted_multiplier=Decimal(generator.randint(5, 20)) / 11,
+                    pending_order_weight=Decimal(generator.randint(-3, 3)) / 97,
+                    fx_weight=Decimal(generator.randint(-3, 3)) / 89,
+                )
+                for key, volatility in (("breakout", "0.20"), ("trend", "0.30"))
+            )
+            limits = replace(
+                policy(),
+                equity=Decimal("1234567.890123456789"),
+                target_volatility=Decimal(generator.randint(2, 20)) / 100,
+                maximum_gross_leverage=Decimal(generator.randint(20, 120)) / 100,
+                maximum_net_leverage=Decimal(generator.randint(10, 60)) / 7 / 10,
+                maximum_sleeve_weight=Decimal(generator.randint(3, 6)) / 7,
+                group_weight_limits=(("asset_class:EQUITY", Decimal(generator.randint(10, 60)) / 70),),
+            )
+            result = construct_multi_strategy_portfolio(
+                limits, regime_run_id=REGIME_RUN_ID, regime_content_hash=REGIME_HASH, covariance=covariance(),
+                sleeves=sleeves, data_health_status="HEALTHY", data_health_assessment_ids=(HEALTH_ID,), constructed_at=NOW,
+            )
+            target, gate = result.target, result.risk_gate
+            values = [target.cash_weight, target.gross_weight, target.net_weight, target.portfolio_volatility, target.stressed_volatility, gate.gross_notional, gate.net_notional, gate.stress_loss]
+            for item in target.sleeves:
+                values += [item.target_weight, item.effective_notional, item.marginal_risk, item.component_risk]
+            values += [value for item in result.constraints for value in (item.observed, item.limit) if value is not None]
+            with self.subTest(case=case):
+                self.assertTrue(all(value == value.quantize(Decimal("1E-12")) for value in values))
+                self.assertEqual(Decimal(1), target.cash_weight + target.net_weight)
+                self.assertEqual(gate.gross_notional, sum(abs(item.effective_notional) for item in target.sleeves))
+                self.assertEqual(gate.net_notional, sum(item.effective_notional for item in target.sleeves))
+                self.assertTrue(all(abs(item.target_weight) <= limits.maximum_sleeve_weight for item in target.sleeves))
+                self.assertLessEqual(target.stressed_volatility, limits.target_volatility)
+                if "aggregate_constraints_not_satisfied" not in result.reasons:
+                    self.assertLessEqual(target.gross_weight, limits.maximum_gross_leverage)
+                    self.assertLessEqual(abs(target.net_weight), limits.maximum_net_leverage)
+                    self.assertLessEqual(abs(gate.net_notional), limits.maximum_net_leverage * limits.equity)
+                    self.assertLessEqual(abs(target.net_weight), limits.group_weight_limits[0][1])
+                    self.assertFalse([reason for reason in result.reasons if "exposure_limit" in reason])
+            reviewed += result.status is ConstructionStatus.REVIEW_REQUIRED
+            reduced += any("aggregate_constraint_reduction" in item.adjustment_reasons for item in target.sleeves)
+        self.assertGreater(reviewed, 20)
+        self.assertGreater(reduced, 20)
+
+    def test_evidence_with_unrounded_values_cannot_be_hashed(self) -> None:
+        result = run((sleeve("trend", volatility="0.30"), sleeve("breakout", volatility="0.20")))
+        excess = Decimal("0.0000000000001")
+        for name in ("gross_weight", "portfolio_volatility"):
+            with self.subTest(name=name), self.assertRaisesRegex(PortfolioConstructionV2Error, f"not_at_column_scale:{name}"):
+                replace(result.target, **{name: getattr(result.target, name) + excess})
+        with self.assertRaisesRegex(PortfolioConstructionV2Error, "cash_residual_mismatch"):
+            replace(result.target, cash_weight=result.target.cash_weight + Decimal("0.000000000001"))
+        with self.assertRaisesRegex(PortfolioConstructionV2Error, "not_at_column_scale:target_weight"):
+            replace(result.target.sleeves[0], target_weight=excess)
+        with self.assertRaisesRegex(PortfolioConstructionV2Error, "not_at_column_scale:stress_loss"):
+            replace(result.risk_gate, stress_loss=excess)
+        with self.assertRaisesRegex(PortfolioConstructionV2Error, "not_at_column_scale:observed"):
+            replace(result.constraints[-1], observed=excess)
+        with self.assertRaisesRegex(PortfolioConstructionV2Error, "exceeds_column_range:target_weight"):
+            replace(result.target.sleeves[0], target_weight=Decimal("1000000"))
+
+    def test_a_policy_value_that_its_column_cannot_hold_is_refused_not_rounded(self) -> None:
+        for name in ("equity", "target_volatility", "maximum_gross_leverage", "covariance_uncertainty", "correlation_stress"):
+            with self.subTest(name=name), self.assertRaisesRegex(PortfolioConstructionV2Error, f"not_at_column_scale:{name}"):
+                replace(policy(), **{name: Decimal("0.1234567890123")})
+
+    def test_hash_text_keeps_every_digit_of_a_thirty_digit_amount(self) -> None:
+        self.assertEqual("123456789012345678.123456789012", _decimal(Decimal("123456789012345678.123456789012")))
+        self.assertEqual(("100", "0", "0.1", "-2.5"), tuple(_decimal(Decimal(text)) for text in ("1E+2", "-0.00", "0.100", "-2.50")))
+
+    def test_hash_does_not_depend_on_the_time_zone_of_the_construction_time(self) -> None:
+        result = run((sleeve("trend", volatility="0.30"), sleeve("breakout", volatility="0.20")))
+        elsewhere = NOW.astimezone(timezone(timedelta(hours=3)))
+        self.assertEqual(result.target.content_hash, replace(result.target, created_at=elsewhere).content_hash)
+        self.assertEqual(result.content_hash, replace(result, constructed_at=elsewhere).content_hash)
 
 
 if __name__ == "__main__":
