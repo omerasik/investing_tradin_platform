@@ -1,7 +1,7 @@
 # Master Roadmap
 
 The one canonical plan for this product: where it stands, what is missing, the order of work and when a
-phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22.
+phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses updated at `d1bf1c2` the same day.
 
 - What is being worked on now: [`current-phase.yaml`](current-phase.yaml).
 - Requirement IDs (RQ-xxx), the previous delivery plan (phases 1A to 4) and all per-cycle evidence:
@@ -15,7 +15,7 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 122,000 lines of Python in 234 modules, 29 terminal pages and 70 migrations. The hosted terminal
+The code is about 122,000 lines of Python in 234 modules, 31 terminal pages and 70 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
 result from a real source is available in it.
 
@@ -36,7 +36,7 @@ Status describes the whole target module, not whether some code exists.
 | A Market data | PARTIALLY COMPLETE, sources BLOCKED | Provenance, sealing, PIT storage, two clocks, quality checks, Bybit path, adapters for Alpha Vantage and SEC | Admitted equity, FX and macro sources; corporate actions feed; incremental daily ingestion |
 | B Market intelligence | NOT STARTED (macro core and regime engine exist, fixtures only) | PIT macro store, regime engine | Overview, macro dashboard, calendars, breadth, sectors |
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
-| D Screener | PARTIALLY COMPLETE (PR #392 open) | Fundamentals filters, comparison, missing data never zero | Saved screens, price and technical filters, history, server-side watch list |
+| D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero | Saved screens, price and technical filters, history, server-side watch list |
 | E Portfolio | PARTIALLY COMPLETE | Ledger, cost basis, P/L, allocation, concentration | Dividends, splits, fees and interest as entries; FX; money- and time-weighted return; verified valuation; risk views |
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, trade explorer | Technical indicators (none exist), drawing, multi-chart, trade planner, journal, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
@@ -49,7 +49,7 @@ Status describes the whole target module, not whether some code exists.
 | N Opportunities | PARTIALLY COMPLETE | Review queue, card contract with thesis, invalidation, expiry | Card storage and page, real evidence, outcome tracking |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
 | P Alerts and automation | NOT STARTED for the user | Outbox, scheduler, inert rule plans | In-app inbox, price and freshness alerts, daily report |
-| Q UI and UX | PARTIALLY COMPLETE | Shell, command palette, themes, accessibility tests | Instrument search, fewer pages, saved workspaces |
+| Q UI and UX | PARTIALLY COMPLETE, redesign running (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | The pages inside the areas (UX-B to UX-E), saved workspaces |
 | R Infrastructure | PARTIALLY COMPLETE | CI (8 to 14 min), keyless deploy, supply-chain checks, restore drill | A release that matches `main`, scheduled backups, monitoring |
 
 **Production-ready today:** no user-facing module. The parts that meet that bar as engineering are the audit
@@ -69,10 +69,10 @@ trail, migrations, authentication, evidence identities, and the build and supply
 | :--- | :--- | :--- | :--- |
 | P0-1 | **Portfolio risk approved what it could not measure.** An exposure no stress scenario covered counted as zero loss, two exposures in one instrument kept only the last, and a missing beta, duration, factor or group passed its limit | Each case blocks with a named reason; explicit zero still passes | DONE (PR #393) |
 | P0-2a | **Event backtester was optimistic.** Three orders could take 30 % of an event under a 10 % cap, a buy limit at 100 filled at 110 after impact, and another instrument's quote could trigger a stop | Regression tests for each | DONE (PR #393) |
-| P0-2b | Same engine: silent defaults (10 % participation, zero cost and latency), random order IDs, unquantized prices, impact computed per order, so splitting an order lowers it | Assumptions required; identical input gives identical hashes; split and single orders cost the same | DONE in the P0 correctness PR |
-| P0-3 | Risk inputs with hidden defaults: 5 % VaR tail, numeric `RiskPolicy` defaults, `float` in the `/risk/portfolio` request. Portfolio construction hashes values before rounding to column scale and inserts without column lists | Policy states every value; stored value equals hashed value | DONE in the P0 correctness PR |
-| P0-4 | Paper path does not consult the kill switch, and drawdown is only seen at the next fill | Active switch refuses new risk; limits evaluated on each proven bar | DONE in the P0 correctness PR |
-| P0-5 | `investment_engine_v2` computes a 0 to 100 company quality score from weights with no recorded basis | Score removed; its four measured ratios stay | DONE in the P0 correctness PR; analyses stored before keep their own score and hash |
+| P0-2b | Same engine: silent defaults (10 % participation, zero cost and latency), random order IDs, unquantized prices, impact computed per order, so splitting an order lowers it | Assumptions required; identical input gives identical hashes; split and single orders cost the same | DONE (PR #395) |
+| P0-3 | Risk inputs with hidden defaults: 5 % VaR tail, numeric `RiskPolicy` defaults, `float` in the `/risk/portfolio` request. Portfolio construction hashes values before rounding to column scale and inserts without column lists | Policy states every value; stored value equals hashed value | DONE (PR #395) |
+| P0-4 | Paper path does not consult the kill switch, and drawdown is only seen at the next fill | Active switch refuses new risk; limits evaluated on each proven bar | DONE (PR #395) |
+| P0-5 | `investment_engine_v2` computes a 0 to 100 company quality score from weights with no recorded basis | Score removed; its four measured ratios stay | DONE (PR #395); analyses stored before keep their own score and hash |
 | P0-6 | Hosted release cannot start from `main`; portfolio writes are refused there | V1 release checklist in `docs/DEPLOYMENT_RUNBOOK.md` passes, including restore drill and smoke test | OPEN, owner steps |
 
 ### Found while fixing P0, still open
@@ -111,7 +111,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 
 | ID | Slice | Acceptance |
 | :--- | :--- | :--- |
-| P1-1 | Screener V1 (PR #392), then a navigation entry and server-side watch lists | Watch list survives a new browser |
+| P1-1 | Screener V1 (merged) with its navigation entry; server-side watch lists remain (one migration) | Watch list survives a new browser |
 | P1-2 | SEC filings for a bounded company list | Real filings reproduce by hash; amendment and late-filing tests on real responses |
 | P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | Hand-computed ledgers reconcile to the last decimal |
@@ -120,7 +120,24 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | Computed on the server; warm-up shown as unavailable; parity with an independent library |
 | P1-8 | Trade planner: position size, stop, target, reward to risk, cost | Pure calculation, no order object, every input supplied by the user |
 | P1-9 | In-app alerts and a daily summary: price, data age, failed jobs | Each alert names its evidence; no duplicates after restart |
-| P1-10 | Fewer pages and instrument search | Any instrument in two actions; pages without real data leave the main navigation |
+| P1-10 | Fewer pages and instrument search. Search and the new areas are in UX-A; merging pages continues in UX-B to UX-E | Any instrument in two actions; pages without real data leave the main navigation |
+
+#### Redesign of the user interface (owner-directed 2026-12-22)
+
+Runs inside P1. It replaces the earlier UX-1 to UX-4 split. Each row is one PR that leaves every page usable.
+
+| ID | Slice | Contains | Status |
+| :--- | :--- | :--- | :--- |
+| UX-A | Foundation and structure | Tokens for both themes, type, shared components, sidebar with nine areas, tabs, palette with instrument search, Home, Learn, Settings, Sign in, System status | In review |
+| UX-B | Research pages | Chart (indicators arrive with P1-7, PR #396), screener, instrument and fundamentals pages, news, theses | Next |
+| UX-C | Portfolio pages | My portfolios, watch list, trade planner (built in PR #396, restyled here) | After UX-B |
+| UX-D | Strategy pages | Strategy lab, backtests, signals, paper, risk; duplicate study pages merged | After UX-C |
+| UX-E | Data and system pages | Data, operations and audit; the remaining `legacy` style layer deleted | After UX-D |
+
+Rules for every slice: a reader without finance training can tell what the page answers; internal codes and
+hashes stay available but are not the first thing shown; meaning never depends on colour alone; a value the
+platform does not have is shown as missing. Accepted when the browser suites pass and a sweep of the changed
+pages finds no WCAG A or AA violation in either theme and no sideways page scroll at 390, 768 and 1280 pixels.
 
 **Gate P1:** for ten consecutive trading days the owner can review holdings, screen companies, read a company
 page and check a chart on real data, with no manual database step, and a restore drill passes.
@@ -155,9 +172,9 @@ and number checks, high availability. Starts only with a measured bottleneck and
 ```text
 P0-1, P0-2a ─► P0-2b ─► P0-3 ─► P0-4 ───────────────► P3 paper observation
                  └────────────► P3 campaign (D4) ───────┘
-PR #392 ─► P0-6 hosted release ─► P1-4 ─► P1-6 ─► P2 portfolio risk
+P0-6 hosted release ─► P1-4 ─► P1-6 ─► P2 portfolio risk
 D1, D2 ─► P1-2, P1-3 ─► P1-5 (time-weighted) ─► P2 valuation, opportunities
-P1-7, P1-8, P1-10: independent
+P1-7, P1-8 (PR #396) and UX-A ─► UX-B ─► UX-C ─► UX-D ─► UX-E
 ```
 
 | Can run in parallel | Must be sequential |

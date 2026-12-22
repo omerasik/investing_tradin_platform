@@ -52,7 +52,7 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
 
     // No live/broker controls anywhere on this page.
     await expect(page.getByRole("button", { name: /submit order|cancel.*broker|switch to live|execute live|buy live|sell live/i })).toHaveCount(0);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);
@@ -97,7 +97,7 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
 
     // No mutation controls (acknowledge/resolve/override) anywhere on this page.
     await expect(page.getByRole("button", { name: /acknowledge|resolve|override|bypass/i })).toHaveCount(0);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);
@@ -135,7 +135,7 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     // No secret text or mutation controls anywhere on this page.
     await expect(page.getByText(/authorization|bearer |api_key|password|dsn/i)).toHaveCount(0);
     await expect(page.getByRole("button", { name: /delete|edit|mutate|acknowledge|resolve/i })).toHaveCount(0);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);

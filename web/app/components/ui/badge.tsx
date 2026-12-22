@@ -3,12 +3,12 @@ import { cn } from "../../lib/cn";
 import { statusMeaning, type Tone } from "../../lib/status-language";
 
 export const TONE_CLASS: Record<Tone, string> = {
-  positive: "bg-positive-soft text-positive-fg border-positive/30",
-  negative: "bg-negative-soft text-negative-fg border-negative/35",
-  warning: "bg-warning-soft text-warning-fg border-warning/35",
-  blocked: "bg-blocked-soft text-blocked-fg border-blocked/35",
-  neutral: "bg-neutral-soft text-neutral-fg border-line",
-  accent: "bg-accent-soft text-accent-fg border-accent/35",
+  positive: "bg-positive-soft text-positive-fg",
+  negative: "bg-negative-soft text-negative-fg",
+  warning: "bg-warning-soft text-warning-fg",
+  blocked: "bg-blocked-soft text-blocked-fg",
+  neutral: "bg-neutral-soft text-neutral-fg",
+  accent: "bg-accent-soft text-accent-fg",
 };
 
 const DOT_CLASS: Record<Tone, string> = {
@@ -22,8 +22,8 @@ export function Badge({ tone = "neutral", children, className, dot = false, mono
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-sm border px-1.5 py-px text-2xs font-semibold leading-4 tracking-wide",
-        mono && "font-mono font-medium tracking-normal",
+        "inline-flex max-w-full items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium leading-4",
+        mono && "font-mono",
         TONE_CLASS[tone], className,
       )}
       {...rest}
@@ -35,16 +35,19 @@ export function Badge({ tone = "neutral", children, className, dot = false, mono
 }
 
 /**
- * A canonical state shown in reader language with the exact code kept beside it
- * (``data-state`` and the visible code), e.g. "Awaiting authorization  EXTERNAL_BLOCKED".
+ * A canonical state in reader language: a coloured dot and its words. The exact code stays in
+ * ``data-state`` and the tooltip, and is printed beside the words when ``showCode`` is set.
  */
-export function StatusPill({ status, label, showCode = true, className, wrap = false }:
+export function StatusPill({ status, label, showCode = false, className, wrap = false }:
   { status: string | null | undefined; label?: string; showCode?: boolean; className?: string; wrap?: boolean }) {
   const meaning = statusMeaning(status);
   const text = label ?? meaning.label;
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-2", className)} data-state={meaning.code}>
-      <Badge tone={meaning.tone} dot wrap={wrap}>{text}</Badge>
+    <span className={cn("inline-flex min-w-0 items-center gap-2 text-sm", className)} data-state={meaning.code} title={meaning.code}>
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <span aria-hidden="true" className={cn("size-[7px] shrink-0 rounded-full", DOT_CLASS[meaning.tone])} />
+        <span className={wrap ? "break-words" : "truncate"}>{text}</span>
+      </span>
       {showCode && text.toUpperCase() !== meaning.code ? (
         <code className={cn(wrap ? "break-all" : "truncate", "text-2xs text-fg-subtle")}>{meaning.code}</code>
       ) : null}

@@ -22,14 +22,14 @@ export function Panel({
   return (
     <Tag className={cn("ui min-w-0 rounded-lg border border-line bg-surface", className)} {...rest}>
       {title || actions ? (
-        <header className="ui flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line-subtle px-4 py-2">
+        <header className="ui flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line-subtle px-4 py-2">
           <div className="min-w-0">
             {title ? (
-              <Heading id={titleId} className="ui m-0 flex items-center gap-2 text-sm font-semibold tracking-normal normal-case text-fg">
+              <Heading id={titleId} className="ui m-0 flex items-center gap-2 text-base font-semibold text-fg">
                 {title}
               </Heading>
             ) : null}
-            {description ? <p className="ui m-0 mt-0.5 text-xs text-fg-subtle normal-case tracking-normal">{description}</p> : null}
+            {description ? <p className="ui m-0 mt-0.5 max-w-[80ch] text-xs text-fg-subtle">{description}</p> : null}
           </div>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
@@ -44,9 +44,9 @@ export function Metric({ label, value, hint, className, valueClassName }:
   { label: React.ReactNode; value: React.ReactNode; hint?: React.ReactNode; className?: string; valueClassName?: string }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <div className="text-2xs font-medium uppercase tracking-wider text-fg-subtle">{label}</div>
-      <div className={cn("num mt-0.5 truncate text-sm font-semibold text-fg", valueClassName)}>{value}</div>
-      {hint ? <div className="mt-0.5 text-2xs text-fg-subtle">{hint}</div> : null}
+      <div className="text-xs text-fg-subtle">{label}</div>
+      <div className={cn("num mt-0.5 truncate text-base font-medium text-fg", valueClassName)}>{value}</div>
+      {hint ? <div className="mt-0.5 text-xs text-fg-subtle">{hint}</div> : null}
     </div>
   );
 }
@@ -56,13 +56,10 @@ export function StateNotice({ title, children, tone = "neutral", icon, className
   { title: React.ReactNode; children?: React.ReactNode; tone?: "neutral" | "warning" | "negative" | "blocked";
     icon?: React.ReactNode; className?: string; role?: string }) {
   const toneClass = {
-    neutral: "border-line bg-surface-inset",
-    warning: "border-warning/35 bg-warning-soft",
-    negative: "border-negative/35 bg-negative-soft",
-    blocked: "border-blocked/35 bg-blocked-soft",
+    neutral: "bg-surface-2", warning: "bg-warning-soft", negative: "bg-negative-soft", blocked: "bg-blocked-soft",
   }[tone];
   return (
-    <div role={role} className={cn("flex gap-3 rounded-md border px-3 py-2.5 text-xs", toneClass, className)}>
+    <div role={role} className={cn("flex gap-3 rounded-md px-3.5 py-3 text-sm", toneClass, className)}>
       {icon ? <div className="mt-0.5 shrink-0 text-fg-muted [&_svg]:size-4">{icon}</div> : null}
       <div className="min-w-0">
         <div className="font-semibold text-fg">{title}</div>
@@ -77,18 +74,18 @@ export function TechnicalDetails({ summary = "Technical details", children, clas
   { summary?: React.ReactNode; children: React.ReactNode; className?: string; open?: boolean }) {
   return (
     <details className={cn("disclosure group rounded-md border border-line-subtle bg-surface-inset", className)} open={open}>
-      <summary className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-fg-muted hover:text-fg">
+      <summary className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-fg-muted hover:text-fg">
         <svg className="chev size-3.5" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {summary}
       </summary>
-      <div className="border-t border-line-subtle px-3 py-2.5 text-xs text-fg-muted">{children}</div>
+      <div className="border-t border-line-subtle px-3 py-2.5 text-sm text-fg-muted">{children}</div>
     </details>
   );
 }
 
 export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <kbd className={cn("inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-line bg-surface-2 px-1 font-sans text-2xs font-medium text-fg-subtle", className)}>
+    <kbd className={cn("inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-line bg-surface-2 px-1.5 font-sans text-2xs text-fg-muted", className)}>
       {children}
     </kbd>
   );

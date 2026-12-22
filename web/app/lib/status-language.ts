@@ -23,7 +23,9 @@ const MEANINGS: Record<string, StatusMeaning> = {
   APPROVED: { label: "Approved", tone: "positive", kind: "ok" },
   RECONCILED: { label: "Reconciled", tone: "positive", kind: "ok" },
   VALIDATED: { label: "Validated", tone: "positive", kind: "ok" },
-  POSTGRES_CONFIGURED: { label: "Database connected", tone: "positive", kind: "ok" },
+  // The API reports configuration here, not a connectivity probe, so the label must not claim a connection.
+  POSTGRES_CONFIGURED: { label: "PostgreSQL configured", tone: "positive", kind: "ok" },
+  ACTIVE: { label: "Active", tone: "positive", kind: "ok" },
   CURRENT: { label: "Current", tone: "positive", kind: "ok" },
 
   UNAVAILABLE: { label: "Not available", tone: "neutral", kind: "unavailable" },
@@ -45,6 +47,7 @@ const MEANINGS: Record<string, StatusMeaning> = {
   STALE: { label: "Stale", tone: "warning", kind: "stale" },
   OVERDUE: { label: "Overdue", tone: "warning", kind: "stale" },
   DUE: { label: "Due", tone: "warning", kind: "attention" },
+  REVIEW_REQUIRED: { label: "Needs review", tone: "warning", kind: "attention" },
   WARN: { label: "Warning", tone: "warning", kind: "attention" },
   SUSPECT: { label: "Suspect", tone: "warning", kind: "attention" },
   DEGRADE_CONFIDENCE: { label: "Reduced confidence", tone: "warning", kind: "attention" },

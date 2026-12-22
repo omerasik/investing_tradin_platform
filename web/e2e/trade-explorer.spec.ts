@@ -217,7 +217,7 @@ test("no action control exists and live trading stays disabled", async ({ page }
   await signIn(page);
   await page.goto(`${BASE}/2`);
   await expect(page.getByRole("main").getByRole("button", { name: /execute|trade now|buy|sell|place order|approve/i })).toHaveCount(0);
-  await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+  await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 });
 
 for (const theme of ["dark", "light"] as const) {
@@ -311,14 +311,14 @@ test("the equity legend and summary use readable units with exact values on hove
 test("pages have descriptive titles, unique landmarks and adequate target sizes (WCAG 2.2 AA)", async ({ page }) => {
   await signIn(page);
   await page.goto(BASE);
-  await expect(page).toHaveTitle("Trade Explorer · Trade Investing Panel");
+  await expect(page).toHaveTitle("Trade Explorer · Assay");
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   expect(axe.violations.filter((v) => ["landmark-unique", "target-size"].includes(v.id))).toEqual([]);
   const short = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ledger-section"] th a, .xv-details summary')]
     .map((e) => e.getBoundingClientRect().height).filter((h) => h < 24));
   expect(short).toEqual([]);
   await page.goto(`${BASE}/3`);
-  await expect(page).toHaveTitle("Trade #3 · Trade Investing Panel");
+  await expect(page).toHaveTitle("Trade #3 · Assay");
 });
 
 for (const theme of ["dark", "light"] as const) {

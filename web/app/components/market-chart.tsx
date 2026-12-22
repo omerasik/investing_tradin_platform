@@ -5,6 +5,7 @@ import type { CandlestickData, HistogramData, IChartApi, SeriesMarker, Time, UTC
 import { Maximize2, Minimize2, MoveRight, Scan, ZoomIn, ZoomOut } from "lucide-react";
 import { decimalText } from "../lib/decimal-text";
 import { cn } from "../lib/cn";
+import { onThemeChange, themeColor, themeFont, withAlpha } from "../lib/theme-colors";
 
 /** One drawn candle. Every value a reader sees is this exact decimal text; floats only place pixels. */
 export type MarketChartPoint = {
@@ -44,27 +45,15 @@ function utcLabel(time: number, withSeconds = false): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, withSeconds ? 19 : 16)} UTC`;
 }
 
-function token(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
-
-function withAlpha(hex: string, alpha: number): string {
-  const match = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!match) return hex;
-  const value = parseInt(match[1], 16);
-  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
-}
-
 function palette() {
   return {
-    up: token("--positive", "#22c55e"),
-    down: token("--negative", "#ef4444"),
-    partial: token("--warning", "#f59e0b"),
-    text: token("--fg-subtle", "#8394a8"),
-    grid: token("--line-subtle", "#1c2733"),
-    border: token("--line", "#263342"),
-    crosshair: token("--fg-subtle", "#8394a8"),
+    up: themeColor("--up", "#3fb984"),
+    down: themeColor("--down", "#ef6a70"),
+    partial: themeColor("--warning", "#f59e0b"),
+    text: themeColor("--fg-subtle", "#8394a8"),
+    grid: themeColor("--line-subtle", "#1c2733"),
+    border: themeColor("--line", "#263342"),
+    crosshair: themeColor("--fg-subtle", "#8394a8"),
   };
 }
 
@@ -107,7 +96,7 @@ export function MarketChart({
       const chart = createChart(element, {
         autoSize: true,
         layout: {
-          background: { color: "transparent" }, textColor: colors.text, fontFamily: token("--font-sans", "sans-serif"), fontSize: 11,
+          background: { color: "transparent" }, textColor: colors.text, fontFamily: themeFont(), fontSize: 11,
           // The built-in logo injects a <style> element (refused by the CSP) and puts this page's
           // URL in its outbound link; the figure carries a static attribution instead.
           attributionLogo: false,
@@ -186,10 +175,10 @@ export function MarketChart({
         });
         series.applyOptions({ upColor: next.up, downColor: next.down, wickUpColor: next.up, wickDownColor: next.down });
       }
-      window.addEventListener("tip:theme", retheme);
+      const stopTheme = onThemeChange(retheme);
       setReady(true);
       cleanup = () => {
-        window.removeEventListener("tip:theme", retheme);
+        stopTheme();
         chartRef.current = null;
         chart.remove();
       };

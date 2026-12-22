@@ -71,6 +71,27 @@ export function formatPercent(fraction: string | null | undefined, places = 2): 
   return `${sign}${render(scaled, places, places)}%`;
 }
 
+/**
+ * The change from ``previous`` to ``current`` as a fraction of ``previous``, exact to ten decimals
+ * (half to even): "100" -> "101.5" is "0.0150000000". Null when either value is missing or the
+ * starting value is not positive, because no percentage change is defined there.
+ */
+export function changeFraction(previous: string | null | undefined, current: string | null | undefined): string | null {
+  const from = parse(previous);
+  const to = parse(current);
+  if (!from || !to || from.negative || from.digits === 0n) return null;
+  const scale = Math.max(from.scale, to.scale);
+  const start = from.digits * 10n ** BigInt(scale - from.scale);
+  const end = (to.negative ? -to.digits : to.digits) * 10n ** BigInt(scale - to.scale);
+  const difference = end - start;
+  const magnitude = (difference < 0n ? -difference : difference) * 10n ** 10n;
+  const quotient = magnitude / start;
+  const twice = (magnitude % start) * 2n;
+  const rounded = twice > start || (twice === start && quotient % 2n === 1n) ? quotient + 1n : quotient;
+  const text = rounded.toString().padStart(11, "0");
+  return `${difference < 0n && rounded !== 0n ? "-" : ""}${text.slice(0, -10)}.${text.slice(-10)}`;
+}
+
 /** A dimensionless ratio (Sharpe, Sortino) to two decimals, signed with a real minus: "1.2345" -> "1.23". */
 export function formatRatio(text: string | null | undefined, places = 2): string | null {
   const parsed = parse(text);

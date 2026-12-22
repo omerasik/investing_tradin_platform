@@ -19,7 +19,7 @@ export function ResearchWorkflowNav({ current, hrefs = {}, notes = {} }: { curre
               <span className="flex items-center gap-2">
                 <span aria-hidden="true" className={cn(
                   "flex size-5 shrink-0 items-center justify-center rounded-full border text-2xs font-semibold",
-                  active ? "border-accent bg-accent text-white" : index < currentIndex ? "border-accent/50 text-accent-fg" : "border-line-strong text-fg-subtle",
+                  active ? "border-accent-solid bg-accent-solid text-white" : index < currentIndex ? "border-accent/50 text-accent-fg" : "border-line-strong text-fg-subtle",
                 )}>{index + 1}</span>
                 <span className="research-workflow-label truncate text-xs font-semibold">{index + 1}. {step.label}</span>
               </span>
@@ -37,7 +37,8 @@ export function ResearchWorkflowNav({ current, hrefs = {}, notes = {} }: { curre
                   {label}
                 </Link>
               ) : (
-                <span aria-disabled="true" className="block h-full px-3 py-2 text-fg-subtle opacity-70">{label}</span>
+                <span aria-disabled="true" aria-current={active ? "page" : undefined}
+                  className={cn("block h-full px-3 py-2", active ? "bg-accent-soft text-fg" : "text-fg-subtle")}>{label}</span>
               )}
             </li>
           );

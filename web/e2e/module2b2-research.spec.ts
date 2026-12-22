@@ -39,7 +39,7 @@ test.describe("Module 2B-2 Professional Research, Backtest, Scorecard & Signal W
     await expect(page.getByText("NO EXECUTION AUTHORITY", { exact: false }).first()).toBeVisible();
 
     await expect(page.getByRole("button", { name: /execute|trade|buy|sell|order/i })).toHaveCount(0);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);
@@ -166,7 +166,7 @@ test.describe("Module 2B-2 Professional Research, Backtest, Scorecard & Signal W
     await expect(page.getByText("REAL_DATA_RESEARCH_EVIDENCE")).toHaveCount(0);
 
     await expect(page.getByRole("button", { name: /execute|trade|buy|sell|order/i })).toHaveCount(0);
-    await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+    await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);

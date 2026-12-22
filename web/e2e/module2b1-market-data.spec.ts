@@ -187,12 +187,12 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
     await expect(workflow.getByRole("link", { name: /Research Terminal/ })).toHaveAttribute("aria-current", "page");
     await expect(workflow.getByRole("link", { name: /Market Chart/ })).toHaveAttribute("href", "/chart");
     await expect(workflow.getByRole("link", { name: /Strategy Lab/ })).toHaveAttribute("href", "/strategy-lab");
-    // UX-1: the chart is the Markets workspace; Strategy Lab is a tab of the Research workspace.
-    const workspaces = page.getByRole("navigation", { name: "Workspaces" });
-    await expect(workspaces.getByRole("link", { name: "Markets", exact: true })).toHaveAttribute("href", "/chart");
-    await expect(workspaces.getByRole("link", { name: "Research", exact: true })).toHaveAttribute("aria-current", "page");
-    const researchTabs = page.getByRole("navigation", { name: "Research pages" });
-    await expect(researchTabs.getByRole("link", { name: "Strategy Lab", exact: true })).toHaveAttribute("href", "/strategy-lab");
+    // The sidebar reaches the chart and the strategy lab; candidate review is one of the lab's pages.
+    const main = page.getByRole("navigation", { name: "Main" });
+    await expect(main.getByRole("link", { name: "Charts", exact: true })).toHaveAttribute("href", "/chart");
+    await expect(main.getByRole("link", { name: "Strategy lab", exact: true })).toHaveAttribute("aria-current", /^(page|true)$/);
+    const labTabs = page.getByRole("navigation", { name: "Strategy lab pages" });
+    await expect(labTabs.getByRole("link", { name: "Studies", exact: true })).toHaveAttribute("href", "/strategy-lab");
     await expect(page.getByRole("article", { name: "Market Scan", exact: true }).getByRole("link", { name: "Market Chart" })).toHaveAttribute("href", "/chart");
     const steps = [
       ["Command Center", "command-center"],

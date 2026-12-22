@@ -239,7 +239,7 @@ export default async function ChartPage({
               <div className="absolute right-0 z-20 mt-1 w-[min(420px,calc(100vw-32px))] rounded-lg border border-line bg-surface p-1.5 shadow-pop">
                 {groups.filter((group) => group.items.length).map((group) => (
                   <div key={group.key} className="mb-1">
-                    <div className="px-2 pb-0.5 pt-1.5 text-2xs font-semibold uppercase tracking-wider text-fg-subtle">{group.title}</div>
+                    <div className="px-2 pb-0.5 pt-1.5 text-2xs font-semibold text-fg-subtle">{group.title}</div>
                     <ul className="m-0 list-none p-0">
                       {group.items.map((item) => (
                         <li key={item.manifest_hash}>
@@ -426,7 +426,7 @@ export default async function ChartPage({
                   data-dataset-version-id={selected.dataset_version_id}
                   data-dataset-version={selectedDataset?.version ?? ""}
                 >
-                  <span className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-fg-subtle">Evidence class</span>
+                  <span className="mb-1 block text-2xs font-semibold text-fg-subtle">Evidence class</span>
                   <span className={EVIDENCE_CLASS_BADGE[selectedClass]}>{EVIDENCE_CLASS_LABEL[selectedClass]}</span>
                   {selectedDataset ? null : " (no sealed dataset record matched this series)"}
                   <span className="mt-1.5 block text-fg-muted">Coverage limited to {selected.window ? `${selected.window.first_utc_day}..${selected.window.last_utc_day}` : "the catalogued frame"}; nothing outside it is shown.</span>
@@ -446,7 +446,7 @@ export default async function ChartPage({
                 </div>
 
                 <div>
-                  <span className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-fg-subtle">What these bars can support</span>
+                  <span className="mb-1 block text-2xs font-semibold text-fg-subtle">What these bars can support</span>
                   <code className="text-2xs text-fg">CLAIM CEILING: {selected.tier_ceiling}</code>
                   <p className="ui m-0 mt-1 text-fg-muted">{replay && selected.window && selected.tier_ceiling === "NO_TIMING_AUTHORITY"
                     ? "Publication lag is unknown. These event-time bars cannot establish when a decision could have used the data."
@@ -454,7 +454,7 @@ export default async function ChartPage({
                 </div>
 
                 <ul className="context-links ui m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Related research">
-                  <li><span className="block text-2xs font-semibold uppercase tracking-wider text-fg-subtle">Data</span><strong className="font-medium text-fg" data-frame-source={selected.frame_kind}>{frameSource(selected, selectedSynthetic)}</strong></li>
+                  <li><span className="block text-2xs font-semibold text-fg-subtle">Data</span><strong className="font-medium text-fg" data-frame-source={selected.frame_kind}>{frameSource(selected, selectedSynthetic)}</strong></li>
                   {selected.window && selected.instrument ? (
                     <li>
                       <Link href={strategyLabHref(selection.paperStudy, selection.paperTrial, selection)}>

@@ -34,7 +34,7 @@ const button = "ui min-h-8 py-1 rounded-md border border-line bg-accent-solid px
 const ghost = "ui min-h-8 py-1 rounded-md border border-line bg-surface px-3 text-sm text-fg";
 
 function Label({ text, children }: { text: string; children: React.ReactNode }) {
-  return <label className="block text-2xs font-medium uppercase tracking-wider text-fg-subtle">{text}<div className="mt-1 normal-case tracking-normal">{children}</div></label>;
+  return <label className="block text-2xs font-medium text-fg-subtle">{text}<div className="mt-1 normal-case tracking-normal">{children}</div></label>;
 }
 
 function CreatePortfolio({ onDone }: { onDone: (id: string) => void }) {

@@ -91,14 +91,14 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: P0-CORRECTNESS
+  id: P1-UX-REDESIGN
   goal: >-
-    MASTER_ROADMAP.md section 3. P0-1 to P0-5 are done once the P0 correctness PR merges (owner
-    approval of its exact head). Next: P1-7 chart indicators and P1-8 trade planner, which need no
-    owner decision.
+    MASTER_ROADMAP.md section 4, "Redesign of the user interface". UX-A (design foundation, navigation,
+    Home, Learn, Settings, System status) is in review. Next is UX-B, the research pages.
   scope: >-
-    New modules and components for P1-7 and P1-8 and their tests. P0-6 waits for owner decision D3.
-  in_flight_elsewhere: "PR #392 (screener V1)."
+    web/ only. P0-1 to P0-5 are merged (PR #393, PR #395).
+    P0-6 waits for owner decision D3.
+  in_flight_elsewhere: "PR #396 (P1-7 chart indicators, P1-8 trade planner)."
 
 # Roadmap P3 input. Blocked on owner decision D4.
 research_campaign_task:
@@ -127,11 +127,10 @@ hosted_terminal: >-
   fixture and the real T1 series with its claim ceiling.
 
 frontend_track: >-
-  UX-1 design foundation and primary experience (owner-directed 2026-12-14; web/ only: design tokens,
-  theme, app shell and navigation, command palette, login, Command Center, Market Chart, Research
-  Terminal; no backend, schema, data or deploy change). One PR, stops at owner review; UX-2
-  research/market pages, UX-3 investing/portfolio/risk/paper, UX-4 data/operations/final consistency
-  follow only after owner acceptance.
+  Owner-directed redesign of 2026-12-22, full design freedom; it replaces the UX-1 to UX-4 split of
+  2026-12-14 and its stop at owner review. Slices UX-A to UX-E, order and acceptance are in MASTER_ROADMAP.md
+  section 4. Ordinary web changes merge on green CI with a recorded self-review; authentication, security
+  headers and CI stay owner-approved.
 
 blockers:
   data_source: see research_campaign_task.blocked.
