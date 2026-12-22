@@ -168,6 +168,12 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         self.assertEqual(withdrawn.content_hash, scored["content_hash"])
         self.assertEqual(store.publish_policy(policy), policy.policy_version_id)
         self.assertEqual(store.publish_rebalance_candidate(candidate), candidate.candidate_id)
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "retired_policy_schema_accepts_no_new_policy"):
+            store.publish_policy(replace(policy, version="1.0.1", policy_schema_version="investment-policy-v2"))
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "retired_rebalance_schema_accepts_no_new_candidate"):
+            store.publish_rebalance_candidate(
+                replace(candidate, candidate_schema_version="investment-rebalance-v2")
+            )
         with self.assertRaisesRegex(
             InvestmentEngineV2Error, "investment_policy_requires_investment_account"
         ):

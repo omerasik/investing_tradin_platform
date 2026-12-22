@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
 from enum import StrEnum
 from typing import Protocol
@@ -102,6 +102,13 @@ THESIS_SCHEMA_VERSION = "investment-thesis-v3"
 # verify and re-analyse stored theses; ``publish_thesis`` accepts no new one.
 RETIRED_THESIS_SCHEMA_VERSION = "investment-thesis-v2"
 
+# The retired policy and candidate schemas hashed values as they were written. They have
+# no column of their own, so whoever rebuilds a stored record has to name its schema.
+POLICY_SCHEMA_VERSION = "investment-policy-v3"
+RETIRED_POLICY_SCHEMA_VERSION = "investment-policy-v2"
+CANDIDATE_SCHEMA_VERSION = "investment-rebalance-v3"
+RETIRED_CANDIDATE_SCHEMA_VERSION = "investment-rebalance-v2"
+
 
 def _aware(value: datetime, name: str) -> None:
     if value.tzinfo is None or value.utcoffset() is None:
@@ -114,6 +121,11 @@ def _canonical(payload: object) -> str:
 
 def _digest(payload: object) -> str:
     return hashlib.sha256(_canonical(payload).encode()).hexdigest()
+
+
+def _instant(value: datetime, *, retired: bool = False) -> str:
+    """One text per instant. Retired schemas hashed the offset the caller happened to use."""
+    return str(value if retired else value.astimezone(UTC))
 
 
 def _decimal(value: Decimal) -> str:
@@ -261,8 +273,8 @@ class InvestmentThesisVersionV2:
                 "version": self.version,
                 "parent_thesis_id": self.parent_thesis_id,
                 "status": self.status.value,
-                "created_at": self.created_at,
-                "knowledge_cutoff": self.knowledge_cutoff,
+                "created_at": _instant(self.created_at, retired=self.retired_schema),
+                "knowledge_cutoff": _instant(self.knowledge_cutoff, retired=self.retired_schema),
                 "schema": self.thesis_schema_version,
                 "contract": self.contract(),
             }
@@ -453,7 +465,7 @@ class InvestmentAnalysisPackageV2:
             "pit_instrument_id": self.pit_instrument_id,
             "thesis_id": str(self.thesis_id),
             "thesis_content_hash": self.thesis_content_hash,
-            "as_of": self.as_of,
+            "as_of": _instant(self.as_of),
             "quality_id": str(self.quality.evidence_id),
             "quality_hash": self.quality.content_hash,
             "valuation_id": str(self.valuation.evidence_id),
@@ -896,16 +908,24 @@ class InvestmentPortfolioPolicyV2:
     approved_at: datetime
     limitations: tuple[str, ...] = FIXTURE_LIMITATIONS
     capital_domain: str = "LONG_TERM_INVESTMENT"
+    policy_schema_version: str = POLICY_SCHEMA_VERSION
     policy_version_id: UUID = field(init=False)
     content_hash: str = field(init=False)
 
+    @property
+    def retired_schema(self) -> bool:
+        return self.policy_schema_version == RETIRED_POLICY_SCHEMA_VERSION
+
     def __post_init__(self) -> None:
         _aware(self.approved_at, "policy_approved_at")
-        for name in (
-            "maximum_investment_value", "maximum_single_weight",
-            "minimum_cash_weight", "maximum_rebalance_turnover",
-        ):
-            object.__setattr__(self, name, _numeric_12(getattr(self, name)))
+        if self.policy_schema_version not in {POLICY_SCHEMA_VERSION, RETIRED_POLICY_SCHEMA_VERSION}:
+            raise InvestmentEngineV2Error("unknown_policy_schema")
+        if not self.retired_schema:
+            for name in (
+                "maximum_investment_value", "maximum_single_weight",
+                "minimum_cash_weight", "maximum_rebalance_turnover",
+            ):
+                object.__setattr__(self, name, _numeric_12(getattr(self, name)))
         if (
             not all(value.strip() for value in (self.version, self.account_id, self.approved_by))
             or len(self.base_currency) != 3
@@ -923,14 +943,15 @@ class InvestmentPortfolioPolicyV2:
         object.__setattr__(self, "policy_version_id", uuid5(NAMESPACE_URL, f"investment-policy:{content_hash}"))
 
     def payload(self) -> dict[str, object]:
-        return {
+        schema = {} if self.retired_schema else {"schema_version": self.policy_schema_version}
+        return schema | {
             "policy_id": str(self.policy_id), "version": self.version,
             "account_id": self.account_id, "base_currency": self.base_currency,
             "maximum_investment_value": _decimal(self.maximum_investment_value),
             "maximum_single_weight": _decimal(self.maximum_single_weight),
             "minimum_cash_weight": _decimal(self.minimum_cash_weight),
             "maximum_rebalance_turnover": _decimal(self.maximum_rebalance_turnover),
-            "approved_by": self.approved_by, "approved_at": self.approved_at,
+            "approved_by": self.approved_by, "approved_at": _instant(self.approved_at, retired=self.retired_schema),
             "limitations": self.limitations, "capital_domain": self.capital_domain,
         }
 
@@ -949,12 +970,20 @@ class RebalanceCandidateV2:
     reasons: tuple[str, ...]
     limitations: tuple[str, ...] = FIXTURE_LIMITATIONS
     execution_authority: bool = False
+    candidate_schema_version: str = CANDIDATE_SCHEMA_VERSION
     candidate_id: UUID = field(init=False)
     content_hash: str = field(init=False)
 
+    @property
+    def retired_schema(self) -> bool:
+        return self.candidate_schema_version == RETIRED_CANDIDATE_SCHEMA_VERSION
+
     def __post_init__(self) -> None:
         _aware(self.as_of, "rebalance_as_of")
-        object.__setattr__(self, "turnover", _numeric_12(self.turnover))
+        if self.candidate_schema_version not in {CANDIDATE_SCHEMA_VERSION, RETIRED_CANDIDATE_SCHEMA_VERSION}:
+            raise InvestmentEngineV2Error("unknown_rebalance_schema")
+        if not self.retired_schema:
+            object.__setattr__(self, "turnover", _numeric_12(self.turnover))
         if (
             not self.account_id.strip()
             or len(self.holdings_snapshot_hash) != 64
@@ -970,9 +999,10 @@ class RebalanceCandidateV2:
         object.__setattr__(self, "candidate_id", uuid5(NAMESPACE_URL, f"investment-rebalance:{content_hash}"))
 
     def payload(self) -> dict[str, object]:
-        return {
+        schema = {} if self.retired_schema else {"schema_version": self.candidate_schema_version}
+        return schema | {
             "policy_version_id": str(self.policy_version_id), "account_id": self.account_id,
-            "as_of": self.as_of, "holdings_snapshot_hash": self.holdings_snapshot_hash,
+            "as_of": _instant(self.as_of, retired=self.retired_schema), "holdings_snapshot_hash": self.holdings_snapshot_hash,
             "analysis_evidence_ids": tuple(str(value) for value in self.analysis_evidence_ids),
             "current_weights": tuple((name, _decimal(value)) for name, value in self.current_weights),
             "candidate_weights": tuple((name, _decimal(value)) for name, value in self.candidate_weights),
@@ -1186,6 +1216,8 @@ class PostgresInvestmentEngineV2Store:
                      _canonical(policy.limitations), policy.content_hash),
                 )
                 inserted = cursor.fetchone()
+                if inserted is not None and policy.retired_schema:
+                    raise InvestmentEngineV2Error("retired_policy_schema_accepts_no_new_policy")
                 if inserted is None:
                     cursor.execute("SELECT content_hash FROM investment_policy_versions WHERE policy_version_id=%s", (policy.policy_version_id,))
                     existing = cursor.fetchone()
@@ -1218,6 +1250,8 @@ class PostgresInvestmentEngineV2Store:
                      _canonical(candidate.limitations), candidate.content_hash),
                 )
                 inserted = cursor.fetchone()
+                if inserted is not None and candidate.retired_schema:
+                    raise InvestmentEngineV2Error("retired_rebalance_schema_accepts_no_new_candidate")
                 if inserted is None:
                     cursor.execute("SELECT content_hash FROM investment_rebalance_candidates WHERE candidate_id=%s", (candidate.candidate_id,))
                     existing = cursor.fetchone()

@@ -3,7 +3,7 @@ import hashlib
 import json
 import unittest
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -15,6 +15,8 @@ from trade_platform.investment_engine_v2 import (
     QUALITY_OPTIONAL_METRICS,
     QUALITY_REQUIRED_METRICS,
     QUALITY_SCORE_WITHDRAWN,
+    RETIRED_CANDIDATE_SCHEMA_VERSION,
+    RETIRED_POLICY_SCHEMA_VERSION,
     RETIRED_SCORED_QUALITY_FORMULA_VERSION,
     RETIRED_THESIS_SCHEMA_VERSION,
     CompanyQualityEvidenceV2,
@@ -25,6 +27,7 @@ from trade_platform.investment_engine_v2 import (
     InvestmentResearchOrchestratorV2,
     InvestmentReviewStatus,
     InvestmentThesisVersionV2,
+    RebalanceCandidateV2,
     RuleOperator,
     ValuationAssumptionsV2,
     build_rebalance_candidate,
@@ -553,6 +556,49 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         self.assertIn("POLICY_HAS_NO_MAXIMUM_ANALYSIS_AGE", candidate.limitations)
         with self.assertRaisesRegex(InvestmentEngineV2Error, "analysis_postdates_rebalance"):
             self.rebalance(as_of=NOW - timedelta(days=1))
+
+    @staticmethod
+    def policy(**changes: object) -> InvestmentPortfolioPolicyV2:
+        arguments = {
+            "policy_id": uuid5(NAMESPACE_URL, "cycle203:policy"), "version": "1.0.0",
+            "account_id": "investment-cycle203", "base_currency": "USD",
+            "maximum_investment_value": Decimal("100000"), "maximum_single_weight": Decimal("1") / Decimal("3"),
+            "minimum_cash_weight": Decimal("0.10"), "maximum_rebalance_turnover": Decimal("0.30"),
+            "approved_by": "investment-committee", "approved_at": NOW,
+        }
+        return InvestmentPortfolioPolicyV2(**(arguments | changes))
+
+    def test_one_instant_has_one_identity_in_any_timezone(self) -> None:
+        local = NOW.astimezone(timezone(timedelta(hours=2)))
+        self.assertEqual(
+            replace(fixture_thesis(), created_at=local).content_hash(), fixture_thesis().content_hash()
+        )
+        self.assertEqual(self.policy(approved_at=local).content_hash, self.policy().content_hash)
+        self.assertEqual(self.rebalance(as_of=local).content_hash, self.rebalance().content_hash)
+        analysis = replace(fixture_analysis(), as_of=local)
+        self.assertEqual(analysis.analysis_id, fixture_analysis().analysis_id)
+
+    def test_retired_schemas_reproduce_the_hashes_they_were_stored_with(self) -> None:
+        """Expected values were computed by the engine at commit 589f2a0."""
+        local = NOW.astimezone(timezone(timedelta(hours=2)))
+        self.assertEqual(
+            replace(retired_thesis(), created_at=local).content_hash(),
+            "4b93081a01db1c54ae6fb0718f10dcd31f26fd553ad3f47aaebf7c02602f6dab",
+        )
+        policy = self.policy(approved_at=local, policy_schema_version=RETIRED_POLICY_SCHEMA_VERSION)
+        self.assertEqual(policy.content_hash, "e81d76b061759d0516274114c9b330f0f2a6b1c3133f7be32713e26eda4f55eb")
+        seventh = Decimal("1") / Decimal("7")
+        candidate = RebalanceCandidateV2(
+            policy.policy_version_id, policy.account_id, local, "a" * 64,
+            (UUID(SCORED_RECORDS["measured"]["analysis_id"]),), (), (("US:XNAS:CYCLE203", seventh),), seventh,
+            InvestmentReviewStatus.REVIEW_REQUIRED, (),
+            candidate_schema_version=RETIRED_CANDIDATE_SCHEMA_VERSION,
+        )
+        self.assertEqual(candidate.content_hash, "87fd61624ce18f8fed0a0a45c2d5350f20604daff4dbcb4c30f9ad3444426588")
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "unknown_policy_schema"):
+            self.policy(policy_schema_version="investment-policy-v9")
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "unknown_rebalance_schema"):
+            replace(candidate, candidate_schema_version="investment-rebalance-v9")
 
     def test_policy_and_turnover_are_quantized_before_hashing(self) -> None:
         policy = InvestmentPortfolioPolicyV2(
