@@ -50,8 +50,9 @@ test("an unauthenticated visitor is sent to /login", async ({ page }) => {
 test("Backtests reads the experiment from PostgreSQL (no 503) and opens the Trade Explorer", async ({ page }) => {
   await signIn(page);
   await page.goto(`/backtests?selected=${EXPLORER_EXPERIMENT}`);
-  await expect(page.getByText("Detail evidence unavailable")).toHaveCount(0);
-  await expect(page.locator(".inspector-section-title", { hasText: "Performance" })).toBeVisible();
+  const record = page.getByRole("article", { name: "Backtest details" });
+  await expect(page.getByText(/could not be read/)).toHaveCount(0);
+  await expect(record.getByRole("heading", { name: "Result", exact: true })).toBeVisible();
   await page.getByTestId("open-trade-explorer").click();
   await expect(page).toHaveURL(new RegExp(`${BASE}$`));
   await expect(page.getByRole("heading", { name: "Trade Explorer", level: 1 })).toBeVisible();
