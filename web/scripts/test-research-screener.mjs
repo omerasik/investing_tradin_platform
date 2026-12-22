@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   MAX_COMPARE, MAX_WATCHLIST, compareQuery, parseScreenerQuery, parseWatchlist, screenerBackendQuery, screenerHref, serializeWatchlist,
-  toggleCompare, toggleWatch, validateScreenerView, validFilter, visibleMetrics,
+  toggleCompare, toggleWatch, validateScreenerView, validFilter, visibleMetrics, watchQuery,
 } from "../app/lib/research-screener.ts";
 
 const M = new Set(["gross_margin", "revenue_growth_yoy", "pe_annual"]);
@@ -44,7 +44,9 @@ assert.deepEqual(shown({}), ["revenue_growth_yoy", "pe_annual"]);
 assert.deepEqual(shown({ columns: "valuation" }), ["pe_annual"]);
 assert.deepEqual(shown({ columns: "valuation", sort: "revenue_growth_yoy:desc", filters: ["gross_margin:gte:0.3"] }), ["revenue_growth_yoy", "gross_margin", "pe_annual"]);
 assert.deepEqual(shown({ columns: "valuation", sort: "pe_annual:asc" }), ["pe_annual"]);
-assert.equal(screenerHref({ filters: ["gross_margin:gte:0.3"], compare: ["a", "b"], view: "watchlist" }), "/instruments/screener?filter=gross_margin%3Agte%3A0.3&compare=a%2Cb&view=watchlist");
+assert.equal(screenerHref({ filters: ["gross_margin:gte:0.3"], compare: ["a", "b"], view: "watchlist" }), "/watchlist?filter=gross_margin%3Agte%3A0.3&compare=a%2Cb");
+// conditions and a past date set on the screener do not follow to the watch list, where no control would show them
+assert.equal(screenerHref(watchQuery(parseScreenerQuery({ filter: "gross_margin:gte:0.3", query: "x", as_of_day: "2026-01-02", compare: "a", columns: "growth" }, M))), "/watchlist?compare=a&columns=growth");
 
 // the comparison is an explicit id set: search and asset class never drop members; as_of is kept
 const cq = new URLSearchParams(screenerBackendQuery(compareQuery({ ...q, query: "zz", assetClass: "ETF", asOfDay: "2026-06-01" }), ["a", "b"]));

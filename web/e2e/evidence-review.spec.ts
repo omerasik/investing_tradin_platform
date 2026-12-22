@@ -127,6 +127,7 @@ test.describe("evidence-review states", () => {
     await signIn(page, "populated");
     await page.goto("/watchlist");
     await expect(page.locator('[data-watchlist-gate="OPEN"]')).toContainText("OR-9");
+    await page.getByRole("main").getByText("Record details").click();
     await expect(page.locator('[data-unresolved-code="MISSING_OWNER_WATCH_SELECTION_OR_9"]')).toBeVisible();
     await expect(page.locator('[data-unresolved-code="MISSING_OWNER_APPROVAL_OR_9"]')).toBeVisible();
     await expect(page.getByRole("note")).toContainText("no alerts");
@@ -172,7 +173,8 @@ test.describe("navigation", () => {
     ] as const) {
       await page.getByRole("navigation", { name: "Evidence review" }).getByRole("link", { name: label }).click();
       await expect(page).toHaveURL(url);
-      await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
+      // The watch list is reached from here but, like the review queue, belongs to another area now.
+      if (label !== "Watch list (OR-9)") await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
       await page.goto("/pit-coverage");
     }
     await review.getByRole("link", { name: "Opportunity Review" }).click();

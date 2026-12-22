@@ -90,7 +90,7 @@ function PlanResult({ plan }: { plan: TradePlan }) {
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
         <div className="col-span-2 sm:col-span-3">
-          <div className="text-2xs font-medium uppercase tracking-wider text-fg-subtle">Position size</div>
+          <div className="text-sm text-fg-muted">Position size</div>
           <div className="num mt-0.5 break-all text-xl font-semibold text-fg" data-testid="plan-quantity">{quantity(plan.quantity)}</div>
           <div className="mt-0.5 text-xs text-fg-muted">
             {plan.side === "LONG" ? "Long" : "Short"}, worth <span className="num" title={plan.notional}>{money(plan.notional)}</span> at the entry
@@ -185,6 +185,7 @@ export function TradePlannerWorkspace() {
             <div className="sm:col-span-2">
               <Choice name="side" legend="Side" options={[["LONG", "Long"], ["SHORT", "Short"]] as const} value={form.side}
                 onChange={(side) => setForm((current) => ({ ...current, side }))} />
+              <p className="ui m-0 mt-1 text-2xs text-fg-subtle">Long gains when the price rises, short when it falls.</p>
             </div>
             {text("entry_price", { placeholder: "e.g. 100.50" })}
             {text("stop_price", { placeholder: "e.g. 98.25" })}

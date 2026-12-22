@@ -11,7 +11,7 @@ import { codeWords } from "../../lib/status-language";
 import { formatCompactAmount, formatMultiple, percentText } from "../../lib/format-decimal";
 import { classificationText, fundamentalsHref, reasonText } from "../../lib/fundamentals-workspace";
 import {
-  COLUMN_SETS, FILTER_OPERATORS, MAX_COMPARE, OPERATOR_SYMBOL, rowReasonText, screenerHref, toggleCompare, visibleMetrics,
+  COLUMN_SETS, FILTER_OPERATORS, MAX_COMPARE, MAX_WATCHLIST, OPERATOR_SYMBOL, rowReasonText, screenerHref, toggleCompare, visibleMetrics, watchQuery,
   type ScreenerCell, type ScreenerMetricDef, type ScreenerQuery, type ScreenerRow, type ScreenerView,
 } from "../../lib/research-screener";
 import { WatchButton } from "./watch-button";
@@ -87,7 +87,6 @@ export function ScreenerControls({ q, metrics }: { q: ScreenerQuery; metrics: Sc
       {q.filters.map((f) => <input key={f} type="hidden" name="filter" value={f} />)}
       {q.sort !== "symbol:asc" ? <input type="hidden" name="sort" value={q.sort} /> : null}
       {q.compare.length ? <input type="hidden" name="compare" value={q.compare.join(",")} /> : null}
-      {q.view === "watchlist" ? <input type="hidden" name="view" value="watchlist" /> : null}
       {q.columns !== "key" ? <input type="hidden" name="columns" value={q.columns} /> : null}
       <span className="flex gap-2">
         <button type="submit" className={buttonClass({ variant: "primary" })} data-testid="screener-apply">Apply</button>
@@ -99,15 +98,16 @@ export function ScreenerControls({ q, metrics }: { q: ScreenerQuery; metrics: Sc
 
 const TAB = "ui inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-fg-muted no-underline hover:bg-surface-2 hover:text-fg aria-[current=true]:bg-surface-2 aria-[current=true]:text-fg";
 
-/** The universe or the watch list, and which figures the table shows. */
+/** Which companies and which figures the table shows. The watch list tab opens the watch list page. */
 export function ScreenerViews({ q, watchedCount }: { q: ScreenerQuery; watchedCount: number }) {
-  const watch = q.view === "watchlist";
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line-subtle px-3 py-2">
-      <nav aria-label="Universe or local watch list" className="flex gap-1">
-        <Link href={screenerHref({ ...q, view: "universe", offset: 0 })} aria-current={!watch} data-testid="tab-universe" className={TAB}>All companies</Link>
-        <Link href={screenerHref({ ...q, view: "watchlist", offset: 0 })} aria-current={watch} data-testid="tab-watchlist" className={TAB}>Watch list ({watchedCount})</Link>
-      </nav>
+      {q.view === "watchlist" ? <p className="ui num m-0 px-1 text-sm text-fg-muted">{watchedCount} of {MAX_WATCHLIST} places used</p> : (
+        <nav aria-label="Companies to show" className="flex gap-1">
+          <Link href={screenerHref({ ...q, offset: 0 })} aria-current="true" data-testid="tab-universe" className={TAB}>All companies</Link>
+          <Link href={screenerHref(watchQuery(q))} data-testid="tab-watchlist" className={TAB}>Watchlist ({watchedCount})</Link>
+        </nav>
+      )}
       <nav aria-label="Figures to show" className="scroll-thin flex max-w-full gap-1 overflow-x-auto">
         {COLUMN_SETS.map((set) => (
           <Link key={set.id} href={screenerHref({ ...q, columns: set.id })} scroll={false} aria-current={q.columns === set.id} className={cn(TAB, "shrink-0")}>{set.label}</Link>
@@ -249,11 +249,12 @@ export function ComparePanel({ q, view }: { q: ScreenerQuery; view: ScreenerView
 
 export function ScreenerSummary({ q, view }: { q: ScreenerQuery; view: ScreenerView }) {
   const compared = q.compare.length;
+  if (q.view === "watchlist" && compared === 0 && view.not_comparable.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 text-sm text-fg-muted" data-testid="screener-summary">
-      <span title={`${view.universe_size} in universe, as of ${view.as_of}`}>
+      {q.view === "watchlist" ? null : <span title={`${view.universe_size} in universe, as of ${view.as_of}`}>
         <strong className="num font-semibold text-fg">{view.matched} {view.matched === 1 ? "match" : "matches"}</strong> of {view.universe_size}, {view.with_fundamentals} with company filings
-      </span>
+      </span>}
       <Conditions q={q} view={view} />
       {compared > 0 ? <a href="#compare" className="text-accent-fg">Comparing {compared} {compared === 1 ? "company" : "companies"}</a> : null}
       {view.not_comparable.length ? (

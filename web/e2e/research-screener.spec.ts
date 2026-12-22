@@ -85,12 +85,31 @@ test("search, filter, sort, compare, watch and open fundamentals", async ({ page
   await page.reload();
   await expect(page.getByTestId("watch-ALPH")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("tab-watchlist").click();
+  await expect(page).toHaveURL(/\/watchlist(\?|$)/);
+  await expect(page.getByRole("heading", { level: 1, name: "Watchlist" })).toBeVisible();
   await expect(page.getByTestId("row-ALPH")).toBeVisible();
   await expect(page.getByTestId("row-FICT")).toHaveCount(0);
 
   // Direct navigation to the instrument's Fundamentals Workspace.
   await page.getByTestId("open-ALPH").click();
   await expect(page).toHaveURL(/\/instruments\/US%3AXNAS%3AALPH\/fundamentals/);
+});
+
+test("the watch list page: empty, an id that is no longer on file, and the old screener link", async ({ page, context, baseURL }) => {
+  await signIn(page);
+  await page.goto("/watchlist");
+  await expect(page.getByText("Your watchlist is empty")).toBeVisible();
+  await context.addCookies([{ name: "tip-watchlist", value: encodeURIComponent("US:XNAS:ALPH|US:XNAS:GONE"), url: baseURL }]);
+  // conditions set on the screener must not hide a starred company
+  await page.goto("/instruments/screener?view=watchlist&query=BETA&filter=gross_margin:gte:0.99");
+  await expect(page).toHaveURL(/\/watchlist$/);
+  await expect(page.getByTestId("row-ALPH")).toBeVisible();
+  await expect(page.getByText("Starred, but not found on file")).toBeVisible();
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);
+  await page.getByTestId("watch-US:XNAS:GONE").click();
+  await expect(page.getByText("Starred, but not found on file")).toHaveCount(0);
+  await expect(page.getByTestId("row-ALPH")).toBeVisible();
 });
 
 test("the as-of day follows into the fundamentals workspace; search never drops a compared company", async ({ page }) => {
