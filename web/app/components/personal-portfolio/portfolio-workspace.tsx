@@ -10,10 +10,10 @@ import { Term } from "../ui/tip";
 import { cn } from "../../lib/cn";
 import { formatPercent, formatPrice, formatRatio, formatShare, readableTimestamp, signOf, trimDecimal } from "../../lib/format-decimal";
 import { codeWords } from "../../lib/status-language";
-import { reasonLabel, tradeTotal, type PortfolioSummary, type PortfolioTransaction, type PortfolioView } from "../../lib/personal-portfolio";
+import { TRANSACTION_TYPES, reasonLabel, tradeTotal, type PortfolioSummary, type PortfolioView } from "../../lib/personal-portfolio";
 import { CreatePortfolio, PriceForm, TransactionForm, VoidForm, type Instrument } from "./portfolio-forms";
 
-const TYPE_LABEL: Record<PortfolioTransaction["transaction_type"], string> = { BUY: "Buy", SELL: "Sell", DEPOSIT: "Deposit", WITHDRAWAL: "Withdrawal" };
+const typeLabel = (type: string) => TRANSACTION_TYPES.find((t) => t.type === type)?.label ?? codeWords(type);
 const day = (value: string | null) => (value ? readableTimestamp(`${value.slice(0, 10)}T00:00:00Z`)?.text ?? value : "");
 const na = (text = "Not available") => <span className="text-fg-muted">{text}</span>;
 
@@ -41,7 +41,9 @@ function Overview({ view }: { view: PortfolioView }) {
     { label: <Term id="cost-basis">Cost of holdings</Term>, value: <Amount value={s.holdings_cost_basis} /> },
     { label: "Gain on holdings", value: <Gain value={s.unrealized_pnl} missing="Needs prices" /> },
     { label: <Term id="realized-pnl">Gain on sales</Term>, value: <Gain value={s.realized_pnl} /> },
-    { label: "Fees paid", value: <Amount value={s.total_fees} /> },
+    { label: "Dividends", value: <Amount value={s.dividends_received} /> },
+    { label: "Interest", value: <Amount value={s.interest_received} /> },
+    { label: "Fees paid", value: <><Amount value={s.total_fees} />{signOf(s.account_fees) === "positive" ? <span className="block text-xs font-normal text-fg-muted">{formatRatio(s.account_fees)} for the account</span> : null}</> },
   ];
   return (
     <section aria-label="Overview" data-testid="overview" className="ui rounded-lg border border-line bg-surface">
@@ -60,7 +62,7 @@ function Overview({ view }: { view: PortfolioView }) {
       {missing.length > 0 ? (
         <p className="ui m-0 px-5 pb-4 text-sm text-fg-muted">Enter a price for {missing.slice(0, 5).join(", ")}{missing.length > 5 ? ` and ${missing.length - 5} more` : ""} under Holdings to see what the portfolio is worth.</p>
       ) : null}
-      <dl className="ui m-0 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line-subtle px-5 py-4 md:grid-cols-3 xl:grid-cols-6">
+      <dl className="ui m-0 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line-subtle px-5 py-4 md:grid-cols-4">
         {facts.map((fact, index) => (
           <div key={index} className="min-w-0"><dt className="ui text-xs text-fg-muted">{fact.label}</dt><dd className="ui m-0 mt-0.5 text-sm font-medium text-fg">{fact.value}</dd></div>
         ))}
@@ -91,7 +93,7 @@ function Holdings({ view, today, onDone }: { view: PortfolioView; today: string;
               <td className="num text-right">{trimDecimal(h.quantity)}</td>
               <td className="num whitespace-nowrap text-right">
                 <span className="inline-flex items-center justify-end gap-2">
-                  {h.price ? <span title={`${h.price}. Entered by you, unverified.`}>{formatPrice(h.price)}<span className="block text-xs text-fg-muted">{day(h.price_as_of)}</span></span> : null}
+                  {h.price ? <span title={`${h.price}. Entered by you, unverified.`}>{formatPrice(h.price)}<span className="block text-xs text-fg-muted">{day(h.price_as_of)}</span></span> : view.snapshot.prices_before_split.includes(h.instrument_id) ? <span className="text-xs text-fg-muted">Older than the split</span> : null}
                   <button type="button" className={buttonClass({ size: "xs" })} aria-expanded={editing === h.instrument_id} data-testid={`price-${h.symbol}`}
                     aria-label={`${h.price ? "Update" : "Enter"} the price of ${h.symbol}`} onClick={() => setEditing(editing === h.instrument_id ? null : h.instrument_id)}>{h.price ? "Update" : "Enter price"}</button>
                 </span>
@@ -159,11 +161,11 @@ function History({ view, onDone }: { view: PortfolioView; onDone: () => void }) 
             <React.Fragment key={t.transaction_id}>
               <tr className={voided ? "[&_.num]:line-through" : undefined} data-testid={`tx-${t.transaction_type}`} title={`Recorded ${readableTimestamp(t.recorded_at)?.text ?? t.recorded_at}`}>
                 <td className="whitespace-nowrap">{day(t.trade_date)}</td>
-                <td>{TYPE_LABEL[t.transaction_type] ?? codeWords(t.transaction_type)}</td>
+                <td>{typeLabel(t.transaction_type)}{t.split_new ? ` ${t.split_new} for ${t.split_old}` : ""}</td>
                 <td className="font-medium">{t.symbol ?? dash}</td>
                 <td className="num text-right">{t.quantity ? trimDecimal(t.quantity) : dash}</td>
                 <td className="num text-right">{t.price ? formatPrice(t.price) : dash}</td>
-                <td className="num text-right">{t.symbol ? formatRatio(t.fee) : dash}</td>
+                <td className="num text-right">{t.price ? formatRatio(t.fee) : dash}</td>
                 <td className="num text-right">{formatRatio(t.amount ?? tradeTotal(t.transaction_type, t.quantity ?? "", t.price ?? "", t.fee)) ?? dash}</td>
                 <td className="num text-right">{t.cash_after ? formatRatio(t.cash_after) : dash}</td>
                 <td className="min-w-40 text-fg-muted">{voided ? <><span className="badge badge-neutral mr-1.5">Voided</span>{t.void_reason}</> : <>{t.corrects_transaction_id ? <span className="badge badge-neutral mr-1.5">Correction</span> : null}{t.note}</>}</td>
@@ -186,6 +188,8 @@ function Limits({ view }: { view: PortfolioView }) {
     <TechnicalDetails summary="How this is worked out, and what is missing">
       <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
         <li>Cost is a weighted average. A purchase fee is part of the cost; a sale fee is taken from what you receive.</li>
+        <li>Dividends, interest and account fees count in the total gain or loss. They never change the cost of a holding.</li>
+        <li>A split changes the quantity and keeps the cost. A price from before the split is not used after it.</li>
         <li>A price you enter is used only to value a holding. Verified market prices are not connected.</li>
         {s.unavailable_metrics.map((m) => <li key={m.metric} title={m.reason}>{codeWords(m.metric)}: {reasonLabel(m.reason)}</li>)}
       </ul>

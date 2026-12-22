@@ -6,8 +6,8 @@ import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { ScreenerResults } from "../../components/screener/screener-results";
 import { buttonClass } from "../../components/ui/button";
 import { getTerminalOverview, getWorkspaceContext, stateText } from "../../lib/data-access";
-import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, parseWatchlist, watchQuery } from "../../lib/research-screener";
-import { getScreener } from "../../lib/research-screener-data";
+import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, watchQuery } from "../../lib/research-screener";
+import { getScreener, getWatchlist } from "../../lib/research-screener-data";
 import { parseWatchlistGate } from "../../lib/watchlist-gate";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +16,10 @@ export const metadata = { title: "Watchlist" };
 export default async function WatchlistPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const q = watchQuery(parseScreenerQuery((await searchParams) ?? {}, SCREENER_METRICS));
   const ctx = await getWorkspaceContext();
-  const watchedIds = parseWatchlist((await cookies()).get(WATCHLIST_COOKIE)?.value);
+  const watchlist = await getWatchlist(ctx, (await cookies()).get(WATCHLIST_COOKIE)?.value);
   const [overview, result, compareResult] = await Promise.all([
     getTerminalOverview(ctx),
-    watchedIds.length > 0 ? getScreener(ctx, q, watchedIds) : null,
+    watchlist.ids.length > 0 ? getScreener(ctx, q, watchlist.ids) : null,
     q.compare.length > 0 ? getScreener(ctx, compareQuery(q), q.compare) : null,
   ]);
   const gate = overview.state === "AVAILABLE" ? parseWatchlistGate(overview.value) : null;
@@ -27,9 +27,9 @@ export default async function WatchlistPage({ searchParams }: { searchParams?: P
   return (
     <div className="workspace-container" data-testid="watchlist-page">
       <WorkspaceToolbar title="Watchlist" asOf={ctx.evidenceTime}
-        subtitle="The companies you starred, with their latest annual figures. The list is kept in this browser only."
+        subtitle={`The companies you starred, with their latest annual figures. ${watchlist.saved ? "The list is saved in the platform." : "The saved list cannot be read; these are the stars kept in this browser."}`}
         actions={<Link href="/instruments/screener" className={buttonClass()}>Find companies</Link>} />
-      <ScreenerResults q={q} result={result} watchedIds={watchedIds} compareResult={compareResult} />
+      <ScreenerResults q={q} result={result} watchlist={watchlist} compareResult={compareResult} />
       <WatchlistGateView gate={gate} problem={overview.state === "AVAILABLE" ? null : stateText(overview)} />
     </div>
   );

@@ -160,7 +160,13 @@ export function toggleCompare(current: string[], id: string): string[] {
   return current.length >= MAX_COMPARE ? current : [...current, id];
 }
 
-/** Watch list: ids kept in a plain, non-sensitive browser cookie. Local to this browser; no server persistence, no authority. */
+/** The saved watch list of the platform, or null when the answer is not one. Personal bookmarks; no authority. */
+export function savedWatchlist(value: unknown): string[] | null {
+  const ids = rec(value) ? value.instrument_ids : undefined;
+  return Array.isArray(ids) && ids.length <= MAX_WATCHLIST && ids.every((id) => typeof id === "string" && id !== "") ? (ids as string[]) : null;
+}
+
+/** Fallback while the saved list cannot be read: ids in a plain, non-sensitive cookie of this browser. */
 export function parseWatchlist(value: string | undefined | null): string[] {
   if (!value) return [];
   let decoded = value;

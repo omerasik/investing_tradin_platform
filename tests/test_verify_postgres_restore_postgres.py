@@ -29,7 +29,10 @@ REVISION_0067 = "20261020_0067"
 REVISION_0068 = "20261021_0068"
 REVISION_0069 = "20261021_0069"
 REVISION_0070 = "20261022_0070"
+REVISION_0071 = "20261023_0071"
+HEAD_REVISION = "20261024_0072"
 PERSONAL_TABLES = {"personal_portfolios", "personal_portfolio_transactions", "personal_portfolio_transaction_voids", "personal_portfolio_valuations"}
+WATCHLIST_TABLE = "personal_watchlist_events"
 BENCHMARK_TABLE = "experiment_benchmark_associations"
 
 
@@ -64,17 +67,20 @@ class RevisionTableMapTests(unittest.TestCase):
     def test_applicable_tables_split_by_revision(self) -> None:
         known = vr.known_revisions()
         present, absent = vr.applicable_tables(REVISION_0067, known)
-        self.assertEqual(set(absent), {"backtest_trade_ledgers", "backtest_trades", BENCHMARK_TABLE} | PERSONAL_TABLES)
+        self.assertEqual(set(absent), {"backtest_trade_ledgers", "backtest_trades", BENCHMARK_TABLE, WATCHLIST_TABLE} | PERSONAL_TABLES)
         self.assertIn("runner_consumed_live_bars", present)
         present, absent = vr.applicable_tables(REVISION_0068, known)
-        self.assertEqual(set(absent), {BENCHMARK_TABLE} | PERSONAL_TABLES)
+        self.assertEqual(set(absent), {BENCHMARK_TABLE, WATCHLIST_TABLE} | PERSONAL_TABLES)
         self.assertIn("backtest_trades", present)
         present, absent = vr.applicable_tables(REVISION_0069, known)
-        self.assertEqual(set(absent), PERSONAL_TABLES)
+        self.assertEqual(set(absent), {WATCHLIST_TABLE} | PERSONAL_TABLES)
         self.assertIn(BENCHMARK_TABLE, present)
         present, absent = vr.applicable_tables(REVISION_0070, known)
-        self.assertEqual(absent, ())
+        self.assertEqual(absent, (WATCHLIST_TABLE,))
         self.assertTrue(PERSONAL_TABLES <= set(present))
+        present, absent = vr.applicable_tables(REVISION_0071, known)
+        self.assertEqual(absent, ())
+        self.assertIn(WATCHLIST_TABLE, present)
         with self.assertRaises(RuntimeError) as raised:
             vr.applicable_tables("99999999_9999", known)
         self.assertEqual(str(raised.exception), "restore_unknown_alembic_revision")
@@ -129,8 +135,8 @@ class RestoreVerifierRevisionPostgresTests(unittest.TestCase):
 
     def test_head_source_with_evidence_reconciles_every_table(self) -> None:
         restored = self._restore_of(self.head_source, "ok")
-        result = vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=REVISION_0070)
-        self.assertEqual(result["alembic_revision"], REVISION_0070)
+        result = vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=HEAD_REVISION)
+        self.assertEqual(result["alembic_revision"], HEAD_REVISION)
         self.assertEqual(result["profile"], "evidence")
         self.assertEqual(result["reconciliation"], "MATCHED")
         self.assertTrue(all(entry["state"] == "RECONCILED" for entry in result["tables"].values()))

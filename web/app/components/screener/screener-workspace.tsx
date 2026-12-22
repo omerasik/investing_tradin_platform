@@ -149,7 +149,7 @@ function Evidence({ row }: { row: ScreenerRow }) {
   );
 }
 
-export function ScreenerTable({ q, view, watched }: { q: ScreenerQuery; view: ScreenerView; watched: Set<string> }) {
+export function ScreenerTable({ q, view, watched, saved }: { q: ScreenerQuery; view: ScreenerView; watched: Set<string>; saved: boolean }) {
   const cols = visibleMetrics(q, view.metrics);
   const bySymbol = q.sort.startsWith("symbol");
   return (
@@ -172,7 +172,7 @@ export function ScreenerTable({ q, view, watched }: { q: ScreenerQuery; view: Sc
             <tr key={row.instrument_id} data-testid={`row-${row.symbol}`} className={inCompare ? "row-selected" : undefined}>
               <th scope="row">
                 <span className="flex items-center gap-2">
-                  <WatchButton instrumentId={row.instrument_id} symbol={symbol} watched={watched.has(row.instrument_id)} />
+                  <WatchButton instrumentId={row.instrument_id} symbol={symbol} watched={watched.has(row.instrument_id)} saved={saved} />
                   <Link href={fundamentalsUrl(row.instrument_id, q.asOfDay)} className="table-link" data-testid={`open-${row.symbol}`} aria-label={`Open fundamentals for ${symbol}`}><strong>{symbol}</strong></Link>
                   {row.asset_class === "ETF" ? <span className="text-xs text-fg-muted">ETF</span> : null}
                   {row.synthetic_demo ? <OriginBadge classification={null} syntheticFlag /> : null}
@@ -266,12 +266,12 @@ export function ScreenerSummary({ q, view }: { q: ScreenerQuery; view: ScreenerV
   );
 }
 
-export function ScreenerLimitations({ view }: { view: ScreenerView }) {
+export function ScreenerLimitations({ view, saved }: { view: ScreenerView; saved: boolean }) {
   return (
     <TechnicalDetails summary="How this list is made" className="mt-4">
       <ul className="m-0 list-disc pl-4">
         {view.limitations.map((l) => <li key={l} title={l}>{codeWords(l)}</li>)}
-        <li>The watch list is kept in this browser only.</li>
+        <li>{saved ? "The watch list is saved in the platform." : "The saved watch list cannot be read. Stars are kept in this browser only."}</li>
       </ul>
       <p className="mb-0 mt-2 text-xs">Schema {view.schema_version}, content hash <code>{view.content_hash}</code></p>
     </TechnicalDetails>

@@ -6,7 +6,8 @@ const snap = (over = {}) => ({
   total_fees: "0.00000000", holdings: [], holdings_cost_basis: "0.00000000", realized_pnl: "0.00000000", valuation_status: "NO_OPEN_POSITIONS",
   unvalued_instruments: [], valued_market_value: "0.00000000", holdings_market_value: "0.00000000", total_value: "100.00000000",
   unrealized_pnl: "0.00000000", total_pnl: "0.00000000", allocation: null, allocation_unavailable_reason: null, concentration: null,
-  concentration_unavailable_reason: null, unavailable_metrics: [], verified_market_evidence: "UNAVAILABLE_NO_VERIFIED_MARKET_DATA_SOURCE", ...over,
+  concentration_unavailable_reason: null, unavailable_metrics: [], verified_market_evidence: "UNAVAILABLE_NO_VERIFIED_MARKET_DATA_SOURCE",
+  dividends_received: "0.00000000", interest_received: "0.00000000", account_fees: "0.00000000", prices_before_split: [], ...over,
 });
 const view = (over = {}, snapOver = {}) => ({
   schema_version: "personal-portfolio-v1", portfolio: { portfolio_id: "p", name: "n", base_currency: "USD", created_at: "x" },
@@ -19,6 +20,7 @@ for (const [name, body, reason] of [
   ["currency mismatch", view({}, { base_currency: "EUR" }), "PORTFOLIO_CURRENCY_MISMATCH"],
   ["float money", view({}, { cash: 1.5 }), "PORTFOLIO_FIELD_INVALID:cash"],
   ["exponent money", view({}, { cash: "1e3" }), "PORTFOLIO_FIELD_INVALID:cash"],
+  ["split without ratio", view({ transactions: [{ transaction_id: "t", transaction_type: "SPLIT", fee: "0", amount: null, quantity: null, price: null, split_new: null, split_old: null }] }), "PORTFOLIO_TRANSACTION_INVALID"],
   ["total without prices", view({}, { valuation_status: "PARTIAL", total_value: "5.00000000" }), "PORTFOLIO_TOTAL_WITHOUT_COMPLETE_VALUATION"],
   ["verified-looking price source", view({}, { holdings: [{ quantity: "1", average_cost: "1", cost_basis: "1", market_value: "1", unrealized_pnl: "0", price: "1", price_source: "VERIFIED" }] }), "PORTFOLIO_PRICE_SOURCE_UNSUPPORTED"],
 ]) {
@@ -29,7 +31,7 @@ for (const [name, body, reason] of [
 assert.equal(validatePortfolioList({ portfolios: [{ portfolio_id: "a", name: "n", base_currency: "usd" }] }).ok, false);
 assert.equal(validatePortfolioList({ portfolios: [] }).ok, true);
 
-const base = { transaction_type: "BUY", trade_date: "2026-12-01", instrument_id: "i", quantity: "10", price: "1.5", fee: "", amount: "", note: "" };
+const base = { transaction_type: "BUY", trade_date: "2026-12-01", instrument_id: "i", quantity: "10", price: "1.5", fee: "", amount: "", note: "", split_new: "", split_old: "" };
 const today = "2026-12-21";
 assert.deepEqual(buildTransactionPayload(base, today), { payload: { transaction_type: "BUY", trade_date: "2026-12-01", instrument_id: "i", quantity: "10", price: "1.5", fee: "0" } });
 for (const [over, fragment] of [
@@ -41,6 +43,13 @@ for (const [over, fragment] of [
 }
 assert.deepEqual(buildTransactionPayload({ ...base, transaction_type: "DEPOSIT", amount: "500" }, today), { payload: { transaction_type: "DEPOSIT", trade_date: "2026-12-01", amount: "500" } });
 assert.ok("error" in buildTransactionPayload({ ...base, transaction_type: "WITHDRAWAL", amount: "" }, today));
+const built = (over) => buildTransactionPayload({ ...base, ...over }, today);
+assert.deepEqual(built({ transaction_type: "DIVIDEND", amount: "2.55" }), { payload: { transaction_type: "DIVIDEND", trade_date: "2026-12-01", amount: "2.55", instrument_id: "i" } });
+assert.deepEqual(built({ transaction_type: "FEE", amount: "4" }), { payload: { transaction_type: "FEE", trade_date: "2026-12-01", amount: "4" } });
+assert.deepEqual(built({ transaction_type: "SPLIT", split_new: "3", split_old: "1" }), { payload: { transaction_type: "SPLIT", trade_date: "2026-12-01", instrument_id: "i", split_new: 3, split_old: 1 } });
+for (const over of [{ split_new: "3" }, { split_new: "1.5", split_old: "1" }, { split_new: "2", split_old: "2" }, { split_new: "100001", split_old: "1" }]) assert.ok("error" in built({ transaction_type: "SPLIT", ...over }));
+assert.ok("error" in built({ transaction_type: "DIVIDEND", amount: "1", instrument_id: "" }));
+assert.match(refusalText("split_without_a_holding:abc"), /nothing to split/);
 assert.match(reasonLabel("MISSING_USER_VALUATION:a"), /price/);
 // the preview is exact and follows the ledger: the fee is added to a purchase and taken from a sale
 assert.equal(tradeTotal("BUY", "10", "150.25", "1.50"), "1504.0000000000000000");

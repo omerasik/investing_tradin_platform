@@ -103,6 +103,7 @@ from .personal_portfolio_store_v1 import (
     PostgresPersonalPortfolioStoreV1,
     TransactionInput,
 )
+from .personal_watchlist_v1 import PostgresPersonalWatchlistV1, personal_watchlist_router
 from .pit_evidence_coverage_v1 import FAMILIES_V1 as PIT_COVERAGE_FAMILIES
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage
 from .portfolio_risk import (
@@ -204,13 +205,15 @@ class PersonalPortfolioCreateRequest(BaseModel):
 class PersonalTransactionRequest(BaseModel):
     """Money and quantities are decimal *strings*: a JSON float is rejected rather than silently rounded."""
 
-    transaction_type: Literal["DEPOSIT", "WITHDRAWAL", "BUY", "SELL"]
+    transaction_type: Literal["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "INTEREST", "FEE", "SPLIT"]
     trade_date: date
     instrument_id: str | None = Field(default=None, max_length=200)
     quantity: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
     price: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
     fee: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
     amount: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
+    split_new: int | None = Field(default=None, strict=True)
+    split_old: int | None = Field(default=None, strict=True)
     note: str | None = Field(default=None, max_length=500)
     idempotency_key: str = Field(min_length=1, max_length=128)
 
@@ -231,7 +234,7 @@ class PersonalValuationRequest(BaseModel):
 
 def _personal_input(request: PersonalTransactionRequest) -> TransactionInput:
     return TransactionInput(request.transaction_type, request.trade_date, request.instrument_id, request.quantity,
-                            request.price, request.fee, request.amount, request.note)
+                            request.price, request.fee, request.amount, request.note, request.split_new, request.split_old)
 
 
 class ExposureRequest(BaseModel):
@@ -441,6 +444,7 @@ def build_app(
     research_data_root: Path | None = None,
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
+    personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -484,7 +488,9 @@ def build_app(
     app.state.research_data_root = research_data_root
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
+    app.state.personal_watchlist = personal_watchlist
     app.include_router(trade_planner_router)
+    app.include_router(personal_watchlist_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:

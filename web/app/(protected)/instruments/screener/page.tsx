@@ -2,8 +2,8 @@ import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getWorkspaceContext } from "../../../lib/data-access";
-import { getScreener } from "../../../lib/research-screener-data";
-import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, parseWatchlist, screenerHref, validFilter, watchQuery, type ScreenerQuery } from "../../../lib/research-screener";
+import { getScreener, getWatchlist } from "../../../lib/research-screener-data";
+import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, screenerHref, validFilter, watchQuery, type ScreenerQuery } from "../../../lib/research-screener";
 import { RATIO_LABELS, GROUP_LABELS } from "../../../lib/fundamentals-workspace";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { StateNotice } from "../../../components/ui/panel";
@@ -26,7 +26,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // The watch list has its own page; older links to it as a screener view still work.
   if (q.view === "watchlist") redirect(screenerHref(watchQuery(q)));
   const ctx = await getWorkspaceContext();
-  const watchedIds = parseWatchlist((await cookies()).get(WATCHLIST_COOKIE)?.value);
+  const watchlist = await getWatchlist(ctx, (await cookies()).get(WATCHLIST_COOKIE)?.value);
 
   const [main, compareResult] = await Promise.all([getScreener(ctx, q), q.compare.length ? getScreener(ctx, compareQuery(q), q.compare) : null]);
   const view = main.state === "AVAILABLE" ? main.value : undefined;
@@ -44,7 +44,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         </StateNotice>
       ) : null}
 
-      <ScreenerResults q={q} result={main} watchedIds={watchedIds} compareResult={compareResult} />
+      <ScreenerResults q={q} result={main} watchlist={watchlist} compareResult={compareResult} />
     </div>
   );
 }

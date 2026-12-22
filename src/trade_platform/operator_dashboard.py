@@ -1487,13 +1487,16 @@ class PostgresOperatorDashboardQueries:
     ) -> InstrumentDiscoveryPage:
         """List canonical instruments with optional bounded filtering.
 
+        A search lists the exact symbol first, then symbols that start with it, then the rest.
+
         Instruments under ``RESERVED_TEST_FIXTURE_PREFIX`` are omitted from the
         *unfiltered* page only. They remain fully readable through an explicit
         search and through :meth:`instrument`, so nothing becomes invisible or
         unauditable -- see that constant for why the distinction exists.
         """
         def operation(cursor: _Cursor) -> InstrumentDiscoveryPage:
-            search_param = f"%{query.strip()}%" if query and query.strip() else None
+            term = query.strip() if query and query.strip() else None
+            search_param = f"%{term}%" if term else None
             cursor.execute(
                 "SELECT p.instrument_id,p.canonical_symbol,p.asset_class,p.venue,"
                 "COALESCE((SELECT e.status FROM professional_instrument_lifecycle_events e "
@@ -1513,8 +1516,10 @@ class PostgresOperatorDashboardQueries:
                 "AND (CAST(%s AS text) IS NULL OR p.asset_class=%s) "
                 "AND (CAST(%s AS text) IS NULL OR COALESCE((SELECT e.status FROM professional_instrument_lifecycle_events e WHERE e.instrument_id=p.instrument_id ORDER BY e.effective_at DESC,e.event_id DESC LIMIT 1),'ACTIVE')=%s) "
                 "AND (CAST(%s AS text) IS NOT NULL OR NOT STARTS_WITH(p.instrument_id, %s)) "
-                "ORDER BY p.canonical_symbol,p.instrument_id LIMIT %s OFFSET %s",
-                (search_param, search_param, search_param, asset_class, asset_class, lifecycle_status, lifecycle_status, search_param, RESERVED_TEST_FIXTURE_PREFIX, limit + 1, offset),
+                "ORDER BY CASE WHEN UPPER(p.canonical_symbol)=UPPER(CAST(%s AS text)) THEN 0 "
+                "WHEN STARTS_WITH(UPPER(p.canonical_symbol),UPPER(CAST(%s AS text))) THEN 1 ELSE 2 END,"
+                "p.canonical_symbol,p.instrument_id LIMIT %s OFFSET %s",
+                (search_param, search_param, search_param, asset_class, asset_class, lifecycle_status, lifecycle_status, search_param, RESERVED_TEST_FIXTURE_PREFIX, term, term, limit + 1, offset),
             )
             rows, page = _page(cursor.fetchall(), limit, offset)
             return InstrumentDiscoveryPage(
