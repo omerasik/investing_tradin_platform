@@ -1805,8 +1805,11 @@ def build_app(
         from decimal import Decimal
         exposures = [PortfolioExposure(item.instrument_id, Decimal(item.notional), item.asset_class, item.sector) for item in request.exposures]
         scenario = StressScenario("operator_scenario", {key: Decimal(value) for key, value in request.shocks.items()})
-        policy = PortfolioRiskPolicy(Decimal(request.maximum_gross_notional), Decimal(request.maximum_single_weight), Decimal(request.maximum_scenario_loss))
-        decision = evaluate_portfolio(exposures, Decimal(request.equity), scenario, policy)
+        try:
+            policy = PortfolioRiskPolicy(Decimal(request.maximum_gross_notional), Decimal(request.maximum_single_weight), Decimal(request.maximum_scenario_loss))
+            decision = evaluate_portfolio(exposures, Decimal(request.equity), scenario, policy)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
         app.state.metrics.increment("risk.portfolio.evaluated")
         return {"approved": decision.approved, "reasons": decision.reasons, "gross": str(decision.gross), "net": str(decision.net), "stress_loss": str(decision.stress_loss)}
 

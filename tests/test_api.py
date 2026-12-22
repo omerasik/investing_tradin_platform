@@ -328,6 +328,18 @@ class ApiTests(unittest.TestCase):
             with self.subTest(change=change):
                 self.assertEqual(client.post("/risk/portfolio", headers=self.headers, json={**payload, **change}).status_code, 422)
 
+    def test_portfolio_risk_report_names_a_domain_refusal_instead_of_failing(self) -> None:
+        payload = {"equity": "1000", "exposures": [], "shocks": {}, "maximum_gross_notional": "500", "maximum_single_weight": "0.5", "maximum_scenario_loss": "50"}
+        client = TestClient(build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"), InMemoryRateLimiter(max_requests=50)))
+        for change, reason in (
+            ({"equity": "0"}, "portfolio_equity_must_be_positive"),
+            ({"equity": "-1"}, "portfolio_equity_must_be_positive"),
+            ({"maximum_single_weight": "0"}, "invalid_concentration_limits"),
+        ):
+            with self.subTest(change=change):
+                refused = client.post("/risk/portfolio", headers=self.headers, json={**payload, **change})
+                self.assertEqual((refused.status_code, refused.json()), (422, {"detail": reason}))
+
     def test_return_ingestion_health_and_commands_are_operator_protected(self) -> None:
         now = datetime(2026, 1, 10, tzinfo=timezone.utc); store = SQLitePortfolioReturnStore()
         class Provider:
