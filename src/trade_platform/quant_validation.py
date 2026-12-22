@@ -215,7 +215,7 @@ class SlippageSensitivityEvidence:
 
 def evaluate_slippage_sensitivity(*, strategy_version: str, dataset_version: str, cost_model_version: str,
                                   closes: tuple[Decimal, ...], signals: tuple[Decimal, ...], costs: CostModel,
-                                  minimum_economic_return: Decimal = Decimal("0"), artifact_version: str = "slippage-v1") -> SlippageSensitivityEvidence:
+                                  minimum_economic_return: Decimal, artifact_version: str = "slippage-v1") -> SlippageSensitivityEvidence:
     if not all(item.strip() for item in (strategy_version, dataset_version, cost_model_version)) or len(closes) < 2:
         raise QuantValidationError("invalid_slippage_inputs")
     definitions = (("base", Decimal("1"), Decimal("1"), Decimal("1")), ("slippage_1_5x", Decimal("1.5"), Decimal("1"), Decimal("1")),
@@ -271,7 +271,7 @@ def evaluate_latency_sensitivity(*, strategy_version: str, dataset_version: str,
                                  signals: tuple[Decimal, ...], timestamps: tuple[datetime, ...], costs: CostModel,
                                  data_frequency: timedelta, latency_levels: tuple[timedelta, ...],
                                  maximum_return_degradation: Decimal, artifact_version: str = "latency-v2") -> LatencySensitivityEvidence:
-    if (not strategy_version.strip() or not dataset_version.strip() or len(closes) < 2 or len(closes) != len(signals) != len(timestamps)
+    if (not strategy_version.strip() or not dataset_version.strip() or len(closes) < 2 or not len(closes) == len(signals) == len(timestamps)
             or data_frequency <= timedelta(0) or not latency_levels or any(item < timedelta(0) for item in latency_levels)):
         raise QuantValidationError("invalid_latency_inputs")
     if any(timestamps[index] >= timestamps[index + 1] for index in range(len(timestamps) - 1)):

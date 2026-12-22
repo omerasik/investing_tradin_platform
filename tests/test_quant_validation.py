@@ -81,6 +81,15 @@ class QuantValidationTests(unittest.TestCase):
         evidence = self._latency(signals=signals)
         self.assertGreater(evidence.scenarios[0].fill_percentage, Decimal("0"))
 
+    def test_latency_rejects_any_length_mismatch(self) -> None:
+        for overrides in ({"timestamps": self.timestamps[:-1]}, {"signals": self.signals[:-1]}):
+            with self.assertRaisesRegex(QuantValidationError, "invalid_latency_inputs"):
+                self._latency(**overrides)
+
+    def test_slippage_requires_a_stated_economic_threshold(self) -> None:
+        with self.assertRaises(TypeError):
+            evaluate_slippage_sensitivity(strategy_version="t", dataset_version="d", cost_model_version="c", closes=self.closes, signals=self.signals, costs=self.costs)  # type: ignore[call-arg]
+
     def test_bootstrap_and_monte_carlo_are_seeded_and_path_analysis_is_disclosed(self) -> None:
         returns = (Decimal(".1"), Decimal("-.08"), Decimal(".03"), Decimal("-.01"))
         first = evaluate_bootstrap(strategy_version="trend-v1", dataset_version="daily-v1", period_returns=returns, seed=7, resamples=30)
