@@ -20,6 +20,8 @@ const personalPortfolioKeys = new Set(["query", "limit"]);
 
 const chartSeriesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}$/;
 const chartCandlesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}\/candles$/;
+const chartIndicatorsPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}\/indicators$/;
+const chartIndicatorsKeys = new Set(["timeframe", "indicator", "end", "limit"]);
 
 const experimentUuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const tradeLedgerPath = new RegExp(`^/operator-dashboard/experiments/${experimentUuid}/trade-ledger$`);
@@ -155,6 +157,10 @@ export function allowedAuthorityTarget(target: string): boolean {
   if (chartCandlesPath.test(parsed.pathname)) {
     return parsed.searchParams.has("timeframe")
       && [...parsed.searchParams.keys()].every((key) => key === "timeframe" || key === "end" || key === "limit");
+  }
+  if (chartIndicatorsPath.test(parsed.pathname)) {
+    return parsed.searchParams.has("timeframe") && parsed.searchParams.has("indicator")
+      && [...parsed.searchParams.keys()].every((key) => chartIndicatorsKeys.has(key));
   }
   const rule = queryTargets[parsed.pathname];
   if (!rule) return false;

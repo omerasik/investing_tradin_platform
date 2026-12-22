@@ -13,7 +13,7 @@
  */
 export type AreaId =
   | "home" | "screener" | "instruments" | "charts" | "news" | "theses"
-  | "portfolios" | "watchlist"
+  | "portfolios" | "watchlist" | "trade-planner"
   | "strategy-lab" | "backtests" | "paper" | "risk"
   | "data" | "system"
   | "learn" | "settings";
@@ -81,6 +81,7 @@ export const SECTIONS: readonly NavSection[] = [
     areas: [
       single("portfolios", "/portfolios", "Portfolios", "Your holdings, transactions and profit or loss", ["holdings", "transactions", "my portfolio", "tracking", "allocation"]),
       single("watchlist", "/watchlist", "Watchlist", "Instruments you are following", ["watch list", "or-9", "alerts", "favourites"]),
+      single("trade-planner", "/trade-planner", "Trade planner", "Position size, stop loss, target gain and costs from your own numbers", ["position size", "stop", "target", "reward to risk", "calculator"]),
     ],
   },
   {

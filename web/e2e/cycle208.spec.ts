@@ -147,7 +147,8 @@ test("news correction evidence remains externally blocked and never appears live
   // The status card is a summary; the full correction chain is on the news page.
   await workspace.getByRole("link", { name: "Open News Intelligence" }).click();
   await expect(page).toHaveURL(/\/news/);
-  await page.getByRole("region", { name: "Events" }).getByRole("link", { name: /retracts guidance/ }).click();
+  // The CI database also holds the retraction written by the PostgreSQL unit tests; any retraction must read as one.
+  await page.getByRole("region", { name: "Events" }).getByRole("link", { name: /retracts guidance.*Retraction/ }).first().click();
   const event = page.getByRole("article", { name: "Event details" });
   await expect(event.getByText("This withdraws an earlier report")).toBeVisible();
   await expect(event.locator('[data-relation="RETRACTS"]')).toBeVisible();
