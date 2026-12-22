@@ -578,12 +578,36 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         analysis = replace(fixture_analysis(), as_of=local)
         self.assertEqual(analysis.analysis_id, fixture_analysis().analysis_id)
 
+    def test_long_decimals_keep_distinct_identities(self) -> None:
+        def with_threshold(value: str) -> InvestmentThesisVersionV2:
+            rule = InvalidationRuleV2("fundamental:operating_income", RuleOperator.BELOW, Decimal(value))
+            return replace(fixture_thesis(), invalidation_rules=(rule,))
+
+        # 31 digits fit the NUMERIC(38,12) fact columns.
+        first = with_threshold("1234567890123456789.000000000001")
+        second = with_threshold("1234567890123456789.000000000002")
+        self.assertNotEqual(first.content_hash(), second.content_hash())
+        self.assertEqual(
+            first.contract()["invalidation_rules"][0]["threshold"], "1234567890123456789.000000000001"
+        )
+        for equal in ("100", "1E+2", "100.000000000000"):
+            self.assertEqual(with_threshold(equal).content_hash(), with_threshold("100.0").content_hash())
+        for zero in ("0.000", "-0", "0E+5"):
+            self.assertEqual(with_threshold(zero).contract()["invalidation_rules"][0]["threshold"], "0")
+
     def test_retired_schemas_reproduce_the_hashes_they_were_stored_with(self) -> None:
         """Expected values were computed by the engine at commit 589f2a0."""
         local = NOW.astimezone(timezone(timedelta(hours=2)))
         self.assertEqual(
             replace(retired_thesis(), created_at=local).content_hash(),
             "4b93081a01db1c54ae6fb0718f10dcd31f26fd553ad3f47aaebf7c02602f6dab",
+        )
+        long_threshold = InvalidationRuleV2(
+            "fundamental:operating_income", RuleOperator.BELOW, Decimal("12345678901234567890123456789.5")
+        )
+        self.assertEqual(
+            replace(retired_thesis(), invalidation_rules=(long_threshold,)).content_hash(),
+            "75a513a8f9e9f1053fa02fee428a331feb02414147d1f53f5e67a14f05229f42",
         )
         policy = self.policy(approved_at=local, policy_schema_version=RETIRED_POLICY_SCHEMA_VERSION)
         self.assertEqual(policy.content_hash, "e81d76b061759d0516274114c9b330f0f2a6b1c3133f7be32713e26eda4f55eb")

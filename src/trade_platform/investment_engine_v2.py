@@ -128,12 +128,21 @@ def _instant(value: datetime, *, retired: bool = False) -> str:
     return str(value if retired else value.astimezone(UTC))
 
 
-def _decimal(value: Decimal) -> str:
-    """Canonicalize equal NUMERIC values independent of database scale."""
+def _decimal(value: Decimal, *, retired: bool = False) -> str:
+    """One exact text per NUMERIC value, independent of database scale.
+
+    Retired schemas rounded to 28 digits here, so two longer values could hash alike.
+    """
     if not value.is_finite():
         raise InvestmentEngineV2Error("non_finite_investment_decimal")
-    normalized = value.normalize()
-    return "0" if normalized == 0 else format(normalized, "f")
+    if value == 0:
+        return "0"
+    if retired:
+        with localcontext() as context:
+            context.prec = 28
+            return format(value.normalize(), "f")
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def _period_payload(period: ReportingPeriod | None) -> dict[str, str] | None:
@@ -248,15 +257,15 @@ class InvestmentThesisVersionV2:
             "catalysts": self.catalysts,
             "risks": self.risks,
             "invalidation_rules": tuple(
-                {"metric": rule.metric, "operator": rule.operator.value, "threshold": _decimal(rule.threshold)}
+                {"metric": rule.metric, "operator": rule.operator.value, "threshold": _decimal(rule.threshold, retired=self.retired_schema)}
                 for rule in self.invalidation_rules
             ),
             "required_fundamental_metrics": self.required_fundamental_metrics,
             "required_macro_series": self.required_macro_series,
             "valuation": {
-                "growth_rate": _decimal(self.valuation.growth_rate),
-                "discount_rate": _decimal(self.valuation.discount_rate),
-                "terminal_growth_rate": _decimal(self.valuation.terminal_growth_rate),
+                "growth_rate": _decimal(self.valuation.growth_rate, retired=self.retired_schema),
+                "discount_rate": _decimal(self.valuation.discount_rate, retired=self.retired_schema),
+                "terminal_growth_rate": _decimal(self.valuation.terminal_growth_rate, retired=self.retired_schema),
                 "forecast_years": self.valuation.forecast_years,
                 "model_version": self.valuation.model_version,
             },
@@ -947,10 +956,10 @@ class InvestmentPortfolioPolicyV2:
         return schema | {
             "policy_id": str(self.policy_id), "version": self.version,
             "account_id": self.account_id, "base_currency": self.base_currency,
-            "maximum_investment_value": _decimal(self.maximum_investment_value),
-            "maximum_single_weight": _decimal(self.maximum_single_weight),
-            "minimum_cash_weight": _decimal(self.minimum_cash_weight),
-            "maximum_rebalance_turnover": _decimal(self.maximum_rebalance_turnover),
+            "maximum_investment_value": _decimal(self.maximum_investment_value, retired=self.retired_schema),
+            "maximum_single_weight": _decimal(self.maximum_single_weight, retired=self.retired_schema),
+            "minimum_cash_weight": _decimal(self.minimum_cash_weight, retired=self.retired_schema),
+            "maximum_rebalance_turnover": _decimal(self.maximum_rebalance_turnover, retired=self.retired_schema),
             "approved_by": self.approved_by, "approved_at": _instant(self.approved_at, retired=self.retired_schema),
             "limitations": self.limitations, "capital_domain": self.capital_domain,
         }
@@ -1004,9 +1013,9 @@ class RebalanceCandidateV2:
             "policy_version_id": str(self.policy_version_id), "account_id": self.account_id,
             "as_of": _instant(self.as_of, retired=self.retired_schema), "holdings_snapshot_hash": self.holdings_snapshot_hash,
             "analysis_evidence_ids": tuple(str(value) for value in self.analysis_evidence_ids),
-            "current_weights": tuple((name, _decimal(value)) for name, value in self.current_weights),
-            "candidate_weights": tuple((name, _decimal(value)) for name, value in self.candidate_weights),
-            "turnover": _decimal(self.turnover), "status": self.status.value,
+            "current_weights": tuple((name, _decimal(value, retired=self.retired_schema)) for name, value in self.current_weights),
+            "candidate_weights": tuple((name, _decimal(value, retired=self.retired_schema)) for name, value in self.candidate_weights),
+            "turnover": _decimal(self.turnover, retired=self.retired_schema), "status": self.status.value,
             "reasons": self.reasons, "limitations": self.limitations,
             "execution_authority": self.execution_authority,
         }
