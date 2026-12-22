@@ -67,7 +67,7 @@ export function RecordView({ label, title, badges, note, actions, children }: {
   return (
     <article aria-label={label} className="ui min-w-0 rounded-lg border border-line bg-surface">
       <header className="ui flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-line-subtle px-5 py-4">
-        <div className="min-w-0 max-w-[80ch]">
+        <div className="min-w-0 max-w-[80ch] flex-1 basis-72">
           <h2 className="ui m-0 text-lg font-semibold text-fg">{title}</h2>
           {note ? <p className="ui m-0 mt-1 text-sm text-fg-muted">{note}</p> : null}
           {badges ? <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">{badges}</div> : null}
@@ -88,6 +88,25 @@ export function RecordSection({ title, description, children, className }: {
       {description ? <p className="ui m-0 mt-0.5 max-w-[80ch] text-xs text-fg-muted">{description}</p> : null}
       <div className="mt-2.5 text-sm">{children}</div>
     </section>
+  );
+}
+
+/** The parts of one record as links, so each part has its own address and only the open one is loaded. */
+export function RecordTabs({ label, items }: { label: string; items: { href: string; text: string; active: boolean }[] }) {
+  return (
+    <nav aria-label={label} className="-mx-5 -mt-5 border-b border-line-subtle">
+      <ul className="scroll-thin m-0 flex list-none items-stretch overflow-x-auto px-3">
+        {items.map((item) => (
+          <li key={item.text} className="shrink-0">
+            <Link href={item.href} scroll={false} aria-current={item.active ? "page" : undefined}
+              className={cn("ui relative flex h-10 items-center px-2.5 text-sm no-underline", item.active ? "font-semibold text-fg" : "text-fg-muted hover:text-fg")}>
+              {item.text}
+              {item.active ? <span aria-hidden="true" className="absolute inset-x-2.5 bottom-0 h-0.5 bg-accent" /> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -112,7 +131,7 @@ export function Missing({ children = "Not recorded" }: { children?: React.ReactN
 }
 
 /** A plain list of recorded sentences. */
-export function PointList({ items, empty }: { items: readonly string[]; empty: string }) {
+export function PointList({ items, empty }: { items: readonly React.ReactNode[]; empty: string }) {
   if (items.length === 0) return <p className="ui m-0 text-fg-muted">{empty}</p>;
   return (
     <ul className="ui m-0 flex list-disc flex-col gap-1 pl-4 marker:text-fg-subtle">

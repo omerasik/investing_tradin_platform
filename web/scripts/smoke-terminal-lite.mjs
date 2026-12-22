@@ -95,7 +95,7 @@ async function main() {
         await page.locator("#strategy-lab").innerText());
       await visit(`/strategy-lab?study=${study.study_id}`);
       const note = await page.getByRole("note", { name: "Lite research limitations" }).innerText();
-      assert.ok(note.includes("14 days") && note.includes("SEARCH_NON_AUTHORITATIVE") && note.includes("profitability is not validated"));
+      assert.ok(note.includes("14 days") && note.includes("Costs are unverified") && note.includes("profit is not validated"));
       const trialResponse = await page.request.get("/api/authorities?target=" + encodeURIComponent(
         `/operator-dashboard/strategy-lab/studies/${study.study_id}/trials?limit=100`));
       assert.equal(trialResponse.status(), 200);
@@ -126,12 +126,14 @@ async function main() {
       await visit(`/strategy-lab?study=${study.study_id}&trial=${trial.trial_id}`);
       const text = await page.locator("main").innerText();
       assert.ok(text.includes(trial.metrics.total_return), "the persisted gross metric is visible verbatim");
-      assert.ok(text.includes("UNAVAILABLE"), "unsupported economics remain unavailable");
+      await visit(`/strategy-lab?study=${study.study_id}`);
+      const economics = await page.getByRole("region", { name: "Economics", exact: true }).innerText();
+      assert.equal(economics.match(/Not available/g)?.length, 2, "verified costs and net profit remain unavailable");
       await page.screenshot({ path: path.join(output, `${symbol}-study.png`) });
       studyChecks.push({ study_id: study.study_id, symbol, results_verified: 84, representative: trial.metrics });
     }
     if (!studies.total) {
-      assert.ok((await page.locator("main").innerText()).includes("unavailable"), "absent study evidence explicitly unavailable");
+      assert.ok((await page.locator("main").innerText()).includes("No study is recorded yet."), "absent study evidence is named");
     }
     await visit("/terminal?symbol=ETHUSDT#compare");
     assert.ok((await page.locator("#compare").innerText()).match(/select|unavailable|no .*stud/i), "comparison explains missing evidence");

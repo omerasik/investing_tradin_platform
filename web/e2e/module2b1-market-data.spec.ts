@@ -133,25 +133,28 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto("/strategy-lab");
-    await expect(page.getByRole("heading", { name: "Strategy Lab Explorer", level: 1 })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Research workflow", exact: true }).getByRole("link", { name: /Strategy Lab/ }))
-      .toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("article", { name: "Studies" })).toBeVisible();
-    // Either registered studies (each with its economics restated) or an honest empty state.
-    await expect(page.getByText(/Registered studies|No study registered/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Strategy lab", level: 1 })).toBeVisible();
+    const studies = page.getByRole("region", { name: "Studies", exact: true });
+    // Either recorded studies (each with its economics restated) or an honest empty state.
+    await expect(studies.getByRole("link").or(studies.getByText("No study is recorded yet.")).first()).toBeVisible();
+    const study = page.getByRole("article", { name: "Study", exact: true });
+    expect(await study.count()).toBe(await studies.getByRole("link").count() ? 1 : 0);
     const economics = page.getByRole("region", { name: "Economics" });
     if (await economics.count()) {
       await expect(economics).toContainText("Net profitability");
-      await expect(economics.locator('[data-economics="net"]')).toContainText("UNAVAILABLE");
-      await expect(economics.locator('[data-economics="verified"]')).toContainText("UNAVAILABLE");
+      await expect(economics.locator('[data-economics="net"]')).toContainText("Not available");
+      await expect(economics.locator('[data-economics="verified"]')).toContainText("Not available");
     }
-    // B.1.2b: the break-even view is a gross sensitivity, never a cost or a profit, and no heatmap is chosen for the operator.
-    const breakEven = page.getByRole("article", { name: "Break-even cost distribution" });
-    if (await breakEven.count()) {
-      await expect(breakEven).toContainText("GROSS-RESULT COST SENSITIVITY");
-      await expect(breakEven).toContainText("not a verified cost");
-      await expect(page.getByRole("article", { name: "Parameter heatmap" })).not.toContainText(/best trial:|profitable|validated/i);
-      await expect(page.getByRole("region", { name: "Parameter heatmap" })).toHaveCount(0);
+    if (await study.count()) {
+      // The cost limit is never presented as a cost or a profit, and no map is chosen for the operator.
+      await expect(study).toContainText("Before costs");
+      const parts = study.getByRole("navigation", { name: "Parts of this study" });
+      await parts.getByRole("link", { name: "Cost limit" }).click();
+      await expect(study).toContainText("It is not an estimate of real costs.");
+      await parts.getByRole("link", { name: "Settings" }).click();
+      await expect(study.getByText("Choose a result and two settings")).toBeVisible();
+      await expect(study.getByRole("region", { name: "Settings map" })).toHaveCount(0);
+      await expect(study).not.toContainText(/best variant:|profitable|validated/i);
     }
     await expect(page.getByRole("button", { name: /execute|trade|buy|sell|open holdout|promote|run search/i })).toHaveCount(0);
 

@@ -102,20 +102,54 @@ const assertContext=query=>{
     assert.equal(candidate.url.hash,'#opportunity-detail');
     assert.equal(candidate.url.searchParams.get('paper_study'),id(1));
     assertContext(candidate.url.searchParams);
-    const validation=links(lab).find(link=>link.text==='Validation status with this candidate selected');
+    const validation=links(lab).find(link=>link.text==='Validation status');
     assert.equal(validation.url.hash,'#validation');assertContext(validation.url.searchParams);
-    assertContext(links(lab).find(link=>link.text.includes('Validation &amp; Paper')||link.text.includes('Validation & Paper')).url.searchParams);
+    const compare=links(lab).find(link=>link.text==='Compare candidates');
+    assert.equal(compare.url.hash,'#compare');assertContext(compare.url.searchParams);
     const next=links(lab).find(link=>link.url.searchParams.get('offset')==='50');
     assert.ok(next);assertContext(terminalQuery(terminalContext(next.url.searchParams.get('terminal_context'))));
     assert.equal(next.url.searchParams.get('sort'),'total_return');
     assert.equal(next.url.searchParams.get('dir'),'desc');
     assert.equal(next.url.searchParams.get('instrument'),symbol);
     const carried=[...lab.matchAll(/name="terminal_context" value="([^"]*)"/g)];
-    assert.ok(carried.length>=3);
+    assert.equal(carried.length,2,'the study and variant filters keep the comparison');
+    const map=await render(Lab,{...raw(labUrl.searchParams),view:'settings'});
+    assert.equal([...map.matchAll(/name="terminal_context" value="([^"]*)"/g)].length,2,'the settings map form keeps the comparison');
+    for (const part of ['Overview','Variants','Settings','Cost limit']) {
+      const tab=links(lab).find(link=>link.text.startsWith(part)&&link.url.pathname==='/strategy-lab');
+      assert.ok(tab,part);assertContext(terminalQuery(terminalContext(tab.url.searchParams.get('terminal_context'))));
+    }
     for (const [,value] of carried) assertContext(terminalQuery(terminalContext(value.replaceAll('&amp;','&'))));
     assert.match(lab,/Nothing here runs a search, opens the holdout/);
   }
   market='BTCUSDT';
+  // Stored results keep their exact text beside the readable form; a missing or unknown one is never turned into a number.
+  const {metricText,MetricValue}=require('../app/(protected)/strategy-lab/metric-value.tsx');
+  assert.equal(metricText('total_return','0.00105173445412'),'+0.11%');
+  assert.equal(metricText('total_return','-0.2'),'\u221220.00%');
+  assert.equal(metricText('max_drawdown','0.0021'),'0.21%');
+  assert.equal(metricText('break_even_bps_per_side','0.210819214759'),'0.21 bps');
+  assert.equal(metricText('bars_evaluated','2880'),'2,880');
+  assert.equal(metricText('some_new_metric','0.123456789'),'0.123456789');
+  assert.equal(metricText('total_return','not-a-number'),'not-a-number');
+  const cell=value=>renderToStaticMarkup(React.createElement(MetricValue,{name:'total_return',value}));
+  assert.match(cell('0.00105173445412'),/title="Stored value: 0\.00105173445412"/);
+  for (const missing of [null,undefined]) assert.match(cell(missing),/Not available/);
+  const {reasonText}=require('../app/lib/research-reasons.ts');
+  assert.equal(reasonText('FIXED_VALUE_REQUIRED:band'),'Choose one value for band.');
+  assert.equal(reasonText('SOME_NEW_BLOCKER'),'Some new blocker.','an unlisted code is only written as words');
+  // A chart computed from other evidence than the study on screen is withheld, not shown beside a warning.
+  const evidence=over=>({study_id:id(1),study_content_hash:'e'.repeat(64),manifest_hash:null,results_digest:'d',result_count:0,trial_count:1,...over});
+  const costs=ev=>({state:'AVAILABLE',value:{state:'AVAILABLE',evidence:ev,eligible_count:1,positive:1,zero:0,negative:0,unavailable:0,reasons:[],selection:[],
+    bins:[{side:'POSITIVE',lower:'0',upper:'1.5',count:1}],order_statistics:{min:'1.5',median:'1.5',max:'1.5'}}});
+  data.getStrategyLabBreakEvenDistribution=async()=>costs(evidence({}));
+  assert.match(await render(Lab,{study:id(1),view:'costs'}),/1\.50 bps/);
+  for (const over of [{study_id:id(2)},{study_content_hash:'f'.repeat(64)},{manifest_hash:'a'.repeat(64)},{result_count:3}]) {
+    data.getStrategyLabBreakEvenDistribution=async()=>costs(evidence(over));
+    const html=await render(Lab,{study:id(1),view:'costs'});
+    assert.match(html,/data-evidence="MISMATCH"/);assert.doesNotMatch(html,/1\.50 bps/);
+  }
+  delete data.getStrategyLabBreakEvenDistribution;
   const empty=new URL(strategyLabHref(id(1),id(3),{...selection,studies:[]}),'http://fixture');
   const emptyLab=await render(Lab,raw(empty.searchParams));
   assert.deepEqual(links(emptyLab).find(link=>link.text==='Review candidate, risk and paper').url.searchParams.getAll('compare_study'),[]);
