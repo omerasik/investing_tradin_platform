@@ -18,7 +18,7 @@ export type PortfolioAllocationRow = { asset_id: string; label: string; weight: 
 export const TRANSACTION_TYPES = [
   { type: "BUY", label: "Buy", fields: "trade" }, { type: "SELL", label: "Sell", fields: "trade" },
   { type: "DEPOSIT", label: "Deposit", fields: "cash" }, { type: "WITHDRAWAL", label: "Withdrawal", fields: "cash" },
-  { type: "DIVIDEND", label: "Dividend", fields: "dividend" }, { type: "INTEREST", label: "Interest received", fields: "cash" },
+  { type: "DIVIDEND", label: "Dividend", fields: "dividend" }, { type: "INTEREST", label: "Interest", fields: "cash" },
   { type: "FEE", label: "Account fee", fields: "cash" }, { type: "SPLIT", label: "Split", fields: "split" },
 ] as const;
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]["type"];
@@ -134,21 +134,57 @@ export function buildTransactionPayload(form: TradeForm, today: string): { paylo
   return { payload };
 }
 
-export function valuationStatusText(status: string): string {
-  switch (status) {
-    case "COMPLETE_USER_PROVIDED_UNVERIFIED": return "All prices are user-provided and unverified";
-    case "PARTIAL": return "Incomplete: some holdings have no price";
-    default: return "No open positions";
-  }
+/** Why a figure is missing, in words. The exact code stays with the caller for the tooltip. */
+export function reasonLabel(reason: string | null | undefined): string {
+  if (!reason) return "Not available.";
+  if (reason.startsWith("MISSING_USER_VALUATION")) return "Enter a price for every holding to see this.";
+  if (reason === "NO_VERIFIED_VALUATION_HISTORY") return "Needs verified prices over time. Prices you type in are not enough.";
+  if (reason === "NO_BENCHMARK_AND_NO_VERIFIED_VALUATION_HISTORY") return "Needs a benchmark and verified prices over time.";
+  if (reason === "NO_VALUE_TO_ALLOCATE") return "Nothing to split up yet.";
+  return `${reason.replaceAll("_", " ").toLowerCase()}.`;
 }
 
-export function reasonLabel(reason: string | null | undefined): string {
-  if (!reason) return "Unavailable";
-  if (reason.startsWith("MISSING_USER_VALUATION")) return "Enter a price for every holding to see this.";
-  if (reason === "NO_VERIFIED_VALUATION_HISTORY") return "Needs verified dated valuations; none exist for a manually valued portfolio.";
-  if (reason === "NO_BENCHMARK_AND_NO_VERIFIED_VALUATION_HISTORY") return "Needs a benchmark and verified valuation history.";
-  if (reason === "NO_VALUE_TO_ALLOCATE") return "Nothing to allocate yet.";
-  return reason.replaceAll("_", " ").toLowerCase();
+const REFUSALS: Record<string, string> = {
+  insufficient_cash_for_buy: "Not enough cash in the portfolio on that date for this purchase. Record the deposit that paid for it first.",
+  insufficient_cash_for_withdrawal: "Not enough cash in the portfolio on that date for this withdrawal.",
+  insufficient_cash_for_fee: "Not enough cash in the portfolio on that date for this fee.",
+  dividend_of_an_instrument_never_held: "You had not bought this by that date, so it cannot have paid you a dividend. Check the date.",
+  split_without_a_holding: "You did not hold this on that date, so there is nothing to split.",
+  split_leaves_no_quantity: "This ratio would leave nothing of the holding. Check the two numbers.",
+  sell_exceeds_held_quantity: "You did not hold that many on that date.",
+  sell_fee_exceeds_gross_proceeds: "The fee is larger than the sale itself.",
+  idempotency_key_reused_with_different_content: "This form was already saved once with other values. Reload the page and check the history before saving again.",
+};
+
+/**
+ * A server refusal in words. A known rule gets a sentence that says what to do; an unknown one keeps its
+ * own words, so a refusal is never hidden. ``voiding`` matters because a void replays the whole ledger.
+ */
+export function refusalText(detail: unknown, voiding = false): string {
+  if (typeof detail !== "string") return Array.isArray(detail) ? "Some fields are not valid." : "The request was refused.";
+  const known = REFUSALS[detail.split(":")[0]];
+  if (known && voiding) return "A later transaction depends on this one, so it cannot be voided on its own. Void the later one first.";
+  return known ?? detail.replaceAll("_", " ");
+}
+
+function scaled(text: string): bigint | null {
+  if (!POSITIVE.test(text)) return null;
+  const [whole, fraction = ""] = text.split(".");
+  return BigInt(whole + fraction.padEnd(8, "0"));
+}
+
+/**
+ * What a purchase costs or a sale brings in, exact, for the form's preview. The fee is added to a
+ * purchase and taken from a sale, as the ledger does. Null until the inputs make sense.
+ */
+export function tradeTotal(type: string, quantity: string, price: string, fee: string): string | null {
+  const [q, p, f] = [scaled(quantity.trim()), scaled(price.trim()), scaled(fee.trim() || "0")];
+  if (q === null || p === null || f === null || q === 0n || p === 0n) return null;
+  const gross = q * p;
+  const total = type === "SELL" ? gross - f * 10n ** 8n : gross + f * 10n ** 8n;
+  if (total < 0n) return null;
+  const text = total.toString().padStart(17, "0");
+  return `${text.slice(0, -16)}.${text.slice(-16)}`;
 }
 
 export function newIdempotencyKey(): string {

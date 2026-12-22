@@ -129,9 +129,9 @@ Runs inside P1. It replaces the earlier UX-1 to UX-4 split. Each row is one PR t
 | ID | Slice | Contains | Status |
 | :--- | :--- | :--- | :--- |
 | UX-A | Foundation and structure | Tokens for both themes, type, shared components, sidebar with nine areas, tabs, palette with instrument search, Home, Learn, Settings, Sign in, System status | DONE (PR #397) |
-| UX-B | Research pages | Screener, instruments, fundamentals, news, theses, portfolio reviews (own page) and review queue. The chart page follows with UX-C | DONE (PR #399); chart open |
-| UX-C | Portfolio pages | My portfolios, watch list, trade planner (built in PR #396, restyled here) | Next |
-| UX-D | Strategy pages | Strategy lab, backtests, signals, paper, risk; duplicate study pages merged | After UX-C |
+| UX-B | Research pages | Screener, instruments, fundamentals, news, theses, portfolio reviews (own page) and review queue. The chart page came with UX-C | DONE (PR #399) |
+| UX-C | Portfolio pages | Portfolios with prices entered in place, own watch list page, trade planner (PR #396); the chart page with one control row and one list of series | DONE (PR #401) |
+| UX-D | Strategy pages | Strategy lab, backtests, signals, paper, risk; duplicate study pages merged | Next |
 | UX-E | Data and system pages | Data, operations and audit; the remaining `legacy` style layer deleted | After UX-D |
 
 Rules for every slice: a reader without finance training can tell what the page answers; internal codes and

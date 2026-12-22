@@ -30,8 +30,8 @@ import { EVIDENCE_CLASS_LABEL, EVIDENCE_CLASS_SHORT, evidenceClass, type Evidenc
 import { formatPrice, readableTimestamp } from "../../lib/format-decimal";
 import { SPARK_DAYS, marketDay, type MarketDay } from "../../lib/home";
 import { INTRO_COOKIE, parseIntroHidden } from "../../lib/preferences";
-import { WATCHLIST_COOKIE, parseWatchlist } from "../../lib/research-screener";
-import { getSavedWatchlist } from "../../lib/research-screener-data";
+import { WATCHLIST_COOKIE } from "../../lib/research-screener";
+import { getWatchlist } from "../../lib/research-screener-data";
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
 import { statusMeaning } from "../../lib/status-language";
 import { cn } from "../../lib/cn";
@@ -188,13 +188,13 @@ async function Portfolios({ ctx }: { ctx: WorkspaceContext }) {
 }
 
 /** The saved list; while it cannot be read, the stars kept in this browser. */
-async function Watchlist({ ctx, browserIds }: { ctx: WorkspaceContext; browserIds: string[] }) {
-  const ids = (await getSavedWatchlist(ctx)) ?? browserIds;
+async function Watchlist({ ctx, cookie }: { ctx: WorkspaceContext; cookie: string | undefined }) {
+  const ids = (await getWatchlist(ctx, cookie)).ids;
   const shown = ids.slice(0, WATCH_ROWS);
   const details = await Promise.all(shown.map((id) => getInstrumentDetail(ctx, id)));
   return (
     <Panel title="Watchlist" aria-label="Watchlist" bodyClassName="p-0"
-      actions={ids.length ? <Link href="/instruments/screener?view=watchlist" className="ui text-sm text-accent-fg hover:underline">Compare</Link> : undefined}>
+      actions={ids.length ? <Link href="/watchlist" className="ui text-sm text-accent-fg hover:underline">Open</Link> : undefined}>
       {ids.length === 0 ? (
         <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">
           Nothing here yet. Press the star beside a company in the <Link href="/instruments/screener" className="text-accent-fg">screener</Link> to follow it.
@@ -301,7 +301,6 @@ async function Attention({ ctx }: { ctx: WorkspaceContext }) {
 
 export default async function HomePage() {
   const [ctx, store] = await Promise.all([getWorkspaceContext(), cookies()]);
-  const watched = parseWatchlist(store.get(WATCHLIST_COOKIE)?.value);
   return (
     <>
       <WorkspaceToolbar title="Home" asOf={ctx.evidenceTime} />
@@ -313,7 +312,7 @@ export default async function HomePage() {
         </div>
         <div className="grid min-w-0 gap-5 md:grid-cols-2 xl:grid-cols-1">
           <Suspense fallback={<PanelLoading title="Your portfolios" />}><Portfolios ctx={ctx} /></Suspense>
-          <Suspense fallback={<PanelLoading title="Watchlist" />}><Watchlist ctx={ctx} browserIds={watched} /></Suspense>
+          <Suspense fallback={<PanelLoading title="Watchlist" />}><Watchlist ctx={ctx} cookie={store.get(WATCHLIST_COOKIE)?.value} /></Suspense>
           <Suspense fallback={<PanelLoading title="Needs attention" lines={2} />}><Attention ctx={ctx} /></Suspense>
         </div>
       </div>

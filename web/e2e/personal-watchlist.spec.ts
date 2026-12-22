@@ -33,6 +33,9 @@ test("stars survive a new browser, and stars kept in this browser can be saved",
   // Home reads the same saved list.
   await other.goto("/dashboard");
   await expect(other.getByLabel("Watchlist", { exact: true }).getByText("ZZSTK")).toBeVisible();
+  await other.goto("/watchlist");
+  await expect(other.getByTestId("row-ZZSTK")).toBeVisible();
+  await expect(other.getByTestId("move-stars")).toBeVisible();
   await other.goto(SCREENER);
   const axe = await new AxeBuilder({ page: other }).analyze();
   expect(axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);

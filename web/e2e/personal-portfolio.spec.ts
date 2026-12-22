@@ -14,7 +14,8 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/dashboard/);
 }
 async function record(page: Page, f: Record<string, string>) {
-  await page.getByTestId("tx-type").selectOption(f.type);
+  if (!(await page.getByTestId("transaction-form").isVisible())) await page.getByTestId("record-toggle").click();
+  await page.getByTestId(`tx-type-${f.type}`).click();
   await page.getByTestId("tx-date").fill(f.date);
   if (f.amount) await page.getByTestId("tx-amount").fill(f.amount);
   if (f.instrument) await page.getByTestId("tx-instrument").selectOption({ label: f.instrument });
@@ -50,35 +51,38 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
 
   const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
   await record(page, { type: "DEPOSIT", date: day(10), amount: "10000" });
-  await record(page, { type: "BUY", date: day(9), instrument: "ZZSTK · COMMON_STOCK", qty: "10", price: "150.25", fee: "1.50" });
-  await record(page, { type: "BUY", date: day(8), instrument: "ZZSTK · COMMON_STOCK", qty: "5", price: "160.10", fee: "1" });
-  await record(page, { type: "BUY", date: day(7), instrument: "ZZETF · ETF", qty: "20", price: "50", fee: "0" });
-  await record(page, { type: "SELL", date: day(6), instrument: "ZZSTK · COMMON_STOCK", qty: "7", price: "170.333", fee: "1.25" });
+  await record(page, { type: "BUY", date: day(9), instrument: "ZZSTK (Common stock)", qty: "10", price: "150.25", fee: "1.50" });
+  await record(page, { type: "BUY", date: day(8), instrument: "ZZSTK (Common stock)", qty: "5", price: "160.10", fee: "1" });
+  await record(page, { type: "BUY", date: day(7), instrument: "ZZETF (ETF)", qty: "20", price: "50", fee: "0" });
+  await record(page, { type: "SELL", date: day(6), instrument: "ZZSTK (Common stock)", qty: "7", price: "170.333", fee: "1.25" });
 
   // rejected: oversell leaves the ledger unchanged
-  await page.getByTestId("tx-type").selectOption("SELL");
-  await page.getByTestId("tx-instrument").selectOption({ label: "ZZSTK · COMMON_STOCK" });
+  await page.getByTestId("tx-type-SELL").click();
+  await page.getByTestId("tx-instrument").selectOption({ label: "ZZSTK (Common stock)" });
   await page.getByTestId("tx-quantity").fill("9");
   await page.getByTestId("tx-price").fill("1");
+  await expect(page.getByTestId("tx-total")).toContainText("9.00 USD");
   await page.getByTestId("tx-submit").click();
-  await expect(page.getByTestId("tx-error")).toContainText("sell exceeds held quantity");
+  await expect(page.getByTestId("tx-error")).toContainText("did not hold that many");
 
   // Independent reference: cost 1504 + 801.5 = 2305.5 for 15 sh; sell 7 removes 2305.5*7/15 = 1075.9; ZZSTK left 8 sh cost 1229.6
   await page.reload();
+  // the history shows what each trade cost or brought in, fee included
+  await expect(page.getByTestId("history-table").getByRole("row", { name: /Sell.*ZZSTK/ })).toContainText("1,191.08");
   const stk = page.getByTestId("holding-ZZSTK");
   await expect(stk).toContainText("8");
   await expect(stk).toContainText("1,229.60");
   await expect(page.getByTestId("holding-ZZETF")).toContainText("1,000.00");
   // value unavailable until every holding is user-priced
-  await expect(page.getByTestId("overview")).toContainText("Unavailable");
+  await expect(page.getByTestId("overview")).toContainText("Needs 2 more prices");
   await expect(page.getByTestId("allocation-unavailable")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/partial.png`, fullPage: true });
 
   for (const [inst, price] of [["ZZSTK", "180"], ["ZZETF", "52"]]) {
-    await page.getByTestId("val-instrument").selectOption({ label: inst });
+    await page.getByTestId(`price-${inst}`).click();
     await page.getByTestId("val-price").fill(price);
     await page.getByTestId("val-submit").click();
-    await expect(page.getByTestId("val-price")).toHaveValue("");
+    await expect(page.getByTestId("val-price")).toHaveCount(0);
   }
   // cash = 10000 - 2305.5 - 1000 + (7*170.333 - 1.25 = 1191.081) = 7885.581; value = 8*180 + 20*52 = 2480
   await page.reload();
@@ -86,41 +90,52 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
   await expect(page.getByTestId("alloc-e2e_zzstk")).toBeVisible();
   await expect(page.getByTestId("concentration")).toBeVisible();
   await expect(page.getByTestId("evidence-note")).toContainText("not broker- or market-verified");
-  await expect(stk).toContainText("unverified");
+  await expect(stk.getByTitle(/unverified/)).toBeVisible();
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);
 
+  await page.emulateMedia({ reducedMotion: "reduce" });
   for (const theme of ["dark", "light"]) {
     await page.evaluate((t) => { document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); }, theme);
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: `${SHOTS}/desktop-${theme}.png`, fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `${SHOTS}/mobile-${theme}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
 
+  // voiding the deposit would leave the purchases unpaid: refused in words, ledger unchanged
+  await page.getByTestId("tx-DEPOSIT").getByRole("button", { name: "Void" }).click();
+  await page.getByTestId("void-reason").fill("wrong");
+  await page.getByTestId("void-submit").click();
+  await expect(page.getByText(/A later transaction depends on this one/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
   // void the ETF buy -> holding disappears, row stays in history as voided
-  await page.getByTestId("history-table").getByRole("row", { name: /BUY.*ZZETF/ }).getByRole("button", { name: "Void" }).click();
+  await page.getByTestId("history-table").getByRole("row", { name: /Buy.*ZZETF/ }).getByRole("button", { name: "Void" }).click();
   await page.getByTestId("void-submit").click();
   await expect(page.getByText("A reason is required")).toBeVisible();
   await page.getByTestId("void-reason").fill("entered in error");
   await page.getByTestId("void-submit").click();
   await expect(page.getByTestId("holding-ZZETF")).toHaveCount(0);
-  await expect(page.getByText("Voided: entered in error")).toBeVisible();
+  await expect(page.getByTestId("history-table").getByRole("row", { name: /ZZETF.*Voided.*entered in error/ })).toBeVisible();
 
   // Income and a split. ZZSTK: 8 shares, cost 1229.6. Cash with the ETF buy voided = 8885.581.
   // + 2.55 dividend + 0.37 interest - 4 fee = 8884.501; split 3:1 -> 24 shares, cost unchanged; 180 was entered
   // today, the day of the split, so it is a price of new shares: 24 * 180 + 8884.501 = 13204.501.
-  await record(page, { type: "DIVIDEND", date: day(3), instrument: "ZZSTK · COMMON_STOCK", amount: "2.55" });
+  await record(page, { type: "DIVIDEND", date: day(3), instrument: "ZZSTK (Common stock)", amount: "2.55" });
   await record(page, { type: "INTEREST", date: day(3), amount: "0.37" });
   await record(page, { type: "FEE", date: day(3), amount: "4" });
-  await record(page, { type: "SPLIT", date: day(0), instrument: "ZZSTK · COMMON_STOCK", splitNew: "3", splitOld: "1" });
+  await record(page, { type: "SPLIT", date: day(0), instrument: "ZZSTK (Common stock)", splitNew: "3", splitOld: "1" });
   await page.reload();
   await expect(page.getByTestId("overview")).toContainText("8,884.50");
   await expect(page.getByTestId("overview")).toContainText("13,204.50");
   await expect(stk).toContainText("24");
   await expect(stk).toContainText("1,229.60");
-  await expect(page.getByTestId("tx-SPLIT")).toContainText("SPLIT 3:1");
-  await page.getByTestId("tx-type").selectOption("SPLIT");
+  await expect(page.getByTestId("tx-SPLIT")).toContainText("Split 3 for 1");
+  await page.getByTestId("record-toggle").click();
+  await page.getByTestId("tx-type-SPLIT").click();
   await page.screenshot({ path: `${SHOTS}/income.png`, fullPage: true });
 });

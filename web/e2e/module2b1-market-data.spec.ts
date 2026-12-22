@@ -100,11 +100,9 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto("/chart");
-    await expect(page.getByRole("heading", { name: "Market Chart", level: 1 })).toBeVisible();
-    // B.1.3a: the workflow strip marks this step and labels its data as historical, never live.
-    const workflow = page.getByRole("navigation", { name: "Research workflow", exact: true });
-    await expect(workflow.getByRole("link", { name: /Market Chart/ })).toHaveAttribute("aria-current", "page");
-    await expect(workflow).toContainText("not live prices");
+    // The heading is the charted instrument, or "Charts" when nothing is charted; both say the data is not live.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText(/Not a live price|Not live prices|Never live prices/).first()).toBeVisible();
     const series = page.getByRole("article", { name: "Chart Series" });
     await expect(series).toBeVisible();
     // Either a series with its claim ceiling, or an honest empty catalogue -- never a bare chart.

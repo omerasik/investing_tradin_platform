@@ -96,11 +96,26 @@ test("values, warm-up and gaps are the server's, and each missing value says why
   expect(errors).toEqual([]);
 });
 
+test("the series and indicator menus close with Escape and a click outside", async ({ page }) => {
+  await page.goto(`${CHART}&tf=1h`);
+  await drawn(page);
+  const indicators = page.getByTestId("indicator-controls");
+  await indicators.locator("summary").click();
+  await indicators.getByRole("checkbox", { name: "SMA" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("form", { name: "Chart indicators" })).toBeHidden();
+  await expect(indicators.locator("summary")).toBeFocused();
+  await page.locator("details[aria-label='Series'] summary").click();
+  await expect(page.getByRole("link", { name: /Another dataset/ }).first()).toBeVisible();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(page.locator("details[aria-label='Series']")).not.toHaveAttribute("open");
+});
+
 test("a daily chart states that a session VWAP is unavailable", async ({ page }) => {
   await page.goto(`${CHART}&tf=1d&ind=vwap`);
   await drawn(page);
   await expect(legend(page, "vwap")).toContainText("n/a (Needs candles shorter than one day)");
-  await expect(page.getByTestId("indicator-evidence").locator('[data-line="vwap.vwap"]')).toContainText("UNAVAILABLE");
+  await expect(page.getByTestId("indicator-evidence").locator('[data-line="vwap.vwap"]')).toContainText("None");
 });
 
 test("a bad period, a failed read and an answer for other candles each keep the candles and explain", async ({ page }) => {
