@@ -335,6 +335,7 @@ class ApiTests(unittest.TestCase):
             ({"equity": "0"}, "portfolio_equity_must_be_positive"),
             ({"equity": "-1"}, "portfolio_equity_must_be_positive"),
             ({"maximum_single_weight": "0"}, "invalid_concentration_limits"),
+            ({"maximum_gross_notional": "-1"}, "portfolio_policy_field_invalid:maximum_gross_notional"),
         ):
             with self.subTest(change=change):
                 refused = client.post("/risk/portfolio", headers=self.headers, json={**payload, **change})

@@ -4,6 +4,7 @@ from decimal import Decimal
 from trade_platform.portfolio_risk import (
     PortfolioExposure,
     PortfolioRiskPolicy,
+    PortfolioRiskPolicyError,
     StressScenario,
     concentration_breaches,
     evaluate_portfolio,
@@ -57,14 +58,14 @@ class PortfolioRiskTests(unittest.TestCase):
         self.assertEqual(grouped_exposures(exposures, "currency"), {"USD": Decimal("500")})
         metrics = historical_var_cvar([Decimal("-0.05"), Decimal("-0.03"), Decimal("0.01"), Decimal("0.02"), Decimal("0.04")], tail_probability=Decimal("0.4"))
         self.assertEqual((metrics.var_loss, metrics.cvar_loss), (Decimal("0.03"), Decimal("0.04")))
-        policy = PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_net_notional=Decimal("400"), maximum_var_loss=Decimal("0.02"), maximum_cvar_loss=Decimal("0.03"), tail_probability=Decimal("0.4"), maximum_group_notionals={"currency:USD": Decimal("400")})
+        policy = PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_net_notional=Decimal("400"), maximum_var_loss=Decimal("0.02"), maximum_cvar_loss=Decimal("0.03"), minimum_historical_observations=5, tail_probability=Decimal("0.4"), maximum_group_notionals={"currency:USD": Decimal("400")})
         decision = evaluate_portfolio(exposures, Decimal("1000"), UNSHOCKED, policy, historical_returns=[Decimal("-0.05"), Decimal("-0.03"), Decimal("0.01"), Decimal("0.02"), Decimal("0.04")])
         self.assertEqual(decision.tail_probability, Decimal("0.4"))
         self.assertFalse(decision.approved)
         self.assertEqual(set(decision.reasons), {"net_exposure_limit", "group_exposure_limit:currency:USD", "var_limit", "cvar_limit"})
 
     def test_configured_var_limit_rejects_missing_history(self) -> None:
-        decision = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_var_loss=Decimal("0.1"), tail_probability=Decimal("0.05")))
+        decision = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_var_loss=Decimal("0.1"), minimum_historical_observations=1, tail_probability=Decimal("0.05")))
         self.assertIn("missing_var_history", decision.reasons)
 
     def test_a_tail_metric_is_never_computed_at_an_assumed_probability(self) -> None:
@@ -73,13 +74,34 @@ class PortfolioRiskTests(unittest.TestCase):
         history = [Decimal("-0.05"), Decimal("0.01")]
         limits = (Decimal("1000"), Decimal("1"), Decimal("1000"))
         for name in ("maximum_var_loss", "maximum_cvar_loss"):
-            policy = PortfolioRiskPolicy(*limits, **{name: Decimal("1")})
+            policy = PortfolioRiskPolicy(*limits, minimum_historical_observations=1, **{name: Decimal("1")})
             decision = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, policy, historical_returns=history)
             self.assertEqual((False, ("missing_tail_probability",)), (decision.approved, decision.reasons))
         unlimited = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(*limits), historical_returns=history)
         self.assertEqual((None, None, None), (unlimited.var_loss, unlimited.cvar_loss, unlimited.tail_probability))
-        with self.assertRaisesRegex(ValueError, "invalid_tail_probability"):
-            evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(*limits, tail_probability=Decimal("1")))
+        with self.assertRaisesRegex(ValueError, "portfolio_policy_field_invalid:tail_probability"):
+            PortfolioRiskPolicy(*limits, tail_probability=Decimal("1"))
+
+    def test_a_policy_refuses_infinite_nan_negative_and_float_limits(self) -> None:
+        required = {name: Decimal("1") for name in ("maximum_gross_notional", "maximum_single_weight", "maximum_scenario_loss")}
+        optional = ("maximum_net_notional", "maximum_var_loss", "maximum_cvar_loss", "maximum_beta_notional", "maximum_duration_notional", "maximum_drawdown_loss")
+        for bad in (Decimal("Infinity"), Decimal("NaN"), Decimal("sNaN"), Decimal("-1"), 1.0):
+            for name in (*required, *optional):
+                with self.subTest(name=name, bad=str(bad)), self.assertRaisesRegex(PortfolioRiskPolicyError, f"^portfolio_policy_field_invalid:{name}$"):
+                    PortfolioRiskPolicy(**{**required, "minimum_historical_observations": 1, name: bad})
+            for name in ("maximum_group_notionals", "maximum_factor_notionals"):
+                with self.subTest(name=name, bad=str(bad)), self.assertRaisesRegex(PortfolioRiskPolicyError, f"^portfolio_policy_field_invalid:{name}:sector:TECH$"):
+                    PortfolioRiskPolicy(**required, **{name: {"sector:TECH": bad}})
+        with self.assertRaisesRegex(PortfolioRiskPolicyError, "field_missing:maximum_gross_notional"):
+            PortfolioRiskPolicy(**{**required, "maximum_gross_notional": None})
+
+    def test_a_historical_limit_states_its_minimum_observations(self) -> None:
+        for name in ("maximum_var_loss", "maximum_cvar_loss", "maximum_drawdown_loss"):
+            with self.subTest(name=name), self.assertRaisesRegex(PortfolioRiskPolicyError, "field_missing:minimum_historical_observations"):
+                PortfolioRiskPolicy(Decimal("1"), Decimal("1"), Decimal("1"), tail_probability=Decimal("0.05"), **{name: Decimal("1")})
+        for count in (0, True):
+            with self.subTest(count=count), self.assertRaisesRegex(PortfolioRiskPolicyError, "field_invalid:minimum_historical_observations"):
+                PortfolioRiskPolicy(Decimal("1"), Decimal("1"), Decimal("1"), minimum_historical_observations=count)
 
     def test_minimum_historical_observations_blocks_short_history(self) -> None:
         policy = PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_var_loss=Decimal("1"), minimum_historical_observations=3, tail_probability=Decimal("0.05"))
@@ -91,7 +113,7 @@ class PortfolioRiskTests(unittest.TestCase):
         self.assertEqual(factor_exposures(exposures), {"market": Decimal("960")})
         self.assertEqual(weighted_exposure(exposures, "beta"), Decimal("960"))
         self.assertEqual(maximum_drawdown_loss([Decimal("0.1"), Decimal("-0.2"), Decimal("0.05")]), Decimal("0.2"))
-        policy = PortfolioRiskPolicy(Decimal("2000"), Decimal("1"), Decimal("2000"), maximum_group_notionals={"correlation_cluster:risk": Decimal("800")}, maximum_factor_notionals={"market": Decimal("900")}, maximum_beta_notional=Decimal("900"), maximum_drawdown_loss=Decimal("0.1"))
+        policy = PortfolioRiskPolicy(Decimal("2000"), Decimal("1"), Decimal("2000"), maximum_group_notionals={"correlation_cluster:risk": Decimal("800")}, maximum_factor_notionals={"market": Decimal("900")}, maximum_beta_notional=Decimal("900"), maximum_drawdown_loss=Decimal("0.1"), minimum_historical_observations=3)
         decision = evaluate_portfolio(exposures, Decimal("1000"), UNSHOCKED, policy, historical_returns=[Decimal("0.1"), Decimal("-0.2"), Decimal("0.05")])
         self.assertFalse(decision.approved)
         self.assertEqual(set(decision.reasons), {"group_exposure_limit:correlation_cluster:risk", "factor_exposure_limit:market", "beta_exposure_limit", "drawdown_limit"})
