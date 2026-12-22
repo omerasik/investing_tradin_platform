@@ -330,7 +330,7 @@ class PostgresPitFundamentalStore:
     ) -> tuple[AvailableFilingFact, ...]:
         """Single-clock current/live-state view: one timestamp gates both real-world
         validity and system knowledge. Kept unchanged for existing production callers
-        (feature_platform.py, investment_engine_v2.py, investments.py) -- use
+        (investment_engine_v2.py, investments.py) -- use
         ``available_point_in_time`` instead for an honest historical backfill.
         """
         _aware(as_of, "fundamental_as_of")

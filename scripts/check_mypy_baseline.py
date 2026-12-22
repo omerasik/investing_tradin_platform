@@ -13,11 +13,8 @@ BASELINE = {
     "corporate_actions.py": 6,
     "cross_engine.py": 3,
     "event_backtest.py": 4,
-    "feature_platform.py": 1,
     "fundamentals.py": 1,
-    "investment_providers.py": 2,
     "investments.py": 7,
-    "macro_data.py": 1,
     "paper_runtime.py": 4,
     "policy_registry.py": 4,
     "postgres_runtime.py": 5,
@@ -25,7 +22,6 @@ BASELINE = {
     "quant_validation.py": 46,
     "research.py": 9,
     "return_history.py": 1,
-    "strategy_scorecard.py": 3,
 }
 ERROR = re.compile(r"^src[\\/]trade_platform[\\/]([^:]+):\d+: error:")
 
