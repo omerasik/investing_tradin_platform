@@ -18,6 +18,12 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from .persistence import PostgresDatabase
 from .quant_validation import REQUIRED_EVIDENCE
 
+RESEARCH_TAIL_PROBABILITY = Decimal("0.05")
+"""Tail mass the research orchestrators pass for VaR/CVaR: the worst 5 % of periods or trades.
+
+A reporting convention that used to be a hidden default, not a risk limit the owner has approved.
+"""
+
 
 class ScorecardV2Error(ValueError):
     pass
@@ -229,16 +235,28 @@ def trade_activity_metrics(
     )
 
 
-def tail_risk_metrics(
-    returns: tuple[Decimal, ...], *, confidence: Decimal = Decimal("0.05")
-) -> tuple[MetricObservation, ...]:
-    """Historical tail risk only; it is unavailable when the sample is too small."""
-    if not returns or confidence <= 0 or confidence >= 1:
+def tail_probability_dimension(tail_probability: Decimal) -> str:
+    """The dimension that names the tail behind a VaR/CVaR metric; equal values give equal text."""
+    if not tail_probability.is_finite() or not Decimal("0") < tail_probability < Decimal("1"):
         raise ScorecardV2Error("invalid_tail_risk_inputs")
-    tail_count = int(Decimal(len(returns)) * confidence)
+    return f"tail_probability:{tail_probability.normalize():f}"
+
+
+def tail_risk_metrics(
+    returns: tuple[Decimal, ...], *, tail_probability: Decimal
+) -> tuple[MetricObservation, ...]:
+    """Historical tail risk only; it is unavailable when the sample is too small.
+
+    ``tail_probability`` is recorded in both metrics as the dimension ``tail_probability:<value>``. A stored
+    tail metric without that dimension was computed with the former hidden default of 0.05.
+    """
+    if not returns:
+        raise ScorecardV2Error("invalid_tail_risk_inputs")
+    dimensions = (tail_probability_dimension(tail_probability),)
+    tail_count = int(Decimal(len(returns)) * tail_probability)
     if tail_count < 1:
         unavailable = MetricObservation(
-            MetricFamily.RISK, "value_at_risk", EvidenceState.UNAVAILABLE, None, "fraction"
+            MetricFamily.RISK, "value_at_risk", EvidenceState.UNAVAILABLE, None, "fraction", dimensions
         )
         return (
             unavailable,
@@ -248,17 +266,19 @@ def tail_risk_metrics(
                 EvidenceState.UNAVAILABLE,
                 None,
                 "fraction",
+                dimensions,
             ),
         )
     tail = tuple(sorted(returns)[:tail_count])
     return (
-        MetricObservation(MetricFamily.RISK, "value_at_risk", EvidenceState.MEASURED, tail[-1], "fraction"),
+        MetricObservation(MetricFamily.RISK, "value_at_risk", EvidenceState.MEASURED, tail[-1], "fraction", dimensions),
         MetricObservation(
             MetricFamily.RISK,
             "conditional_value_at_risk",
             EvidenceState.MEASURED,
             sum(tail, Decimal("0")) / Decimal(len(tail)),
             "fraction",
+            dimensions,
         ),
     )
 

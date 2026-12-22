@@ -1287,7 +1287,7 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
         trade = [
             metric
             for metric in self.result.scorecard.metrics
-            if metric.dimensions == (DIMENSION_TRADE_LEVEL,)
+            if DIMENSION_TRADE_LEVEL in metric.dimensions
         ]
         names = {metric.name for metric in trade}
         self.assertTrue(
@@ -1320,7 +1320,7 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
             {metric.name for metric in tail}, {"value_at_risk", "conditional_value_at_risk"}
         )
         for metric in tail:
-            self.assertEqual(metric.dimensions, (DIMENSION_TRADE_LEVEL,))
+            self.assertEqual(metric.dimensions, (DIMENSION_TRADE_LEVEL, "tail_probability:0.05"))
 
     def test_robustness_metrics_preserve_unavailable_as_unavailable(self) -> None:
         robustness = {

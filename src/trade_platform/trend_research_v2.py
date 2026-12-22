@@ -51,6 +51,7 @@ from .quant_validation import (
 from .research import BacktestResult, CostModel, WalkForwardProtocol, run_vectorized_backtest
 from .research_validation import WalkForwardResult, run_purged_walk_forward
 from .strategy_scorecard_v2 import (
+    RESEARCH_TAIL_PROBABILITY,
     EvidenceState,
     MetricFamily,
     MetricObservation,
@@ -720,7 +721,7 @@ class TrendResearchOrchestratorV2:
                 average_holding_period=None,
             )
         )
-        metrics.extend(tail_risk_metrics(vector.period_returns))
+        metrics.extend(tail_risk_metrics(vector.period_returns, tail_probability=RESEARCH_TAIL_PROBABILITY))
         multiple = next(item for item in quant if isinstance(item, MultipleTestingEvidence))
         bootstrap = next(item for item in quant if isinstance(item, BootstrapEvidence))
         capacity = next(item for item in quant if isinstance(item, CapacityEvidence))

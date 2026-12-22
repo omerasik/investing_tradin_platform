@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from trade_platform.strategy_scorecard_v2 import (
     EvidenceState,
@@ -62,9 +62,17 @@ class StrategyScorecardV2Tests(unittest.TestCase):
         self.assertEqual(no_trade["sharpe"].state, EvidenceState.UNAVAILABLE)
 
     def test_tail_risk_and_complexity_are_explicit_and_non_authoritative(self) -> None:
-        tail = tail_risk_metrics((Decimal("-0.02"), Decimal("0.01")), confidence=Decimal("0.5"))
+        tail = tail_risk_metrics((Decimal("-0.02"), Decimal("0.01")), tail_probability=Decimal("0.50"))
         self.assertEqual(tail[0].family, MetricFamily.RISK)
         self.assertEqual(tail[0].state, EvidenceState.MEASURED)
+        with self.assertRaises(TypeError):
+            tail_risk_metrics((Decimal("-0.02"),))  # type: ignore[call-arg]
+        unavailable = tail_risk_metrics((Decimal("-0.02"),), tail_probability=Decimal("0.05"))
+        self.assertEqual({("tail_probability:0.5",)}, {item.dimensions for item in tail})
+        self.assertEqual({("tail_probability:0.05",)}, {item.dimensions for item in unavailable})
+        for unusable in ("0", "1", "NaN", "Infinity"):
+            with self.subTest(unusable=unusable), self.assertRaisesRegex(ScorecardV2Error, "invalid_tail_risk_inputs"):
+                tail_risk_metrics((Decimal("-0.02"),), tail_probability=Decimal(unusable))
         low = complexity_components(parameter_count=2, turnover=Decimal("1"), sample_size=100)
         high = complexity_components(parameter_count=2, turnover=Decimal("4"), sample_size=100)
         self.assertLess(low[0].value, high[0].value)
@@ -73,6 +81,21 @@ class StrategyScorecardV2Tests(unittest.TestCase):
         )
         self.assertEqual(activity[0].state, EvidenceState.UNAVAILABLE)
         self.assertEqual(activity[1].value, Decimal("0.5"))
+
+    def test_a_scorecard_stored_before_the_tail_was_recorded_keeps_its_hash(self) -> None:
+        fixed = datetime(2025, 1, 1, tzinfo=UTC)
+
+        def scorecard(dimensions: tuple[str, ...]) -> StrategyScorecardV2:
+            return StrategyScorecardV2(
+                "strategy-scorecard-v2", UUID(int=1), "fixture-v1", UUID(int=2), "dataset-v1", ("feature-v1",), "cost-v1",
+                fixed, fixed, ScorecardStatus.REVIEW_REQUIRED, ("Synthetic fixture.",),
+                (MetricObservation(MetricFamily.RISK, "value_at_risk", EvidenceState.MEASURED, Decimal("-0.02"), "fraction", dimensions),),
+                (), "HEALTHY", (), {"research_run": "a" * 64},
+            )
+
+        # Hash computed by the code before the tail probability was recorded.
+        self.assertEqual("8bc9949c0b59c0f067f551a082a7e7484ff5432a7883df2264e03c28796239e0", scorecard(()).content_hash())
+        self.assertNotEqual(scorecard(()).scorecard_id, scorecard(("tail_probability:0.05",)).scorecard_id)
 
     def test_blocked_health_cannot_be_represented_as_reviewable_and_manifest_is_required(self) -> None:
         with self.assertRaisesRegex(ScorecardV2Error, "blocked_data_health"):

@@ -100,6 +100,7 @@ from .strategy_feature_binding_v2 import (
     SubjectAwareResearchFeatureBundle,
 )
 from .strategy_scorecard_v2 import (
+    RESEARCH_TAIL_PROBABILITY,
     EvidenceState,
     MetricFamily,
     MetricObservation,
@@ -107,6 +108,7 @@ from .strategy_scorecard_v2 import (
     StrategyScorecardV2,
     complexity_components,
     performance_metrics,
+    tail_probability_dimension,
     tail_risk_metrics,
 )
 from .tradable_bar_evidence_v2 import AuthoritativeTradableBarSeriesV2
@@ -1777,8 +1779,9 @@ def _daily_level_metrics(
 
 
 def _trade_level_tail_risk_metrics(
-    trade_returns: tuple[Decimal, ...],
+    trade_returns: tuple[Decimal, ...], *, tail_probability: Decimal
 ) -> tuple[MetricObservation, ...]:
+    dimensions = (DIMENSION_TRADE_LEVEL, tail_probability_dimension(tail_probability))
     if not trade_returns:
         return (
             MetricObservation(
@@ -1787,7 +1790,7 @@ def _trade_level_tail_risk_metrics(
                 EvidenceState.UNAVAILABLE,
                 None,
                 "fraction",
-                (DIMENSION_TRADE_LEVEL,),
+                dimensions,
             ),
             MetricObservation(
                 MetricFamily.RISK,
@@ -1795,12 +1798,12 @@ def _trade_level_tail_risk_metrics(
                 EvidenceState.UNAVAILABLE,
                 None,
                 "fraction",
-                (DIMENSION_TRADE_LEVEL,),
+                dimensions,
             ),
         )
     return tuple(
-        replace(observation, dimensions=(DIMENSION_TRADE_LEVEL,))
-        for observation in tail_risk_metrics(trade_returns)
+        replace(observation, dimensions=dimensions)
+        for observation in tail_risk_metrics(trade_returns, tail_probability=tail_probability)
     )
 
 
@@ -2279,7 +2282,9 @@ def run_open_to_open_professional_validation_v1(
     metrics = (
         _daily_level_metrics(headline_daily_returns, headline_source)
         + _trade_level_metrics(trade_return_metrics_v1(headline_trade_returns))
-        + _trade_level_tail_risk_metrics(headline_trade_returns)
+        + _trade_level_tail_risk_metrics(
+            headline_trade_returns, tail_probability=RESEARCH_TAIL_PROBABILITY
+        )
         + _robustness_metrics(
             baseline_null=baseline_null,
             pbo_orchestration=pbo_orchestration,
