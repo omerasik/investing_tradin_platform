@@ -101,7 +101,7 @@ class MetricParityTests(unittest.TestCase):
         self.assertAlmostEqual(self._value("sharpe"), ORACLE["sharpe"] / factor, delta=1e-12)
 
     def test_historical_var_is_the_lower_order_statistic_without_interpolation(self) -> None:
-        result = historical_var_cvar(list(self.returns), confidence=Decimal("0.05"))
+        result = historical_var_cvar(list(self.returns), tail_probability=Decimal("0.05"))
         ordered = sorted(self.returns)
         k = ceil(N * 0.05)
         self.assertEqual(result.var_loss, -ordered[k - 1])
@@ -113,7 +113,7 @@ class MetricParityTests(unittest.TestCase):
     def test_var_tail_count_uses_exact_decimal_ceiling(self) -> None:
         # float ceil(100 * 0.07) is 8; the documented rule ceil(n * alpha) is 7.
         returns = [Decimal(i) / Decimal(1000) for i in range(-50, 50)]  # n = 100, ascending
-        result = historical_var_cvar(returns, confidence=Decimal("0.07"))
+        result = historical_var_cvar(returns, tail_probability=Decimal("0.07"))
         ordered = sorted(returns)
         self.assertEqual(result.var_loss, -ordered[6])
         self.assertEqual(result.cvar_loss, -sum(ordered[:7], Decimal("0")) / Decimal(7))

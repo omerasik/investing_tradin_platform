@@ -78,6 +78,8 @@ class PreTradeAssessment:
                     {"scenario": result.scenario, "loss": str(result.loss), "contributions": {name: str(value) for name, value in sorted(result.contributions.items())}}
                     for result in portfolio.stress_results
                 ],
+                # Only when recorded, so assessments stored before the field existed keep their digest.
+                **({} if portfolio.tail_probability is None else {"tail_probability": str(portfolio.tail_probability)}),
             },
             "evidence_block_reason": self.evidence_block_reason,
             "assessed_at": self.assessed_at.isoformat(),
@@ -191,7 +193,7 @@ class SQLitePreTradeAssessmentStore:
             risk_policy_digest TEXT NOT NULL DEFAULT '', portfolio_policy_digest TEXT NOT NULL DEFAULT '',
             input_evidence_json TEXT, assessment_digest TEXT NOT NULL DEFAULT '', assessment_mac TEXT NOT NULL DEFAULT '',
             stress_results_json TEXT NOT NULL DEFAULT '[]',
-            per_trade_risk_json TEXT)""")
+            per_trade_risk_json TEXT, tail_probability TEXT)""")
         columns = {row[1] for row in self._connection.execute("PRAGMA table_info(pretrade_assessments)")}
         if "risk_policy_version" not in columns:
             self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN risk_policy_version TEXT NOT NULL DEFAULT 'risk:default'")
@@ -211,6 +213,8 @@ class SQLitePreTradeAssessmentStore:
             self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN stress_results_json TEXT NOT NULL DEFAULT '[]'")
         if "per_trade_risk_json" not in columns:
             self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN per_trade_risk_json TEXT")
+        if "tail_probability" not in columns:
+            self._connection.execute("ALTER TABLE pretrade_assessments ADD COLUMN tail_probability TEXT")
         self._connection.commit()
 
     @property
@@ -226,19 +230,32 @@ class SQLitePreTradeAssessmentStore:
         portfolio = assessment.portfolio_decision
         try:
             self._connection.execute(
-                "INSERT INTO pretrade_assessments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (str(assessment.assessment_id), str(assessment.risk_decision.intent_id), str(assessment.risk_decision.decision_id), assessment.risk_decision.decision.value, json.dumps(assessment.risk_decision.reasons), None if portfolio is None else int(portfolio.approved), None if portfolio is None else json.dumps(portfolio.reasons), None if portfolio is None else str(portfolio.gross), None if portfolio is None else str(portfolio.net), None if portfolio is None else str(portfolio.stress_loss), None if portfolio is None or portfolio.var_loss is None else str(portfolio.var_loss), None if portfolio is None or portfolio.cvar_loss is None else str(portfolio.cvar_loss), None if portfolio is None or portfolio.drawdown_loss is None else str(portfolio.drawdown_loss), assessment.evidence_block_reason, assessment.assessed_at.isoformat(), assessment.risk_policy_version, assessment.portfolio_policy_version, assessment.risk_policy_digest, assessment.portfolio_policy_digest, None if assessment.input_evidence is None else json.dumps(assessment.input_evidence.to_payload(), sort_keys=True), assessment.digest, self._mac(assessment.digest), json.dumps([{"scenario": result.scenario, "loss": str(result.loss), "contributions": {name: str(value) for name, value in sorted(result.contributions.items())}} for result in (() if portfolio is None else portfolio.stress_results)], sort_keys=True), None if assessment.per_trade_risk is None else json.dumps(assessment.per_trade_risk.to_payload(), sort_keys=True)),
+                "INSERT INTO pretrade_assessments ("
+                "assessment_id, intent_id, risk_decision_id, risk_decision, risk_reasons_json, portfolio_approved, "
+                "portfolio_reasons_json, gross, net, stress_loss, var_loss, cvar_loss, drawdown_loss, evidence_block_reason, "
+                "assessed_at, risk_policy_version, portfolio_policy_version, risk_policy_digest, portfolio_policy_digest, "
+                "input_evidence_json, assessment_digest, assessment_mac, stress_results_json, per_trade_risk_json, tail_probability"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (str(assessment.assessment_id), str(assessment.risk_decision.intent_id), str(assessment.risk_decision.decision_id), assessment.risk_decision.decision.value, json.dumps(assessment.risk_decision.reasons), None if portfolio is None else int(portfolio.approved), None if portfolio is None else json.dumps(portfolio.reasons), None if portfolio is None else str(portfolio.gross), None if portfolio is None else str(portfolio.net), None if portfolio is None else str(portfolio.stress_loss), None if portfolio is None or portfolio.var_loss is None else str(portfolio.var_loss), None if portfolio is None or portfolio.cvar_loss is None else str(portfolio.cvar_loss), None if portfolio is None or portfolio.drawdown_loss is None else str(portfolio.drawdown_loss), assessment.evidence_block_reason, assessment.assessed_at.isoformat(), assessment.risk_policy_version, assessment.portfolio_policy_version, assessment.risk_policy_digest, assessment.portfolio_policy_digest, None if assessment.input_evidence is None else json.dumps(assessment.input_evidence.to_payload(), sort_keys=True), assessment.digest, self._mac(assessment.digest), json.dumps([{"scenario": result.scenario, "loss": str(result.loss), "contributions": {name: str(value) for name, value in sorted(result.contributions.items())}} for result in (() if portfolio is None else portfolio.stress_results)], sort_keys=True), None if assessment.per_trade_risk is None else json.dumps(assessment.per_trade_risk.to_payload(), sort_keys=True), None if portfolio is None or portfolio.tail_probability is None else str(portfolio.tail_probability)),
             )
         except sqlite3.IntegrityError as error:
             raise ValueError("duplicate_pretrade_assessment_intent") from error
         self._connection.commit()
 
     def get_for_intent(self, intent_id: UUID) -> PreTradeAssessment | None:
-        row = self._connection.execute("SELECT * FROM pretrade_assessments WHERE intent_id = ?", (str(intent_id),)).fetchone()
+        row = self._connection.execute(
+            "SELECT "
+            "assessment_id, intent_id, risk_decision_id, risk_decision, risk_reasons_json, portfolio_approved, "
+            "portfolio_reasons_json, gross, net, stress_loss, var_loss, cvar_loss, drawdown_loss, evidence_block_reason, "
+            "assessed_at, risk_policy_version, portfolio_policy_version, risk_policy_digest, portfolio_policy_digest, "
+            "input_evidence_json, assessment_digest, assessment_mac, stress_results_json, per_trade_risk_json, tail_probability"
+            " FROM pretrade_assessments WHERE intent_id = ?",
+            (str(intent_id),),
+        ).fetchone()
         if row is None:
             return None
         stress_results = tuple(StressResult(item["scenario"], Decimal(item["loss"]), {name: Decimal(value) for name, value in item["contributions"].items()}) for item in json.loads(row[22]))
-        portfolio = None if row[5] is None else PortfolioRiskDecision(bool(row[5]), tuple(json.loads(row[6])), Decimal(row[7]), Decimal(row[8]), Decimal(row[9]), None if row[10] is None else Decimal(row[10]), None if row[11] is None else Decimal(row[11]), None if row[12] is None else Decimal(row[12]), stress_results)
+        portfolio = None if row[5] is None else PortfolioRiskDecision(bool(row[5]), tuple(json.loads(row[6])), Decimal(row[7]), Decimal(row[8]), Decimal(row[9]), None if row[10] is None else Decimal(row[10]), None if row[11] is None else Decimal(row[11]), None if row[12] is None else Decimal(row[12]), stress_results, None if row[24] is None else Decimal(row[24]))
         risk = RiskDecision(UUID(row[2]), UUID(row[1]), RiskDecisionType(row[3]), tuple(json.loads(row[4])), datetime.fromisoformat(row[14]))
         evidence = None if row[19] is None else PreTradeInputEvidence.from_payload(json.loads(row[19]))
         per_trade_risk = None if row[23] is None else PerTradeRiskEvidence.from_payload(json.loads(row[23]))

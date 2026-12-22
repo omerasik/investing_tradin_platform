@@ -55,19 +55,34 @@ class PortfolioRiskTests(unittest.TestCase):
     def test_group_limits_and_historical_var_cvar_are_explicit(self) -> None:
         exposures = [PortfolioExposure("US:NYSE:SPY", Decimal("600"), "EQUITY", "INDEX", country="US", currency="USD"), PortfolioExposure("XAU:USD", Decimal("-100"), "COMMODITY", "METALS", country="GLOBAL", currency="USD")]
         self.assertEqual(grouped_exposures(exposures, "currency"), {"USD": Decimal("500")})
-        metrics = historical_var_cvar([Decimal("-0.05"), Decimal("-0.03"), Decimal("0.01"), Decimal("0.02"), Decimal("0.04")], confidence=Decimal("0.4"))
+        metrics = historical_var_cvar([Decimal("-0.05"), Decimal("-0.03"), Decimal("0.01"), Decimal("0.02"), Decimal("0.04")], tail_probability=Decimal("0.4"))
         self.assertEqual((metrics.var_loss, metrics.cvar_loss), (Decimal("0.03"), Decimal("0.04")))
-        policy = PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_net_notional=Decimal("400"), maximum_var_loss=Decimal("0.02"), maximum_cvar_loss=Decimal("0.03"), maximum_group_notionals={"currency:USD": Decimal("400")})
-        decision = evaluate_portfolio(exposures, Decimal("1000"), UNSHOCKED, policy, historical_returns=[Decimal("-0.05"), Decimal("-0.03"), Decimal("0.01"), Decimal("0.02"), Decimal("0.04")], confidence=Decimal("0.4"))
+        policy = PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_net_notional=Decimal("400"), maximum_var_loss=Decimal("0.02"), maximum_cvar_loss=Decimal("0.03"), tail_probability=Decimal("0.4"), maximum_group_notionals={"currency:USD": Decimal("400")})
+        decision = evaluate_portfolio(exposures, Decimal("1000"), UNSHOCKED, policy, historical_returns=[Decimal("-0.05"), Decimal("-0.03"), Decimal("0.01"), Decimal("0.02"), Decimal("0.04")])
+        self.assertEqual(decision.tail_probability, Decimal("0.4"))
         self.assertFalse(decision.approved)
         self.assertEqual(set(decision.reasons), {"net_exposure_limit", "group_exposure_limit:currency:USD", "var_limit", "cvar_limit"})
 
     def test_configured_var_limit_rejects_missing_history(self) -> None:
-        decision = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_var_loss=Decimal("0.1")))
+        decision = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_var_loss=Decimal("0.1"), tail_probability=Decimal("0.05")))
         self.assertIn("missing_var_history", decision.reasons)
 
+    def test_a_tail_metric_is_never_computed_at_an_assumed_probability(self) -> None:
+        with self.assertRaises(TypeError):
+            historical_var_cvar([Decimal("-0.05")])  # type: ignore[call-arg]
+        history = [Decimal("-0.05"), Decimal("0.01")]
+        limits = (Decimal("1000"), Decimal("1"), Decimal("1000"))
+        for name in ("maximum_var_loss", "maximum_cvar_loss"):
+            policy = PortfolioRiskPolicy(*limits, **{name: Decimal("1")})
+            decision = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, policy, historical_returns=history)
+            self.assertEqual((False, ("missing_tail_probability",)), (decision.approved, decision.reasons))
+        unlimited = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(*limits), historical_returns=history)
+        self.assertEqual((None, None, None), (unlimited.var_loss, unlimited.cvar_loss, unlimited.tail_probability))
+        with self.assertRaisesRegex(ValueError, "invalid_tail_probability"):
+            evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, PortfolioRiskPolicy(*limits, tail_probability=Decimal("1")))
+
     def test_minimum_historical_observations_blocks_short_history(self) -> None:
-        policy = PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_var_loss=Decimal("1"), minimum_historical_observations=3)
+        policy = PortfolioRiskPolicy(Decimal("1000"), Decimal("1"), Decimal("1000"), maximum_var_loss=Decimal("1"), minimum_historical_observations=3, tail_probability=Decimal("0.05"))
         decision = evaluate_portfolio(self.exposures, Decimal("1000"), UNSHOCKED, policy, historical_returns=[Decimal("-0.01")])
         self.assertIn("insufficient_historical_return_observations", decision.reasons)
 

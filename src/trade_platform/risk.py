@@ -545,7 +545,7 @@ class SQLiteIdempotencyLedger:
     def claim(self, intent_id: object) -> bool:
         try:
             self._connection.execute(
-                "INSERT INTO risk_idempotency_claims VALUES (?, ?)",
+                "INSERT INTO risk_idempotency_claims (intent_id, claimed_at) VALUES (?, ?)",
                 (str(intent_id), utc_now().isoformat()),
             )
         except sqlite3.IntegrityError:
@@ -604,7 +604,7 @@ class SQLiteDailyNotionalLedger:
                 self._connection.execute("ROLLBACK")
                 return False
             self._connection.execute(
-                "INSERT INTO risk_daily_notional VALUES (?, ?, ?, ?)",
+                "INSERT INTO risk_daily_notional (intent_id, account_id, trading_day, notional) VALUES (?, ?, ?, ?)",
                 (str(intent.intent_id), intent.account_id, day.isoformat(), str(intent.notional)),
             )
             self._connection.execute("COMMIT")
@@ -629,7 +629,7 @@ class SQLiteRiskDecisionStore:
 
     def append(self, decision: RiskDecision) -> None:
         self._connection.execute(
-            "INSERT INTO risk_decisions VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO risk_decisions (decision_id, intent_id, decision, reasons_json, decided_at) VALUES (?, ?, ?, ?, ?)",
             (
                 str(decision.decision_id),
                 str(decision.intent_id),
@@ -642,7 +642,7 @@ class SQLiteRiskDecisionStore:
 
     def get(self, decision_id: UUID) -> RiskDecision:
         row = self._connection.execute(
-            "SELECT * FROM risk_decisions WHERE decision_id = ?", (str(decision_id),)
+            "SELECT decision_id, intent_id, decision, reasons_json, decided_at FROM risk_decisions WHERE decision_id = ?", (str(decision_id),)
         ).fetchone()
         if row is None:
             raise KeyError(str(decision_id))
@@ -656,7 +656,7 @@ class SQLiteRiskDecisionStore:
 
     def decisions_for_intent(self, intent_id: UUID) -> tuple[RiskDecision, ...]:
         rows = self._connection.execute(
-            "SELECT * FROM risk_decisions WHERE intent_id = ? ORDER BY decided_at, decision_id",
+            "SELECT decision_id, intent_id, decision, reasons_json, decided_at FROM risk_decisions WHERE intent_id = ? ORDER BY decided_at, decision_id",
             (str(intent_id),),
         ).fetchall()
         return tuple(

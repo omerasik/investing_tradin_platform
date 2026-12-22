@@ -46,7 +46,7 @@ class PaperRuntimeTests(unittest.TestCase):
         registry = SQLitePolicyRegistry(path)
         approved_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
         registry.append(PolicyDocument("risk", "risk:paper-v1", fixture_risk_payload(maximum_order_notional="10000", maximum_per_trade_loss="100", maximum_stop_distance_fraction="0.05", stop_gap_buffer_fraction="0.02"), "risk-committee", approved_at))
-        registry.append(PolicyDocument("portfolio", "portfolio:paper-v1", {"maximum_gross_notional": "10000", "maximum_single_weight": "1", "maximum_scenario_loss": "10000", "maximum_var_loss": "1", "minimum_historical_observations": 1, "return_history_window_observations": 1, "maximum_return_history_age_seconds": 86400, "stress_scenarios": {"risk_off": {"ETF": "-0.1"}}}, "risk-committee", approved_at))
+        registry.append(PolicyDocument("portfolio", "portfolio:paper-v1", {"maximum_gross_notional": "10000", "maximum_single_weight": "1", "maximum_scenario_loss": "10000", "maximum_var_loss": "1", "tail_probability": "0.05", "minimum_historical_observations": 1, "return_history_window_observations": 1, "maximum_return_history_age_seconds": 86400, "stress_scenarios": {"risk_off": {"ETF": "-0.1"}}}, "risk-committee", approved_at))
         registry.close()
         models = SQLiteModelRegistry(path)
         model = ModelVersion.create(name="direction", version="v1", task="direction", feature_version="features:v1", dataset_version="bars:v1", artifact_reference="local://model")

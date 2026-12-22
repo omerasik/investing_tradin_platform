@@ -147,19 +147,47 @@ class OrderIntent:
         return self.quantity * self.limit_price
 
 
-@dataclass(frozen=True, slots=True)
+class RiskPolicyError(ValueError):
+    """A risk policy without an explicit, usable value for every limit."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RiskPolicy:
-    minimum_data_quality: Decimal = Decimal("0.95")
-    maximum_spread_fraction: Decimal = Decimal("0.01")
-    maximum_order_notional: Decimal = Decimal("10000")
-    maximum_position_notional: Decimal = Decimal("25000")
-    maximum_daily_order_notional: Decimal = Decimal("50000")
-    maximum_event_risk: Decimal = Decimal("0.50")
-    maximum_expected_slippage_fraction: Decimal = Decimal("0.02")
-    max_market_age_seconds: int = 60
-    maximum_per_trade_loss: Decimal | None = None
-    maximum_stop_distance_fraction: Decimal | None = None
-    stop_gap_buffer_fraction: Decimal | None = None
+    """Pre-trade limits. The owner sets them, so no field has a default: every caller states every limit.
+
+    The last three fields form the per-trade stop control. ``None`` states that a policy has none; it is
+    never assumed on behalf of a caller that left the field out.
+    """
+
+    minimum_data_quality: Decimal
+    maximum_spread_fraction: Decimal
+    maximum_order_notional: Decimal
+    maximum_position_notional: Decimal
+    maximum_daily_order_notional: Decimal
+    maximum_event_risk: Decimal
+    maximum_expected_slippage_fraction: Decimal
+    max_market_age_seconds: int
+    maximum_per_trade_loss: Decimal | None
+    maximum_stop_distance_fraction: Decimal | None
+    stop_gap_buffer_fraction: Decimal | None
+
+    def __post_init__(self) -> None:
+        for name in (
+            "minimum_data_quality", "maximum_spread_fraction", "maximum_order_notional",
+            "maximum_position_notional", "maximum_daily_order_notional", "maximum_event_risk",
+            "maximum_expected_slippage_fraction",
+        ):
+            value = getattr(self, name)
+            if value is None:
+                raise RiskPolicyError(f"risk_policy_field_missing:{name}")
+            # An infinite limit is no limit, and a float limit is not exact.
+            if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+                raise RiskPolicyError(f"risk_policy_field_invalid:{name}")
+        age = self.max_market_age_seconds
+        if age is None:
+            raise RiskPolicyError("risk_policy_field_missing:max_market_age_seconds")
+        if not isinstance(age, int) or isinstance(age, bool) or age < 0:
+            raise RiskPolicyError("risk_policy_field_invalid:max_market_age_seconds")
 
     @property
     def per_trade_controls_configured(self) -> bool:

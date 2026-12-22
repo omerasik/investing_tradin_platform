@@ -517,6 +517,7 @@ class PostgresIntegrationTests(unittest.TestCase):
                     "maximum_single_weight": "1",
                     "maximum_scenario_loss": "10000",
                     "maximum_var_loss": "1",
+                    "tail_probability": "0.05",
                     "minimum_historical_observations": 1,
                     "return_history_window_observations": 1,
                     "maximum_return_history_age_seconds": 86400,

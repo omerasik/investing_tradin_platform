@@ -50,13 +50,12 @@ class AccountPolicyTests(unittest.TestCase):
         with self.assertRaises(AccountPolicyError):
             policy.risk_policy()
 
-    def test_an_active_policy_yields_a_risk_policy_with_no_dataclass_default(self) -> None:
+    def test_an_active_policy_yields_a_risk_policy_with_every_field_from_the_owner(self) -> None:
         policy = AccountPolicyV1(personal(), FIXTURE_VALUES, "owner", "2026-10-08")
         self.assertEqual(STATUS_ACTIVE, policy.status)
         risk = policy.risk_policy()
-        defaults = RiskPolicy()
         self.assertEqual(Decimal("500"), risk.maximum_order_notional)
-        self.assertNotEqual(defaults.maximum_order_notional, risk.maximum_order_notional)
+        self.assertIsInstance(risk, RiskPolicy)
         self.assertEqual(15, risk.max_market_age_seconds)
         self.assertTrue(risk.per_trade_controls_configured)
         self.assertEqual(set(RISK_FIELDS_V1), set(policy.risk_policy_document_payload()))

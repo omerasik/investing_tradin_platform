@@ -5,8 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from tests.risk_policy_fixtures import fixture_risk_policy
 from tests.test_risk import approved_inputs
-from trade_platform.domain import RiskDecisionType, RiskPolicy
+from trade_platform.domain import RiskDecisionType
 from trade_platform.risk import (
     RiskEngine,
     SQLiteDailyNotionalLedger,
@@ -21,10 +22,10 @@ class RiskPersistenceTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "risk.sqlite"
             first = SQLiteIdempotencyLedger(path)
-            self.assertEqual(RiskEngine(RiskPolicy(), idempotency_ledger=first).assess(intent, signal, market, portfolio, execution).decision, RiskDecisionType.APPROVE)
+            self.assertEqual(RiskEngine(fixture_risk_policy(), idempotency_ledger=first).assess(intent, signal, market, portfolio, execution).decision, RiskDecisionType.APPROVE)
             first.close()
             second = SQLiteIdempotencyLedger(path)
-            repeated = RiskEngine(RiskPolicy(), idempotency_ledger=second).assess(intent, signal, market, portfolio, execution)
+            repeated = RiskEngine(fixture_risk_policy(), idempotency_ledger=second).assess(intent, signal, market, portfolio, execution)
             self.assertEqual(repeated.reasons, ("duplicate_intent",))
             second.close()
 
@@ -34,7 +35,7 @@ class RiskPersistenceTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "risk.sqlite"
             ids = SQLiteIdempotencyLedger(path); daily = SQLiteDailyNotionalLedger(path); decisions = SQLiteRiskDecisionStore(path)
-            policy = RiskPolicy(maximum_daily_order_notional=first_intent.notional)
+            policy = fixture_risk_policy(maximum_daily_order_notional=first_intent.notional)
             engine = RiskEngine(policy, idempotency_ledger=ids, daily_notional_ledger=daily, decision_store=decisions)
             approved = engine.assess(first_intent, signal, market, portfolio, execution)
             blocked = engine.assess(second_intent, signal, market, portfolio, execution)
@@ -51,7 +52,7 @@ class RiskPersistenceTests(unittest.TestCase):
             ids = SQLiteIdempotencyLedger(path)
             daily = SQLiteDailyNotionalLedger(path)
             engine = RiskEngine(
-                RiskPolicy(maximum_daily_order_notional=rejected_intent.notional),
+                fixture_risk_policy(maximum_daily_order_notional=rejected_intent.notional),
                 idempotency_ledger=ids,
                 daily_notional_ledger=daily,
             )

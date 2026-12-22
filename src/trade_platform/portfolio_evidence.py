@@ -92,7 +92,7 @@ class SQLiteReconciledAccountStore:
             raise PortfolioEvidenceError("account_snapshot_not_bound_to_complete_reconciliation")
         positions = {instrument_id: [str(position.quantity), str(position.average_cost)] for instrument_id, position in snapshot.positions.items()}
         try:
-            self._connection.execute("INSERT INTO reconciled_account_snapshots VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (str(evidence.evidence_id), str(evidence.reconciliation_id), snapshot.account_id, snapshot.source, snapshot.cash.currency, str(snapshot.cash.amount), str(snapshot.buying_power), json.dumps(positions, sort_keys=True), json.dumps([str(value) for value in snapshot.open_intent_ids]), json.dumps(snapshot.fill_ids), str(snapshot.realized_pnl), str(snapshot.fees), int(evidence.healthy), snapshot.as_of.isoformat(), evidence.ingested_at.isoformat()))
+            self._connection.execute("INSERT INTO reconciled_account_snapshots (evidence_id, reconciliation_id, account_id, source, cash_currency, cash_amount, buying_power, positions_json, open_intent_ids_json, fill_ids_json, realized_pnl, fees, healthy, as_of, ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (str(evidence.evidence_id), str(evidence.reconciliation_id), snapshot.account_id, snapshot.source, snapshot.cash.currency, str(snapshot.cash.amount), str(snapshot.buying_power), json.dumps(positions, sort_keys=True), json.dumps([str(value) for value in snapshot.open_intent_ids]), json.dumps(snapshot.fill_ids), str(snapshot.realized_pnl), str(snapshot.fees), int(evidence.healthy), snapshot.as_of.isoformat(), evidence.ingested_at.isoformat()))
         except sqlite3.IntegrityError as error:
             raise PortfolioEvidenceError("duplicate_reconciled_account_snapshot") from error
         self._connection.commit()
@@ -100,7 +100,7 @@ class SQLiteReconciledAccountStore:
     def latest_as_of(self, account_id: str, decision_at: datetime) -> ReconciledAccountSnapshot:
         if decision_at.tzinfo is None or decision_at.utcoffset() is None:
             raise PortfolioEvidenceError("portfolio_decision_time_must_be_timezone_aware")
-        row = self._connection.execute("SELECT * FROM reconciled_account_snapshots WHERE account_id = ? AND as_of <= ? AND ingested_at <= ? ORDER BY as_of DESC, ingested_at DESC, rowid DESC LIMIT 1", (account_id, decision_at.isoformat(), decision_at.isoformat())).fetchone()
+        row = self._connection.execute("SELECT evidence_id, reconciliation_id, account_id, source, cash_currency, cash_amount, buying_power, positions_json, open_intent_ids_json, fill_ids_json, realized_pnl, fees, healthy, as_of, ingested_at FROM reconciled_account_snapshots WHERE account_id = ? AND as_of <= ? AND ingested_at <= ? ORDER BY as_of DESC, ingested_at DESC, rowid DESC LIMIT 1", (account_id, decision_at.isoformat(), decision_at.isoformat())).fetchone()
         if row is None:
             raise PortfolioEvidenceError("reconciled_account_unavailable_as_of")
         positions = {instrument_id: Position(instrument_id, Decimal(values[0]), Decimal(values[1])) for instrument_id, values in json.loads(row[7]).items()}
@@ -199,7 +199,7 @@ class SQLiteReconciledPositionStore:
             raise PortfolioEvidenceError("position_snapshot_not_bound_to_complete_reconciliation")
         positions = {instrument_id: [str(position.quantity), str(position.average_cost)] for instrument_id, position in snapshot.positions.items()}
         try:
-            self._connection.execute("INSERT INTO reconciled_position_snapshots VALUES (?, ?, ?, ?, ?, ?, ?)", (str(snapshot.snapshot_id), str(snapshot.reconciliation_id), snapshot.account_id, snapshot.source, json.dumps(positions, sort_keys=True), snapshot.as_of.isoformat(), snapshot.ingested_at.isoformat()))
+            self._connection.execute("INSERT INTO reconciled_position_snapshots (snapshot_id, reconciliation_id, account_id, source, positions_json, as_of, ingested_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (str(snapshot.snapshot_id), str(snapshot.reconciliation_id), snapshot.account_id, snapshot.source, json.dumps(positions, sort_keys=True), snapshot.as_of.isoformat(), snapshot.ingested_at.isoformat()))
         except sqlite3.IntegrityError as error:
             raise PortfolioEvidenceError("duplicate_reconciled_position_snapshot") from error
         self._connection.commit()
@@ -207,7 +207,7 @@ class SQLiteReconciledPositionStore:
     def latest_as_of(self, account_id: str, decision_at: datetime) -> ReconciledPositionSnapshot:
         if decision_at.tzinfo is None or decision_at.utcoffset() is None:
             raise PortfolioEvidenceError("portfolio_decision_time_must_be_timezone_aware")
-        row = self._connection.execute("SELECT * FROM reconciled_position_snapshots WHERE account_id = ? AND as_of <= ? AND ingested_at <= ? ORDER BY as_of DESC, ingested_at DESC, rowid DESC LIMIT 1", (account_id, decision_at.isoformat(), decision_at.isoformat())).fetchone()
+        row = self._connection.execute("SELECT snapshot_id, reconciliation_id, account_id, source, positions_json, as_of, ingested_at FROM reconciled_position_snapshots WHERE account_id = ? AND as_of <= ? AND ingested_at <= ? ORDER BY as_of DESC, ingested_at DESC, rowid DESC LIMIT 1", (account_id, decision_at.isoformat(), decision_at.isoformat())).fetchone()
         if row is None:
             raise PortfolioEvidenceError("reconciled_positions_unavailable_as_of")
         positions = {instrument_id: Position(instrument_id, Decimal(values[0]), Decimal(values[1])) for instrument_id, values in json.loads(row[4]).items()}

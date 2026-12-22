@@ -136,6 +136,11 @@ def _assessment_payload(assessment: PreTradeAssessment) -> dict[str, object]:
                 }
                 for result in portfolio.stress_results
             ],
+            **(
+                {}
+                if portfolio.tail_probability is None
+                else {"tail_probability": str(portfolio.tail_probability)}
+            ),
         },
         "evidence_block_reason": assessment.evidence_block_reason,
         "assessed_at": assessment.assessed_at.isoformat(),
@@ -188,6 +193,9 @@ def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
                 if portfolio_payload.get("drawdown_loss") is None
                 else Decimal(str(portfolio_payload["drawdown_loss"])),
                 stress_results,
+                None
+                if portfolio_payload.get("tail_probability") is None
+                else Decimal(str(portfolio_payload["tail_probability"])),
             )
         assessed_at = datetime.fromisoformat(str(payload["assessed_at"]))
         risk = RiskDecision(

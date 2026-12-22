@@ -1,3 +1,4 @@
+import sqlite3
 import unittest
 from dataclasses import fields, replace
 from datetime import datetime, time, timedelta, timezone
@@ -21,6 +22,7 @@ from trade_platform.domain import (
     MarketSnapshot,
     OrderIntent,
     OrderSide,
+    RiskDecision,
     RiskDecisionType,
 )
 from trade_platform.execution_evidence import (
@@ -35,8 +37,14 @@ from trade_platform.paper_execution import CashBalance, Position, Reconciliation
 from trade_platform.paper_oms import SQLitePaperOms
 from trade_platform.policy_registry import PolicyDocument, SQLitePolicyRegistry
 from trade_platform.portfolio_evidence import OmsReconciledAccountStore
-from trade_platform.portfolio_risk import PortfolioExposure, PortfolioRiskPolicy, StressScenario
+from trade_platform.portfolio_risk import (
+    PortfolioExposure,
+    PortfolioRiskDecision,
+    PortfolioRiskPolicy,
+    StressScenario,
+)
 from trade_platform.pretrade_assessment import (
+    PreTradeAssessment,
     PreTradeInputEvidence,
     SQLitePreTradeAssessmentStore,
     assess_pretrade,
@@ -249,6 +257,28 @@ class PreTradeAssessmentTests(unittest.TestCase):
             self.assertEqual((restored.assessment_id, restored.risk_decision.decision, restored.risk_policy_version, restored.portfolio_policy_version), (first.assessment_id, first.risk_decision.decision, first.risk_policy_version, first.portfolio_policy_version))
             reopened.close()
 
+    def test_an_assessment_stored_before_the_tail_probability_column_still_verifies(self) -> None:
+        def assessment(tail_probability: Decimal | None) -> PreTradeAssessment:
+            decision = PortfolioRiskDecision(False, ("var_limit",), Decimal("1"), Decimal("1"), Decimal("0"), Decimal("0.2"), Decimal("0.3"), None, (), tail_probability)
+            return PreTradeAssessment(uuid4(), RiskDecision.create(uuid4(), RiskDecisionType.REJECT, ["fixture"]), decision)
+
+        legacy, current = assessment(None), assessment(Decimal("0.05"))
+        self.assertNotEqual(current.digest, replace(current, portfolio_decision=replace(current.portfolio_decision, tail_probability=None)).digest)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "assessments.sqlite"
+            store = SQLitePreTradeAssessmentStore(path, integrity_key=self.integrity_key)
+            store.append(legacy); store.close()
+            connection = sqlite3.connect(path)
+            connection.execute("ALTER TABLE pretrade_assessments DROP COLUMN tail_probability"); connection.commit(); connection.close()
+            store = SQLitePreTradeAssessmentStore(path, integrity_key=self.integrity_key)
+            store.append(current)
+            self.assertIsNone(store.get_for_intent(legacy.risk_decision.intent_id).portfolio_decision.tail_probability)
+            self.assertEqual(Decimal("0.05"), store.get_for_intent(current.risk_decision.intent_id).portfolio_decision.tail_probability)
+            store._connection.execute("UPDATE pretrade_assessments SET tail_probability = '0.01'")
+            with self.assertRaisesRegex(ValueError, "digest_mismatch"):
+                store.get_for_intent(current.risk_decision.intent_id)
+            store.close()
+
     def test_keyed_assessment_integrity_rejects_wrong_key_after_reopen(self) -> None:
         proposal = self._proposal(); self.signals.append(proposal); self.signals.append_validation(SignalEngine().validate(proposal, {stage: True for stage in ValidationStage}))
         intent = OrderIntent(uuid4(), proposal.signal_id, "TEST:SPY", "paper", OrderSide.BUY, Decimal("10"), Decimal("100"))
@@ -274,6 +304,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         self.policy_registry.append(PolicyDocument("portfolio", version, {
             "maximum_gross_notional": "10000", "maximum_single_weight": "1", "maximum_scenario_loss": "10000",
             "maximum_var_loss": "1", "maximum_cvar_loss": "1", "maximum_drawdown_loss": "1",
+            "tail_probability": "0.05",
             "minimum_historical_observations": 1, "return_history_window_observations": 1,
             "maximum_return_history_age_seconds": 3600,
         }, "risk-committee", datetime(2026, 1, 1, tzinfo=timezone.utc)))
@@ -292,6 +323,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         approved = self._assess(intent, evidence=valid_evidence, portfolio_policy_version=version, return_history_store=self.return_history, historical_returns=[Decimal("-0.99")])
         self.assertTrue(approved.approved, approved.evidence_block_reason)
         self.assertEqual(approved.portfolio_decision.var_loss, Decimal("0.01"))
+        self.assertEqual(approved.portfolio_decision.tail_probability, Decimal("0.05"))
         tampered = self._assess(OrderIntent(uuid4(), proposal.signal_id, "TEST:SPY", "paper", OrderSide.BUY, Decimal("10"), Decimal("100")), evidence=replace(valid_evidence, return_history_reference="caller-controlled"), portfolio_policy_version=version, return_history_store=self.return_history)
         self.assertIn("stored_execution_evidence_invalid:stored_execution_evidence_mismatch", tampered.evidence_block_reason)
 
