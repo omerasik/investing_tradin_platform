@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -223,18 +223,20 @@ def _personal_input(request: PersonalTransactionRequest) -> TransactionInput:
 
 class ExposureRequest(BaseModel):
     instrument_id: str
-    notional: float
+    notional: str = Field(pattern=_DECIMAL_TEXT)
     asset_class: str
     sector: str
 
 
 class PortfolioRiskRequest(BaseModel):
-    equity: float
+    """Decimal strings, as in the personal-portfolio routes: a JSON number is rejected."""
+
+    equity: str = Field(pattern=_DECIMAL_TEXT)
     exposures: list[ExposureRequest]
-    shocks: dict[str, float]
-    maximum_gross_notional: float
-    maximum_single_weight: float
-    maximum_scenario_loss: float
+    shocks: dict[str, Annotated[str, Field(pattern=_DECIMAL_TEXT)]]
+    maximum_gross_notional: str = Field(pattern=_DECIMAL_TEXT)
+    maximum_single_weight: str = Field(pattern=_DECIMAL_TEXT)
+    maximum_scenario_loss: str = Field(pattern=_DECIMAL_TEXT)
 
 
 class ReturnIngestionCadenceRequest(BaseModel):
@@ -1801,10 +1803,10 @@ def build_app(
     @app.post("/risk/portfolio")
     def portfolio_risk_report(request: PortfolioRiskRequest, _: None = Depends(risk_reviewer_operator)) -> dict[str, object]:
         from decimal import Decimal
-        exposures = [PortfolioExposure(item.instrument_id, Decimal(str(item.notional)), item.asset_class, item.sector) for item in request.exposures]
-        scenario = StressScenario("operator_scenario", {key: Decimal(str(value)) for key, value in request.shocks.items()})
-        policy = PortfolioRiskPolicy(Decimal(str(request.maximum_gross_notional)), Decimal(str(request.maximum_single_weight)), Decimal(str(request.maximum_scenario_loss)))
-        decision = evaluate_portfolio(exposures, Decimal(str(request.equity)), scenario, policy)
+        exposures = [PortfolioExposure(item.instrument_id, Decimal(item.notional), item.asset_class, item.sector) for item in request.exposures]
+        scenario = StressScenario("operator_scenario", {key: Decimal(value) for key, value in request.shocks.items()})
+        policy = PortfolioRiskPolicy(Decimal(request.maximum_gross_notional), Decimal(request.maximum_single_weight), Decimal(request.maximum_scenario_loss))
+        decision = evaluate_portfolio(exposures, Decimal(request.equity), scenario, policy)
         app.state.metrics.increment("risk.portfolio.evaluated")
         return {"approved": decision.approved, "reasons": decision.reasons, "gross": str(decision.gross), "net": str(decision.net), "stress_loss": str(decision.stress_loss)}
 
