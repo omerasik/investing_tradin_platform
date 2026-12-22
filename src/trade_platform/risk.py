@@ -401,8 +401,16 @@ class PostgresKillSwitchRegistry:
                 cursor.execute(
                     "SELECT pg_advisory_xact_lock(hashtext(%s))", (_KILL_SWITCH_LOCK,)
                 )
-                # Stamped under the lock, so event times follow the order decisions saw them in.
-                event = KillSwitchEvent(uuid4(), scope, active, actor, utc_now())
+                # The database's clock, not the host's: readers take the latest time of a scope, so a
+                # host whose clock is behind must not write an event that sorts before its predecessor.
+                cursor.execute(
+                    "SELECT GREATEST(clock_timestamp(), (SELECT max(occurred_at) + interval '1 microsecond' "
+                    "FROM kill_switch_events WHERE scope = %s))", (scope,)
+                )
+                stamped = cursor.fetchone()
+                if stamped is None:
+                    raise PersistenceError("kill_switch_time_unavailable")
+                event = KillSwitchEvent(uuid4(), scope, active, actor, stamped[0])
                 cursor.execute(
                     "INSERT INTO kill_switch_events (event_id, scope, active, actor, occurred_at) VALUES (%s,%s,%s,%s,%s)",
                     (event.event_id, event.scope, event.active, event.actor, event.occurred_at),

@@ -419,6 +419,24 @@ class LedgerTests(unittest.TestCase):
             build(AccountPolicyV1(prop, values, "o", "2026-10-09"), [], {},
                                           gross_cost_policy_v1(), as_of=AS_OF)
 
+    def test_one_trial_on_two_symbols_holds_two_separately_priced_positions(self) -> None:
+        out = ledger([fill("a", 0, 0, 1), fill("b", 10, 0, 1, "10", symbol="ETHUSDT")],
+                     p=policy(allowed_symbols=["BTCUSDT", "ETHUSDT"]))
+        self.assertEqual([("BTCUSDT", "10"), ("ETHUSDT", "100")],
+                         [(item["symbol"], item["quantity"]) for item in out["open_positions"]])
+        self.assertEqual({"GROSS": "10000"}, out["equity_by_scenario"])
+        self.assertIsNone(out["risk_state"]["drawdown_breach"])
+
+    def test_a_held_mark_is_stale_only_once_its_next_close_is_overdue(self) -> None:
+        fills = [fill("a", 0, 0, 1), fill("b", 10, 0, 1, trial="t2", symbol="ETHUSDT")]
+        minute = 60_000_000
+        for lag in (10_000, 400_000):  # the ETH fill is known 0.3 s after the BTC close was due
+            marks = [ProvenBarMarkV1("BTCUSDT", T0 + i * minute, Decimal("100"),
+                                     T0 + (i + 1) * minute + (lag if i == 10 else 10_000), f"h{i}")
+                     for i in range(1, 12)]
+            out = ledger(fills, p=policy(allowed_symbols=["BTCUSDT", "ETHUSDT"], max_market_age_seconds=15), marks=marks)
+            self.assertEqual([], {o["signal_id"]: o for o in out["orders"]}["b"]["reasons"], lag)
+
     def test_a_quantity_that_rounds_to_zero_opens_nothing(self) -> None:
         out = ledger([fill("a", 0, 0, 1, "1e30"), fill("b", 5, 1, 0, "1e30")])
         self.assertEqual("OPENING_REFUSED_ZERO_QUANTITY_AFTER_ROUNDING", out["orders"][0]["decision"])

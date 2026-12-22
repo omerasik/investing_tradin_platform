@@ -85,7 +85,7 @@ None of these blocks P1. Each is fixed when its module is next changed, or befor
 | The risk policy names data-provider and model-version kill switches that do not exist. An exchange or asset-class switch stops every order, because an order does not name either | Paper observation (P3) |
 | The per-trade loss limit (`risk.evaluate_per_trade_risk`) multiplies stop distance by quantity, without a contract multiplier or fees | Any instrument with a multiplier other than 1 |
 | Paper orders decided before this fix may have been approved while a switch was active: compare `risk_decisions` and `oms_events` times with `kill_switch_events` | Any use of old paper results |
-| Economic defaults remain in `research.py`, `strategy_promotion.py` (90-day evidence age), `research_validation.py` and `strategy_scorecard_v2.py` (252 periods a year) | First campaign (P3) |
+| Economic defaults remain in `research.py`, `strategy_promotion.py` (90-day evidence age), `research_validation.py`, `strategy_scorecard_v2.py` and `evaluate_bootstrap` (252 periods a year); the 0.75 and 0.9 factors in `evaluate_parameter_stability` are not recorded | First campaign (P3) |
 | Some `quant_validation` evidence hashes contain float-derived or unrounded values | First campaign (P3) |
 | Investment analyses: no maximum age in the policy, no stored schema version, share-count period and threshold currency not checked, macro rules accept unlisted series | Company pages on real filings (P1-2) |
 | About 210 positional INSERTs remain in 28 test files | When the table gains a column |

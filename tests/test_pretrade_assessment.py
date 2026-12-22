@@ -445,7 +445,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         proposal = self._proposal(); self.signals.append(proposal); self.signals.append_validation(SignalEngine().validate(proposal, {stage: True for stage in ValidationStage}))
         order = OrderIntent(uuid4(), proposal.signal_id, "TEST:SPY", "paper", OrderSide.BUY, Decimal("10"), Decimal("100"))
         real = assess_pretrade
-        with patch("tests.test_pretrade_assessment.assess_pretrade", lambda **values: real(**{**values, "kill_switch_registry": None})):
+        with patch(f"{__name__}.assess_pretrade", lambda **values: real(**{**values, "kill_switch_registry": None})):
             result = self._assess(order)
         self.assertFalse(result.approved)
         self.assertIn("kill_switch_state_uncertain", result.risk_decision.reasons)

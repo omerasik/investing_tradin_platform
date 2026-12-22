@@ -469,13 +469,13 @@ class PaperAccountStateV1:
     def content_hash(self) -> str:
         return identity_hash_v1(self.identity())
 
-    def intended_units(self, study_id: str, trial_id: str) -> int:
+    def intended_units(self, study_id: str, trial_id: str, symbol: str) -> int:
         """The key's intended position: its latest pending decision, else what it holds (as the ledger)."""
-        same = [p for p in self.pending if (p.study_id, p.trial_id) == (study_id, trial_id)]
+        same = [p for p in self.pending if (p.study_id, p.trial_id, p.symbol) == (study_id, trial_id, symbol)]
         if same:
             latest = max(same, key=lambda p: (p.decided_at, p.signal_id))
             return latest.target_to if latest.approved_open else 0
-        return next((p.units for p in self.positions if (p.study_id, p.trial_id) == (study_id, trial_id)), 0)
+        return next((p.units for p in self.positions if (p.study_id, p.trial_id, p.symbol) == (study_id, trial_id, symbol)), 0)
 
 
 def paper_state_from_fills_v1(
@@ -512,10 +512,10 @@ def paper_state_from_fills_v1(
         key=lambda p: (p.decided_at, p.signal_id)))
 
     day_notional = sum((Decimal(leg["notional"]) for o in day_orders for leg in o.get("legs", ())), Decimal(0))
-    previous_open: dict[tuple[str, str], Decimal] = {
-        (p.study_id, p.trial_id): p.entry_notional for p in positions}
+    previous_open: dict[tuple[str, str, str], Decimal] = {
+        (p.study_id, p.trial_id, p.symbol): p.entry_notional for p in positions}
     for item in pending:
-        key = (item.study_id, item.trial_id)
+        key = (item.study_id, item.trial_id, item.symbol)
         if item.decided_at.date() == day:
             day_notional += previous_open.get(key, Decimal(0)) + item.open_notional
         previous_open[key] = item.open_notional
@@ -648,8 +648,8 @@ def _evaluate(request: PaperRiskRequestV1, policy: AccountPolicyV1, state: Paper
               real: bool) -> tuple[str, list[dict[str, Any]], Decimal | None, Decimal]:
     """(action, controls, the held quantity this order closes, the opening notional)."""
     values = policy.values
-    key = (request.study_id, request.trial_id)
-    held = next((p for p in state.positions if (p.study_id, p.trial_id) == key), None)
+    key = (request.study_id, request.trial_id, request.symbol)
+    held = next((p for p in state.positions if (p.study_id, p.trial_id, p.symbol) == key), None)
     closing_quantity = None if held is None else -held.quantity
     desired = request.target_to
     symbol, instant = request.symbol, _micros(request.as_of)
@@ -673,8 +673,8 @@ def _evaluate(request: PaperRiskRequestV1, policy: AccountPolicyV1, state: Paper
     sign = 1 if desired > 0 else -1
     notional = Decimal(values["paper_order_notional"]) * abs(desired)
     equity = state.equity
-    others = [p for p in state.positions if (p.study_id, p.trial_id) != key]
-    reserved = [p for p in state.pending if p.approved_open and (p.study_id, p.trial_id) != key]
+    others = [p for p in state.positions if (p.study_id, p.trial_id, p.symbol) != key]
+    reserved = [p for p in state.pending if p.approved_open and (p.study_id, p.trial_id, p.symbol) != key]
     exposures = ([PortfolioExposure(p.symbol, p.entry_notional * (1 if p.units > 0 else -1), "PAPER", "")
                   for p in others]
                  + [PortfolioExposure(p.symbol, p.open_notional * (1 if p.target_to > 0 else -1), "PAPER", "")
@@ -683,7 +683,7 @@ def _evaluate(request: PaperRiskRequestV1, policy: AccountPolicyV1, state: Paper
     projected = [*exposures, PortfolioExposure(symbol, notional * sign, "PAPER", "")]
     gross_after, net_after = gross_and_net(projected)
     symbol_net = sum((e.notional for e in projected if e.instrument_id == symbol), Decimal(0))
-    same_key = [p for p in state.pending if (p.study_id, p.trial_id) == key]
+    same_key = [p for p in state.pending if (p.study_id, p.trial_id, p.symbol) == key]
     if same_key:
         closing_notional = max(same_key, key=lambda p: (p.decided_at, p.signal_id)).open_notional
     elif held is not None:

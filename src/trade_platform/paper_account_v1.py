@@ -37,8 +37,8 @@ then:
   day ends, the drawdown for the rest of the ledger;
 * every minute a position is held needs a proven close. A minute that later proven
   bars skip leaves the drawdown unproven and blocks new risk for the rest of the
-  ledger (``OPEN_POSITION_MARK_MISSING_DRAWDOWN_UNPROVEN``); a newest close older
-  than ``max_market_age_seconds`` blocks it until a bar arrives
+  ledger (``OPEN_POSITION_MARK_MISSING_DRAWDOWN_UNPROVEN``); a next close
+  more than ``max_market_age_seconds`` overdue blocks it until a bar arrives
   (``OPEN_POSITION_MARK_STALE_DRAWDOWN_UNPROVEN``);
 * kill switches (:mod:`~trade_platform.paper_risk_evidence_v1`): no new order while
   one applies or its log cannot be read, a closing order included;
@@ -53,7 +53,7 @@ Only risk-*increasing* legs are checked: closing a position is always allowed, e
 as a new order under a kill switch. An approved opening is checked again at its fill
 for a kill switch since its decision, a breach (the fill's own price included) and
 missing marks; if refused there, only its closing leg executes.
-An executed order moves its (study, trial) position to the order's account
+An executed order moves its (study, trial, symbol) position to the order's account
 target -- the decided target if its opening was approved, flat otherwise -- so a
 rejected opening still executes its closing leg, also of an opening that was
 still pending when it was decided. Executions of one instant run in decision
@@ -191,7 +191,7 @@ class _Position:
 class _Watch:
     """The minutes one held position needs a proven close for: from its fill bar to its closing bar."""
 
-    key: tuple[str, str]
+    key: tuple[str, str, str]
     symbol: str
     next_minute: int
     proven_at: int  # when the newest contiguous mark became known
@@ -225,9 +225,9 @@ def _known_at(fill: Mapping[str, Any]) -> int:
     return int(fill["fill_bar_open_micros"]) + _BAR_MICROS
 
 
-def _execute(fill: Mapping[str, Any], item: dict[str, Any], positions: dict[tuple[str, str], _Position],
+def _execute(fill: Mapping[str, Any], item: dict[str, Any], positions: dict[tuple[str, str, str], _Position],
              realized: dict[str, Decimal], scenarios: Mapping[str, Decimal], orders: list[dict[str, Any]],
-             key: tuple[str, str]) -> None:
+             key: tuple[str, str, str]) -> None:
     """Book one decided order at its fill: close what is held, then open an approved target."""
     pos = positions[key]
     order = item["order"]
@@ -327,9 +327,8 @@ def build_paper_account_ledger_v1(
             events.append((known, 1, decided, tie, fill))
     events.sort(key=lambda event: (event[0], event[1], event[2], event[3]))
 
-    positions: dict[tuple[str, str], _Position] = {}
-    intended: dict[tuple[str, str], int] = {}
-    symbol_of: dict[tuple[str, str], str] = {}
+    positions: dict[tuple[str, str, str], _Position] = {}
+    intended: dict[tuple[str, str, str], int] = {}
     price_of: dict[str, tuple[int, Decimal]] = {}  # symbol -> (market instant of the price, price)
     proven: dict[str, dict[int, int]] = {}  # symbol -> minute -> known at
     newest: dict[str, int] = {}  # symbol -> its latest proven minute
@@ -351,7 +350,7 @@ def build_paper_account_ledger_v1(
 
     def equity(name: str) -> Decimal:
         return capital + realized[name] + sum(
-            (pos.quantity * (price_of[symbol_of[key]][1] - pos.entry_price)
+            (pos.quantity * (price_of[key[2]][1] - pos.entry_price)
              for key, pos in positions.items() if pos.units), Decimal(0))
 
     def day_of(instant: int) -> str:
@@ -382,7 +381,9 @@ def build_paper_account_ledger_v1(
             elif newest.get(watch.symbol, -1) > watch.next_minute and missing_mark is None:
                 missing_mark = {"symbol": watch.symbol, "bar_open_at": _at(watch.next_minute).isoformat(),
                                 "detected_at": _at(instant).isoformat()}
-        stale = any(_at(instant) - _at(watch.proven_at) > max_age for watch in watches)
+        # Late since the next close was due: between two closes the newest one is as fresh as a mark can be.
+        stale = any(_at(instant) - _at(max(watch.proven_at, watch.next_minute + _BAR_MICROS)) > max_age
+                    for watch in watches)
         return ([MARK_MISSING] if missing_mark is not None else []) + ([MARK_STALE] if stale else [])
 
     def loss_reasons(instant: int) -> list[str]:
@@ -394,7 +395,7 @@ def build_paper_account_ledger_v1(
              "DRAWDOWN_LIMIT_REACHED")]
         return [reason for ok, reason in checks if not ok] + check_marks(instant)
 
-    latest: dict[tuple[str, str], str] = {}  # the key's latest decided order (signal id)
+    latest: dict[tuple[str, str, str], str] = {}  # the key's latest decided order (signal id)
 
     def execute(instant: int, group: Sequence[tuple[tuple[str, str, str], Mapping[str, Any]]]) -> None:
         """Every execution known at one instant: their prices first, then the orders in decision order."""
@@ -403,7 +404,7 @@ def build_paper_account_ledger_v1(
                 set_price(str(fill["symbol"]), int(fill["fill_bar_open_micros"]), Decimal(str(fill["fill_price"])))
         observe(instant, "FILL_PRICE")
         for tie, fill in group:
-            key, item = (tie[0], tie[1]), pending.pop(tie[2], None)
+            key, item = (tie[0], tie[1], str(fill["symbol"])), pending.pop(tie[2], None)
             if item is None:  # no account order (already at target, or rejected from flat)
                 continue
             opened = int(fill["fill_bar_open_micros"])
@@ -435,7 +436,8 @@ def build_paper_account_ledger_v1(
         return None if family is None else str(family)
 
     def decide(instant: int, tie: tuple[str, str, str], fill: Mapping[str, Any]) -> None:
-        key, symbol = (tie[0], tie[1]), str(fill["symbol"])
+        symbol = str(fill["symbol"])
+        key = (tie[0], tie[1], symbol)
         pos = positions[key]
         decided = instant
         day = day_of(decided)
@@ -470,7 +472,7 @@ def build_paper_account_ledger_v1(
             gross_open = (sum(p.entry_notional for k, p in positions.items() if p.units and k != key)
                           + sum(p["open_notional"] for p in reserved))
             net_symbol = (sum(p.entry_notional * (1 if p.units > 0 else -1)
-                              for k, p in positions.items() if p.units and k != key and symbol_of[k] == symbol)
+                              for k, p in positions.items() if p.units and k != key and k[2] == symbol)
                           + sum(p["open_notional"] * p["sign"] for p in reserved if p["symbol"] == symbol))
             day_legs = reserved_by_day.get(day, Decimal(0)) + closing_notional
             checks = [
@@ -520,8 +522,7 @@ def build_paper_account_ledger_v1(
             check_marks(instant)
             continue
         for tie, fill in group:
-            symbol_of[(tie[0], tie[1])] = str(fill["symbol"])
-            positions.setdefault((tie[0], tie[1]), _Position(0, Decimal(0), Decimal(0), Decimal(0)))
+            positions.setdefault((tie[0], tie[1], str(fill["symbol"])), _Position(0, Decimal(0), Decimal(0), Decimal(0)))
         if kind == 1:
             execute(instant, group)
             continue
@@ -545,7 +546,7 @@ def build_paper_account_ledger_v1(
         "missing_mark": missing_mark,
         "marks": {symbol: _text(price) for symbol, (_when, price) in sorted(price_of.items())},
     }
-    open_positions = [{"study_id": k[0], "trial_id": k[1], "symbol": symbol_of[k], "units": p.units,
+    open_positions = [{"study_id": k[0], "trial_id": k[1], "symbol": k[2], "units": p.units,
                        "quantity": _text(p.quantity), "entry_price": _text(p.entry_price)}
                       for k, p in sorted(positions.items()) if p.units]
     identity = {

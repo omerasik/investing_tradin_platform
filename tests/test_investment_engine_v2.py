@@ -520,6 +520,18 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         self.assertEqual(ratios["roic"].period, (date(2024, 1, 1), date(2024, 12, 31)))
         self.assertEqual(ratios["operating_margin"].period, (date(2025, 1, 1), date(2025, 3, 31)))
 
+    def test_an_incomplete_newer_year_never_yields_to_an_older_complete_one(self) -> None:
+        newer = tuple(
+            item for item in self.in_period(date(2025, 1, 1), date(2025, 12, 31), tag="fy25")
+            if item.fact.standardized_metric != "capital_expenditures"
+        )
+        analysis = self.analyze_facts(fixture_facts() + newer)
+        self.assertEqual(analysis.status, InvestmentReviewStatus.BLOCKED)
+        self.assertEqual(analysis.valuation.reason, "latest_period_incomplete")
+        ratios = {item.name: item for item in analysis.quality.metrics}
+        self.assertEqual(ratios["free_cash_flow_margin"].reason, "latest_period_incomplete")
+        self.assertEqual(ratios["operating_margin"].period, (date(2025, 1, 1), date(2025, 12, 31)))
+
     def test_absent_dividends_and_buybacks_are_visible_but_do_not_block(self) -> None:
         facts = tuple(item for item in fixture_facts() if item.fact.standardized_metric not in QUALITY_OPTIONAL_METRICS)
         for thesis in (fixture_thesis(), retired_thesis()):

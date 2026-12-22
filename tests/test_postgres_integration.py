@@ -1090,6 +1090,29 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(cursor.fetchone()[0], 0)
         database.close()
 
+    def test_a_kill_switch_from_a_host_with_a_slow_clock_is_not_lost(self) -> None:
+        from unittest.mock import patch
+
+        from trade_platform.persistence import PostgresDatabase
+        from trade_platform.risk import (
+            PostgresKillSwitchRegistry,
+            active_kill_switch_scopes_in_transaction,
+        )
+
+        database = PostgresDatabase(os.environ["POSTGRES_TEST_DSN"])
+        switch, scope = PostgresKillSwitchRegistry(database), f"ACCOUNT:clock-{uuid4()}"
+        first = switch.activate(scope)
+        second = switch.deactivate(scope, explicit_operator_approval=True)
+        with patch("trade_platform.risk.utc_now", return_value=first.occurred_at - timedelta(seconds=2)):
+            third = switch.activate(scope)
+        self.assertLess(first.occurred_at, second.occurred_at)
+        self.assertLess(second.occurred_at, third.occurred_at)
+        self.assertIn(scope, switch.active_scopes())
+        with database.transaction() as connection, connection.cursor() as cursor:
+            self.assertIn(scope, active_kill_switch_scopes_in_transaction(cursor))
+        switch.deactivate(scope, explicit_operator_approval=True)
+        database.close()
+
     def test_runtime_oms_cursor_reconciliation_and_kill_switch_survive_restart(self) -> None:
         """Real PostgreSQL objects recover only from durable, immutable evidence."""
         from trade_platform.broker_adapter import BrokerAccountSnapshot, BrokerOrderEvent

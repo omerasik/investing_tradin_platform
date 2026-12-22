@@ -726,7 +726,9 @@ def _common_period_facts(
     """The inputs in the latest reporting period that has them all, or why there is none.
 
     Facts of different periods or currencies are never combined. Two common periods can
-    end on one day (a fourth quarter and its year); the longer one is used.
+    end on one day (a fourth quarter and its year); the longer one is used. When a newer
+    period of the same length has some of the inputs but not all, there is no result: an
+    older complete period would pass for the latest one.
     """
     missing = [metric for metric in inputs if metric not in history]
     if missing:
@@ -739,6 +741,8 @@ def _common_period_facts(
         if not common:
             return "cash_flow_period_not_annual"
     period = max(common, key=lambda value: (value[1], -value[0].toordinal()))
+    if _newer_period_exists(period, inputs, history):
+        return "latest_period_incomplete"
     items = tuple(history[metric][period] for metric in inputs)
     currencies = {item.fact.currency for item in items if item.fact.standardized_metric != "tax_rate"}
     if None in currencies:
@@ -746,6 +750,18 @@ def _common_period_facts(
     if len(currencies) != 1:
         return "mixed_input_currencies"
     return period, items
+
+
+def _newer_period_exists(
+    period: ReportingPeriod, metrics: tuple[str, ...],
+    history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
+) -> bool:
+    """Whether any of the metrics is known for a later period of the same length class."""
+    duration = _duration_class(*period)
+    return any(
+        other[1] > period[1] and _duration_class(*other) is duration
+        for metric in metrics for other in history.get(metric, {})
+    )
 
 
 def _standardized_value(item: AvailableFilingFact) -> Decimal:
@@ -796,6 +812,12 @@ def _annual_free_cash_flow(
     """
     reported = _common_period_facts(("free_cash_flow",), history, annual_only=True)
     derived = _common_period_facts(("operating_cash_flow", "capital_expenditures"), history, annual_only=True)
+    chosen = [item[0] for item in (reported, derived) if not isinstance(item, str)]
+    if chosen and _newer_period_exists(
+        max(chosen, key=lambda value: value[1]),
+        ("free_cash_flow", "operating_cash_flow", "capital_expenditures"), history,
+    ):
+        return "latest_period_incomplete"
     if not isinstance(reported, str) and (isinstance(derived, str) or reported[0][1] >= derived[0][1]):
         return (*reported, _standardized_value(reported[1][0]))
     if not isinstance(derived, str):
@@ -1141,7 +1163,10 @@ def build_rebalance_candidate(
         raise InvestmentEngineV2Error("portfolio_currency_differs_from_policy")
     if any(item.as_of > as_of for item in analyses):
         raise InvestmentEngineV2Error("analysis_postdates_rebalance")
-    if any(value < 0 for value in (*current_weights.values(), *candidate_weights.values())):
+    weights = (*current_weights.values(), *candidate_weights.values())
+    if not all(value.is_finite() for value in weights):
+        raise InvestmentEngineV2Error("invalid_investment_weight")
+    if any(value < 0 for value in weights):
         raise InvestmentEngineV2Error("negative_investment_weight")
     reasons: list[str] = []
     allocated = sum(candidate_weights.values(), Decimal("0"))
