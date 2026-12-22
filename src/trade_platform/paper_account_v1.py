@@ -30,8 +30,18 @@ then:
 * allowed symbols, ``maximum_order_notional``, net ``maximum_position_notional``
   per symbol, ``maximum_daily_order_notional`` per UTC day (every executed leg
   counts), ``maximum_leverage`` (gross open notional over equity);
-* ``daily_loss_limit`` (equity change since the UTC day's first evaluation) and
-  ``maximum_drawdown_limit`` (peak-to-current equity), both blocking new risk;
+* ``daily_loss_limit`` (equity change since the UTC day's first event) and
+  ``maximum_drawdown_limit`` (peak-to-current equity), evaluated on every proven bar
+  close and every fill, not only at the next order. A breach is recorded where it
+  occurs and keeps blocking new risk after a recovery: the daily loss until the UTC
+  day ends, the drawdown for the rest of the ledger;
+* every minute a position is held needs a proven close. A minute that later proven
+  bars skip leaves the drawdown unproven and blocks new risk for the rest of the
+  ledger (``OPEN_POSITION_MARK_MISSING_DRAWDOWN_UNPROVEN``); a newest close older
+  than ``max_market_age_seconds`` blocks it until a bar arrives
+  (``OPEN_POSITION_MARK_STALE_DRAWDOWN_UNPROVEN``);
+* kill switches (:mod:`~trade_platform.paper_risk_evidence_v1`): no new order while
+  one applies or its log cannot be read, a closing order included;
 * ``max_market_age_seconds``: decision instant minus the signal bar's complete
   market-knowledge time;
 * controls with no paper-v1 evidence source (spread, expected slippage, event
@@ -39,7 +49,10 @@ then:
   owner declared so; a numeric limit for one of them fails the order closed
   (``*_EVIDENCE_UNAVAILABLE_IN_PAPER_V1``).
 
-Only risk-*increasing* legs are checked: closing a position is always allowed.
+Only risk-*increasing* legs are checked: closing a position is always allowed, except
+as a new order under a kill switch. An approved opening is checked again at its fill
+for a kill switch since its decision, a breach (the fill's own price included) and
+missing marks; if refused there, only its closing leg executes.
 An executed order moves its (study, trial) position to the order's account
 target -- the decided target if its opening was approved, flat otherwise -- so a
 rejected opening still executes its closing leg, also of an opening that was
@@ -48,9 +61,10 @@ order. The account's intended position is the latest decision's target; a
 decision whose unit fill was not observed (no proven bar, ambiguous open)
 changes nothing (``NOT_FILLED``). The daily order notional counts the leg that
 closes the expected position, pending or held. The drawdown peak is sampled at
-every decision and after every execution. Equity marks open positions at the
-latest paper fill price of the symbol known strictly before the instant --
-coarse, causal, and stated. Costs: each executed leg pays ``notional x (taker fee + scenario) / 1e4``
+every bar close, decision and execution. Equity marks open positions at the symbol's
+latest proven bar close or paper fill price: a bar is usable from its complete
+market-knowledge time, a fill price strictly after its own. Prices inside a minute
+are not evaluated. Costs: each executed leg pays ``notional x (taker fee + scenario) / 1e4``
 for every declared OR-6 scenario; without a verified fee schedule the ledger is
 gross and non-promotable. Risk checks use the most severe scenario's equity.
 Funding is not modelled.
@@ -62,13 +76,25 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
+from itertools import groupby
 from typing import Any, Final
 
 from .account_policy_v1 import NOT_APPLICABLE_V1, STATUS_ACTIVE, AccountKindV1, AccountPolicyV1
+from .paper_risk_evidence_v1 import (
+    MARK_MISSING,
+    MARK_STALE,
+    KillSwitchHistoryV1,
+    PaperRiskEvidenceV1,
+    ProvenBarMarkV1,
+    read_paper_risk_evidence_v1,
+    unique_marks_v1,
+)
 from .strategy_lab_policies_v1 import CostPolicyV1
 from .strategy_lab_study_v1 import identity_hash_v1
 
-PAPER_ACCOUNT_SCHEMA_VERSION_V1: Final = "paper-account-ledger-v1"
+#: v1 ledgers consulted no kill switch and evaluated loss limits only at orders and
+#: fills: a v1 content hash is not evidence that either control held.
+PAPER_ACCOUNT_SCHEMA_VERSION_V1: Final = "paper-account-ledger-v2"
 QUANTITY_QUANTUM_V1: Final = Decimal("1e-12")
 MONEY_QUANTUM_V1: Final = Decimal("1e-8")
 GROSS: Final = "GROSS"
@@ -106,6 +132,7 @@ PUBLIC_BLOCK_CODES_V1: tuple[str, ...] = (
     "stored_account_policy_does_not_reproduce",
     "stored_fill_identity_does_not_rederive",
     "stored_signal_identity_does_not_rederive",
+    "stored_bar_marks_do_not_rederive",
 )
 POLICY_NOT_ACTIVE_CODE_V1 = "paper_account_requires_an_active_policy"
 UNRECOGNISED_BLOCK_CODE_V1 = "paper_account_refused_for_an_unrecognised_reason"
@@ -158,6 +185,17 @@ class _Position:
     quantity: Decimal  # signed
     entry_price: Decimal
     entry_notional: Decimal  # unsigned
+
+
+@dataclass
+class _Watch:
+    """The minutes one held position needs a proven close for: from its fill bar to its closing bar."""
+
+    key: tuple[str, str]
+    symbol: str
+    next_minute: int
+    proven_at: int  # when the newest contiguous mark became known
+    until: int | None = None
 
 
 def _scenarios(cost: CostPolicyV1) -> dict[str, Decimal]:
@@ -228,7 +266,8 @@ def _execute(fill: Mapping[str, Any], item: dict[str, Any], positions: dict[tupl
 
 def build_paper_account_ledger_v1(
     policy: AccountPolicyV1, fills: Iterable[Mapping[str, Any]], signals: Mapping[str, Mapping[str, Any]],
-    cost_policy: CostPolicyV1, *, as_of: datetime,
+    cost_policy: CostPolicyV1, *, as_of: datetime, marks: Iterable[ProvenBarMarkV1],
+    kill_switches: KillSwitchHistoryV1, marks_as_of: datetime | None = None,
 ) -> dict[str, Any]:
     """The account ledger over recorded R10 fill identities, deterministic and content-addressed.
 
@@ -238,7 +277,9 @@ def build_paper_account_ledger_v1(
     and the *execution* (at the fill price's market-knowledge time). A decision
     sees only executions known strictly before it; pending approved orders are
     reserved at their requested notional. Decisions after ``as_of`` are ignored;
-    an execution after ``as_of`` stays ``PENDING_EXECUTION``.
+    an execution after ``as_of`` stays ``PENDING_EXECUTION``. ``marks_as_of`` (default
+    ``as_of``) is the instant of ``risk_state``: a decision sees executions strictly
+    before it but the bar known at it.
     """
     if policy.status != STATUS_ACTIVE:
         raise PaperAccountError("paper_account_requires_an_active_policy:" + ",".join(policy.unresolved))
@@ -250,19 +291,23 @@ def build_paper_account_ledger_v1(
     unit = Decimal(values["paper_order_notional"])
     capital = Decimal(values["paper_starting_capital"])
     allowed = set(values["allowed_symbols"])
-    limits = {name: Decimal(values[name]) for name in (
-        "maximum_order_notional", "maximum_position_notional", "maximum_daily_order_notional", "maximum_leverage",
-        "daily_loss_limit", "maximum_drawdown_limit")}
+    # An ACTIVE policy (checked above) carries every one of these: an absent limit never gets here.
+    required = ("maximum_order_notional", "maximum_position_notional", "maximum_daily_order_notional",
+                "maximum_leverage", "daily_loss_limit", "maximum_drawdown_limit")
+    limits = {name: Decimal(values[name]) for name in required}
     max_age = timedelta(seconds=int(values["max_market_age_seconds"]))
     evidence_failures = [reason for name, reason in EVIDENCE_CONTROLS_V1.items()
                          if values.get(name) not in (None, NOT_APPLICABLE_V1)]
     scenarios = _scenarios(cost_policy)
     severe = max(scenarios, key=lambda name: (scenarios[name], name))
-    cutoff = int((as_of.astimezone(UTC) - _EPOCH) / timedelta(microseconds=1))
+    cutoff = (as_of.astimezone(UTC) - _EPOCH) // timedelta(microseconds=1)
+    state_at = cutoff if marks_as_of is None else (marks_as_of.astimezone(UTC) - _EPOCH) // timedelta(microseconds=1)
+    known_marks = [mark for mark in unique_marks_v1(marks) if mark.known_at_micros <= state_at]
     # (instant, 0 decision | 1 execution, decided, (study, trial, signal), fill). At an equal instant a
-    # decision comes first (the execution is not yet known to it); executions of one instant run in
+    # bar comes first (the decision is made on it), then a decision (the execution is not yet known to it); executions of one instant run in
     # decision order, so two orders of one key filled on the same bar book in the order they were decided.
-    events: list[tuple[int, int, int, tuple[str, str, str], Mapping[str, Any]]] = []
+    events: list[tuple[int, int, int, tuple[str, str, str], Any]] = [
+        (mark.known_at_micros, -1, mark.bar_open_micros, (mark.symbol, "", ""), mark) for mark in known_marks]
     seen: set[str] = set()
     for fill in fills:
         decided, known = int(fill["decided_at_micros"]), _known_at(fill)
@@ -285,7 +330,13 @@ def build_paper_account_ledger_v1(
     positions: dict[tuple[str, str], _Position] = {}
     intended: dict[tuple[str, str], int] = {}
     symbol_of: dict[tuple[str, str], str] = {}
-    marks: list[tuple[int, str, Decimal]] = []  # (known at micros, symbol, price)
+    price_of: dict[str, tuple[int, Decimal]] = {}  # symbol -> (market instant of the price, price)
+    proven: dict[str, dict[int, int]] = {}  # symbol -> minute -> known at
+    newest: dict[str, int] = {}  # symbol -> its latest proven minute
+    watches: list[_Watch] = []
+    missing_mark: dict[str, Any] | None = None
+    drawdown_breach: dict[str, Any] | None = None
+    daily_loss_breach: dict[str, dict[str, Any]] = {}
     realized: dict[str, Decimal] = {name: Decimal(0) for name in scenarios}
     reserved_by_day: dict[str, Decimal] = {}  # decision-day reservations, like the RiskEngine's daily ledger
     day_start_equity: dict[str, Decimal] = {}
@@ -294,44 +345,100 @@ def build_paper_account_ledger_v1(
     orders: list[dict[str, Any]] = []
     rejections: dict[str, int] = {}
 
-    def mark(symbol: str, before: int) -> Decimal | None:
-        known = [price for known_at, sym, price in marks if sym == symbol and known_at < before]
-        return known[-1] if known else None
+    def set_price(symbol: str, market_instant: int, price: Decimal) -> None:
+        if symbol not in price_of or price_of[symbol][0] <= market_instant:
+            price_of[symbol] = (market_instant, price)
 
-    def equity(name: str, before: int) -> Decimal:
-        total = capital + realized[name]
-        for key, pos in positions.items():
-            if pos.units:
-                price = mark(symbol_of[key], before)
-                if price is not None:
-                    total += pos.quantity * (price - pos.entry_price)
-        return total
+    def equity(name: str) -> Decimal:
+        return capital + realized[name] + sum(
+            (pos.quantity * (price_of[symbol_of[key]][1] - pos.entry_price)
+             for key, pos in positions.items() if pos.units), Decimal(0))
+
+    def day_of(instant: int) -> str:
+        return _at(instant).date().isoformat()
+
+    def observe(instant: int, basis: str) -> None:
+        """Sample equity once: move the peak and record any limit it breaches, at this instant."""
+        nonlocal peak, drawdown_breach
+        current, day = equity(severe), day_of(instant)
+        peak = max(peak, current)
+        found = {"at": _at(instant).isoformat(), "basis": basis, "equity": _text(_q(current, MONEY_QUANTUM_V1))}
+        if drawdown_breach is None and peak - current >= limits["maximum_drawdown_limit"]:
+            drawdown_breach = {**found, "peak_equity": _text(_q(peak, MONEY_QUANTUM_V1))}
+        if day not in daily_loss_breach and day_start_equity[day] - current >= limits["daily_loss_limit"]:
+            daily_loss_breach[day] = {**found,
+                                      "day_start_equity": _text(_q(day_start_equity[day], MONEY_QUANTUM_V1))}
+
+    def check_marks(instant: int) -> list[str]:
+        """Advance every watch over its proven minutes; why the held positions' marks are not usable now."""
+        nonlocal missing_mark
+        for watch in list(watches):
+            minutes = proven.get(watch.symbol, {})
+            while (watch.until is None or watch.next_minute < watch.until) and watch.next_minute in minutes:
+                watch.proven_at = max(watch.proven_at, minutes[watch.next_minute])
+                watch.next_minute += _BAR_MICROS
+            if watch.until is not None and watch.next_minute >= watch.until:
+                watches.remove(watch)
+            elif newest.get(watch.symbol, -1) > watch.next_minute and missing_mark is None:
+                missing_mark = {"symbol": watch.symbol, "bar_open_at": _at(watch.next_minute).isoformat(),
+                                "detected_at": _at(instant).isoformat()}
+        stale = any(_at(instant) - _at(watch.proven_at) > max_age for watch in watches)
+        return ([MARK_MISSING] if missing_mark is not None else []) + ([MARK_STALE] if stale else [])
+
+    def loss_reasons(instant: int) -> list[str]:
+        current, day = equity(severe), day_of(instant)
+        checks = [
+            (day not in daily_loss_breach and day_start_equity[day] - current < limits["daily_loss_limit"],
+             "DAILY_LOSS_LIMIT_REACHED"),
+            (drawdown_breach is None and peak - current < limits["maximum_drawdown_limit"],
+             "DRAWDOWN_LIMIT_REACHED")]
+        return [reason for ok, reason in checks if not ok] + check_marks(instant)
 
     latest: dict[tuple[str, str], str] = {}  # the key's latest decided order (signal id)
 
-    executed_at: int | None = None  # an instant whose executions are booked but not yet in the peak
-
-    for instant, kind, _decided, tie, fill in events:
-        if executed_at is not None and instant != executed_at:
-            # Every execution of that instant is booked: sample once, never a half-updated state.
-            peak = max(peak, equity(severe, executed_at + 1))
-            executed_at = None
-        key = (tie[0], tie[1])
-        symbol = str(fill["symbol"])
-        symbol_of[key] = symbol
-        pos = positions.setdefault(key, _Position(0, Decimal(0), Decimal(0), Decimal(0)))
-        if kind == 1:
-            item = pending.pop(tie[2], None)
-            if item is not None:  # None: no account order (already at target, or rejected from flat)
-                _execute(fill, item, positions, realized, scenarios, orders, key)
-                if latest.get(key) == tie[2]:  # no later decision on this key: the account holds what it holds
-                    intended[key] = positions[key].units
+    def execute(instant: int, group: Sequence[tuple[tuple[str, str, str], Mapping[str, Any]]]) -> None:
+        """Every execution known at one instant: their prices first, then the orders in decision order."""
+        for _tie, fill in group:
             if str(fill["status"]) == "FILLED":
-                marks.append((instant, symbol, Decimal(str(fill["fill_price"]))))
-            executed_at = instant
-            continue
+                set_price(str(fill["symbol"]), int(fill["fill_bar_open_micros"]), Decimal(str(fill["fill_price"])))
+        observe(instant, "FILL_PRICE")
+        for tie, fill in group:
+            key, item = (tie[0], tie[1]), pending.pop(tie[2], None)
+            if item is None:  # no account order (already at target, or rejected from flat)
+                continue
+            opened = int(fill["fill_bar_open_micros"])
+            if str(fill["status"]) == "FILLED":
+                if item["approved_open"]:
+                    # The decision's approval is not the fill's: a switch or a breach may have come between.
+                    switch = kill_switches.refusal(
+                        since_micros=item["decided"], at_micros=instant, account_id=policy.account.account_id,
+                        symbol=item["symbol"], study_id=key[0], trial_id=key[1], family=family_of(tie[2]))
+                    refused = ([switch["reason"]] if switch is not None else []) + loss_reasons(instant)
+                    if refused:
+                        for reason in refused:
+                            rejections[reason] = rejections.get(reason, 0) + 1
+                        item["approved_open"] = False
+                        item["order"] = {**item["order"], "reasons": refused, "refused_at": "FILL",
+                                         **({} if switch is None else {"kill_switch": switch})}
+                for watch in watches:
+                    if watch.key == key and watch.until is None:
+                        watch.until = opened
+            _execute(fill, item, positions, realized, scenarios, orders, key)
+            if str(fill["status"]) == "FILLED" and positions[key].units:
+                watches.append(_Watch(key, item["symbol"], opened, instant))
+            if latest.get(key) == tie[2]:  # no later decision on this key: the account holds what it holds
+                intended[key] = positions[key].units
+        observe(instant, "EXECUTION")
+
+    def family_of(signal_id: str) -> str | None:
+        family = (signals.get(signal_id) or {}).get("candidate", {}).get("family")
+        return None if family is None else str(family)
+
+    def decide(instant: int, tie: tuple[str, str, str], fill: Mapping[str, Any]) -> None:
+        key, symbol = (tie[0], tie[1]), str(fill["symbol"])
+        pos = positions[key]
         decided = instant
-        day = _at(decided).date().isoformat()
+        day = day_of(decided)
         desired = int(fill["target_to"])
         order: dict[str, Any] = {"signal_id": tie[2], "study_id": key[0], "trial_id": key[1],
                                  "symbol": symbol, "decided_at": _at(decided).isoformat(),
@@ -339,10 +446,15 @@ def build_paper_account_ledger_v1(
                                  "reasons": []}
         if desired == intended.get(key, pos.units):
             orders.append({**order, "decision": "NO_ORDER_ALREADY_AT_TARGET"})
-            continue
-        equity_now = equity(severe, decided)
-        day_start_equity.setdefault(day, equity_now)
-        peak = max(peak, equity_now)
+            return
+        switch = kill_switches.refusal(since_micros=decided, at_micros=decided, account_id=policy.account.account_id,
+                                       symbol=symbol, study_id=key[0], trial_id=key[1], family=family_of(tie[2]))
+        if switch is not None:  # no new order at all, so the held and pending position stays as decided before
+            rejections[switch["reason"]] = rejections.get(switch["reason"], 0) + 1
+            orders.append({**order, "decision": "REJECTED", "reasons": [switch["reason"]], "refused_at": "DECISION",
+                           "kill_switch": switch})
+            return
+        equity_now = equity(severe)
         reserved = [p for p in pending.values() if p["approved_open"] and p["key"] != key]
         # The leg this order will close at execution: the expected position after any pending order of
         # this key (its reserved opening, or flat), else the position held now.
@@ -351,7 +463,7 @@ def build_paper_account_ledger_v1(
         if same_key:
             closing_notional = max(same_key, key=lambda p: (p["decided"], p["signal_id"]))["open_notional"]
         elif pos.units:
-            closing_notional = abs(pos.quantity) * (mark(symbol, decided) or pos.entry_price)
+            closing_notional = abs(pos.quantity) * price_of[symbol][1]
         opening_reasons: list[str] = []
         notional = unit * abs(desired)
         if desired != 0:
@@ -372,10 +484,8 @@ def build_paper_account_ledger_v1(
                 (day_legs + notional <= limits["maximum_daily_order_notional"], "DAILY_ORDER_NOTIONAL_LIMIT"),
                 (equity_now > 0 and (gross_open + notional) / equity_now <= limits["maximum_leverage"],
                  "LEVERAGE_LIMIT"),
-                (day_start_equity[day] - equity_now < limits["daily_loss_limit"], "DAILY_LOSS_LIMIT_REACHED"),
-                (peak - equity_now < limits["maximum_drawdown_limit"], "DRAWDOWN_LIMIT_REACHED"),
             ]
-            opening_reasons = [reason for ok, reason in checks if not ok]
+            opening_reasons = [reason for ok, reason in checks if not ok] + loss_reasons(decided)
             identity = signals.get(order["signal_id"])
             knowledge = None if identity is None else identity.get("evidence", {}).get("complete_market_knowledge_micros")
             if knowledge is None:
@@ -391,18 +501,50 @@ def build_paper_account_ledger_v1(
         intended[key] = desired if approved_open else 0
         if desired != 0 and not approved_open and not pos.units and not same_key:
             orders.append({**order, "decision": "REJECTED", "reasons": opening_reasons})  # nothing to execute
-            continue
+            return
         latest[key] = tie[2]
         pending[tie[2]] = {"key": key, "symbol": symbol, "desired": desired, "approved_open": approved_open,
                            "open_notional": notional if approved_open else Decimal(0), "decided": decided,
                            "signal_id": tie[2], "sign": 1 if desired > 0 else -1,
                            "order": {**order, "reasons": opening_reasons}}
 
+    for (instant, kind), members in groupby(events, key=lambda event: (event[0], event[1])):
+        group = [(event[3], event[4]) for event in members]
+        day_start_equity.setdefault(day_of(instant), equity(severe))  # before the day's first event
+        if kind == -1:
+            for _tie, bar in group:
+                proven.setdefault(bar.symbol, {})[bar.bar_open_micros] = instant
+                newest[bar.symbol] = max(newest.get(bar.symbol, bar.bar_open_micros), bar.bar_open_micros)
+                set_price(bar.symbol, bar.bar_open_micros + _BAR_MICROS, bar.close_price)
+            observe(instant, "BAR_CLOSE")
+            check_marks(instant)
+            continue
+        for tie, fill in group:
+            symbol_of[(tie[0], tie[1])] = str(fill["symbol"])
+            positions.setdefault((tie[0], tie[1]), _Position(0, Decimal(0), Decimal(0), Decimal(0)))
+        if kind == 1:
+            execute(instant, group)
+            continue
+        for tie, fill in group:
+            decide(instant, tie, fill)
+
     for item in pending.values():  # decided, execution not yet known at as_of
         orders.append({**item["order"], "decision": "PENDING_EXECUTION"})
     orders.sort(key=lambda o: (o["decided_at"], o["study_id"], o["trial_id"], o["signal_id"]))
-    end = cutoff + 1
-    final_equity = {name: _text(_q(equity(name, end), MONEY_QUANTUM_V1)) for name in scenarios}
+    final_equity = {name: _text(_q(equity(name), MONEY_QUANTUM_V1)) for name in scenarios}
+    state_day = day_of(state_at)
+    risk_state = {
+        "at": _at(state_at).isoformat(),
+        "equity": final_equity[severe],
+        "peak_equity": _text(_q(peak, MONEY_QUANTUM_V1)),
+        "day_start_equity": _text(_q(day_start_equity.get(state_day, equity(severe)), MONEY_QUANTUM_V1)),
+        "drawdown_breach": drawdown_breach,
+        "daily_loss_breach": daily_loss_breach.get(state_day),
+        "daily_loss_breaches": daily_loss_breach,
+        "mark_failures": check_marks(state_at),
+        "missing_mark": missing_mark,
+        "marks": {symbol: _text(price) for symbol, (_when, price) in sorted(price_of.items())},
+    }
     open_positions = [{"study_id": k[0], "trial_id": k[1], "symbol": symbol_of[k], "units": p.units,
                        "quantity": _text(p.quantity), "entry_price": _text(p.entry_price)}
                       for k, p in sorted(positions.items()) if p.units]
@@ -417,7 +559,13 @@ def build_paper_account_ledger_v1(
         "risk_scenario": severe,
         "as_of": as_of.astimezone(UTC).isoformat(),
         "sizing": "FIXED_NOTIONAL_PER_UNIT_TARGET",
-        "marking": "LATEST_PAPER_FILL_PRICE_OF_THE_SYMBOL_KNOWN_BEFORE_THE_DECISION",
+        "marking": "LATEST_PROVEN_BAR_CLOSE_OR_PAPER_FILL_PRICE_OF_THE_SYMBOL_KNOWN_AT_THE_INSTANT",
+        "mark_evidence": {"source": "runner_consumed_live_bars", "bars": len(known_marks),
+                          "bars_hash": identity_hash_v1({"bars": [
+                              [mark.symbol, mark.bar_open_micros, _text(mark.close_price), mark.known_at_micros,
+                               mark.evidence_hash] for mark in known_marks]})},
+        "kill_switch_evidence": kill_switches.evidence(state_at),
+        "risk_state": risk_state,
         "not_applicable_controls": list(policy.not_applicable),
         "starting_capital": _text(capital),
         "equity_by_scenario": final_equity,
@@ -494,7 +642,20 @@ def read_paper_account_v1(cursor: Any, account_id: str, *, cycle_id: str, as_of:
     if policy.identity() != stored:
         raise PaperAccountError("stored_account_policy_does_not_reproduce")
     fills, signals = fills_signals_from_rows(*cycle_fill_rows_v1(cursor, cycle_id))
-    return build_paper_account_ledger_v1(policy, fills, signals, cycle_cost_policy_v1(cursor, cycle_id), as_of=as_of)
+    evidence = paper_risk_evidence_v1(cursor, fills, recorded_by=as_of)
+    return build_paper_account_ledger_v1(policy, fills, signals, cycle_cost_policy_v1(cursor, cycle_id), as_of=as_of,
+                                         marks=evidence.marks, kill_switches=evidence.kill_switches)
+
+
+def paper_risk_evidence_v1(cursor: Any, fills: Iterable[Mapping[str, Any]], *,
+                           recorded_by: datetime) -> PaperRiskEvidenceV1:
+    """The stored marks and kill-switch log for these fills, or a refusal when stored bars do not re-derive."""
+    from .runner_liveness_v1 import RunnerLivenessError
+
+    try:
+        return read_paper_risk_evidence_v1(cursor, fills, recorded_by=recorded_by)
+    except RunnerLivenessError as error:
+        raise PaperAccountError("stored_bar_marks_do_not_rederive") from error
 
 
 #: A fill belongs to a cycle when its INCUBATING signal's evidence is that cycle's recorded holdout validation.
@@ -543,6 +704,7 @@ __all__ = [
     "cycle_cost_policy_v1",
     "cycle_fill_rows_v1",
     "fills_signals_from_rows",
+    "paper_risk_evidence_v1",
     "read_paper_account_v1",
     "summarize_ledger_v1",
 ]

@@ -36,10 +36,9 @@ Recorded paper state
 (:func:`~trade_platform.paper_account_v1.build_paper_account_ledger_v1`) over
 the recorded fills, built for the instant just before ``as_of`` -- exactly what
 a ledger decision at ``as_of`` would see (executions strictly before it). Equity
-is the most severe cost scenario's, as in the ledger. The equity peak is the
-starting capital and the equity after each execution (equity only moves at
-executions); the UTC day's start equity is the equity before the day's first
-ledger evaluation, or the current equity when this is the first. The day's
+is the most severe cost scenario's, as in the ledger. The equity peak, the UTC
+day's start equity, any recorded drawdown or daily-loss breach and the state of the
+held positions' marks are the ledger's own ``risk_state`` at ``as_of``. The day's
 order notional is every executed leg of an order decided that UTC day, plus,
 for each pending order, its approved opening and the leg it will close (the
 key's held entry notional, or the previous pending opening of the key).
@@ -51,12 +50,15 @@ allowed symbols, quote currency = account money unit, positive equity
 (available capital; the buying-power headroom is reported), order notional, net
 position notional per symbol (the schema's concentration control; the weight of
 equity is reported), gross leverage, daily order notional, daily loss,
-drawdown and market age. Gross/net exposure use
+drawdown, proven marks for every held minute, and market age. A drawdown or daily
+loss breached on an earlier bar still blocks after a recovery. The kill switch
+applies to every new order, a closing one included (see
+:mod:`~trade_platform.paper_risk_evidence_v1`). Gross/net exposure use
 :func:`~trade_platform.portfolio_risk.gross_and_net`. OR-11 has no net-exposure
 or single-weight limit, so those are ``EVIDENCE_ONLY`` and never satisfy or
 block anything. A target of zero, or the already-intended target, increases no
-risk: its controls are ``NOT_REQUIRED_RISK_REDUCING`` (closing is always
-allowed, as in the ledger).
+risk: its other controls are ``NOT_REQUIRED_RISK_REDUCING`` (closing is otherwise
+always allowed, as in the ledger).
 
 The seven controls with no paper-v1 evidence source
 (:data:`~trade_platform.account_policy_v1.NOT_APPLICABLE_FIELDS_V1`) are
@@ -109,13 +111,15 @@ from .paper_account_v1 import (
     cycle_cost_policy_v1,
     cycle_fill_rows_v1,
     fills_signals_from_rows,
+    paper_risk_evidence_v1,
 )
+from .paper_risk_evidence_v1 import KillSwitchHistoryV1, ProvenBarMarkV1
 from .portfolio_risk import PortfolioExposure, gross_and_net
 from .strategy_lab_policies_v1 import CostPolicyV1
 from .strategy_lab_study_v1 import identity_hash_v1
 
-PAPER_RISK_ASSESSMENT_SCHEMA_VERSION_V1: Final = "paper-risk-assessment-v1"
-PAPER_STATE_SCHEMA_VERSION_V1: Final = "paper-account-state-v1"
+PAPER_RISK_ASSESSMENT_SCHEMA_VERSION_V1: Final = "paper-risk-assessment-v2"
+PAPER_STATE_SCHEMA_VERSION_V1: Final = "paper-account-state-v2"
 ALLOWED: Final = "ALLOWED"
 BLOCKED: Final = "BLOCKED"
 UNRESOLVED: Final = "UNRESOLVED"
@@ -131,6 +135,7 @@ EVIDENCE_ONLY: Final = "EVIDENCE_ONLY"
 
 #: Each evaluated control and the policy field(s) it reads.
 CONTROLS_V1: Final[dict[str, tuple[str, ...]]] = {
+    "KILL_SWITCH": (),
     "ALLOWED_SYMBOLS": ("allowed_symbols",),
     "ACCOUNT_CURRENCY": (),
     "AVAILABLE_CAPITAL": ("paper_starting_capital", "maximum_leverage"),
@@ -141,6 +146,7 @@ CONTROLS_V1: Final[dict[str, tuple[str, ...]]] = {
     "DAILY_ORDER_NOTIONAL": ("maximum_daily_order_notional",),
     "DAILY_LOSS": ("daily_loss_limit",),
     "DRAWDOWN": ("maximum_drawdown_limit",),
+    "POSITION_MARKS": ("max_market_age_seconds",),
     "MARKET_AGE": ("max_market_age_seconds",),
     **{f"EVIDENCE:{name}": (name,) for name in sorted(NOT_APPLICABLE_FIELDS_V1)},
 }
@@ -187,10 +193,6 @@ def _micros(value: datetime) -> int:
     return (value - _EPOCH) // _MICRO
 
 
-def _at(micros: int) -> datetime:
-    return _EPOCH + timedelta(microseconds=micros)
-
-
 def _identity(raw: Any) -> dict[str, Any]:
     return raw if isinstance(raw, dict) else json.loads(raw)
 
@@ -213,6 +215,7 @@ class PaperRiskRequestV1:
     market_knowledge_at: datetime | None = None  # the signal bar's complete market-knowledge time
     reference_price: Decimal | None = None
     reference_price_known_at: datetime | None = None
+    strategy_family: str | None = None  # absent: every active STRATEGY kill switch applies
 
     def __post_init__(self) -> None:
         if isinstance(self.target_to, bool) or self.target_to not in (-1, 0, 1):
@@ -246,6 +249,7 @@ class PaperRiskRequestV1:
             "market_knowledge_at": iso(self.market_knowledge_at),
             "reference_price": None if self.reference_price is None else _text(self.reference_price),
             "reference_price_known_at": iso(self.reference_price_known_at),
+            "strategy_family": self.strategy_family,
         }
 
 
@@ -439,6 +443,11 @@ class PaperAccountStateV1:
     day_order_notional: Decimal
     positions: tuple[PaperPositionV1, ...]
     pending: tuple[PendingOrderV1, ...]
+    kill_switches: KillSwitchHistoryV1
+    drawdown_breach: Mapping[str, Any] | None
+    daily_loss_breach: Mapping[str, Any] | None
+    mark_failures: tuple[str, ...]
+    missing_mark: Mapping[str, Any] | None
     marks: Mapping[str, Decimal] = field(default_factory=dict)
 
     def identity(self) -> dict[str, Any]:
@@ -451,6 +460,9 @@ class PaperAccountStateV1:
             "peak_equity": _money(self.peak_equity), "day_order_notional": _money(self.day_order_notional),
             "positions": [p.payload() for p in self.positions], "pending": [p.payload() for p in self.pending],
             "marks": {symbol: _text(price) for symbol, price in sorted(self.marks.items())},
+            "kill_switch_evidence": self.kill_switches.evidence(_micros(self.as_of)),
+            "drawdown_breach": self.drawdown_breach, "daily_loss_breach": self.daily_loss_breach,
+            "mark_failures": list(self.mark_failures), "missing_mark": self.missing_mark,
         }
 
     @property
@@ -468,7 +480,8 @@ class PaperAccountStateV1:
 
 def paper_state_from_fills_v1(
     policy: AccountPolicyV1, fills: Sequence[Mapping[str, Any]], signals: Mapping[str, Mapping[str, Any]],
-    cost_policy: CostPolicyV1, *, as_of: datetime,
+    cost_policy: CostPolicyV1, *, as_of: datetime, marks: Iterable[ProvenBarMarkV1],
+    kill_switches: KillSwitchHistoryV1,
 ) -> PaperAccountStateV1:
     """Derive the state from the paper ledger at the instant just before ``as_of`` (see module docstring).
 
@@ -477,31 +490,14 @@ def paper_state_from_fills_v1(
     as_of = _aware(as_of, "as_of")
     before = as_of - _MICRO  # a decision at as_of sees executions strictly before it
 
-    def ledger_at(instant: datetime) -> dict[str, Any]:
-        return build_paper_account_ledger_v1(policy, fills, signals, cost_policy, as_of=instant)
-
-    def equity_of(ledger: Mapping[str, Any]) -> Decimal:
-        return Decimal(ledger["equity_by_scenario"][ledger["risk_scenario"]])
-
-    ledger = ledger_at(before)
-    cutoff = _micros(before)
-    capital = Decimal(policy.values["paper_starting_capital"])
+    ledger = build_paper_account_ledger_v1(policy, fills, signals, cost_policy, as_of=before, marks=marks,
+                                           kill_switches=kill_switches, marks_as_of=as_of)
+    risk = ledger["risk_state"]
     unit = Decimal(policy.values["paper_order_notional"])
-    by_signal = {str(f["signal_id"]): f for f in fills}
-
-    executed = sorted({int(f["evidence"]["open_market_knowledge_micros"]) for f in fills
-                       if str(f["status"]) == "FILLED" and int(f["decided_at_micros"]) <= cutoff
-                       and int(f["evidence"]["open_market_knowledge_micros"]) <= cutoff})
-    peak = max([capital, *(equity_of(ledger_at(_at(instant))) for instant in executed), equity_of(ledger)])
 
     day = as_of.date()
     day_orders = [o for o in ledger["orders"] if datetime.fromisoformat(o["decided_at"]).date() == day
                   and o["decision"] != "NO_ORDER_ALREADY_AT_TARGET"]
-    if day_orders:
-        first = min(int(by_signal[o["signal_id"]]["decided_at_micros"]) for o in day_orders)
-        day_start = equity_of(ledger_at(_at(first - 1)))
-    else:
-        day_start = equity_of(ledger)
 
     positions = tuple(PaperPositionV1(p["study_id"], p["trial_id"], p["symbol"], int(p["units"]),
                                       Decimal(p["quantity"]), Decimal(p["entry_price"]))
@@ -524,17 +520,12 @@ def paper_state_from_fills_v1(
             day_notional += previous_open.get(key, Decimal(0)) + item.open_notional
         previous_open[key] = item.open_notional
 
-    # The latest paper fill price of each symbol known before as_of (the ledger's marking).
-    known_fills = sorted(
-        ((int(f["evidence"]["open_market_knowledge_micros"]), str(f["signal_id"]), f) for f in fills
-         if str(f["status"]) == "FILLED" and int(f["decided_at_micros"]) <= cutoff
-         and int(f["evidence"]["open_market_knowledge_micros"]) <= cutoff), key=lambda item: item[:2])
-    marks = {str(f["symbol"]): Decimal(str(f["fill_price"])) for _known, _sig, f in known_fills}
-
     return PaperAccountStateV1(
         policy.account.account_id, str(policy.policy_version_id), policy.content_hash, ledger["content_hash"],
-        as_of, ledger["risk_scenario"], ledger["money_unit"], equity_of(ledger), day_start, peak, day_notional,
-        positions, pending, marks)
+        as_of, ledger["risk_scenario"], ledger["money_unit"], Decimal(risk["equity"]),
+        Decimal(risk["day_start_equity"]), Decimal(risk["peak_equity"]), day_notional, positions, pending,
+        kill_switches, risk["drawdown_breach"], risk["daily_loss_breach"], tuple(risk["mark_failures"]),
+        risk["missing_mark"], {symbol: Decimal(price) for symbol, price in risk["marks"].items()})
 
 
 # --------------------------------------------------------------------------- assessment
@@ -661,12 +652,24 @@ def _evaluate(request: PaperRiskRequestV1, policy: AccountPolicyV1, state: Paper
     held = next((p for p in state.positions if (p.study_id, p.trial_id) == key), None)
     closing_quantity = None if held is None else -held.quantity
     desired = request.target_to
+    symbol, instant = request.symbol, _micros(request.as_of)
+    switch = state.kill_switches.refusal(since_micros=instant, at_micros=instant, account_id=request.account_id,
+                                         symbol=symbol, study_id=request.study_id, trial_id=request.trial_id,
+                                         family=request.strategy_family)
+    kill_switch = _control("KILL_SWITCH", PASS if switch is None else FAIL,
+                           None if switch is None else switch["reason"],
+                           scopes=[] if switch is None else switch["scopes"],
+                           event_ids=[] if switch is None else switch["event_ids"])
+    others_not_required = [_control(n, NOT_REQUIRED) for n in CONTROLS_V1 if n != "KILL_SWITCH"]
     if desired == state.intended_units(*key):
-        return "NO_ORDER_ALREADY_AT_TARGET", [_control(n, NOT_REQUIRED) for n in CONTROLS_V1], None, Decimal(0)
+        # No order, so no switch to pass -- but an unreadable log also refused every order this state is
+        # built from, so "already at target" would then be an artefact of the failed read.
+        at_target = _control("KILL_SWITCH", NOT_REQUIRED) if state.kill_switches.readable else kill_switch
+        return "NO_ORDER_ALREADY_AT_TARGET", [at_target, *others_not_required], None, Decimal(0)
     if desired == 0:
-        return "CLOSE_ONLY", [_control(n, NOT_REQUIRED) for n in CONTROLS_V1], closing_quantity, Decimal(0)
+        return ("CLOSE_ONLY", [kill_switch, *others_not_required],
+                closing_quantity, Decimal(0))
 
-    symbol = request.symbol
     sign = 1 if desired > 0 else -1
     notional = Decimal(values["paper_order_notional"]) * abs(desired)
     equity = state.equity
@@ -692,7 +695,7 @@ def _evaluate(request: PaperRiskRequestV1, policy: AccountPolicyV1, state: Paper
         "maximum_order_notional", "maximum_position_notional", "maximum_daily_order_notional",
         "maximum_leverage", "daily_loss_limit", "maximum_drawdown_limit")}
     money = policy.account.base_currency
-    controls: list[dict[str, Any]] = []
+    controls: list[dict[str, Any]] = [kill_switch]
 
     def check(name: str, ok: bool, reason: str, **evidence: Any) -> None:
         controls.append(_control(name, PASS if ok else FAIL, None if ok else reason, **evidence))
@@ -720,13 +723,17 @@ def _evaluate(request: PaperRiskRequestV1, policy: AccountPolicyV1, state: Paper
           day_order_notional=_money(state.day_order_notional), closing_notional=_money(closing_notional),
           projected=_money(day_total), limit=_money(limit["maximum_daily_order_notional"]))
     day_loss = state.day_start_equity - equity
-    check("DAILY_LOSS", day_loss < limit["daily_loss_limit"], "DAILY_LOSS_LIMIT_REACHED",
+    check("DAILY_LOSS", state.daily_loss_breach is None and day_loss < limit["daily_loss_limit"],
+          "DAILY_LOSS_LIMIT_REACHED", breach=state.daily_loss_breach,
           day_start_equity=_money(state.day_start_equity), equity=_money(equity), loss=_money(day_loss),
           limit=_money(limit["daily_loss_limit"]))
     drawdown = state.peak_equity - equity
-    check("DRAWDOWN", drawdown < limit["maximum_drawdown_limit"], "DRAWDOWN_LIMIT_REACHED",
+    check("DRAWDOWN", state.drawdown_breach is None and drawdown < limit["maximum_drawdown_limit"],
+          "DRAWDOWN_LIMIT_REACHED", breach=state.drawdown_breach,
           peak_equity=_money(state.peak_equity), equity=_money(equity), drawdown=_money(drawdown),
           limit=_money(limit["maximum_drawdown_limit"]))
+    check("POSITION_MARKS", not state.mark_failures, next(iter(state.mark_failures), ""),
+          failures=list(state.mark_failures), missing_mark=state.missing_mark)
     max_age = timedelta(seconds=int(values["max_market_age_seconds"]))
     knowledge = request.market_knowledge_at
     if knowledge is None:
@@ -777,8 +784,14 @@ def _size(request: PaperRiskRequestV1, policy: AccountPolicyV1, notional: Decima
 # --------------------------------------------------------------------------- repository read path
 
 
-def read_paper_risk_assessment_v1(cursor: Any, request: PaperRiskRequestV1, *, cycle_id: str) -> dict[str, Any]:
-    """Resolve the policy from stored rows, derive the cycle's paper state, assess (read-only)."""
+def read_paper_risk_assessment_v1(cursor: Any, request: PaperRiskRequestV1, *, cycle_id: str,
+                                  recorded_by: datetime | None = None) -> dict[str, Any]:
+    """Resolve the policy from stored rows, derive the cycle's paper state, assess (read-only).
+
+    ``recorded_by`` (default ``as_of``) bounds which stored bars are loaded. The runner
+    stores a decision's bar just after deciding, so a past target is assessed with the
+    reading instant here; every bar is still used only from its own knowledge time.
+    """
     cursor.execute("SELECT kind, display_name, base_currency FROM account_contexts WHERE account_id=%s",
                    (request.account_id,))
     account_row = cursor.fetchone()
@@ -793,8 +806,10 @@ def read_paper_risk_assessment_v1(cursor: Any, request: PaperRiskRequestV1, *, c
             resolution.policy.account.kind is AccountKindV1.PERSONAL_PAPER):
         try:
             fills, signals = fills_signals_from_rows(*cycle_fill_rows_v1(cursor, cycle_id))
+            evidence = paper_risk_evidence_v1(cursor, fills, recorded_by=recorded_by or request.as_of)
             state = paper_state_from_fills_v1(resolution.policy, fills, signals,
-                                              cycle_cost_policy_v1(cursor, cycle_id), as_of=request.as_of)
+                                              cycle_cost_policy_v1(cursor, cycle_id), as_of=request.as_of,
+                                              marks=evidence.marks, kill_switches=evidence.kill_switches)
         except (PaperAccountError, KeyError, TypeError, ValueError):
             state_error = "PAPER_STATE_UNDERIVABLE"
     return assess_paper_risk_v1(request, resolution, state, state_error=state_error)

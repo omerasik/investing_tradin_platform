@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from tests.test_paper_account_v1 import NO_SWITCH, KillSwitchHistoryV1, ProvenBarMarkV1
 from trade_platform.account_policy_v1 import (
     NOT_APPLICABLE_FIELDS_V1,
     NOT_APPLICABLE_V1,
@@ -67,6 +68,7 @@ def row(p: AccountPolicyV1, recorded: datetime = RECORDED, **tamper: Any) -> tup
                                    "recorded_at"))
 
 
+NO_MARKS: dict[str, Any] = {"marks": (), "kill_switches": NO_SWITCH}
 ACCOUNT_ROW = ("PERSONAL_PAPER", "Fixture", "USDT")
 
 
@@ -84,6 +86,17 @@ def signals(fills: list[dict[str, Any]]) -> dict[str, Any]:
     for f in fills:
         out[f["signal_id"]] = {"evidence": {"complete_market_knowledge_micros": f["decided_at_micros"] - 1_000_000}}
         f["signal_content_hash"] = identity_hash_v1(out[f["signal_id"]])
+    return out
+
+
+def held_marks(fills: list[dict[str, Any]]) -> list[ProvenBarMarkV1]:
+    """A proven close for every minute from each symbol's first fill to an hour after T0, at the last fill price."""
+    out = []
+    for symbol in sorted({f["symbol"] for f in fills}):
+        filled = sorted((f["fill_bar_open_micros"], f["fill_price"]) for f in fills if f["symbol"] == symbol)
+        for opened in range(filled[0][0], T0 + 60 * 60_000_000, 60_000_000):
+            price = [p for at, p in filled if at <= opened][-1]
+            out.append(ProvenBarMarkV1(symbol, opened, Decimal(price), opened + 60_000_000, "ab" * 32))
     return out
 
 
@@ -109,7 +122,7 @@ def assess(p: AccountPolicyV1 | None = None, fills: list[dict[str, Any]] | None 
     if resolution.usable and resolution.policy is not None and p.account.kind is AccountKindV1.PERSONAL_PAPER:
         fills = fills or []
         state = paper_state_from_fills_v1(resolution.policy, fills, signals(fills), gross_cost_policy_v1(),
-                                          as_of=req.as_of)
+                                          as_of=req.as_of, marks=held_marks(fills), kill_switches=NO_SWITCH)
     return assess_paper_risk_v1(req, resolution, state)
 
 
@@ -263,7 +276,7 @@ class MismatchTests(unittest.TestCase):
 
     def test_request_account_and_symbol_mismatches_block(self) -> None:
         resolution = resolve_account_policy_v1("fixture-paper", ACCOUNT_ROW, [row(policy())], as_of=AS_OF)
-        state = paper_state_from_fills_v1(policy(), [], {}, gross_cost_policy_v1(), as_of=AS_OF)
+        state = paper_state_from_fills_v1(policy(), [], {}, gross_cost_policy_v1(), as_of=AS_OF, **NO_MARKS)
         out = assess_paper_risk_v1(request(account_id="other-paper"), resolution, state)
         self.assertIn("REQUEST_ACCOUNT_MISMATCH", out["blocking_reasons"])
         out = assess(req=request(symbol="ETHUSDT"))
@@ -274,14 +287,15 @@ class MismatchTests(unittest.TestCase):
     def test_state_bound_to_another_policy_or_instant_blocks(self) -> None:
         resolution = resolve_account_policy_v1("fixture-paper", ACCOUNT_ROW, [row(policy())], as_of=AS_OF)
         other = paper_state_from_fills_v1(policy(paper_order_notional="500"), [], {}, gross_cost_policy_v1(),
-                                          as_of=AS_OF)
+                                          as_of=AS_OF, **NO_MARKS)
         self.assertIn("STATE_POLICY_MISMATCH", assess_paper_risk_v1(request(), resolution, other)["blocking_reasons"])
-        earlier = paper_state_from_fills_v1(policy(), [], {}, gross_cost_policy_v1(), as_of=AS_OF - timedelta(1))
+        earlier = paper_state_from_fills_v1(policy(), [], {}, gross_cost_policy_v1(), as_of=AS_OF - timedelta(1),
+                                            **NO_MARKS)
         self.assertIn("STATE_AS_OF_MISMATCH", assess_paper_risk_v1(request(), resolution, earlier)["blocking_reasons"])
 
     def test_a_resolution_made_for_another_expectation_blocks(self) -> None:
         resolution = resolve_account_policy_v1("fixture-paper", ACCOUNT_ROW, [row(policy())], as_of=AS_OF)
-        state = paper_state_from_fills_v1(policy(), [], {}, gross_cost_policy_v1(), as_of=AS_OF)
+        state = paper_state_from_fills_v1(policy(), [], {}, gross_cost_policy_v1(), as_of=AS_OF, **NO_MARKS)
         out = assess_paper_risk_v1(request(expected="00000000-0000-0000-0000-000000000000"), resolution, state)
         self.assertIn("RESOLUTION_EXPECTED_VERSION_MISMATCH", out["blocking_reasons"])
 
@@ -368,9 +382,9 @@ class ControlTests(unittest.TestCase):
         f = fill("a", 0, 0, 1, trial="t2")
         known = datetime.fromtimestamp(f["evidence"]["open_market_knowledge_micros"] / 1_000_000, UTC)
         p = policy()
-        at = paper_state_from_fills_v1(p, [f], signals([f]), gross_cost_policy_v1(), as_of=known)
+        at = paper_state_from_fills_v1(p, [f], signals([f]), gross_cost_policy_v1(), as_of=known, **NO_MARKS)
         after = paper_state_from_fills_v1(p, [f], signals([f]), gross_cost_policy_v1(),
-                                          as_of=known + timedelta(microseconds=1))
+                                          as_of=known + timedelta(microseconds=1), **NO_MARKS)
         self.assertEqual((), at.positions)
         self.assertEqual(1, len(at.pending))
         self.assertEqual(1, len(after.positions))
@@ -399,7 +413,9 @@ class SizingTests(unittest.TestCase):
         out = assess(req=request(0), fills=fills)
         self.assertEqual((ALLOWED, "CLOSE_ONLY"), (out["verdict"], out["order_action"]))
         self.assertEqual("-10", out["sizing"]["close_quantity"])
-        self.assertEqual({"NOT_REQUIRED_RISK_REDUCING"}, {c["status"] for c in out["controls"]})
+        self.assertEqual({"NOT_REQUIRED_RISK_REDUCING"}, {
+            c["status"] for c in out["controls"] if c["control"] != "KILL_SWITCH"})
+        self.assertEqual("PASS", control(out, "KILL_SWITCH")["status"])
         out = assess(req=request(1), fills=fills)
         self.assertEqual("NO_ORDER_ALREADY_AT_TARGET", out["order_action"])
         self.assertEqual(["NO_ORDER_ALREADY_AT_TARGET"], out["sizing_absent_reasons"])
@@ -443,6 +459,42 @@ class ReadPathTests(unittest.TestCase):
                                             cycle_id="c1")
         self.assertEqual(UNRESOLVED, out["verdict"])
         self.assertIsNone(out["paper_state"])
+
+
+class RiskEvidenceTests(unittest.TestCase):
+    """The assessment sees what the ledger sees: the switch log and breaches between fills."""
+
+    @staticmethod
+    def out(fills: list[dict[str, Any]], req: PaperRiskRequestV1, p: AccountPolicyV1 | None = None,
+            **evidence: Any) -> dict[str, Any]:
+        p = p or policy()
+        resolution = resolve_account_policy_v1("fixture-paper", ACCOUNT_ROW, [row(p)], as_of=req.as_of)
+        state = paper_state_from_fills_v1(p, fills, signals(fills), gross_cost_policy_v1(), as_of=req.as_of,
+                                          **{"marks": held_marks(fills), "kill_switches": NO_SWITCH, **evidence})
+        return assess_paper_risk_v1(req, resolution, state)
+
+    def test_an_active_or_unreadable_switch_blocks_an_opening_and_a_close(self) -> None:
+        active = KillSwitchHistoryV1.from_rows([("e1", "GLOBAL", True, AS_OF - timedelta(seconds=1))])
+        later = KillSwitchHistoryV1.from_rows([("e1", "GLOBAL", True, AS_OF + timedelta(seconds=1))])
+        held = [fill("a", 0, 0, 1)]
+        for history, reason in ((active, "KILL_SWITCH_ACTIVE"),
+                                (KillSwitchHistoryV1(False), "KILL_SWITCH_STATE_UNREADABLE")):
+            for fills, target in (([], 1), (held, 0)):
+                with self.subTest(reason=reason, target=target):
+                    found = self.out(fills, request(target), kill_switches=history)
+                    self.assertEqual(BLOCKED, found["verdict"])
+                    self.assertEqual([reason], found["blocking_reasons"])
+        self.assertEqual("PASS", control(self.out([], request(1), kill_switches=later), "KILL_SWITCH")["status"])
+
+    def test_a_recovered_breach_and_a_missing_minute_block_a_new_target(self) -> None:
+        held, p = [fill("a", 0, 0, 1)], policy(maximum_drawdown_limit="150", daily_loss_limit="10000")
+        marks = held_marks(held)
+        dip = [ProvenBarMarkV1(m.symbol, m.bar_open_micros, Decimal("80"), m.known_at_micros, m.evidence_hash)
+               if n == 3 else m for n, m in enumerate(marks)]
+        self.assertIn("DRAWDOWN_LIMIT_REACHED",
+                      self.out(held, request(1, trial="t9"), p, marks=dip)["blocking_reasons"])
+        gap = self.out(held, request(1, trial="t9"), p, marks=marks[:3] + marks[4:])
+        self.assertIn("OPEN_POSITION_MARK_MISSING_DRAWDOWN_UNPROVEN", gap["blocking_reasons"])
 
 
 if __name__ == "__main__":

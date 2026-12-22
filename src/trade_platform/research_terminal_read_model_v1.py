@@ -1306,7 +1306,8 @@ def _signal_target(row: tuple[Any, ...], cycle_id: str) -> dict[str, Any]:
             "signal_content_hash": content_hash, "study_id": str(row[4]), "trial_id": str(row[5]),
             "symbol": str(row[6]), "target_from": int(row[7]), "target_to": int(row[8]),
             "decided_at": row[3].astimezone(UTC).isoformat(),
-            "market_knowledge_micros": None if knowledge is None else int(knowledge)}
+            "market_knowledge_micros": None if knowledge is None else int(knowledge),
+            "strategy_family": (identity.get("candidate") or {}).get("family")}
 
 
 _SIGNAL_TARGET_SELECT = (
@@ -1383,8 +1384,8 @@ def _assess_risk(cursor: _Cursor, *, account_id: str, target: dict[str, Any], cy
         expected_policy_version_id=expected_policy_version_id,
         market_knowledge_at=None if knowledge is None else _EPOCH + timedelta(microseconds=knowledge),
         # No reference price is stored for a signal; the module then withholds sizing (REFERENCE_PRICE_MISSING).
-        reference_price=None, reference_price_known_at=None)
-    assessment = read_paper_risk_assessment_v1(cursor, request, cycle_id=cycle_id)
+        reference_price=None, reference_price_known_at=None, strategy_family=target["strategy_family"])
+    assessment = read_paper_risk_assessment_v1(cursor, request, cycle_id=cycle_id, recorded_by=current.as_of)
     verdict = str(assessment["verdict"])
     if verdict not in RISK_VERDICTS_V1 or assessment["execution_authority"] is not False:
         raise ValueError("paper_risk_assessment_verdict_unknown")
