@@ -1,6 +1,5 @@
 """PostgreSQL authority for versioned, point-in-time feature materializations.
 
-The older ``feature_platform`` module remains a small deterministic calculator.
 This module is the durable authority: every definition version and every value
 is explicit about dataset, knowledge time, input manifest and calculation code.
 """

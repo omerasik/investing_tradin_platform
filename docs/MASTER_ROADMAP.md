@@ -15,7 +15,7 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 124,000 lines of Python in 245 modules, 29 terminal pages and 70 migrations. The hosted terminal
+The code is about 122,000 lines of Python in 234 modules, 29 terminal pages and 70 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
 result from a real source is available in it.
 
@@ -23,7 +23,7 @@ result from a real source is available in it.
 | :--- | :--- |
 | Data, not features, is the main blocker | Screener, fundamentals, valuation, portfolio valuation and campaigns all work on fixtures and wait for the same few source decisions |
 | The hosted release is behind `main` | Schema pins name `0068`, head is `0070`; the hosted API is read-only, so My portfolios cannot be used there (`docs/DEPLOYMENT_RUNBOOK.md`) |
-| Much code has no user path | 65 modules (about 29,000 lines) are reached by no service entry point and no script, including the prop firm rulebook, opportunity cards and risk contribution |
+| Much code has no user path | 54 modules (about 26,600 lines, after 11 were removed) are reached by no service entry point and no script, including the prop firm rulebook, opportunity cards and risk contribution |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | No net result, no opened holdout, no forward observation. Nothing here may be called profitable |
 
@@ -98,7 +98,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | :--- | :--- | :--- |
 | P1-1 | Screener V1 (PR #392), then a navigation entry and server-side watch lists | Watch list survives a new browser |
 | P1-2 | SEC filings for a bounded company list | Real filings reproduce by hash; amendment and late-filing tests on real responses |
-| P1-3 | End-of-day equity and ETF prices | Terms recorded; splits handled; a missing session is shown, never filled |
+| P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | Hand-computed ledgers reconcile to the last decimal |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Matches an independent calculation; refuses when no unique solution exists |
 | P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
@@ -186,10 +186,12 @@ sentiment, a visual strategy builder, distributed computing, more governance lay
 
 | Action | Target | Condition |
 | :--- | :--- | :--- |
-| Remove, one PR | Modules with only a test as importer: `regimes`, `market_intelligence`, `portfolio_context`, `feature_platform` with `macro_data`, `paper_broker` | Confirm each has a newer replacement and no persisted records |
-| Decide | Paid or excluded provider pilots: `databento_*`, `pilot_instruments`, `tardis_capture_engineering_pilot_v1`, `alpaca_equities_pilot_v1` | They conflict with the no-paid-data decision; some fixtures depend on them |
+| Removed 2026-12-22 | `regimes`, `market_intelligence`, `feature_platform`, `macro_data`, `paper_broker`, `portfolio_context`, `strategy_scorecard`, `investment_providers`, `databento_*` | Only tests imported them; each has a newer replacement or is a paid source. No table or stored record was touched |
+| Remove later | `alpaca_equities_pilot_v1` once P1-3 runs on its chosen source; `backup_recovery` once no local SQLite backup needs it | Its holiday and early-close tests move to P1-3 first |
+| Frozen, no new work | `governance_reporting`, `model_evaluation`, `model_historical_analogues`, `model_monitoring_evidence`, `social_narrative_intelligence`, `research_retrieval`, `agent_answer_evaluation`, `scheduled_agent_workflows`, `futures_*`, `derivatives_features` | They own or interpret append-only evidence tables |
+| Unfounded weights | Fixed credibility, crowding, pump-risk and regime scales in `news_event_intelligence`, `social_narrative_intelligence`, `regime_engine_v2`; complexity penalty in `strategy_scorecard_v2` | Record a basis or withdraw the score, as in P0-5, before the page shows real data |
 | Consolidate | v1 and v2 scorecards; SQLite and PostgreSQL versions of the same store | Only when the module is next changed |
-| Connect | `prop_firm_rulebook_v1`, `opportunity_card_v1`, `risk_contribution_v1`, `attribution_v1`, `carino_linking_v1` | In their P2 slice |
+| Connect | `prop_firm_rulebook_v1`, `opportunity_card_v1`, `risk_contribution_v1`, `attribution_v1`, `carino_linking_v1`, `pit_macro` (P2); `watchlist_alert_rules_v1`, `openfigi_identity`, `historical_bar_bridge`, `pilot_instruments` (P1); the durable paper chain behind `postgres_runtime` and the campaign modules (P3) | In their slice |
 | Archive | `docs/MODULE_*`, `CURRENT_STATUS.md`, older audits | Links and code references checked first |
 
 Migrations, evidence, dataset provenance and recorded acceptance results are never cleanup targets.
@@ -209,13 +211,32 @@ Passing all six supports a decision. It does not promise a return.
 
 | ID | Decision | Unblocks |
 | :--- | :--- | :--- |
-| D1 | SEC access: a contact address for the required User-Agent, and approval of a bounded company list | P1-2, real screener and fundamentals |
-| D2 | Equity price source and its terms. Alpha Vantage documents 25 free requests a day for personal use; its storage rights are not stated | P1-3, valuation, portfolio valuation |
+| D1 | SEC access: a contact address for the required User-Agent. The company list is a technical choice and follows from the holdings and screener | P1-2, real screener and fundamentals |
+| D2 | Source chosen: Massive Stocks Basic (free, see below). The owner opens the account, accepts its terms, confirms non-professional use and stores the key | P1-3, valuation, portfolio valuation |
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
-| D4 | Daily crypto source, verified fee tier, slippage, campaign preregistration | P3 |
+| D4 | Source chosen: Binance Vision. The owner accepts its Dataset Terms and states the own fee tier; slippage is a visible scenario, not a decision | P3 |
 | D5 | Account and risk limits (OR-11) | Risk limits on real holdings, paper money results |
 | D6 | One prop firm, account type and dated rule document | Prop firm center |
-| D7 | Removal of the quality score (P0-5) and of the paid-provider pilots | Section 6 |
+| D7 | Decided under the owner's delegation of 2026-12-22: both are removed | Done with P0-5 and section 6 |
+
+**Data sources (decided 2026-12-22 from published terms).** Clauses marked * were read on the provider's own
+page; the others come from search summaries of the official page and must be read again before the source is
+activated.
+
+| Need | Source | Why |
+| :--- | :--- | :--- |
+| Filings and fundamentals | SEC EDGAR | Free reuse, no key, at most 10 requests a second |
+| US end-of-day prices | Massive Stocks Basic* | Personal storage is granted; 2 years, 5 calls a minute, raw prices, splits and dividends. EODHD (paid) only if longer history proves necessary |
+| Crypto, daily and one-minute | Binance Vision | Checksums and a licence for personal research; it excludes live proprietary trading |
+| Macro | BLS, Treasury, Fed, BEA, ECB directly | FRED/ALFRED terms forbid storing or caching. Older values are marked revised, not point-in-time; first releases are captured from now on |
+| Events | BLS and FOMC calendars, SEC 8-K item 2.02 | No free official calendar of future earnings dates was found, so none is shown as confirmed |
+
+Not used: Alpha Vantage free (last 100 bars only*, storage not stated*), Tiingo Starter (no durable storage),
+Finnhub (delete at the end of the subscription*), Yahoo (automated collection barred).
+
+Massive requires deletion within 30 days after the licence ends*. Stored provider data therefore carries
+provider, plan and licence terms, and must be purgeable per provider; hashes and own results that cannot
+recreate the data remain. This purge path is part of P1-3 and comes before the first stored bar.
 
 Always separate approvals: production migration, deployment, paid services, accepting terms, credentials,
 irreversible data operations, opening the holdout, and anything touching real money.
