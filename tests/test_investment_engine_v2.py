@@ -29,6 +29,7 @@ from trade_platform.investment_engine_v2 import (
     InvestmentThesisVersionV2,
     RebalanceCandidateV2,
     RuleOperator,
+    RulePeriodBasis,
     ValuationAssumptionsV2,
     build_rebalance_candidate,
     restore_stored_analysis,
@@ -172,7 +173,7 @@ def fixture_thesis(*, thesis_id: UUID | None = None) -> InvestmentThesisVersionV
         ("operating leverage",),
         ("margin erosion", "capital misallocation"),
         (
-            InvalidationRuleV2("fundamental:operating_income", RuleOperator.BELOW, Decimal("100")),
+            InvalidationRuleV2("fundamental:operating_income", RuleOperator.BELOW, Decimal("100"), RulePeriodBasis.ANNUAL),
             InvalidationRuleV2("macro:POLICY_RATE", RuleOperator.ABOVE, Decimal("5")),
         ),
         tuple(sorted(QUALITY_REQUIRED_METRICS)),
@@ -188,6 +189,7 @@ def retired_thesis() -> InvestmentThesisVersionV2:
     """The thesis the stored scored records are bound to."""
     return replace(
         fixture_thesis(),
+        invalidation_rules=tuple(replace(rule, period_basis=None) for rule in fixture_thesis().invalidation_rules),
         required_fundamental_metrics=tuple(sorted(QUALITY_REQUIRED_METRICS | QUALITY_OPTIONAL_METRICS)),
         thesis_schema_version=RETIRED_THESIS_SCHEMA_VERSION,
     )
@@ -427,6 +429,57 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(InvestmentEngineV2Error, "future_fundamental"):
             self.analyze_facts(facts)
 
+    def test_a_rule_is_compared_only_on_its_period_basis(self) -> None:
+        annual = (date(2024, 1, 1), date(2024, 12, 31))
+        quarter = (date(2025, 1, 1), date(2025, 3, 31))
+        # A healthy quarter whose operating income is below the annual floor of 100.
+        weak = tuple(
+            replace(item, fact=replace(item.fact, standardized_value=Decimal("60")))
+            if item.fact.standardized_metric == "operating_income" else item
+            for item in self.in_period(*quarter, tag="q1")
+        )
+
+        def thesis(basis: RulePeriodBasis) -> InvestmentThesisVersionV2:
+            rule = InvalidationRuleV2(
+                "fundamental:operating_income", RuleOperator.BELOW, Decimal("100"), basis
+            )
+            return replace(fixture_thesis(), invalidation_rules=(rule,))
+
+        yearly = self.analyze_facts(fixture_facts() + weak, thesis(RulePeriodBasis.ANNUAL))
+        self.assertEqual(yearly.drift.breached_rules, ())
+        self.assertEqual(yearly.drift.rules[0].period, annual)
+        self.assertEqual(yearly.drift.payload()["rules"][0]["period"], {"start": "2024-01-01", "end": "2024-12-31"})
+        quarterly = self.analyze_facts(fixture_facts() + weak, thesis(RulePeriodBasis.QUARTER))
+        self.assertEqual(len(quarterly.drift.breached_rules), 1)
+        self.assertEqual(quarterly.drift.rules[0].period, quarter)
+        absent = self.analyze_facts(fixture_facts(), thesis(RulePeriodBasis.QUARTER))
+        self.assertIsNone(absent.drift.rules[0].breached)
+        self.assertEqual(absent.drift.rules[0].reason, "no_fact_on_period_basis:QUARTER")
+        self.assertEqual(absent.drift.state, InvestmentEvidenceState.UNAVAILABLE)
+        self.assertEqual(absent.reasons, ("thesis_drift_unavailable",))
+
+    def test_a_retired_rule_is_evaluated_only_on_an_unambiguous_period(self) -> None:
+        clear = self.analyze_facts(fixture_facts(), retired_thesis())
+        self.assertIs(clear.drift.rules[0].breached, False)
+        self.assertEqual(clear.drift.rules[0].period, (date(2024, 1, 1), date(2024, 12, 31)))
+        quarter = self.in_period(date(2025, 1, 1), date(2025, 3, 31), tag="q1")
+        half_year = self.in_period(date(2024, 1, 1), date(2024, 6, 30), tag="h1")
+        for facts in (fixture_facts() + quarter, fixture_facts() + half_year, half_year):
+            analysis = self.analyze_facts(facts, retired_thesis())
+            self.assertIsNone(analysis.drift.rules[0].breached)
+            self.assertEqual(analysis.drift.rules[0].reason, "rule_period_basis_ambiguous")
+            self.assertIn("thesis_drift_unavailable", analysis.reasons)
+
+    def test_a_thesis_rule_must_state_its_period_basis(self) -> None:
+        fundamental, macro = fixture_thesis().invalidation_rules
+        for thesis in (
+            replace(fixture_thesis(), invalidation_rules=(replace(fundamental, period_basis=None),)),
+            replace(fixture_thesis(), invalidation_rules=(replace(macro, period_basis=RulePeriodBasis.ANNUAL),)),
+            replace(retired_thesis(), invalidation_rules=(fundamental,)),
+        ):
+            with self.assertRaisesRegex(InvestmentEngineV2Error, "invalid_invalidation_rule_period_basis"):
+                thesis.validate()
+
     def test_only_a_fiscal_year_cash_flow_is_valued(self) -> None:
         for start, end, annual in (
             (date(2024, 1, 1), date(2024, 12, 31), True),
@@ -601,7 +654,7 @@ class InvestmentEngineV2Tests(unittest.TestCase):
 
     def test_long_decimals_keep_distinct_identities(self) -> None:
         def with_threshold(value: str) -> InvestmentThesisVersionV2:
-            rule = InvalidationRuleV2("fundamental:operating_income", RuleOperator.BELOW, Decimal(value))
+            rule = InvalidationRuleV2("fundamental:operating_income", RuleOperator.BELOW, Decimal(value), RulePeriodBasis.ANNUAL)
             return replace(fixture_thesis(), invalidation_rules=(rule,))
 
         # 31 digits fit the NUMERIC(38,12) fact columns.

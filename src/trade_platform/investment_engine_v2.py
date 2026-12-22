@@ -56,6 +56,17 @@ class RuleOperator(StrEnum):
     ABOVE = "ABOVE"
 
 
+class RulePeriodBasis(StrEnum):
+    """The reporting-period length a fundamental threshold is stated for.
+
+    These are the platform's two duration classes. A year-to-date figure of six or nine
+    months is neither, so no rule is compared with one.
+    """
+
+    ANNUAL = "ANNUAL"
+    QUARTER = "QUARTER"
+
+
 FIXTURE_LIMITATIONS = (
     "DETERMINISTIC_ATTRIBUTED_FIXTURE_ONLY",
     "NOT_INVESTMENT_RECOMMENDATION",
@@ -79,6 +90,9 @@ ANALYSIS_SCHEMA_VERSION = "investment-analysis-v3"
 
 # Marks the valuation evidence that names its reason and its cash-flow period.
 VALUATION_EVIDENCE_SCHEMA_VERSION = "annual-cash-flow-valuation-v3"
+
+# Marks the drift evidence that shows, per rule, the period and source compared.
+DRIFT_EVIDENCE_SCHEMA_VERSION = "period-bound-drift-v3"
 
 QUALITY_REQUIRED_METRICS = frozenset(
     {
@@ -164,6 +178,11 @@ class InvalidationRuleV2:
     metric: str
     operator: RuleOperator
     threshold: Decimal
+    period_basis: RulePeriodBasis | None = None
+
+    @property
+    def is_macro(self) -> bool:
+        return self.metric.startswith("macro:")
 
     def validate(self) -> None:
         if not self.metric.strip() or not self.threshold.is_finite():
@@ -248,6 +267,10 @@ class InvestmentThesisVersionV2:
             raise InvestmentEngineV2Error("invalid_thesis_contract")
         for rule in self.invalidation_rules:
             rule.validate()
+            # Retired theses could not state a basis; a macro release has its own period.
+            expects_basis = not self.retired_schema and not rule.is_macro
+            if expects_basis != isinstance(rule.period_basis, RulePeriodBasis):
+                raise InvestmentEngineV2Error("invalid_invalidation_rule_period_basis")
         self.valuation.validate()
 
     def contract(self) -> dict[str, object]:
@@ -258,6 +281,7 @@ class InvestmentThesisVersionV2:
             "risks": self.risks,
             "invalidation_rules": tuple(
                 {"metric": rule.metric, "operator": rule.operator.value, "threshold": _decimal(rule.threshold, retired=self.retired_schema)}
+                | ({} if self.retired_schema else {"period_basis": rule.period_basis})
                 for rule in self.invalidation_rules
             ),
             "required_fundamental_metrics": self.required_fundamental_metrics,
@@ -407,31 +431,77 @@ class ValuationEvidenceV2:
 
 
 @dataclass(frozen=True, slots=True)
+class RuleEvaluationV2:
+    """One invalidation rule against one observation, or the reason there is none."""
+
+    rule: InvalidationRuleV2
+    value: Decimal | None
+    period: ReportingPeriod | None
+    source_id: UUID | None
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        available = self.value is not None
+        if (
+            available != (self.source_id is not None)
+            or available == bool(self.reason and self.reason.strip())
+            or (available and not self.rule.is_macro) != (self.period is not None)
+        ):
+            raise InvestmentEngineV2Error("invalid_rule_evaluation")
+
+    @property
+    def breached(self) -> bool | None:
+        """None when the rule could not be evaluated, which is not the same as unbreached."""
+        return None if self.value is None else self.rule.breached(self.value)
+
+    def payload(self) -> dict[str, object]:
+        return {
+            "metric": self.rule.metric,
+            "operator": self.rule.operator.value,
+            "threshold": _decimal(self.rule.threshold),
+            "period_basis": self.rule.period_basis,
+            "value": None if self.value is None else _decimal(self.value),
+            "period": _period_payload(self.period),
+            "source_id": None if self.source_id is None else str(self.source_id),
+            "breached": self.breached,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class ThesisDriftEvidenceV2:
-    state: InvestmentEvidenceState
-    breached_rules: tuple[str, ...]
-    evaluated_values: tuple[tuple[str, Decimal], ...]
-    fundamental_fact_ids: tuple[UUID, ...]
-    macro_observation_ids: tuple[UUID, ...]
-    missing_inputs: tuple[str, ...]
+    rules: tuple[RuleEvaluationV2, ...]
     content_hash: str = field(init=False)
     evidence_id: UUID = field(init=False)
 
     def __post_init__(self) -> None:
-        if self.state is InvestmentEvidenceState.MEASURED and self.missing_inputs:
-            raise InvestmentEngineV2Error("measured_drift_has_missing_inputs")
+        if not self.rules:
+            raise InvestmentEngineV2Error("drift_evidence_requires_rules")
         content_hash = _digest(self.payload())
         object.__setattr__(self, "content_hash", content_hash)
         object.__setattr__(self, "evidence_id", uuid5(NAMESPACE_URL, f"investment-drift:{content_hash}"))
 
+    @property
+    def state(self) -> InvestmentEvidenceState:
+        return InvestmentEvidenceState.UNAVAILABLE if self.missing_inputs else InvestmentEvidenceState.MEASURED
+
+    @property
+    def missing_inputs(self) -> tuple[str, ...]:
+        return tuple(sorted(item.rule.metric for item in self.rules if item.breached is None))
+
+    @property
+    def breached_rules(self) -> tuple[str, ...]:
+        return tuple(
+            f"{item.rule.metric}:{item.rule.operator.value}:{_decimal(item.rule.threshold)}"
+            for item in self.rules
+            if item.breached
+        )
+
     def payload(self) -> dict[str, object]:
         return {
+            "evidence_schema": DRIFT_EVIDENCE_SCHEMA_VERSION,
             "state": self.state.value,
-            "breached_rules": self.breached_rules,
-            "evaluated_values": tuple((name, _decimal(value)) for name, value in self.evaluated_values),
-            "fundamental_fact_ids": tuple(str(value) for value in self.fundamental_fact_ids),
-            "macro_observation_ids": tuple(str(value) for value in self.macro_observation_ids),
-            "missing_inputs": self.missing_inputs,
+            "rules": tuple(item.payload() for item in self.rules),
         }
 
 
@@ -734,6 +804,43 @@ def _annual_free_cash_flow(
     return reported if "free_cash_flow" in history and isinstance(reported, str) else derived
 
 
+def _macro_rule(rule: InvalidationRuleV2, latest: dict[str, PitMacroObservation]) -> RuleEvaluationV2:
+    observation = latest.get(rule.metric.removeprefix("macro:"))
+    if observation is None or observation.actual is None:
+        return RuleEvaluationV2(rule, None, None, None, "macro_observation_unavailable")
+    return RuleEvaluationV2(rule, observation.actual, None, observation.observation_id)
+
+
+def _fundamental_rule(
+    rule: InvalidationRuleV2, history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
+) -> RuleEvaluationV2:
+    """Compare a threshold only with the latest fact of the period length it is stated for.
+
+    A rule of a retired thesis states none. It is evaluated only when every known fact of
+    the metric has the same recognised period length; otherwise its meaning is unknown.
+    """
+    def unavailable(reason: str) -> RuleEvaluationV2:
+        return RuleEvaluationV2(rule, None, None, None, reason)
+
+    by_period = history.get(rule.metric.removeprefix("fundamental:"))
+    if not by_period:
+        return unavailable("no_fact_for_metric")
+    durations = {period: _duration_class(*period) for period in by_period}
+    if rule.period_basis is None:
+        known = set(durations.values())
+        if len(known) != 1 or None in known:
+            return unavailable("rule_period_basis_ambiguous")
+        periods = list(by_period)
+    else:
+        wanted = DurationClassV1[rule.period_basis.name]
+        periods = [period for period, duration in durations.items() if duration is wanted]
+        if not periods:
+            return unavailable(f"no_fact_on_period_basis:{rule.period_basis.value}")
+    period = max(periods, key=lambda value: (value[1], -value[0].toordinal()))
+    item = by_period[period]
+    return RuleEvaluationV2(rule, _standardized_value(item), period, item.fact.fact_id)
+
+
 class InvestmentResearchOrchestratorV2:
     def __init__(self, fundamentals: FundamentalAuthority, macro: MacroAuthority) -> None:
         self._fundamentals = fundamentals
@@ -781,7 +888,7 @@ class InvestmentResearchOrchestratorV2:
                 raise InvestmentEngineV2Error("future_macro_evidence_rejected")
             if observations:
                 macro_latest[series] = observations[-1]
-        drift = self._drift(thesis, latest, macro_latest)
+        drift = self._drift(thesis, history, macro_latest)
         reasons = [f"filing_research_availability_unknown:{filing_id}" for filing_id in undated]
         if quality.state is InvestmentEvidenceState.UNAVAILABLE:
             reasons.append("company_quality_unavailable")
@@ -882,42 +989,13 @@ class InvestmentResearchOrchestratorV2:
     @staticmethod
     def _drift(
         thesis: InvestmentThesisVersionV2,
-        latest: dict[str, AvailableFilingFact],
+        history: dict[str, dict[ReportingPeriod, AvailableFilingFact]],
         macro_latest: dict[str, PitMacroObservation],
     ) -> ThesisDriftEvidenceV2:
-        values: dict[str, Decimal] = {}
-        fact_ids: set[UUID] = set()
-        macro_ids: set[UUID] = set()
-        missing: list[str] = []
-        breached: list[str] = []
-        for rule in thesis.invalidation_rules:
-            if rule.metric.startswith("macro:"):
-                series = rule.metric.removeprefix("macro:")
-                observation = macro_latest.get(series)
-                value = None if observation is None else observation.actual
-                if observation is not None:
-                    macro_ids.add(observation.observation_id)
-            else:
-                metric = rule.metric.removeprefix("fundamental:")
-                fact = latest.get(metric)
-                value = None if fact is None else fact.fact.standardized_value
-                if fact is not None:
-                    fact_ids.add(fact.fact.fact_id)
-            if value is None:
-                missing.append(rule.metric)
-                continue
-            values[rule.metric] = value
-            if rule.breached(value):
-                breached.append(f"{rule.metric}:{rule.operator.value}:{_decimal(rule.threshold)}")
-        state = InvestmentEvidenceState.UNAVAILABLE if missing else InvestmentEvidenceState.MEASURED
-        return ThesisDriftEvidenceV2(
-            state,
-            tuple(breached),
-            tuple(sorted(values.items())),
-            tuple(sorted(fact_ids, key=str)),
-            tuple(sorted(macro_ids, key=str)),
-            tuple(sorted(missing)),
-        )
+        return ThesisDriftEvidenceV2(tuple(
+            _macro_rule(rule, macro_latest) if rule.is_macro else _fundamental_rule(rule, history)
+            for rule in thesis.invalidation_rules
+        ))
 
 
 @dataclass(frozen=True, slots=True)

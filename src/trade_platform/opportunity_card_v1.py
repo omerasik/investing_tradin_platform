@@ -340,7 +340,11 @@ class ThesisV1:
 
 @dataclass(frozen=True, slots=True)
 class CardInvalidationRuleV1:
-    """An :class:`InvalidationRuleV2` bound to one cited observation of the same metric."""
+    """An :class:`InvalidationRuleV2` bound to one cited observation of the same metric.
+
+    The cited observation fixes what is compared, so the rule states no period basis. One
+    that does is rejected: a card observation has no reporting period to check it against.
+    """
 
     rule_id: str
     evidence_id: str
@@ -351,6 +355,8 @@ class CardInvalidationRuleV1:
         _match(_ID, self.evidence_id, "rule_evidence_id")
         if not isinstance(self.rule, InvalidationRuleV2):
             raise OpportunityCardError("invalidation_rule_type")
+        if self.rule.period_basis is not None:
+            raise OpportunityCardError("invalidation_rule_period_basis_unverifiable")
         try:
             self.rule.validate()
         except InvestmentEngineV2Error as error:

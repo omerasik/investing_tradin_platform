@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
-from trade_platform.investment_engine_v2 import InvalidationRuleV2, RuleOperator
+from trade_platform.investment_engine_v2 import InvalidationRuleV2, RuleOperator, RulePeriodBasis
 from trade_platform.opportunity_card_v1 import (
     AUTHORITY_NOT_VALIDATED,
     CONFIDENCE_BASIS_V1,
@@ -359,6 +359,11 @@ class InvalidationTest(unittest.TestCase):
                          first.payload()["confidence"]["breached_invalidation_rules"])  # type: ignore[attr-defined]
         above = _btc(invalidation_rules=(_btc_rule("60000", RuleOperator.ABOVE),))
         self.assertEqual(CardStatusV1.INVALIDATED, above.status)  # type: ignore[attr-defined]
+
+    def test_rule_with_a_period_basis_the_card_cannot_check_is_rejected(self) -> None:
+        rule = InvalidationRuleV2("operating_margin", RuleOperator.BELOW, Decimal("0.15"), RulePeriodBasis.ANNUAL)
+        with self.assertRaisesRegex(OpportunityCardError, "invalidation_rule_period_basis_unverifiable"):
+            CardInvalidationRuleV1("margin-below-floor", "operating-margin-1", rule)
 
     def test_rule_must_bind_to_a_cited_observation_of_the_same_metric(self) -> None:
         with self.assertRaisesRegex(OpportunityCardError, "rule_metric_differs"):
