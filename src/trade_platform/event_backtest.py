@@ -12,7 +12,9 @@ Execution rules:
   processed again;
 * a limit price bounds the price *after* impact of every unit filled, so a limit order fills only while the
   marginal impacted price respects its limit (nothing at the touch when impact is modelled);
-* a stop is triggered only by an open-session quote of its own instrument.
+* a stop is triggered only by an open-session quote of its own instrument;
+* an order cannot be dated before an event already processed (its latency would then have elapsed in the past),
+  and an event is applied completely or, when any of its orders is refused, not at all.
 
 Impact (``c`` = ``impact_coefficient``, ``V`` = the event's available volume, ``ref`` = ask for a buy, bid for
 a sell). Filling a side of an event up to a cumulative quantity ``Q`` costs
@@ -108,6 +110,9 @@ class SimulatedOrderStatus(StrEnum):
     FILLED = "FILLED"
     CANCELLED = "CANCELLED"
     EXPIRED = "EXPIRED"
+
+
+_TERMINAL = frozenset({SimulatedOrderStatus.FILLED, SimulatedOrderStatus.CANCELLED, SimulatedOrderStatus.EXPIRED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,6 +263,7 @@ class EventDrivenBacktester:
         )
         self._assumptions = assumptions
         self._orders: dict[UUID, SimulatedOrder] = {}
+        self._open: dict[UUID, None] = {}  # IDs of the orders not yet in a terminal state, in submission order
         self._fills: list[SimulatedFill] = []
         self._last_event_at: datetime | None = None
         self._positions: dict[str, Position] = {}
@@ -269,6 +275,8 @@ class EventDrivenBacktester:
     def submit(self, request: OrderRequest) -> SimulatedOrder:
         """Accept an instruction and return the order carrying its engine-assigned, reproducible ID."""
         request.validate()
+        if self._last_event_at is not None and request.submitted_at < self._last_event_at:
+            raise EventBacktestValidationError("order_predates_last_event")
         quantity = quantize_to_scale(request.quantity, ROUND_DOWN)  # validated as exact: sets the exponent only
         order_id = _identity(
             self._run_id, "order", len(self._orders), request.instrument_id, request.side, request.order_type, request.quantity,
@@ -278,23 +286,61 @@ class EventDrivenBacktester:
             order_id, request.instrument_id, request.side, request.order_type, quantity, request.submitted_at,
             request.limit_price, request.stop_price, request.expires_at,
         )
-        self._orders[order_id] = order
+        self._store(order)
         return order
 
-    def cancel(self, order_id: UUID) -> SimulatedOrder:
+    def _store(self, order: SimulatedOrder) -> None:
+        self._orders[order.order_id] = order
+        if order.status in _TERMINAL:
+            self._open.pop(order.order_id, None)
+        else:
+            self._open[order.order_id] = None
+
+    @property
+    def cash(self) -> Decimal:
+        return self._cash.amount
+
+    def position(self, instrument_id: str) -> Decimal:
+        """Signed units held."""
+        held = self._positions.get(instrument_id)
+        return _ZERO if held is None else held.quantity
+
+    def open_orders(self, instrument_id: str) -> tuple[SimulatedOrder, ...]:
+        """Orders in transit, resting or partly filled, in submission order."""
+        return tuple(self._orders[key] for key in self._open if self._orders[key].instrument_id == instrument_id)
+
+    def cancel(self, order_id: UUID, quantity: Decimal | None = None) -> SimulatedOrder:
+        """Cancel an order, or only ``quantity`` of its unfilled remainder; the rest keeps its place in the queue."""
         try:
             order = self._orders[order_id]
         except KeyError as error:
             raise EventBacktestValidationError("unknown_order") from error
-        if order.status in {SimulatedOrderStatus.FILLED, SimulatedOrderStatus.CANCELLED, SimulatedOrderStatus.EXPIRED}:
+        if order.status in _TERMINAL:
             raise EventBacktestValidationError("order_not_cancellable")
-        cancelled = replace(order, status=SimulatedOrderStatus.CANCELLED)
-        self._orders[order_id] = cancelled
+        if quantity is not None and (not _is_positive(quantity) or quantity > order.remaining_quantity or quantize_to_scale(quantity, ROUND_DOWN) != quantity):
+            raise EventBacktestValidationError("invalid_cancel_quantity")
+        if quantity is None or quantity == order.remaining_quantity:
+            cancelled = replace(order, status=SimulatedOrderStatus.CANCELLED)
+        else:
+            with localcontext(_CONTEXT):
+                cancelled = replace(order, quantity=order.quantity - quantity)
+        self._store(cancelled)
         return cancelled
 
     def process(self, event: MarketEvent) -> tuple[SimulatedFill, ...]:
-        with localcontext(_CONTEXT):
-            return self._process(event)
+        """Fill the open orders this event can fill; a refusal restores the state from before the event."""
+        orders = {key: self._orders[key] for key in self._open}
+        fill_count, positions, cash = len(self._fills), dict(self._positions), self._cash
+        consumed, last_event_at = dict(self._consumed_volume), self._last_event_at
+        try:
+            with localcontext(_CONTEXT):
+                return self._process(event)
+        except BaseException:
+            self._orders.update(orders)
+            self._open = dict.fromkeys(orders)
+            del self._fills[fill_count:]
+            self._positions, self._cash, self._consumed_volume, self._last_event_at = positions, cash, consumed, last_event_at
+            raise
 
     def _process(self, event: MarketEvent) -> tuple[SimulatedFill, ...]:
         event.validate()
@@ -304,9 +350,9 @@ class EventDrivenBacktester:
             self._consumed_volume.clear()
         self._last_event_at = event.occurred_at
         event_fills: list[SimulatedFill] = []
-        for order_id, original in tuple(self._orders.items()):
-            order = self._advance_order(original, event)
-            self._orders[order_id] = order
+        for order_id in tuple(self._open):
+            order = self._advance_order(self._orders[order_id], event)
+            self._store(order)
             if order.status not in {SimulatedOrderStatus.WORKING, SimulatedOrderStatus.PARTIALLY_FILLED}:
                 continue
             if not event.session_open or order.instrument_id != event.instrument_id or not self._is_executable(order, event):
@@ -332,7 +378,7 @@ class EventDrivenBacktester:
             self._apply_fill_to_portfolio(fill)
             filled_quantity = order.filled_quantity + quantity
             status = SimulatedOrderStatus.FILLED if filled_quantity == order.quantity else SimulatedOrderStatus.PARTIALLY_FILLED
-            self._orders[order_id] = replace(order, filled_quantity=filled_quantity, status=status)
+            self._store(replace(order, filled_quantity=filled_quantity, status=status))
         return tuple(event_fills)
 
     def result(self) -> EventBacktestResult:
@@ -361,11 +407,11 @@ class EventDrivenBacktester:
                     applied = apply_actions(position, self._cash, [action], as_of=as_of)
             except CorporateActionError as error:
                 raise EventBacktestValidationError("corporate_action_rejected") from error
+            successor_id = applied.position.instrument_id
+            if applied.position.quantity != 0 and successor_id != action.instrument_id and self.position(successor_id) != 0:
+                raise EventBacktestValidationError("corporate_action_position_merge_unsupported")
             del self._positions[action.instrument_id]
             if applied.position.quantity != 0:
-                existing = self._positions.get(applied.position.instrument_id)
-                if existing is not None and existing.quantity != 0:
-                    raise EventBacktestValidationError("corporate_action_position_merge_unsupported")
                 self._positions[applied.position.instrument_id] = self._recorded_position(
                     applied.position.instrument_id, applied.position.quantity, applied.position.average_cost
                 )
@@ -373,8 +419,6 @@ class EventDrivenBacktester:
             self._applied_corporate_actions.add(key)
 
     def _advance_order(self, order: SimulatedOrder, event: MarketEvent) -> SimulatedOrder:
-        if order.status in {SimulatedOrderStatus.FILLED, SimulatedOrderStatus.CANCELLED, SimulatedOrderStatus.EXPIRED}:
-            return order
         if order.expires_at is not None and event.occurred_at >= order.expires_at:
             return replace(order, status=SimulatedOrderStatus.EXPIRED)
         if event.occurred_at < order.submitted_at + self._assumptions.latency:

@@ -1,5 +1,5 @@
 import unittest
-from dataclasses import MISSING, fields
+from dataclasses import MISSING, fields, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, localcontext
 
@@ -267,7 +267,7 @@ class EventDrivenBacktesterTests(unittest.TestCase):
         engine = backtester(impact="0.13")
         engine.submit(market(OrderSide.BUY, "30"))
         first = engine.process(event(1))
-        engine.submit(market(OrderSide.BUY, "30"))
+        engine.submit(replace(market(OrderSide.BUY, "30"), submitted_at=T0 + timedelta(seconds=1)))
         second = engine.process(event(1))
         self.assertGreater(second[0].price, first[0].price)
         single = backtester(impact="0.13")
@@ -330,3 +330,51 @@ class EventDrivenBacktesterTests(unittest.TestCase):
                 engine.submit(market(OrderSide.SELL, piece))
             with self.assertRaisesRegex(EventBacktestValidationError, "impact_model_yields_non_positive_price"):
                 engine.process(event(1))
+
+    # --- event atomicity and order dating -------------------------------------
+
+    def test_an_order_cannot_be_dated_before_a_processed_event(self) -> None:
+        engine = backtester(latency=timedelta(seconds=5))
+        engine.process(event(10))
+        with self.assertRaisesRegex(EventBacktestValidationError, "order_predates_last_event"):
+            engine.submit(market(OrderSide.BUY, "1"))
+        self.assertEqual(engine.result().orders, ())
+        engine.submit(create_order("US:NYSE:SPY", OrderSide.BUY, SimulatedOrderType.MARKET, Decimal("1"), T0 + timedelta(seconds=10)))
+        self.assertEqual(engine.process(event(14)), ())
+        self.assertEqual(len(engine.process(event(15))), 1)
+
+    def test_a_refused_event_leaves_no_trace(self) -> None:
+        def prepared() -> EventDrivenBacktester:
+            engine = backtester(impact="0.9", cash="5000", participation="1")
+            engine.submit(market(OrderSide.BUY, "20"))
+            engine.submit(limited(OrderSide.BUY, "5", "90"))
+            engine.process(event(1))
+            engine.submit(create_order("US:NYSE:SPY", OrderSide.BUY, SimulatedOrderType.MARKET, Decimal("1"), T0 + timedelta(seconds=1)))
+            engine.submit(create_order("US:NYSE:SPY", OrderSide.BUY, SimulatedOrderType.STOP, Decimal("1"), T0 + timedelta(seconds=1), stop_price=Decimal("100")))
+            return engine
+
+        engine, reference = prepared(), prepared()
+        refused = engine.submit(create_order("US:NYSE:SPY", OrderSide.SELL, SimulatedOrderType.MARKET, Decimal("90"), T0 + timedelta(seconds=1)))
+        before = engine.result()
+        for _ in range(2):
+            with self.assertRaisesRegex(EventBacktestValidationError, "non_positive_price"):
+                engine.process(event(2))
+            self.assertEqual(engine.result(), before)
+        with self.assertRaisesRegex(EventBacktestValidationError, "invalid_market_event"):
+            engine.process(event(3, bid="0"))
+        self.assertEqual(engine.result(), before)
+        engine.cancel(refused.order_id)
+        self.assertEqual([(fill.quantity, fill.price) for fill in engine.process(event(2))], [(fill.quantity, fill.price) for fill in reference.process(event(2))])
+
+    def test_part_of_a_remainder_can_be_cancelled(self) -> None:
+        engine = backtester(participation="0.1")
+        order = engine.submit(market(OrderSide.BUY, "25"))
+        engine.process(event(1))
+        with self.assertRaisesRegex(EventBacktestValidationError, "invalid_cancel_quantity"):
+            engine.cancel(order.order_id, Decimal("15.1"))
+        self.assertEqual(engine.cancel(order.order_id, Decimal("12")).remaining_quantity, Decimal("3"))
+        self.assertEqual(engine.open_orders("US:NYSE:SPY")[0].status, SimulatedOrderStatus.PARTIALLY_FILLED)
+        self.assertEqual(engine.process(event(2))[0].quantity, Decimal("3"))
+        self.assertEqual((engine.position("US:NYSE:SPY"), engine.open_orders("US:NYSE:SPY")), (Decimal("13"), ()))
+        with self.assertRaisesRegex(EventBacktestValidationError, "order_not_cancellable"):
+            engine.cancel(order.order_id)
