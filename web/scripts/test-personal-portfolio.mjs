@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildTransactionPayload, reasonLabel, validatePortfolioList, validatePortfolioView, valuationStatusText } from "../app/lib/personal-portfolio.ts";
+import { buildTransactionPayload, reasonLabel, validatePortfolioList, validatePortfolioView, tradeTotal, refusalText } from "../app/lib/personal-portfolio.ts";
 
 const snap = (over = {}) => ({
   base_currency: "USD", cost_basis_convention: "WEIGHTED_AVERAGE_COST_FEES_CAPITALISED", cash: "100.00000000", net_contributions: "100.00000000",
@@ -41,6 +41,15 @@ for (const [over, fragment] of [
 }
 assert.deepEqual(buildTransactionPayload({ ...base, transaction_type: "DEPOSIT", amount: "500" }, today), { payload: { transaction_type: "DEPOSIT", trade_date: "2026-12-01", amount: "500" } });
 assert.ok("error" in buildTransactionPayload({ ...base, transaction_type: "WITHDRAWAL", amount: "" }, today));
-assert.match(valuationStatusText("PARTIAL"), /Incomplete/);
 assert.match(reasonLabel("MISSING_USER_VALUATION:a"), /price/);
+// the preview is exact and follows the ledger: the fee is added to a purchase and taken from a sale
+assert.equal(tradeTotal("BUY", "10", "150.25", "1.50"), "1504.0000000000000000");
+assert.equal(tradeTotal("SELL", "7", "170.333", "1.25"), "1191.0810000000000000");
+assert.equal(tradeTotal("BUY", "0.00000001", "0.00000001", ""), "0.0000000000000001");
+for (const bad of [["BUY", "", "1", ""], ["BUY", "0", "1", ""], ["BUY", "1", "1e3", ""], ["SELL", "1", "1", "2"], ["BUY", "1", "1", "-1"]]) assert.equal(tradeTotal(...bad), null, bad.join());
+assert.match(refusalText("sell_exceeds_held_quantity:abc"), /did not hold that many/);
+assert.match(refusalText("insufficient_cash_for_buy:abc", true), /later transaction depends/);
+assert.equal(refusalText("some_new_rule"), "some new rule");
+assert.match(refusalText([{ loc: [] }]), /not valid/);
+assert.match(refusalText(undefined), /refused/);
 console.log("personal portfolio contract tests passed");

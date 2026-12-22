@@ -132,7 +132,7 @@ export function When({ value, dateOnly = false, missing }: { value: string | nul
 export function OriginBadge({ classification, syntheticFlag }: { classification: string | null | undefined; syntheticFlag?: boolean }) {
   const kind = evidenceClass(classification, syntheticFlag);
   return (
-    <span className={cn(EVIDENCE_CLASS_BADGE[kind], "shrink-0 whitespace-nowrap")} data-evidence-class={kind} title={`${EVIDENCE_CLASS_LABEL[kind]}${classification ? ` (${classification})` : ""}`}>
+    <span className={cn(EVIDENCE_CLASS_BADGE[kind], "w-fit min-w-0 shrink-0 whitespace-nowrap")} data-evidence-class={kind} title={`${EVIDENCE_CLASS_LABEL[kind]}${classification ? ` (${classification})` : ""}`}>
       {EVIDENCE_CLASS_SHORT[kind]}
     </span>
   );

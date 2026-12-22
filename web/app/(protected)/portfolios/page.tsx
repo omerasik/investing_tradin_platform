@@ -5,7 +5,7 @@ import { StateNotice } from "../../components/ui/panel";
 import { PortfolioWorkspace } from "../../components/personal-portfolio/portfolio-workspace";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "My Portfolios" };
+export const metadata = { title: "Portfolios" };
 
 export default async function PortfoliosPage({ searchParams }: { searchParams?: Promise<{ selected?: string }> }) {
   const ctx = await getWorkspaceContext();
@@ -18,13 +18,12 @@ export default async function PortfoliosPage({ searchParams }: { searchParams?: 
   return (
     <div className="workspace-container" data-testid="portfolios-page">
       <WorkspaceToolbar
-        title="My Portfolios"
-        subtitle="Personal investment tracking for long-only equities and ETFs. Records are entered by you and are not broker-verified; prices you type are labelled user-provided and unverified. No orders are placed from here."
-        status={list.state}
+        title="Portfolios"
+        subtitle="Your own record of what you put in, bought and sold. You enter everything, and no order is ever placed from here."
         asOf={ctx.evidenceTime}
       />
       {list.state !== "AVAILABLE" && list.state !== "EMPTY" ? (
-        <StateNotice tone="warning" title="Portfolio authority unavailable">{list.detail}</StateNotice>
+        <StateNotice tone="warning" title="Your portfolios could not be read" role="status">{list.detail} Nothing was changed. Reload the page to try again.</StateNotice>
       ) : (
         <PortfolioWorkspace
           portfolios={portfolios}

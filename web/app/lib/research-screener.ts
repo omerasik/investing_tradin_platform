@@ -37,6 +37,13 @@ export const MAX_FILTERS = 6;
 export const MAX_COMPARE = 5;
 export const MAX_WATCHLIST = 25;
 export const PAGE_SIZE = 25;
+// The metric ids a filter may name; the backend re-validates against the engine's own catalogue and refuses anything else.
+export const SCREENER_METRICS = new Set([
+  "revenue_growth_yoy", "net_income_growth_yoy", "gross_margin", "operating_margin", "net_margin", "roe_annual_ending_equity",
+  "roic_annual_ending_capital", "eps_diluted_reported", "net_income_per_basic_share_calculated", "pe_annual", "ps_annual",
+  "pb_annual", "ev_ebitda_annual", "current_ratio", "quick_ratio", "long_term_debt_to_equity", "interest_coverage",
+  "operating_cash_flow", "free_cash_flow",
+]);
 export const WATCHLIST_COOKIE = "tip-watchlist";
 const ID = /^(?:[A-Za-z0-9_-]|\.(?!\.)|:){1,120}$/;
 const DECIMAL = /^-?\d{1,15}(\.\d{1,12})?$/;
@@ -128,7 +135,12 @@ export function compareQuery(q: ScreenerQuery): ScreenerQuery {
   return { ...q, query: "", assetClass: "", filters: [], sort: "symbol:asc", offset: 0 };
 }
 
-/** Page URL carrying the UI state; the compare set and watchlist view survive filter changes. */
+/** The watch list shows every starred company at its latest figures: conditions set on the screener do not follow. */
+export function watchQuery(q: ScreenerQuery): ScreenerQuery {
+  return { ...q, view: "watchlist", query: "", assetClass: "", filters: [], offset: 0, asOfDay: null, notices: [] };
+}
+
+/** Page URL carrying the UI state. The watch list is the same table on its own page. */
 export function screenerHref(q: Partial<ScreenerQuery>): string {
   const p = new URLSearchParams();
   if (q.query) p.set("query", q.query);
@@ -136,12 +148,11 @@ export function screenerHref(q: Partial<ScreenerQuery>): string {
   for (const f of q.filters ?? []) p.append("filter", f);
   if (q.sort && q.sort !== "symbol:asc") p.set("sort", q.sort);
   if (q.compare?.length) p.set("compare", q.compare.join(","));
-  if (q.view === "watchlist") p.set("view", "watchlist");
   if (q.columns && q.columns !== "key") p.set("columns", q.columns);
   if (q.asOfDay) p.set("as_of_day", q.asOfDay);
   if (q.offset) p.set("offset", String(q.offset));
   const s = p.toString();
-  return `/instruments/screener${s ? `?${s}` : ""}`;
+  return `${q.view === "watchlist" ? "/watchlist" : "/instruments/screener"}${s ? `?${s}` : ""}`;
 }
 
 export function toggleCompare(current: string[], id: string): string[] {

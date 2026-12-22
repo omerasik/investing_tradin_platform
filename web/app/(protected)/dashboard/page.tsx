@@ -191,7 +191,7 @@ async function Watchlist({ ctx, ids }: { ctx: WorkspaceContext; ids: string[] })
   const details = await Promise.all(shown.map((id) => getInstrumentDetail(ctx, id)));
   return (
     <Panel title="Watchlist" aria-label="Watchlist" bodyClassName="p-0"
-      actions={ids.length ? <Link href="/instruments/screener?view=watchlist" className="ui text-sm text-accent-fg hover:underline">Compare</Link> : undefined}>
+      actions={ids.length ? <Link href="/watchlist" className="ui text-sm text-accent-fg hover:underline">Open</Link> : undefined}>
       {ids.length === 0 ? (
         <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">
           Nothing here yet. Press the star beside a company in the <Link href="/instruments/screener" className="text-accent-fg">screener</Link> to follow it.

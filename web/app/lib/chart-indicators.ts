@@ -12,19 +12,19 @@
 export type IndicatorKind = "sma" | "ema" | "bollinger" | "vwap" | "rsi" | "macd" | "atr";
 type Field = { name: string; label: string; preset: string };
 export type IndicatorOption = {
-  kind: IndicatorKind; label: string; full: string; fields: readonly Field[];
+  kind: IndicatorKind; label: string; full: string; hint: string; fields: readonly Field[];
   /** Drawn over the candles, or in its own pane below them (a different unit). */
   pane: "price" | "own"; lines: readonly string[];
 };
 
 export const INDICATOR_OPTIONS: readonly IndicatorOption[] = [
-  { kind: "sma", label: "SMA", full: "Simple moving average", fields: [{ name: "sma_n", label: "period", preset: "20" }], pane: "price", lines: ["sma"] },
-  { kind: "ema", label: "EMA", full: "Exponential moving average", fields: [{ name: "ema_n", label: "period", preset: "20" }], pane: "price", lines: ["ema"] },
-  { kind: "bollinger", label: "Bollinger", full: "Bollinger bands", fields: [{ name: "bb_n", label: "period", preset: "20" }, { name: "bb_k", label: "deviations", preset: "2" }], pane: "price", lines: ["middle", "upper", "lower"] },
-  { kind: "vwap", label: "VWAP", full: "Session volume-weighted average price", fields: [], pane: "price", lines: ["vwap"] },
-  { kind: "rsi", label: "RSI", full: "Relative strength index (Wilder)", fields: [{ name: "rsi_n", label: "period", preset: "14" }], pane: "own", lines: ["rsi"] },
-  { kind: "macd", label: "MACD", full: "Moving average convergence divergence", fields: [{ name: "macd_fast", label: "fast", preset: "12" }, { name: "macd_slow", label: "slow", preset: "26" }, { name: "macd_signal", label: "signal", preset: "9" }], pane: "own", lines: ["macd", "signal", "histogram"] },
-  { kind: "atr", label: "ATR", full: "Average true range (Wilder)", fields: [{ name: "atr_n", label: "period", preset: "14" }], pane: "own", lines: ["atr"] },
+  { kind: "sma", label: "SMA", full: "Simple moving average", hint: "Average close of the last candles. Smooths the price.", fields: [{ name: "sma_n", label: "period", preset: "20" }], pane: "price", lines: ["sma"] },
+  { kind: "ema", label: "EMA", full: "Exponential moving average", hint: "Average that gives recent candles more weight.", fields: [{ name: "ema_n", label: "period", preset: "20" }], pane: "price", lines: ["ema"] },
+  { kind: "bollinger", label: "Bollinger", full: "Bollinger bands", hint: "A band around the average. Wider when the price moves more.", fields: [{ name: "bb_n", label: "period", preset: "20" }, { name: "bb_k", label: "deviations", preset: "2" }], pane: "price", lines: ["middle", "upper", "lower"] },
+  { kind: "vwap", label: "VWAP", full: "Session volume-weighted average price", hint: "Average price weighted by volume, restarted each UTC day. Needs candles below one day.", fields: [], pane: "price", lines: ["vwap"] },
+  { kind: "rsi", label: "RSI", full: "Relative strength index (Wilder)", hint: "Strength of recent rises against falls, from 0 to 100.", fields: [{ name: "rsi_n", label: "period", preset: "14" }], pane: "own", lines: ["rsi"] },
+  { kind: "macd", label: "MACD", full: "Moving average convergence divergence", hint: "Distance between a fast and a slow average.", fields: [{ name: "macd_fast", label: "fast", preset: "12" }, { name: "macd_slow", label: "slow", preset: "26" }, { name: "macd_signal", label: "signal", preset: "9" }], pane: "own", lines: ["macd", "signal", "histogram"] },
+  { kind: "atr", label: "ATR", full: "Average true range (Wilder)", hint: "Average size of a candle's price range.", fields: [{ name: "atr_n", label: "period", preset: "14" }], pane: "own", lines: ["atr"] },
 ];
 
 export const MIN_PERIOD = 2;

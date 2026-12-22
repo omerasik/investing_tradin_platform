@@ -6,7 +6,7 @@
  */
 
 export const WATCHLIST_STUB_BANNER =
-  "Preparation view only — no alerts, no monitoring, no notifications are sent or scheduled. Research evidence is never executable authority.";
+  "Preparation only: no alerts, no monitoring and no notifications are sent or scheduled. Research evidence is never executable authority.";
 
 /** The two unresolved states a draft watch list can carry (see ``research_watchlist_v1.py``). */
 export const WATCHLIST_UNRESOLVED_CODES: ReadonlyArray<{ code: string; meaning: string }> = [

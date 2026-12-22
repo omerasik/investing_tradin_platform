@@ -95,8 +95,8 @@ active_task:
   goal: >-
     MASTER_ROADMAP.md section 4, "Redesign of the user interface". UX-A (design foundation, navigation,
     Home, Learn, Settings, System status) is merged (PR #397). P1-7 (chart indicators) and P1-8 (trade
-    planner) are done (PR #396). UX-B, the research pages, is in review. Next is UX-C: the portfolio
-    pages and the chart page.
+    planner) are done (PR #396). UX-B, the research pages, is done (PR #399). UX-C, the portfolio pages
+    and the chart page, is in review. Next is UX-D, the strategy pages.
   scope: >-
     web/ only. P0-1 to P0-5 are merged (PR #393, PR #395).
     P0-6 waits for owner decision D3.
