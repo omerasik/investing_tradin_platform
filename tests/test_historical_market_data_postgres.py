@@ -191,3 +191,41 @@ class HistoricalMarketDataPostgresTests(unittest.TestCase):
         )
         self.assertEqual(recovered, results)
         reopened.close()
+
+    def test_source_registration_persists_and_rejects_a_duplicate_identity(self) -> None:
+        from trade_platform.historical_market_data import (
+            AuthorizedHistoricalSource,
+            HistoricalDataAuthorizationError,
+            PostgresHistoricalMarketDataPipeline,
+        )
+        from trade_platform.persistence import PostgresDatabase
+
+        database = PostgresDatabase(os.environ["POSTGRES_TEST_DSN"])
+        self.addCleanup(database.close)
+        pipeline = PostgresHistoricalMarketDataPipeline(database)
+        suffix = uuid4().hex[:8]
+        registered_at = datetime(2023, 1, 1, tzinfo=UTC)
+        source = AuthorizedHistoricalSource(
+            "registration_fixture", f"us-equities-{suffix}", f"REGISTRATION:{suffix}",
+            "test-terms-v1", f"test-authorization://registration/{suffix}",
+            registered_at, registered_at,
+        )
+        pipeline.register_source(source)
+
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT provider, dataset_name, provider_identifier_namespace, provider_terms_version, "
+                "authorization_reference, asset_scope FROM historical_data_sources WHERE source_id=%s",
+                (source.source_id,),
+            )
+            row = cursor.fetchone()
+        self.assertEqual(
+            row,
+            ("registration_fixture", f"us-equities-{suffix}", f"REGISTRATION:{suffix}",
+             "test-terms-v1", f"test-authorization://registration/{suffix}", "US_EQUITIES_ETFS"),
+        )
+
+        # The same provider, dataset and terms version is one rights grant: a retry under a
+        # new source_id must not create a second authorization record.
+        with self.assertRaises(HistoricalDataAuthorizationError):
+            pipeline.register_source(replace(source, source_id=uuid4()))
