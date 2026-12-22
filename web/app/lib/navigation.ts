@@ -69,6 +69,7 @@ export const SECTIONS: readonly NavSection[] = [
         id: "theses", label: "Theses", summary: "Written investment cases and the candidates waiting for review",
         pages: [
           { href: "/investments", label: "Theses", description: "Investment cases with their reviews and evidence", keywords: ["investments", "thesis", "investment case"] },
+          { href: "/investments/portfolios", label: "Portfolio reviews", description: "Long-term portfolios checked against their written limits", keywords: ["investment portfolio", "rebalance", "holdings"] },
           { href: "/opportunities", label: "Review queue", description: "Candidates with the evidence each one still lacks", keywords: ["opportunities", "opportunity review", "candidates"] },
         ],
       },

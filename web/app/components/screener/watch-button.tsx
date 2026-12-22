@@ -2,6 +2,8 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
+import { Star } from "lucide-react";
+import { cn } from "../../lib/cn";
 import { WATCHLIST_COOKIE, parseWatchlist, serializeWatchlist, toggleWatch } from "../../lib/research-screener";
 
 function readCookie(): string[] {
@@ -20,9 +22,9 @@ export function WatchButton({ instrumentId, symbol, watched }: { instrumentId: s
     startTransition(() => router.refresh());
   };
   return (
-    <button type="button" className="sc-watch" onClick={onClick} disabled={pending} aria-pressed={watched}
+    <button type="button" className="ui grid size-7 shrink-0 cursor-pointer place-items-center rounded-sm border-0 bg-transparent p-0 text-fg-muted hover:bg-surface-2 hover:text-fg" onClick={onClick} disabled={pending} aria-pressed={watched}
       aria-label={`${watched ? "Remove" : "Add"} ${symbol} ${watched ? "from" : "to"} local watch list`} data-testid={`watch-${symbol}`}>
-      {watched ? "★" : "☆"}
+      <Star aria-hidden="true" className={cn("size-4", watched && "fill-current text-accent-fg")} />
     </button>
   );
 }

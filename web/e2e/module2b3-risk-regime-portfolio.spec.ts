@@ -42,7 +42,7 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
     await expect(page.getByText("NO AUTOMATIC AUTHORITY").first()).toBeVisible();
     await expect(page.getByText("NO RISK OVERRIDE").first()).toBeVisible();
 
-    // "Apply Filters" is a GET-only discovery-filter submit, not a mutation control.
+    // "Apply" is a GET-only discovery-filter submit, not a mutation control.
     await expect(page.getByRole("button", { name: /override|increase|release|reserve|approve|execute/i })).toHaveCount(0);
     await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
@@ -81,11 +81,11 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
 
     await expect(page.getByText("REGIME MAY REDUCE OR BLOCK RISK").first()).toBeVisible();
     await expect(page.getByText("REGIME CANNOT INCREASE GLOBAL RISK LIMITS").first()).toBeVisible();
-    // "Apply Filters" is a GET-only discovery-filter submit, not a risk-increase control.
+    // "Apply" is a GET-only discovery-filter submit, not a risk-increase control.
     await expect(page.getByRole("button", { name: /increase|override|execute/i })).toHaveCount(0);
     const regimeApplyButtons = page.getByRole("button", { name: /apply/i });
     await expect(regimeApplyButtons).toHaveCount(1);
-    await expect(regimeApplyButtons.first()).toHaveText("Apply Filters");
+    await expect(regimeApplyButtons.first()).toHaveText("Apply");
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(a11yResults.violations).toEqual([]);
@@ -123,11 +123,11 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
     await expect(page.getByText("APPROVED FOR EXECUTION")).toHaveCount(0);
 
     await expect(page.getByText("REVIEW ONLY", { exact: false }).first()).toBeVisible();
-    // "Apply Filters" is a GET-only discovery-filter submit, not an execution control.
+    // "Apply" is a GET-only discovery-filter submit, not an execution control.
     await expect(page.getByRole("button", { name: /execute|rebalance|buy|sell|order/i })).toHaveCount(0);
     const portfolioApplyButtons = page.getByRole("button", { name: /apply/i });
     await expect(portfolioApplyButtons).toHaveCount(1);
-    await expect(portfolioApplyButtons.first()).toHaveText("Apply Filters");
+    await expect(portfolioApplyButtons.first()).toHaveText("Apply");
     await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 
     const a11yResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

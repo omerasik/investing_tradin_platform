@@ -35,7 +35,7 @@ test("search, filter, sort, compare, watch and open fundamentals", async ({ page
   await page.goto("/instruments");
   await page.getByTestId("open-screener").click();
   await expect(page.getByTestId("screener-table")).toBeVisible();
-  await expect(page.getByTestId("screener-summary")).toContainText("5 in universe");
+  await expect(page.getByTestId("screener-summary")).toContainText("of 5, 3 with company filings");
 
   // Missing data is words, never zero: the instrument without filings and the ETF carry no values.
   await expect(page.getByTestId("row-NOFIL")).toContainText("No metrics");
@@ -56,7 +56,7 @@ test("search, filter, sort, compare, watch and open fundamentals", async ({ page
   await expect(page.getByTestId("screener-summary")).toContainText("1 match");
   await expect(page.getByTestId("row-ALPH")).toBeVisible();
   await expect(page.getByTestId("row-FICT")).toHaveCount(0);
-  await expect(page.getByTestId("active-filters")).toContainText("unevaluable");
+  await expect(page.getByTestId("active-filters")).toContainText("without data left out");
   await page.getByRole("link", { name: /Remove filter/ }).click();
   await expect(page.getByTestId("active-filters")).toHaveCount(0);
   await expect(page.getByTestId("screener-summary")).toContainText("5 matches");

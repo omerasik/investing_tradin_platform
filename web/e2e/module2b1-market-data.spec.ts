@@ -361,20 +361,24 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
 
     await page.goto("/instruments");
     await expect(page).toHaveURL(/\/instruments/);
-    await expect(page.getByRole("heading", { name: "Instrument Workstation", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Instruments", level: 1 })).toBeVisible();
 
-    // Verify Filter Bar and Search Field
-    await expect(page.getByLabel("Instrument Discovery Filters")).toBeVisible();
-    await expect(page.getByLabel("Search Instruments")).toBeVisible();
-    await expect(page.getByLabel("Asset Class")).toBeVisible();
-    await expect(page.getByLabel("Lifecycle Status")).toBeVisible();
+    const filters = page.getByRole("form", { name: "Instrument filters" });
+    await expect(filters.getByLabel("Search instruments")).toBeVisible();
+    // Only types and states the instrument master stores are offered.
+    await expect(filters.getByLabel("Type").locator("option")).toHaveText(["All types", "Stocks", "ETFs", "Crypto", "Currencies", "Commodities"]);
+    await expect(filters.getByLabel("Status").locator("option")).toHaveText(["All", "Active", "Delisted"]);
 
-    // Verify Discovered Instruments section
-    await expect(page.getByRole("heading", { name: "Discovered Instruments" })).toBeVisible();
+    const list = page.getByRole("region", { name: "On file" });
+    await expect(list.getByRole("link").first()).toBeVisible();
+    await expect(list.locator('[aria-current="true"]')).toHaveCount(1);
+    await expect(page.getByRole("article", { name: "Instrument details" })).toBeVisible();
 
-    // Verify Inspector aside area
-    const inspectorAside = page.getByRole("complementary", { name: "Instrument Detail Inspector" });
-    await expect(inspectorAside).toBeVisible();
+    await filters.getByLabel("Search instruments").fill("DEMO_EQ_B");
+    await filters.getByRole("button", { name: "Apply" }).click();
+    await expect(page).toHaveURL(/query=DEMO_EQ_B/);
+    await expect(page.getByRole("article", { name: "Instrument details" }).getByRole("heading", { level: 2 })).toHaveText("DEMO_EQ_B");
+    await expect(page.getByRole("link", { name: "Company fundamentals" })).toHaveAttribute("href", /fundamentals$/);
 
     // Verify zero live trading / execution controls
     await expect(page.getByRole("button", { name: /execute|trade|buy|sell/i })).toHaveCount(0);

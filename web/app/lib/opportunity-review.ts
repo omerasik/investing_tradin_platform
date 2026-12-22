@@ -8,7 +8,7 @@
  * Nothing is defaulted or repaired: a malformed page is UNAVAILABLE, never partially shown.
  */
 
-export const OPPORTUNITY_REVIEW_BANNER = "Review queue only — no ranking, no expected return, no sizing, not an order.";
+export const OPPORTUNITY_REVIEW_BANNER = "For review only: no ranking, no expected return, no position size, and nothing here is an order.";
 export const OPPORTUNITY_REVIEW_LIMIT = 50;
 
 export const OPPORTUNITY_FORBIDDEN_KEYS: ReadonlySet<string> = new Set([

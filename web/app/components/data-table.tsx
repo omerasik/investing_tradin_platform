@@ -13,6 +13,8 @@ export function DataTable({
   className,
   ariaLabel,
   pinFirstColumn = true,
+  captionHidden = false,
+  testId,
 }: {
   children: React.ReactNode;
   caption?: string;
@@ -20,6 +22,9 @@ export function DataTable({
   ariaLabel?: string;
   /** Keep the first column in view while the table scrolls sideways on narrow screens. */
   pinFirstColumn?: boolean;
+  /** The heading above already says what the table is: keep the caption for assistive technology only. */
+  captionHidden?: boolean;
+  testId?: string;
 }) {
   return (
     <div
@@ -28,8 +33,8 @@ export function DataTable({
       role="region"
       aria-label={ariaLabel ?? caption ?? "Data Table"}
     >
-      <table className={cn("wt ui", pinFirstColumn && "wt-pin")}>
-        {caption && <caption className="wt-caption">{caption}</caption>}
+      <table className={cn("wt ui", pinFirstColumn && "wt-pin")} data-testid={testId}>
+        {caption && <caption className={captionHidden ? "sr-only" : "wt-caption"}>{caption}</caption>}
         {children}
       </table>
     </div>

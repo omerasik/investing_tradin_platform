@@ -4,13 +4,14 @@ import { notFound } from "next/navigation";
 import { getFundamentalsWorkspace, getWorkspaceContext } from "../../../../lib/data-access";
 import { WorkspaceToolbar } from "../../../../components/workspace-toolbar";
 import { StateNotice } from "../../../../components/ui/panel";
+import { buttonClass } from "../../../../components/ui/button";
 import { DemoEvidenceBanner } from "../../../../components/demo-evidence-banner";
 import { EvidenceProblem, ExplorerBreadcrumb } from "../../../../components/trade-explorer/explorer-parts";
 import { FundamentalsWorkspace } from "../../../../components/fundamentals/fundamentals-workspace";
 import { parseFundamentalsQuery, viewReasonText } from "../../../../lib/fundamentals-workspace";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Company Fundamentals" };
+export const metadata = { title: "Fundamentals" };
 
 const ID = /^(?:[A-Za-z0-9_-]|\.(?!\.)|:){1,240}$/;
 
@@ -31,20 +32,19 @@ export default async function FundamentalsPage({
   const view = result.state === "AVAILABLE" ? result.value : undefined;
   const here = `/instruments/${encodeURIComponent(instrumentId)}/fundamentals`;
 
+  const name = view?.symbol ?? instrumentId;
+
   return (
     <div className="workspace-container" data-testid="fundamentals-page">
       <ExplorerBreadcrumb steps={[
         { label: "Instruments", href: `/instruments?selected=${encodeURIComponent(instrumentId)}` },
-        { label: view?.symbol ?? instrumentId },
+        { label: name },
         { label: "Fundamentals" },
       ]} />
-      <WorkspaceToolbar
-        title={`Company Fundamentals${view?.symbol ? ` — ${view.symbol}` : ""}`}
-        subtitle="Statement history, growth, margins, balance sheet and cash flow from admitted point-in-time filings. Read-only research evidence."
-        status={view ? view.state : result.state}
-        asOf={ctx.evidenceTime}
-      />
-      {view?.synthetic_demo ? <DemoEvidenceBanner message="This is a synthetic DEMO instrument; any figures are fixtures, not company data." /> : null}
+      <WorkspaceToolbar title={`${name} fundamentals`} asOf={ctx.evidenceTime}
+        subtitle="What the company reported, year by year, and the ratios that follow from it."
+        actions={<Link href={`/instruments/screener?compare=${encodeURIComponent(instrumentId)}`} className={buttonClass()}>Compare with others</Link>} />
+      {view?.synthetic_demo ? <DemoEvidenceBanner message="This company was made up to test the platform. Its figures describe no real business." /> : null}
       {notices.length > 0 ? (
         <StateNotice tone="warning" title="Some options were ignored" role="note" className="mb-4">
           <ul className="m-0 list-disc pl-4">{notices.map((n) => <li key={n}>{n}</li>)}</ul>
@@ -52,26 +52,22 @@ export default async function FundamentalsPage({
       ) : null}
 
       {!view ? (
-        result.state === "EMPTY"
-          ? <EvidenceProblem title="Instrument not found" result={result} retryHref={here} />
-          : <EvidenceProblem title="Company fundamentals unavailable" result={result} retryHref={here} />
-      ) : view.state === "UNAVAILABLE" ? (
-        <div data-testid="fundamentals-unavailable">
-          <StateNotice tone="blocked" title="No company fundamentals to show" className="mb-4">
-            <p className="m-0" data-testid="unavailable-reason">{viewReasonText(view.reason)} <code>{view.reason}</code></p>
-            {view.asset_class === "EQUITY" ? (
-              <p className="m-0 mt-2">
-                No SEC filings have been admitted for this instrument, so there is nothing to compute. Admitting real filings requires an
-                owner-authorized, bounded SEC EDGAR acquisition (declared contact identity and request budget) — see the data source activation packages.
-              </p>
-            ) : null}
-          </StateNotice>
-          <FundamentalsWorkspace view={view} basis={basis} asOfDay={asOfDay} />
-        </div>
+        <EvidenceProblem title={result.state === "EMPTY" ? "Instrument not found" : "Company fundamentals unavailable"} result={result} retryHref={here} />
       ) : (
-        <FundamentalsWorkspace view={view} basis={basis} asOfDay={asOfDay} />
+        <>
+          {view.state === "UNAVAILABLE" ? (
+            <div data-testid="fundamentals-unavailable" className="mb-4">
+              <StateNotice tone="blocked" title="No company figures to show">
+                <p className="m-0" data-testid="unavailable-reason" data-reason={view.reason}>{viewReasonText(view.reason)}</p>
+                {view.asset_class === "EQUITY" ? (
+                  <p className="m-0 mt-2">Figures appear once company filings are loaded from SEC EDGAR, the public US filings database. The owner has to authorize that download first.</p>
+                ) : null}
+              </StateNotice>
+            </div>
+          ) : null}
+          <FundamentalsWorkspace view={view} basis={basis} asOfDay={asOfDay} />
+        </>
       )}
-      <p className="mt-4 text-2xs"><Link href="/instruments" className="text-accent-fg hover:underline">← Back to instruments</Link></p>
     </div>
   );
 }

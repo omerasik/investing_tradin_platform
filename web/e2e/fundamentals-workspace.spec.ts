@@ -45,7 +45,7 @@ test("navigates from an equity instrument to its fundamentals; non-equities get 
 test("values equal the server's exact text; fixture provenance is labelled, valuation is unavailable", async ({ page }) => {
   await signIn(page);
   await page.goto(url(FUNDAMENTALS_EQUITY));
-  await expect(page.getByTestId("evidence-classification")).toHaveText("FIXTURE_OR_UNVERIFIED");
+  await expect(page.getByTestId("evidence-classification")).toHaveAttribute("data-classification", "FIXTURE_OR_UNVERIFIED");
   await expect(page.getByText("not real-company evidence")).toBeVisible();
   const annual = FIXTURE.current.periods.annual;
   const revenue = annual[0].line_items.find((i: { line_item: string }) => i.line_item === "REVENUE");
@@ -58,7 +58,7 @@ test("values equal the server's exact text; fixture provenance is labelled, valu
     await expect(cells).toHaveCount(annual.length);
     for (const cell of await cells.all()) await expect(cell).toContainText("Unavailable");
   }
-  await expect(page.getByText("Market evidence: UNAVAILABLE")).toBeVisible();
+  await expect(page.locator('[data-market-state="UNAVAILABLE"]').getByText("No verified price is available")).toBeVisible();
   await expect(page.getByTestId("provenance-table").getByText("Not a declared real source").first()).toBeVisible();
   await expect(page.getByTestId("filing-row")).toHaveCount(FIXTURE.current.filings.length);
 });
@@ -89,8 +89,8 @@ test("quarterly basis lists the 10-Q period and refuses annual-only ratios expli
 test("empty, non-applicable and backend-failure states are explicit, never a blank or fixture page", async ({ page }) => {
   await signIn(page);
   await page.goto(url(FUNDAMENTALS_EQUITY_NO_FILINGS));
-  await expect(page.getByTestId("unavailable-reason")).toContainText("NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF");
-  await expect(page.getByText("owner-authorized, bounded SEC EDGAR acquisition")).toBeVisible();
+  await expect(page.getByTestId("unavailable-reason")).toHaveAttribute("data-reason", "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF");
+  await expect(page.getByText("The owner has to authorize that download first.", { exact: false })).toBeVisible();
   await expect(page.getByTestId("statement-INCOME_STATEMENT")).toHaveCount(0);
   await page.goto(url(FUNDAMENTALS_CRYPTO));
   await expect(page.getByTestId("unavailable-reason")).toContainText("equities only");
@@ -109,7 +109,7 @@ test("verified synthetic price: valuation values, price timestamp, source, curre
   await page.goto(url(FUNDAMENTALS_EQUITY_PRICED));
   const view = FIXTURE.priced;
   const latest = view.periods.annual[0];
-  await expect(page.getByText("Market evidence: AVAILABLE")).toBeVisible();
+  await expect(page.locator('[data-market-state="AVAILABLE"]')).toBeVisible();
   const evidence = page.getByTestId("market-evidence");
   await expect(evidence).toContainText(`${view.market.price} ${view.market.currency}`);
   await expect(evidence).toContainText(view.market.observed_at);

@@ -268,7 +268,7 @@ export const STATEMENT_LABELS: Record<string, string> = {
 export const STATEMENT_ORDER = ["INCOME_STATEMENT", "BALANCE_SHEET", "CASH_FLOW", "OTHER"] as const;
 
 const REASON_TEXT: Record<string, string> = {
-  INPUT_MISSING: "Not reported in the admitted filings",
+  INPUT_MISSING: "Not reported in the filings on record",
   CONFLICTING_FACTS: "Admitted facts disagree",
   UNIT_INVALID: "Unit not accepted", CURRENCY_UNKNOWN: "Currency not stated", CURRENCY_MISMATCH: "Inputs use different currencies",
   STATEMENT_TYPE_MISMATCH: "Reported under an unexpected statement", VALUE_NOT_FINITE: "Value not finite",
@@ -295,7 +295,7 @@ export function reasonText(code: string | null | undefined): string {
 /** A short explanation of a view-level reason code. */
 export function viewReasonText(code: string | null | undefined): string {
   if (!code) return "Unavailable";
-  if (code === "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF") return "No company filings are admitted for this instrument at this as-of date.";
+  if (code === "NO_ADMITTED_FILINGS_VISIBLE_AT_AS_OF") return "No company filings are on record for this date.";
   if (code.startsWith("COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS")) return "Company fundamentals apply to equities only; this instrument has a different asset class.";
   if (code === "FILING_VOLUME_EXCEEDS_READ_BOUND" || code === "FACT_VOLUME_EXCEEDS_READ_BOUND") return "The filing history exceeds the bounded read; nothing partial is shown.";
   return reasonText(code);
@@ -334,5 +334,5 @@ export function classificationText(value: string): { label: string; tone: "ok" |
   if (value === "REAL_SOURCE_DECLARED") return { label: "Filings declare a public SEC source", tone: "ok" };
   if (value === "MIXED_SOURCES") return { label: "Mixed declared sources", tone: "warning" };
   if (value === "FIXTURE_OR_UNVERIFIED") return { label: "Fixture or unverified source: not real-company evidence", tone: "warning" };
-  return { label: "No admitted filings", tone: "blocked" };
+  return { label: "No filings on record", tone: "blocked" };
 }

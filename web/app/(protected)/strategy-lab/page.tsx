@@ -620,7 +620,7 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
             </div>
           </div>
           <div className="filter-actions">
-            <button type="submit" className="filter-apply-btn">Apply Filters</button>
+            <button type="submit" className="filter-apply-btn">Apply</button>
             <Link href={href({terminal_context: params.terminal_context}, {})} className="filter-reset-btn">Reset</Link>
           </div>
         </form>
@@ -810,7 +810,7 @@ export default async function StrategyLabExplorerPage({ searchParams }: { search
               </div>
             </div>
             <div className="filter-actions">
-              <button type="submit" className="filter-apply-btn">Apply Filters</button>
+              <button type="submit" className="filter-apply-btn">Apply</button>
               <Link href={href({ study: studyId, family, instrument, terminal_context: params.terminal_context }, {})} className="filter-reset-btn">Reset</Link>
             </div>
           </form>

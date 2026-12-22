@@ -1,10 +1,12 @@
-import { EvidenceReviewLinks } from "../../components/evidence-review-links";
+import type { Metadata } from "next";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
-import { OpportunityReviewBanner, OpportunityReviewView } from "../../components/opportunity-review-view";
+import { OpportunityReviewView } from "../../components/opportunity-review-view";
+import { StateNotice } from "../../components/ui/panel";
 import { authorityUrl, getWorkspaceContext, stateText } from "../../lib/data-access";
-import { OPPORTUNITY_REVIEW_LIMIT, parseOpportunityReview } from "../../lib/opportunity-review";
+import { OPPORTUNITY_REVIEW_BANNER, OPPORTUNITY_REVIEW_LIMIT, parseOpportunityReview } from "../../lib/opportunity-review";
 import { readEvidence } from "../../operator-contracts";
 
+export const metadata: Metadata = { title: "Review queue" };
 export const dynamic = "force-dynamic";
 
 export default async function OpportunityReviewPage() {
@@ -17,21 +19,16 @@ export default async function OpportunityReviewPage() {
   const page = result.state === "AVAILABLE" ? parseOpportunityReview(result.value) : null;
   const unavailable = result.state !== "AVAILABLE"
     ? stateText(result)
-    : page === null ? "UNAVAILABLE: the response did not match the expected review-queue contract and is not shown." : null;
+    : page === null ? "The response did not match the expected format, so it is not shown." : null;
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Opportunity Review Queue"
-        subtitle="What evidence each instrument or candidate still lacks, and which owner review point closes it. Read only."
-        status={page?.state ?? "UNAVAILABLE"}
-        asOf={page?.as_of ?? ctx.evidenceTime}
-      />
-      <EvidenceReviewLinks current="review-queue" />
-      <OpportunityReviewBanner />
+      <WorkspaceToolbar title="Review queue" asOf={page?.as_of ?? ctx.evidenceTime}
+        subtitle="What each candidate still lacks before anyone could rely on it, and which owner decision closes the gap." />
+      <p className="ui m-0 mb-4 text-sm text-fg-muted" role="note" data-opportunity-banner>{OPPORTUNITY_REVIEW_BANNER}</p>
       {page ? <OpportunityReviewView page={page} /> : (
-        <section className="panel" aria-label="Review queue items" data-opportunity-state="UNAVAILABLE">
-          <p className="empty-state">{unavailable}</p>
+        <section aria-label="Review queue items" data-opportunity-state="UNAVAILABLE">
+          <StateNotice tone="warning" title="The review queue could not be read">{unavailable}</StateNotice>
         </section>
       )}
     </div>
