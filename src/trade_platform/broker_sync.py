@@ -22,6 +22,7 @@ from .paper_execution import PaperOrder, ReconciliationResult
 from .paper_oms import PaperOmsError, SQLitePaperOms
 from .portfolio_risk import PortfolioRiskDecision
 from .pretrade_assessment import PreTradeAssessment
+from .risk import KillSwitchRegistry, SQLiteKillSwitchRegistry, blocking_kill_switch_scopes
 
 if TYPE_CHECKING:
     from .policy_registry import SQLitePolicyRegistry
@@ -189,6 +190,7 @@ class PaperBrokerSyncService:
         pre_trade_store: SQLitePreTradeDecisionStore | None = None,
         assessment_store: "SQLitePreTradeAssessmentStore | None" = None,
         policy_registry: "SQLitePolicyRegistry | None" = None,
+        kill_switches: KillSwitchRegistry | SQLiteKillSwitchRegistry | Any | None = None,
     ) -> None:
         if adapter.capabilities.network_connected:
             raise BrokerSyncError("network_connected_adapter_not_permitted")
@@ -200,12 +202,49 @@ class PaperBrokerSyncService:
             pre_trade_store,
         )
         self._assessment_store, self._policy_registry = assessment_store, policy_registry
+        self._kill_switches = kill_switches
+
+    def _approve_unless_killed(
+        self, intent: OrderIntent, strategy_version: str | None
+    ) -> PaperOrder:
+        """Read the kill switches again at submission: the assessment may be older than a switch."""
+        broker_name = self._adapter.configuration.broker_name
+        reason: str | None = None
+        atomic = getattr(self._oms, "approve_unless_killed", None)
+        if atomic is not None:
+            # PostgreSQL reads the switches and approves in one transaction.
+            try:
+                return atomic(
+                    intent.intent_id, broker_name=broker_name, strategy_version=strategy_version
+                )
+            except PaperOmsError:
+                reason = "kill_switch_state_uncertain"
+        elif self._kill_switches is None:
+            reason = "kill_switch_state_uncertain"
+        else:
+            try:
+                if blocking_kill_switch_scopes(
+                    self._kill_switches.active_scopes(),
+                    instrument_id=intent.instrument_id,
+                    strategies=None if strategy_version is None else (strategy_version,),
+                    account_id=intent.account_id,
+                    broker_name=broker_name,
+                ):
+                    reason = "kill_switch_active"
+            except Exception:  # noqa: BLE001 - whatever failed, the switch state is unknown
+                reason = "kill_switch_state_uncertain"
+        if reason is not None:
+            return self._oms.transition(
+                intent.intent_id, OrderStatus.RISK_REJECTED, actor="risk", reason=reason
+            )
+        return self._oms.transition(intent.intent_id, OrderStatus.APPROVED, actor="risk")
 
     def _submit_checked_assessment(
         self,
         intent: OrderIntent,
         risk_decision: RiskDecision,
         portfolio_decision: PortfolioRiskDecision,
+        strategy_version: str | None,
     ) -> PaperOrder:
         decision = evaluate_pre_trade(intent, risk_decision, portfolio_decision)
         if self._pre_trade_store is not None:
@@ -221,9 +260,9 @@ class PaperBrokerSyncService:
             return self._oms.transition(
                 pending.intent.intent_id, OrderStatus.RISK_REJECTED, actor="pre_trade"
             )
-        approved = self._oms.transition(
-            pending.intent.intent_id, OrderStatus.APPROVED, actor="risk"
-        )
+        approved = self._approve_unless_killed(intent, strategy_version)
+        if approved.status is not OrderStatus.APPROVED:
+            return approved
         try:
             acknowledged = self._adapter.submit(approved)
         except Exception as error:
@@ -244,9 +283,16 @@ class PaperBrokerSyncService:
         return self._oms.get(intent.intent_id)
 
     def submit_after_assessment(
-        self, intent: OrderIntent, assessment: PreTradeAssessment
+        self,
+        intent: OrderIntent,
+        assessment: PreTradeAssessment,
+        *,
+        strategy_version: str | None = None,
     ) -> PaperOrder:
-        """Paper-only handoff from the checked pre-trade coordinator to the existing combined gate."""
+        """Paper-only handoff from the checked pre-trade coordinator to the existing combined gate.
+
+        Without ``strategy_version`` any active strategy kill switch rejects the order.
+        """
         if self._assessment_store is None or self._policy_registry is None:
             raise BrokerSyncError("durable_assessment_and_policy_evidence_required")
         if not self._assessment_store.keyed_integrity_enabled:
@@ -296,7 +342,9 @@ class PaperBrokerSyncService:
                 None,
                 None,
             )
-        return self._submit_checked_assessment(intent, assessment.risk_decision, portfolio_decision)
+        return self._submit_checked_assessment(
+            intent, assessment.risk_decision, portfolio_decision, strategy_version
+        )
 
     def sync_events(self) -> tuple[StoredBrokerEvent, ...]:
         broker_name = self._adapter.configuration.broker_name

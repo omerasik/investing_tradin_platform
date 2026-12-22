@@ -136,6 +136,11 @@ def _assessment_payload(assessment: PreTradeAssessment) -> dict[str, object]:
                 }
                 for result in portfolio.stress_results
             ],
+            **(
+                {}
+                if portfolio.tail_probability is None
+                else {"tail_probability": str(portfolio.tail_probability)}
+            ),
         },
         "evidence_block_reason": assessment.evidence_block_reason,
         "assessed_at": assessment.assessed_at.isoformat(),
@@ -149,7 +154,15 @@ def _assessment_payload(assessment: PreTradeAssessment) -> dict[str, object]:
         "per_trade_risk": None
         if assessment.per_trade_risk is None
         else assessment.per_trade_risk.to_payload(),
+        **assessment.freshness_limits(),
     }
+
+
+def _recorded_seconds(payload: dict[str, object], name: str) -> int | None:
+    value = payload.get(name)
+    if value is not None and type(value) is not int:
+        raise TypeError(f"invalid_{name}")
+    return value
 
 
 def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
@@ -188,6 +201,9 @@ def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
                 if portfolio_payload.get("drawdown_loss") is None
                 else Decimal(str(portfolio_payload["drawdown_loss"])),
                 stress_results,
+                None
+                if portfolio_payload.get("tail_probability") is None
+                else Decimal(str(portfolio_payload["tail_probability"])),
             )
         assessed_at = datetime.fromisoformat(str(payload["assessed_at"]))
         risk = RiskDecision(
@@ -207,8 +223,6 @@ def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
             if payload.get("evidence_block_reason") is None
             else str(payload["evidence_block_reason"]),
             assessed_at,
-            str(payload["risk_policy_version"]),
-            str(payload["portfolio_policy_version"]),
             str(payload["risk_policy_digest"]),
             str(payload["portfolio_policy_digest"]),
             None
@@ -217,6 +231,10 @@ def _assessment_from_payload(payload: dict[str, object]) -> PreTradeAssessment:
             None
             if not isinstance(per_trade_payload, dict)
             else PerTradeRiskEvidence.from_payload(per_trade_payload),
+            risk_policy_version=str(payload["risk_policy_version"]),
+            portfolio_policy_version=str(payload["portfolio_policy_version"]),
+            maximum_broker_snapshot_age_seconds=_recorded_seconds(payload, "maximum_broker_snapshot_age_seconds"),
+            maximum_input_evidence_age_seconds=_recorded_seconds(payload, "maximum_input_evidence_age_seconds"),
         )
     except (KeyError, TypeError, ValueError, ArithmeticError) as error:
         raise ValueError("invalid_postgres_pretrade_assessment_payload") from error

@@ -11,12 +11,42 @@ from uuid import UUID
 from .persistence import PostgresDatabase
 from .quant_validation import (
     ArtifactIdentity,
+    BootstrapEvidence,
+    CapacityEvidence,
+    LatencySensitivityEvidence,
+    MonteCarloEvidence,
+    MultipleTestingEvidence,
+    ParameterStabilityEvidence,
     QuantValidationError,
+    SlippageSensitivityEvidence,
     StrategyValidationPackage,
+    StressEvidence,
     _wire,
     verify_validation_package,
 )
 from .strategy_promotion import PromotionDecision, PromotionStatus, StrategyActivation
+
+# The names the ``artifact_type`` CHECK constraint accepts. Evidence with an ``evidence_type`` states its own.
+_ARTIFACT_TYPES: dict[type, str] = {
+    CapacityEvidence: "capacity",
+    SlippageSensitivityEvidence: "slippage",
+    LatencySensitivityEvidence: "latency",
+    BootstrapEvidence: "bootstrap",
+    MonteCarloEvidence: "monte_carlo",
+    StressEvidence: "stress",
+    ParameterStabilityEvidence: "parameter_stability",
+    MultipleTestingEvidence: "multiple_testing",
+}
+
+
+def _artifact_type(artifact: object) -> str:
+    declared = getattr(artifact, "evidence_type", None)
+    if declared is not None:
+        return str(declared)
+    try:
+        return _ARTIFACT_TYPES[type(artifact)]
+    except KeyError as error:
+        raise QuantValidationError("unsupported_validation_artifact") from error
 
 
 class PostgresQuantValidationStore:
@@ -56,9 +86,7 @@ class PostgresQuantValidationStore:
         strategy_id, dataset_id = self._identity(
             artifact.strategy_version, artifact.dataset_version
         )
-        evidence_type = str(
-            payload.get("evidence_type", type(artifact).__name__.removesuffix("Evidence").lower())
-        )
+        evidence_type = _artifact_type(artifact)
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
                 cursor.execute(

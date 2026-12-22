@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import random
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -20,6 +20,7 @@ from trade_platform.account_policy_v1 import (
     AccountPolicyV1,
 )
 from trade_platform.paper_account_v1 import PaperAccountError, build_paper_account_ledger_v1
+from trade_platform.paper_risk_evidence_v1 import KillSwitchHistoryV1, ProvenBarMarkV1
 from trade_platform.strategy_lab_policies_v1 import (
     CostPolicyV1,
     FeeScheduleV1,
@@ -59,15 +60,170 @@ def fill(sig: str, minute: int, frm: int, to: int, price: str = "100", *, status
 def signals(*fills: dict[str, Any], age_s: int = 1) -> dict[str, Any]:
     out = {}
     for f in fills:
-        out[f["signal_id"]] = {"evidence": {"complete_market_knowledge_micros": f["decided_at_micros"] - age_s * 1_000_000}}
+        out[f["signal_id"]] = {"candidate": {"family": "FIXTURE_FAMILY"}, "evidence": {"complete_market_knowledge_micros": f["decided_at_micros"] - age_s * 1_000_000}}
         f["signal_content_hash"] = identity_hash_v1(out[f["signal_id"]])  # the fill binds its signal
     return out
 
 
+MINUTE = 60_000_000
+NO_SWITCH = KillSwitchHistoryV1(True)
+
+
+def bars(fills: list[dict[str, Any]], *, prices: dict[int, str] | None = None, skip: tuple[int, ...] = (),
+         through: int = 5) -> list[ProvenBarMarkV1]:
+    """A proven close for every minute from the first fill bar on, at the last fill price (or ``prices``)."""
+    out = []
+    for symbol in sorted({f["symbol"] for f in fills}):
+        filled = sorted((f["fill_bar_open_micros"], str(f["fill_price"])) for f in fills
+                        if f["symbol"] == symbol and f["status"] == "FILLED")
+        if not filled:
+            continue
+        last = max(f["fill_bar_open_micros"] for f in fills)
+        for opened in range(filled[0][0], last + through * MINUTE, MINUTE):
+            minute = (opened - T0) // MINUTE
+            if minute in skip:
+                continue
+            price = (prices or {}).get(minute) or [p for at, p in filled if at <= opened][-1]
+            out.append(ProvenBarMarkV1(symbol, opened, Decimal(price), opened + MINUTE + 10_000, "ab" * 32))
+    return out
+
+
+def build(p: AccountPolicyV1, fills: list[dict[str, Any]], sig: dict[str, Any], cost: CostPolicyV1, *,
+          as_of: datetime, marks: list[ProvenBarMarkV1] | None = None,
+          kill_switches: KillSwitchHistoryV1 = NO_SWITCH) -> dict[str, Any]:
+    return build_paper_account_ledger_v1(p, fills, sig, cost, as_of=as_of, kill_switches=kill_switches,
+                                         marks=bars(fills) if marks is None else marks)
+
+
 def ledger(fills: list[dict[str, Any]], *, p: AccountPolicyV1 | None = None, cost: CostPolicyV1 | None = None,
-           age_s: int = 1) -> dict[str, Any]:
-    return build_paper_account_ledger_v1(p or policy(), fills, signals(*fills, age_s=age_s),
-                                         cost or gross_cost_policy_v1(), as_of=AS_OF)
+           age_s: int = 1, marks: list[ProvenBarMarkV1] | None = None,
+           kill_switches: KillSwitchHistoryV1 = NO_SWITCH, as_of: datetime = AS_OF) -> dict[str, Any]:
+    return build(p or policy(), fills, signals(*fills, age_s=age_s), cost or gross_cost_policy_v1(), as_of=as_of,
+                 marks=marks, kill_switches=kill_switches)
+
+
+class RiskBetweenOrdersTests(unittest.TestCase):
+    """Kill switches and loss limits between a decision, its fill and the next order (P0-4)."""
+
+    ENTRY = 0
+    SECOND = 10
+
+    def setUp(self) -> None:
+        self.entry = fill("a", self.ENTRY, 0, 1)
+        self.second = fill("b", self.SECOND, 0, 1, trial="t2")
+        self.close = fill("c", 20, 1, 0)
+
+    @staticmethod
+    def switch(*events: tuple[str, bool, int]) -> KillSwitchHistoryV1:
+        """(scope, active, micros after T0)"""
+        epoch = datetime(1970, 1, 1, tzinfo=UTC)
+        return KillSwitchHistoryV1.from_rows(
+            (f"e{n}", scope, active, epoch + timedelta(microseconds=T0 + at))
+            for n, (scope, active, at) in enumerate(events))
+
+    @staticmethod
+    def by_id(out: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        return {order["signal_id"]: order for order in out["orders"]}
+
+    def test_an_active_or_unreadable_switch_refuses_new_orders_and_records_why(self) -> None:
+        for history, reason in ((self.switch(("GLOBAL", True, -MINUTE)), "KILL_SWITCH_ACTIVE"),
+                                (KillSwitchHistoryV1(False), "KILL_SWITCH_STATE_UNREADABLE"),
+                                (KillSwitchHistoryV1.from_rows([("e", "NOT_A_SCOPE", True, AS_OF)]),
+                                 "KILL_SWITCH_STATE_UNREADABLE")):
+            with self.subTest(reason=reason):
+                out = ledger([self.entry], kill_switches=history)
+                order = self.by_id(out)["a"]
+                self.assertEqual(("REJECTED", [reason], "DECISION"),
+                                 (order["decision"], order["reasons"], order["refused_at"]))
+                self.assertEqual([], out["open_positions"])
+        order = self.by_id(ledger([self.entry], kill_switches=self.switch(("GLOBAL", True, -MINUTE))))["a"]
+        self.assertEqual((["GLOBAL"], ["e0"]), (order["kill_switch"]["scopes"], order["kill_switch"]["event_ids"]))
+
+    def test_scopes_apply_to_their_own_orders_and_unattributable_ones_to_all(self) -> None:
+        for scope, blocked in (("INSTRUMENT:BTCUSDT", True), ("INSTRUMENT:ETHUSDT", False), ("STRATEGY:s1", True),
+                               ("STRATEGY:t1", True), ("STRATEGY:t2", False), ("STRATEGY:FIXTURE_FAMILY", True),
+                               ("INSTRUMENT:TEST:SPY", True), ("BROKER:any", True),
+                               ("EXCHANGE:any", True)):
+            with self.subTest(scope=scope):
+                out = ledger([self.entry], kill_switches=self.switch((scope, True, -MINUTE)))
+                self.assertEqual("REJECTED" if blocked else "APPROVED_FILLED", self.by_id(out)["a"]["decision"])
+
+    def test_a_switch_between_decision_and_fill_stops_the_opening_even_if_released_again(self) -> None:
+        decided = self.entry["decided_at_micros"] - T0
+        known = self.entry["evidence"]["open_market_knowledge_micros"] - T0
+        middle = (decided + known) // 2
+        for events in ([("GLOBAL", True, middle)], [("GLOBAL", True, middle), ("GLOBAL", False, middle + 1)]):
+            with self.subTest(events=len(events)):
+                out = ledger([self.entry], kill_switches=self.switch(*events))
+                order = self.by_id(out)["a"]
+                self.assertEqual("OPENING_REJECTED_NOTHING_TO_CLOSE", order["decision"])
+                self.assertEqual((["KILL_SWITCH_ACTIVE"], "FILL"), (order["reasons"], order["refused_at"]))
+                self.assertEqual([], out["open_positions"])
+        out = ledger([self.entry], kill_switches=self.switch(("GLOBAL", True, known + 1)))
+        self.assertEqual("APPROVED_FILLED", self.by_id(out)["a"]["decision"])
+
+    def test_a_close_is_a_new_order_after_a_switch_but_not_when_decided_before_it(self) -> None:
+        decided = self.close["decided_at_micros"] - T0
+        after = ledger([self.entry, self.close], kill_switches=self.switch(("GLOBAL", True, decided - 1)))
+        self.assertEqual("REJECTED", self.by_id(after)["c"]["decision"])
+        self.assertEqual(1, len(after["open_positions"]))
+        before = ledger([self.entry, self.close], kill_switches=self.switch(("GLOBAL", True, decided + 1)))
+        self.assertEqual("APPROVED_FILLED", self.by_id(before)["c"]["decision"])
+
+    def test_a_breach_between_fills_is_recorded_at_its_bar_and_blocks_after_the_recovery(self) -> None:
+        both = [self.entry, self.second]
+        clean = ledger(both, p=policy(maximum_drawdown_limit="150"))
+        self.assertEqual("APPROVED_FILLED", self.by_id(clean)["b"]["decision"])
+        out = ledger(both, p=policy(maximum_drawdown_limit="150"), marks=bars(both, prices={5: "80"}))
+        self.assertEqual(("REJECTED", ["DRAWDOWN_LIMIT_REACHED"]),
+                         (self.by_id(out)["b"]["decision"], self.by_id(out)["b"]["reasons"]))
+        breach = out["risk_state"]["drawdown_breach"]
+        known = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=T0 + 6 * MINUTE + 10_000)
+        self.assertEqual((known.isoformat(), "BAR_CLOSE"), (breach["at"], breach["basis"]))
+        daily = ledger(both, p=policy(daily_loss_limit="150", maximum_drawdown_limit="10000"),
+                       marks=bars(both, prices={5: "80"}))
+        self.assertEqual(["DAILY_LOSS_LIMIT_REACHED"], self.by_id(daily)["b"]["reasons"])
+
+    def test_a_bar_counts_only_once_known(self) -> None:
+        both = [self.entry, self.second]
+        late = [ProvenBarMarkV1(m.symbol, m.bar_open_micros, m.close_price,
+                                self.second["evidence"]["open_market_knowledge_micros"] + 1, m.evidence_hash)
+                if m.close_price == 80 else m
+                for m in bars(both, prices={10: "80"})]
+        out = ledger(both, p=policy(maximum_drawdown_limit="150", max_market_age_seconds=120), marks=late)
+        self.assertEqual("APPROVED_FILLED", self.by_id(out)["b"]["decision"], self.by_id(out)["b"])
+        self.assertEqual("BAR_CLOSE", out["risk_state"]["drawdown_breach"]["basis"])
+
+    def test_missing_stale_and_disagreeing_marks_refuse_new_risk_but_not_a_close(self) -> None:
+        three = [self.entry, self.second, self.close]
+        gap = ledger(three, marks=bars(three, skip=(5,)))
+        self.assertEqual(["OPEN_POSITION_MARK_MISSING_DRAWDOWN_UNPROVEN", "OPEN_POSITION_MARK_STALE_DRAWDOWN_UNPROVEN"],
+                         self.by_id(gap)["b"]["reasons"])
+        self.assertEqual("APPROVED_FILLED", self.by_id(gap)["c"]["decision"])
+        self.assertIn("00:05:00", gap["risk_state"]["missing_mark"]["bar_open_at"])
+        stale = ledger(three, marks=[])
+        self.assertEqual(["OPEN_POSITION_MARK_STALE_DRAWDOWN_UNPROVEN"], self.by_id(stale)["b"]["reasons"])
+        other = bars(three, prices={5: "101"})
+        conflicting = ledger(three, marks=[*bars(three), *other])
+        self.assertIn("OPEN_POSITION_MARK_MISSING_DRAWDOWN_UNPROVEN", self.by_id(conflicting)["b"]["reasons"])
+
+    def test_an_absent_limit_is_refused(self) -> None:
+        for name in ("maximum_drawdown_limit", "daily_loss_limit"):
+            incomplete = AccountPolicyV1(PAPER, {k: v for k, v in VALUES.items() if k != name}, "o", "2026-10-09")
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, f"MISSING_OWNER_{name.upper()}"):
+                ledger([self.entry], p=incomplete)
+
+    def test_a_replay_is_deterministic_and_later_evidence_never_changes_it(self) -> None:
+        both = [self.entry, self.second]
+        marks, history = bars(both), self.switch(("STRATEGY:t2", True, 0), ("STRATEGY:t2", False, MINUTE))
+        as_of = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=T0 + 12 * MINUTE)
+        first = ledger(both, marks=marks, kill_switches=history, as_of=as_of)
+        shuffled = KillSwitchHistoryV1(True, tuple(reversed(history.events)))
+        self.assertEqual(first, ledger(both[::-1], marks=marks[::-1], kill_switches=shuffled, as_of=as_of))
+        later = self.switch(("STRATEGY:t2", True, 0), ("STRATEGY:t2", False, MINUTE), ("GLOBAL", True, 60 * MINUTE))
+        self.assertEqual(first, ledger(both, marks=[*marks, *bars(both, through=90)], kill_switches=later,
+                                       as_of=as_of))
+        self.assertNotEqual(first["content_hash"], ledger(both, marks=marks, as_of=as_of)["content_hash"])
 
 
 class NotApplicableTests(unittest.TestCase):
@@ -147,7 +303,7 @@ class PendingSameKeyTests(unittest.TestCase):
         sig = signals(first)
         second["signal_content_hash"] = first["signal_content_hash"]
         with self.assertRaisesRegex(PaperAccountError, "more_than_one_fill"):
-            build_paper_account_ledger_v1(policy(), [first, second], sig, gross_cost_policy_v1(), as_of=AS_OF)
+            build(policy(), [first, second], sig, gross_cost_policy_v1(), as_of=AS_OF)
 
 
 class LedgerTests(unittest.TestCase):
@@ -173,13 +329,14 @@ class LedgerTests(unittest.TestCase):
 
     def test_drawdown_blocks_new_risk_but_never_a_close(self) -> None:
         out = ledger([fill("a", 0, 0, 1, "100"), fill("b", 10, 1, -1, "80"), fill("c", 20, -1, 1, "90")])
-        # Long 10 @100 -> flip at 80 (-200 realized, drawdown 200 >= 150 only after the fill) -> the
-        # opening of the second flip is checked against equity known at its decision.
-        decisions = [o["decision"] for o in out["orders"]]
-        self.assertEqual("APPROVED_FILLED", decisions[0])
-        self.assertIn(decisions[2], {"OPENING_REJECTED_CLOSE_FILLED"})
+        # Long 10 @100 -> flip approved at 100, filled at 80: the fill price itself is the breach (200 >= 150),
+        # so the long closes there and the short never opens; the breach still blocks the next opening.
+        self.assertEqual(["APPROVED_FILLED", "OPENING_REJECTED_CLOSE_FILLED", "REJECTED"],
+                         [o["decision"] for o in out["orders"]])
+        self.assertEqual((["DRAWDOWN_LIMIT_REACHED"], "FILL"),
+                         (out["orders"][1]["reasons"], out["orders"][1]["refused_at"]))
         self.assertIn("DRAWDOWN_LIMIT_REACHED", out["orders"][2]["reasons"])
-        self.assertEqual([], [p for p in out["open_positions"] if p["units"] == 1])
+        self.assertEqual([], out["open_positions"])
 
     def test_a_numeric_limit_without_evidence_fails_closed(self) -> None:
         out = ledger([fill("a", 0, 0, 1)], p=policy(maximum_spread_fraction="0.001"))
@@ -216,7 +373,7 @@ class LedgerTests(unittest.TestCase):
 
     def test_an_inactive_policy_is_refused(self) -> None:
         with self.assertRaisesRegex(PaperAccountError, "active_policy"):
-            build_paper_account_ledger_v1(AccountPolicyV1(PAPER, {}), [], {}, gross_cost_policy_v1(), as_of=AS_OF)
+            build(AccountPolicyV1(PAPER, {}), [], {}, gross_cost_policy_v1(), as_of=AS_OF)
 
     def test_no_decision_sees_a_fill_price_before_it_is_known(self) -> None:
         # A (trial t1) is long 10 @100 and decides flat; its fill at 50 is known only after the next bar
@@ -227,7 +384,11 @@ class LedgerTests(unittest.TestCase):
         b_open["decided_at_micros"] = a_close["decided_at_micros"] + 1_000_000
         out = ledger([a_open, a_close, b_open], p=policy(daily_loss_limit="100", maximum_drawdown_limit="10000"))
         by_signal = {o["signal_id"]: o for o in out["orders"]}
-        self.assertEqual("APPROVED_FILLED", by_signal["c"]["decision"], by_signal["c"])
+        # Its decision was approved (a refusal there would be REJECTED); A's loss is known at C's fill and stops it.
+        self.assertEqual("FILL", by_signal["c"]["refused_at"], by_signal["c"])
+        pending = ledger([a_open, a_close, b_open], p=policy(daily_loss_limit="100", maximum_drawdown_limit="10000"),
+                         as_of=datetime.fromtimestamp(b_open["decided_at_micros"] / 1e6, UTC))
+        self.assertEqual([], {o["signal_id"]: o for o in pending["orders"]}["c"]["reasons"])
         # After A's fill is known, a later opening is blocked by the daily loss.
         later = fill("d", 20, 0, -1, "55", trial="t3")
         out = ledger([a_open, a_close, b_open, later], p=policy(daily_loss_limit="100", maximum_drawdown_limit="10000"))
@@ -235,7 +396,7 @@ class LedgerTests(unittest.TestCase):
 
     def test_an_execution_after_as_of_stays_pending(self) -> None:
         opening = fill("a", 0, 0, 1)
-        out = build_paper_account_ledger_v1(policy(), [opening], signals(opening), gross_cost_policy_v1(),
+        out = build(policy(), [opening], signals(opening), gross_cost_policy_v1(),
                                             as_of=datetime.fromtimestamp((opening["decided_at_micros"] + 1) / 1e6, UTC))
         self.assertEqual(["PENDING_EXECUTION"], [o["decision"] for o in out["orders"]])
 
@@ -244,7 +405,7 @@ class LedgerTests(unittest.TestCase):
         sig = signals(opening)
         sig["a"]["evidence"]["complete_market_knowledge_micros"] += 1
         with self.assertRaisesRegex(PaperAccountError, "does_not_match_its_fill"):
-            build_paper_account_ledger_v1(policy(), [opening], sig, gross_cost_policy_v1(), as_of=AS_OF)
+            build(policy(), [opening], sig, gross_cost_policy_v1(), as_of=AS_OF)
 
     def test_prop_accounts_are_refused_until_their_rules_are_enforced(self) -> None:
         prop = AccountContextV1("fixture-prop", AccountKindV1.PROP_PAPER, "Prop", "USDT")
@@ -255,8 +416,26 @@ class LedgerTests(unittest.TestCase):
             "prop_daily_loss_limit": "100", "prop_max_trailing_drawdown": "200", "prop_profit_target": "300",
             "prop_min_trading_days": 5}
         with self.assertRaisesRegex(PaperAccountError, "prop_account_rules"):
-            build_paper_account_ledger_v1(AccountPolicyV1(prop, values, "o", "2026-10-09"), [], {},
+            build(AccountPolicyV1(prop, values, "o", "2026-10-09"), [], {},
                                           gross_cost_policy_v1(), as_of=AS_OF)
+
+    def test_one_trial_on_two_symbols_holds_two_separately_priced_positions(self) -> None:
+        out = ledger([fill("a", 0, 0, 1), fill("b", 10, 0, 1, "10", symbol="ETHUSDT")],
+                     p=policy(allowed_symbols=["BTCUSDT", "ETHUSDT"]))
+        self.assertEqual([("BTCUSDT", "10"), ("ETHUSDT", "100")],
+                         [(item["symbol"], item["quantity"]) for item in out["open_positions"]])
+        self.assertEqual({"GROSS": "10000"}, out["equity_by_scenario"])
+        self.assertIsNone(out["risk_state"]["drawdown_breach"])
+
+    def test_a_held_mark_is_stale_only_once_its_next_close_is_overdue(self) -> None:
+        fills = [fill("a", 0, 0, 1), fill("b", 10, 0, 1, trial="t2", symbol="ETHUSDT")]
+        minute = 60_000_000
+        for lag in (10_000, 400_000):  # the ETH fill is known 0.3 s after the BTC close was due
+            marks = [ProvenBarMarkV1("BTCUSDT", T0 + i * minute, Decimal("100"),
+                                     T0 + (i + 1) * minute + (lag if i == 10 else 10_000), f"h{i}")
+                     for i in range(1, 12)]
+            out = ledger(fills, p=policy(allowed_symbols=["BTCUSDT", "ETHUSDT"], max_market_age_seconds=15), marks=marks)
+            self.assertEqual([], {o["signal_id"]: o for o in out["orders"]}["b"]["reasons"], lag)
 
     def test_a_quantity_that_rounds_to_zero_opens_nothing(self) -> None:
         out = ledger([fill("a", 0, 0, 1, "1e30"), fill("b", 5, 1, 0, "1e30")])
@@ -274,7 +453,7 @@ class LedgerTests(unittest.TestCase):
         unobserved = fill("b", 0, 0, 1, status="FILL_BAR_NOT_OBSERVED")
         unobserved["evidence"] = None
         cutoff = datetime.fromtimestamp((unobserved["fill_bar_open_micros"] + 59_000_000) / 1e6, UTC)
-        out = build_paper_account_ledger_v1(policy(), [unobserved], signals(unobserved), gross_cost_policy_v1(),
+        out = build(policy(), [unobserved], signals(unobserved), gross_cost_policy_v1(),
                                             as_of=cutoff)
         self.assertEqual(["PENDING_EXECUTION"], [o["decision"] for o in out["orders"]])
         self.assertEqual(["NOT_FILLED"], [o["decision"] for o in ledger([unobserved])["orders"]])

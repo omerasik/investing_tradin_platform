@@ -23,6 +23,7 @@ class PortfolioConstructionV2PostgresTests(unittest.TestCase):
 
         from trade_platform.persistence import PersistenceError, PostgresDatabase
         from trade_platform.portfolio_construction_v2 import (
+            HASH_RULE,
             ConstructionStatus,
             PostgresPortfolioConstructionV2Store,
             construct_multi_strategy_portfolio,
@@ -241,6 +242,8 @@ class PortfolioConstructionV2PostgresTests(unittest.TestCase):
         self.assertEqual(store.publish_policy(result.policy), result.policy.policy_version_id)
         self.assertEqual(store.publish_run(result), result.run_id)
         self.assertEqual(store.publish_run(result), result.run_id)
+        self.assertEqual(store.verify_run(result.run_id), HASH_RULE)
+        self._assert_second_run_round_trips(database, store, result)
         with (
             self.assertRaises(PersistenceError),
             database.transaction() as connection,
@@ -285,6 +288,81 @@ class PortfolioConstructionV2PostgresTests(unittest.TestCase):
             self.assertEqual(signal_count, initial_signal_count)
             self.assertEqual(int(cursor.fetchone()[0]), initial_order_count)
         reopened.close()
+
+    def _assert_second_run_round_trips(self, database, store, first) -> None:
+        """Non-terminating weights and a 12-decimal equity: the columns must hash to the stored hashes."""
+        from trade_platform.portfolio_construction_v2 import (
+            HASH_RULE,
+            LEGACY_HASH_RULE,
+            PortfolioConstructionV2Error,
+            _canonical,
+            _digest,
+            construct_multi_strategy_portfolio,
+        )
+
+        def construct(portfolio_policy, sleeves, estimate):
+            return construct_multi_strategy_portfolio(
+                portfolio_policy, regime_run_id=first.regime_run_id, regime_content_hash=first.regime_content_hash,
+                covariance=estimate, sleeves=sleeves, data_health_status="HEALTHY",
+                data_health_assessment_ids=first.data_health_assessment_ids, constructed_at=NOW,
+            )
+
+        third = Decimal(1) / Decimal(3)
+        sleeves = tuple(
+            replace(item, normalized_signal=third, risk_budget=third * (index + 1), delta_adjusted_multiplier=third * 2)
+            for index, item in enumerate(first.sleeves)
+        )
+        exact_policy = replace(first.policy, policy_id=uuid4(), equity=Decimal("1234567.890123456789"))
+        store.publish_policy(exact_policy)
+        estimate = replace(first.covariance, observations=121)
+
+        # Evidence another run already holds must be refused, not skipped by ON CONFLICT.
+        with self.assertRaisesRegex(PortfolioConstructionV2Error, "portfolio_covariance_evidence_mismatch"):
+            store.publish_run(construct(exact_policy, sleeves, first.covariance))
+
+        second = construct(exact_policy, sleeves, estimate)
+        self.assertEqual(second.constraints[0], first.constraints[0])  # equal evidence, two runs
+        store.publish_run(second)
+        self.assertEqual(store.verify_run(second.run_id), HASH_RULE)
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM portfolio_constraint_evaluations WHERE run_id=%s", (second.run_id,))
+            self.assertEqual(len(second.constraints), cursor.fetchone()[0])
+            cursor.execute(
+                "SELECT w.target_weight,w.effective_notional,w.marginal_risk,w.component_risk "
+                "FROM portfolio_target_sleeve_weights w JOIN portfolio_sleeve_inputs s USING(sleeve_input_id) "
+                "WHERE w.candidate_id=%s ORDER BY s.sequence", (second.target.candidate_id,),
+            )
+            self.assertEqual(
+                [(item.target_weight, item.effective_notional, item.marginal_risk, item.component_risk) for item in second.target.sleeves],
+                cursor.fetchall(),
+            )
+
+            # A row stored under the old rule: same report without a hash rule, hashed over unrounded values.
+            legacy_report = {key: value for key, value in second.payload().items() if key != "hash_rule"}
+            legacy_id = uuid4()
+            cursor.execute(
+                "INSERT INTO portfolio_construction_runs (run_id,policy_version_id,regime_run_id,regime_content_hash,"
+                "constructed_at,status,equity,limitations,report,content_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,'[]'::jsonb,%s::jsonb,%s)",
+                (legacy_id, exact_policy.policy_version_id, second.regime_run_id, second.regime_content_hash, NOW,
+                 second.status.value, exact_policy.equity, _canonical(legacy_report), _digest(legacy_report)),
+            )
+        self.assertEqual(store.verify_run(legacy_id), LEGACY_HASH_RULE)
+
+        for table, column, reason in (
+            ("portfolio_target_sleeve_weights", "target_weight", "portfolio_target_evidence_mismatch"),
+            ("portfolio_target_candidates", "gross_weight", "portfolio_target_evidence_mismatch"),
+            ("portfolio_constraint_evaluations", "observed", "portfolio_constraint_evidence_mismatch"),
+            ("portfolio_risk_gate_evidence", "stress_loss", "portfolio_risk_gate_evidence_mismatch"),
+            ("portfolio_construction_runs", "equity", "portfolio_run_equity_mismatch"),
+        ):
+            key, value = ("candidate_id", second.target.candidate_id) if "target" in table else ("run_id", second.run_id)
+            with self.subTest(table=table), self.assertRaisesRegex(LookupError, "roll the tampering back"), database.transaction() as connection, connection.cursor() as cursor:
+                cursor.execute(f"ALTER TABLE {table} DISABLE TRIGGER {table}_immutable")
+                cursor.execute(f"UPDATE {table} SET {column}={column}+0.000000000001 WHERE {key}=%s", (value,))
+                with self.assertRaisesRegex(PortfolioConstructionV2Error, reason):
+                    store._verify_stored_run(cursor, second.run_id)
+                raise LookupError("roll the tampering back")
+        self.assertEqual(store.verify_run(second.run_id), HASH_RULE)
 
 
 if __name__ == "__main__":

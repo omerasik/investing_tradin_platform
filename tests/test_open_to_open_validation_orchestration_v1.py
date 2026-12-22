@@ -1089,6 +1089,7 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
             trade_returns=baseline_run.trade_returns,
             seed=13,
             simulations=8,
+            ruin_threshold=Decimal("0.5"),
         )
         daily_based = evaluate_monte_carlo_trade_sequence(
             strategy_version=BASELINE.semantic_version,
@@ -1096,6 +1097,7 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
             trade_returns=self.result.baseline_trial.daily_returns,
             seed=13,
             simulations=8,
+            ruin_threshold=Decimal("0.5"),
         )
         self.assertEqual(
             self.result.monte_carlo.identity.content_hash, trade_based.identity.content_hash
@@ -1104,6 +1106,10 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
             self.result.monte_carlo.identity.content_hash, daily_based.identity.content_hash
         )
         self.assertLess(len(baseline_run.trade_returns), 120)
+
+    def test_thresholds_are_the_stated_ones_and_visible_in_the_evidence(self) -> None:
+        self.assertEqual(self.result.monte_carlo.ruin_threshold, Decimal("0.5"))
+        self.assertEqual(self.result.parameter_stability.minimum_stability, Decimal("0.6"))
 
     def test_independent_reconciliation_and_stress_composite(self) -> None:
         self.assertEqual(self.result.reconciliation.status, STATUS_RECONCILED)
@@ -1281,7 +1287,7 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
         trade = [
             metric
             for metric in self.result.scorecard.metrics
-            if metric.dimensions == (DIMENSION_TRADE_LEVEL,)
+            if DIMENSION_TRADE_LEVEL in metric.dimensions
         ]
         names = {metric.name for metric in trade}
         self.assertTrue(
@@ -1314,7 +1320,7 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
             {metric.name for metric in tail}, {"value_at_risk", "conditional_value_at_risk"}
         )
         for metric in tail:
-            self.assertEqual(metric.dimensions, (DIMENSION_TRADE_LEVEL,))
+            self.assertEqual(metric.dimensions, (DIMENSION_TRADE_LEVEL, "tail_probability:0.05"))
 
     def test_robustness_metrics_preserve_unavailable_as_unavailable(self) -> None:
         robustness = {

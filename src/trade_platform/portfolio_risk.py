@@ -3,6 +3,7 @@
 A limit is only evaluated on inputs that exist. A non-zero exposure with no shock in a scenario, no value for
 a limited group, no loading for a limited factor, or no beta/duration under such a limit is a blocking reason,
 never an implicit zero. "Not affected" must be stated: an explicit zero shock, loading, beta or duration.
+The VaR/CVaR tail probability is part of the policy and is repeated in the decision; it has no default.
 """
 
 from dataclasses import dataclass, field
@@ -38,8 +39,14 @@ class StressResult:
     contributions: dict[str, Decimal]
 
 
+class PortfolioRiskPolicyError(ValueError):
+    """A portfolio policy with an unusable limit, or a historical limit without its minimum history."""
+
+
 @dataclass(frozen=True, slots=True)
 class PortfolioRiskPolicy:
+    """Portfolio limits. ``None`` states that an optional limit is not set; an infinite limit is refused."""
+
     maximum_gross_notional: Decimal
     maximum_single_weight: Decimal
     maximum_scenario_loss: Decimal
@@ -54,6 +61,39 @@ class PortfolioRiskPolicy:
     minimum_historical_observations: int | None = None
     return_history_window_observations: int | None = None
     maximum_return_history_age_seconds: int | None = None
+    # Tail mass behind VaR/CVaR (0.05 = worst 5 % of periods). None = not stated: no VaR/CVaR is computed.
+    tail_probability: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        limits: dict[str, object] = {
+            name: getattr(self, name) for name in ("maximum_gross_notional", "maximum_single_weight", "maximum_scenario_loss")
+        }
+        for name in (
+            "maximum_net_notional", "maximum_var_loss", "maximum_cvar_loss", "maximum_beta_notional",
+            "maximum_duration_notional", "maximum_drawdown_loss",
+        ):
+            if getattr(self, name) is not None:
+                limits[name] = getattr(self, name)
+        limits.update({f"maximum_group_notionals:{key}": value for key, value in self.maximum_group_notionals.items()})
+        limits.update({f"maximum_factor_notionals:{key}": value for key, value in self.maximum_factor_notionals.items()})
+        for name, value in limits.items():
+            if value is None:
+                raise PortfolioRiskPolicyError(f"portfolio_policy_field_missing:{name}")
+            # An infinite or NaN limit is no limit, and a float limit is not exact.
+            if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+                raise PortfolioRiskPolicyError(f"portfolio_policy_field_invalid:{name}")
+        for name, minimum in (("minimum_historical_observations", 1), ("return_history_window_observations", 1), ("maximum_return_history_age_seconds", 0)):
+            count = getattr(self, name)
+            if count is not None and (not isinstance(count, int) or isinstance(count, bool) or count < minimum):
+                raise PortfolioRiskPolicyError(f"portfolio_policy_field_invalid:{name}")
+        tail = self.tail_probability
+        if tail is not None and (not isinstance(tail, Decimal) or not tail.is_finite() or not Decimal("0") < tail < Decimal("1")):
+            raise PortfolioRiskPolicyError("portfolio_policy_field_invalid:tail_probability")
+        # One observation would satisfy a historical limit: the policy must say how many are enough.
+        if self.minimum_historical_observations is None and any(
+            limit is not None for limit in (self.maximum_var_loss, self.maximum_cvar_loss, self.maximum_drawdown_loss)
+        ):
+            raise PortfolioRiskPolicyError("portfolio_policy_field_missing:minimum_historical_observations")
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,11 +107,13 @@ class PortfolioRiskDecision:
     cvar_loss: Decimal | None
     drawdown_loss: Decimal | None
     stress_results: tuple[StressResult, ...] = ()
+    # Tail probability behind var_loss/cvar_loss; None when neither was computed or the record predates the field.
+    tail_probability: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class HistoricalRiskResult:
-    confidence: Decimal
+    tail_probability: Decimal
     observations: int
     var_loss: Decimal
     cvar_loss: Decimal
@@ -175,26 +217,23 @@ def maximum_drawdown_loss(period_returns: list[Decimal]) -> Decimal:
     return drawdown
 
 
-def historical_var_cvar(period_returns: list[Decimal], *, confidence: Decimal = Decimal("0.05")) -> HistoricalRiskResult:
+def historical_var_cvar(period_returns: list[Decimal], *, tail_probability: Decimal) -> HistoricalRiskResult:
     """Historical one-period loss estimates; results are non-negative loss magnitudes."""
-    if not period_returns or not Decimal("0") < confidence < Decimal("1"):
+    if not period_returns or not Decimal("0") < tail_probability < Decimal("1"):
         raise ValueError("invalid_historical_risk_inputs")
     ordered = sorted(period_returns)
     # Exact Decimal arithmetic: ceil(n * float(alpha)) mis-rounds some pairs (e.g. n=100, alpha=0.07 -> 8, not 7).
-    tail_count = max(1, int((Decimal(len(ordered)) * confidence).to_integral_value(rounding=ROUND_CEILING)))
+    tail_count = max(1, int((Decimal(len(ordered)) * tail_probability).to_integral_value(rounding=ROUND_CEILING)))
     tail = ordered[:tail_count]
     var_loss = max(Decimal("0"), -tail[-1])
     cvar_loss = max(Decimal("0"), -sum(tail, Decimal("0")) / Decimal(len(tail)))
-    return HistoricalRiskResult(confidence, len(ordered), var_loss, cvar_loss)
+    return HistoricalRiskResult(tail_probability, len(ordered), var_loss, cvar_loss)
 
 
 def evaluate_portfolio(exposures: list[PortfolioExposure], equity: Decimal, scenarios: StressScenario | tuple[StressScenario, ...],
-                       policy: PortfolioRiskPolicy, *, historical_returns: list[Decimal] | None = None,
-                       confidence: Decimal = Decimal("0.05")) -> PortfolioRiskDecision:
+                       policy: PortfolioRiskPolicy, *, historical_returns: list[Decimal] | None = None) -> PortfolioRiskDecision:
     if equity <= 0:
         raise ValueError("portfolio_equity_must_be_positive")
-    if (policy.minimum_historical_observations is not None and policy.minimum_historical_observations < 1) or (policy.return_history_window_observations is not None and policy.return_history_window_observations < 1) or (policy.maximum_return_history_age_seconds is not None and policy.maximum_return_history_age_seconds < 0):
-        raise ValueError("invalid_minimum_historical_observations")
     selected_scenarios = (scenarios,) if isinstance(scenarios, StressScenario) else scenarios
     if not selected_scenarios or any(not scenario.name.strip() for scenario in selected_scenarios) or len({scenario.name for scenario in selected_scenarios}) != len(selected_scenarios):
         raise ValueError("invalid_stress_scenarios")
@@ -209,13 +248,11 @@ def evaluate_portfolio(exposures: list[PortfolioExposure], equity: Decimal, scen
         reasons.append("net_exposure_limit")
     for key, limit in policy.maximum_group_notionals.items():
         group, separator, name = key.partition(":")
-        if separator != ":" or not name or limit < 0:
+        if separator != ":" or not name:
             raise ValueError("invalid_group_exposure_limit")
         if abs(grouped_exposures(exposures, group).get(name, Decimal("0"))) > limit:
             reasons.append(f"group_exposure_limit:{key}")
     for factor, limit in policy.maximum_factor_notionals.items():
-        if limit < 0:
-            raise ValueError("invalid_factor_exposure_limit")
         if abs(factor_exposures(exposures).get(factor, Decimal("0"))) > limit:
             reasons.append(f"factor_exposure_limit:{factor}")
     missing_inputs = _missing_inputs(exposures, policy)
@@ -230,16 +267,20 @@ def evaluate_portfolio(exposures: list[PortfolioExposure], equity: Decimal, scen
         if result.loss < -policy.maximum_scenario_loss:
             reasons.append(f"scenario_loss_limit:{result.scenario}")
     insufficient_history = policy.minimum_historical_observations is not None and (historical_returns is None or len(historical_returns) < policy.minimum_historical_observations)
-    metrics = None if historical_returns is None or not historical_returns else historical_var_cvar(historical_returns, confidence=confidence)
+    metrics = None if not historical_returns or policy.tail_probability is None else historical_var_cvar(historical_returns, tail_probability=policy.tail_probability)
     if policy.maximum_var_loss is not None:
-        if metrics is None:
+        if policy.tail_probability is None:
+            reasons.append("missing_tail_probability")
+        elif metrics is None:
             reasons.append("missing_var_history")
         elif insufficient_history:
             reasons.append("insufficient_historical_return_observations")
         elif metrics.var_loss > policy.maximum_var_loss:
             reasons.append("var_limit")
     if policy.maximum_cvar_loss is not None:
-        if metrics is None:
+        if policy.tail_probability is None:
+            reasons.append("missing_tail_probability")
+        elif metrics is None:
             reasons.append("missing_cvar_history")
         elif insufficient_history:
             reasons.append("insufficient_historical_return_observations")
@@ -253,4 +294,4 @@ def evaluate_portfolio(exposures: list[PortfolioExposure], equity: Decimal, scen
             reasons.append("insufficient_historical_return_observations")
         elif drawdown_loss > policy.maximum_drawdown_loss:
             reasons.append("drawdown_limit")
-    return PortfolioRiskDecision(not reasons, tuple(dict.fromkeys(reasons)), gross, net, worst_stress_loss, None if metrics is None else metrics.var_loss, None if metrics is None else metrics.cvar_loss, drawdown_loss, stress_results)
+    return PortfolioRiskDecision(not reasons, tuple(dict.fromkeys(reasons)), gross, net, worst_stress_loss, None if metrics is None else metrics.var_loss, None if metrics is None else metrics.cvar_loss, drawdown_loss, stress_results, None if metrics is None else metrics.tail_probability)

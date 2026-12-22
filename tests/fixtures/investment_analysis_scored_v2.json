@@ -1,0 +1,231 @@
+{
+ "measured": {
+  "analysis_id": "97fa6597-e7a7-5e7b-b9bc-7e32951490ca",
+  "content_hash": "1970d99abac5b76ffe38c7a7e706ff8a780f982eff811946f44156786a4b26ce",
+  "payload": {
+   "as_of": "2025-05-01 00:00:00+00:00",
+   "data_health_assessment_ids": [
+    "82978913-11d5-5b24-b71b-99d33f9f5c7e"
+   ],
+   "data_health_status": "HEALTHY",
+   "drift": {
+    "breached_rules": [],
+    "evaluated_values": [
+     [
+      "fundamental:operating_income",
+      "200"
+     ],
+     [
+      "macro:POLICY_RATE",
+      "3"
+     ]
+    ],
+    "fundamental_fact_ids": [
+     "bd725647-6ec7-5069-ab82-5d7b7b0ceb21"
+    ],
+    "macro_observation_ids": [
+     "8b7623db-b18e-5335-bdd8-daa76205bb64"
+    ],
+    "missing_inputs": [],
+    "state": "MEASURED"
+   },
+   "drift_hash": "9e0ccfd257ffd1983ac9083e873d6ceba07e16aae43d1cea196d0c6f1a06cc7a",
+   "drift_id": "678a9e83-f2e7-511e-b3d8-123b4fc06437",
+   "limitations": [
+    "DETERMINISTIC_ATTRIBUTED_FIXTURE_ONLY",
+    "NOT_INVESTMENT_RECOMMENDATION",
+    "NO_EXECUTION_AUTHORITY"
+   ],
+   "quality": {
+    "formula_version": "transparent-company-quality-v2",
+    "metrics": [
+     {
+      "name": "operating_margin",
+      "source_fact_ids": [
+       "02ab958c-3c27-56ca-beb9-d2d1d6196697",
+       "049f6276-acb6-5151-b1dc-1e0539207265",
+       "0fe3c9e7-27c7-5c6d-b820-327147519985",
+       "144bd2d2-0a4e-58db-8bd3-076ac5a0b15e",
+       "2b43fdb9-37a4-5ef3-a2db-00c0b38e1684",
+       "611e729b-b18a-5311-a5b9-da61f8b08c6c",
+       "73fffa94-811e-5e92-8f6f-81bb2819b3b4",
+       "b86e6e88-4b58-569e-8cfe-847222d3c9ad",
+       "bd725647-6ec7-5069-ab82-5d7b7b0ceb21",
+       "f73a9578-856b-5dae-8ff7-8325ec1728ce"
+      ],
+      "state": "MEASURED",
+      "unit": "ratio",
+      "value": "0.2"
+     },
+     {
+      "name": "free_cash_flow_margin",
+      "source_fact_ids": [
+       "02ab958c-3c27-56ca-beb9-d2d1d6196697",
+       "049f6276-acb6-5151-b1dc-1e0539207265",
+       "0fe3c9e7-27c7-5c6d-b820-327147519985",
+       "144bd2d2-0a4e-58db-8bd3-076ac5a0b15e",
+       "2b43fdb9-37a4-5ef3-a2db-00c0b38e1684",
+       "611e729b-b18a-5311-a5b9-da61f8b08c6c",
+       "73fffa94-811e-5e92-8f6f-81bb2819b3b4",
+       "b86e6e88-4b58-569e-8cfe-847222d3c9ad",
+       "bd725647-6ec7-5069-ab82-5d7b7b0ceb21",
+       "f73a9578-856b-5dae-8ff7-8325ec1728ce"
+      ],
+      "state": "MEASURED",
+      "unit": "ratio",
+      "value": "0.13"
+     },
+     {
+      "name": "roic",
+      "source_fact_ids": [
+       "02ab958c-3c27-56ca-beb9-d2d1d6196697",
+       "049f6276-acb6-5151-b1dc-1e0539207265",
+       "0fe3c9e7-27c7-5c6d-b820-327147519985",
+       "144bd2d2-0a4e-58db-8bd3-076ac5a0b15e",
+       "2b43fdb9-37a4-5ef3-a2db-00c0b38e1684",
+       "611e729b-b18a-5311-a5b9-da61f8b08c6c",
+       "73fffa94-811e-5e92-8f6f-81bb2819b3b4",
+       "b86e6e88-4b58-569e-8cfe-847222d3c9ad",
+       "bd725647-6ec7-5069-ab82-5d7b7b0ceb21",
+       "f73a9578-856b-5dae-8ff7-8325ec1728ce"
+      ],
+      "state": "MEASURED",
+      "unit": "ratio",
+      "value": "0.2"
+     },
+     {
+      "name": "debt_to_revenue",
+      "source_fact_ids": [
+       "02ab958c-3c27-56ca-beb9-d2d1d6196697",
+       "049f6276-acb6-5151-b1dc-1e0539207265",
+       "0fe3c9e7-27c7-5c6d-b820-327147519985",
+       "144bd2d2-0a4e-58db-8bd3-076ac5a0b15e",
+       "2b43fdb9-37a4-5ef3-a2db-00c0b38e1684",
+       "611e729b-b18a-5311-a5b9-da61f8b08c6c",
+       "73fffa94-811e-5e92-8f6f-81bb2819b3b4",
+       "b86e6e88-4b58-569e-8cfe-847222d3c9ad",
+       "bd725647-6ec7-5069-ab82-5d7b7b0ceb21",
+       "f73a9578-856b-5dae-8ff7-8325ec1728ce"
+      ],
+      "state": "MEASURED",
+      "unit": "ratio",
+      "value": "0.3"
+     }
+    ],
+    "missing_metrics": [],
+    "score": "61.25",
+    "state": "MEASURED"
+   },
+   "quality_hash": "36b0a99cd86c785676cc96ded990d9e78d905138b214b0d20d960a172c0b3382",
+   "quality_id": "275162a2-a8c5-5679-a630-504f841f212f",
+   "reasons": [],
+   "status": "REVIEW_REQUIRED",
+   "thesis_content_hash": "73efc6451310149b0d9031b8a0f2d284823c1de997fe39e9dc87128bac5db5c5",
+   "thesis_id": "ca658aa6-0d9f-56ba-8f8a-8c2959cd8c3b",
+   "valuation": {
+    "assumption_manifest": {
+     "discount_rate": "0.1",
+     "forecast_years": "5",
+     "growth_rate": "0.04",
+     "terminal_growth_rate": "0.02"
+    },
+    "currency": "USD",
+    "intrinsic_value_per_share": "18.03213585957243357694146574",
+    "limitation": "MODEL_OUTPUT_NOT_PRICE_TARGET_OR_RECOMMENDATION",
+    "model_version": "finite-dcf-v2",
+    "source_fact_ids": [
+     "611e729b-b18a-5311-a5b9-da61f8b08c6c",
+     "b86e6e88-4b58-569e-8cfe-847222d3c9ad",
+     "f73a9578-856b-5dae-8ff7-8325ec1728ce"
+    ],
+    "state": "MEASURED"
+   },
+   "valuation_hash": "1210249c0eaa27d4905fa29cf68986ea9f0c273e3770354bd7f2d74c8ad2c33d",
+   "valuation_id": "bcf1ce26-f14f-52ec-b1c6-963b3028e763"
+  }
+ },
+ "unavailable": {
+  "analysis_id": "d0d96a46-ebf4-5206-be5c-ad803707a8d0",
+  "content_hash": "56e7d4b4ed688e914810b01706971ce86b0b637c3bdff18a137b24a51be6e790",
+  "payload": {
+   "as_of": "2025-05-01 00:00:00+00:00",
+   "data_health_assessment_ids": [
+    "82978913-11d5-5b24-b71b-99d33f9f5c7e"
+   ],
+   "data_health_status": "HEALTHY",
+   "drift": {
+    "breached_rules": [],
+    "evaluated_values": [
+     [
+      "fundamental:operating_income",
+      "200"
+     ],
+     [
+      "macro:POLICY_RATE",
+      "3"
+     ]
+    ],
+    "fundamental_fact_ids": [
+     "bd725647-6ec7-5069-ab82-5d7b7b0ceb21"
+    ],
+    "macro_observation_ids": [
+     "8b7623db-b18e-5335-bdd8-daa76205bb64"
+    ],
+    "missing_inputs": [],
+    "state": "MEASURED"
+   },
+   "drift_hash": "9e0ccfd257ffd1983ac9083e873d6ceba07e16aae43d1cea196d0c6f1a06cc7a",
+   "drift_id": "678a9e83-f2e7-511e-b3d8-123b4fc06437",
+   "limitations": [
+    "DETERMINISTIC_ATTRIBUTED_FIXTURE_ONLY",
+    "NOT_INVESTMENT_RECOMMENDATION",
+    "NO_EXECUTION_AUTHORITY"
+   ],
+   "quality": {
+    "formula_version": "transparent-company-quality-v2",
+    "metrics": [
+     {
+      "name": "revenue",
+      "source_fact_ids": [],
+      "state": "UNAVAILABLE",
+      "unit": "ratio",
+      "value": null
+     }
+    ],
+    "missing_metrics": [
+     "revenue"
+    ],
+    "score": null,
+    "state": "UNAVAILABLE"
+   },
+   "quality_hash": "5bbedb42ca5771c02528b3e286b187a14b027d85432ce50f62ae71501c5fae8a",
+   "quality_id": "925afad7-11b3-5ebf-b55a-80b7e8ff01aa",
+   "reasons": [
+    "company_quality_unavailable"
+   ],
+   "status": "BLOCKED",
+   "thesis_content_hash": "73efc6451310149b0d9031b8a0f2d284823c1de997fe39e9dc87128bac5db5c5",
+   "thesis_id": "ca658aa6-0d9f-56ba-8f8a-8c2959cd8c3b",
+   "valuation": {
+    "assumption_manifest": {
+     "discount_rate": "0.1",
+     "forecast_years": "5",
+     "growth_rate": "0.04",
+     "terminal_growth_rate": "0.02"
+    },
+    "currency": "USD",
+    "intrinsic_value_per_share": "18.03213585957243357694146574",
+    "limitation": "MODEL_OUTPUT_NOT_PRICE_TARGET_OR_RECOMMENDATION",
+    "model_version": "finite-dcf-v2",
+    "source_fact_ids": [
+     "611e729b-b18a-5311-a5b9-da61f8b08c6c",
+     "b86e6e88-4b58-569e-8cfe-847222d3c9ad",
+     "f73a9578-856b-5dae-8ff7-8325ec1728ce"
+    ],
+    "state": "MEASURED"
+   },
+   "valuation_hash": "1210249c0eaa27d4905fa29cf68986ea9f0c273e3770354bd7f2d74c8ad2c33d",
+   "valuation_id": "bcf1ce26-f14f-52ec-b1c6-963b3028e763"
+  }
+ }
+}

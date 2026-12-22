@@ -57,6 +57,18 @@ class ConsumedLiveBarsPostgresTests(unittest.TestCase):
         self.assertIsNone(repo.for_candidate(study_id=str(STUDY), trial_id=trial, symbol=SYMBOL, as_of=before))
         self.assertEqual([self.bar], repo.for_candidate(study_id=str(STUDY), trial_id=trial,
                                                        symbol=SYMBOL, as_of=datetime.now(UTC)))
+        # The paper account marks its positions with exactly these stored bars.
+        from trade_platform.paper_risk_evidence_v1 import (
+            marks_from_live_bars_v1,
+            read_paper_risk_evidence_v1,
+        )
+        held = [{'study_id': str(STUDY), 'trial_id': trial, 'symbol': SYMBOL, 'status': 'FILLED'}]
+        with self.database.transaction() as connection, connection.cursor() as cursor:
+            evidence = read_paper_risk_evidence_v1(cursor, held, recorded_by=datetime.now(UTC))
+            self.assertEqual((), read_paper_risk_evidence_v1(cursor, held, recorded_by=before).marks)
+        self.assertEqual(marks_from_live_bars_v1([self.bar]), evidence.marks)
+        self.assertEqual(1, len(evidence.marks))
+        self.assertTrue(evidence.kill_switches.readable)
         conflict = copy.deepcopy(progress.identity)
         conflict['consumed_live_bars'][0]['live_bar']['bar']['close_price'] = '12'
         with self.assertRaises(RunnerLivenessError):

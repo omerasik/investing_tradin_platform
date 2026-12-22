@@ -93,11 +93,11 @@ data_reality: >-
 active_task:
   id: P0-CORRECTNESS
   goal: >-
-    MASTER_ROADMAP.md section 3. P0-1 and P0-2a (fail-closed portfolio risk, event backtester
-    execution rules) are in the PR that introduced the new roadmap. Next: P0-2b, then P0-3 and P0-4.
+    MASTER_ROADMAP.md section 3. P0-1 to P0-5 are done once the P0 correctness PR merges (owner
+    approval of its exact head). Next: P1-7 chart indicators and P1-8 trade planner, which need no
+    owner decision.
   scope: >-
-    src/trade_platform/{portfolio_risk,event_backtest,cross_engine,quant_validation}.py and their
-    tests. P0-6 waits for owner decision D3.
+    New modules and components for P1-7 and P1-8 and their tests. P0-6 waits for owner decision D3.
   in_flight_elsewhere: "PR #392 (screener V1)."
 
 # Roadmap P3 input. Blocked on owner decision D4.

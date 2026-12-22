@@ -1,14 +1,28 @@
-"""Version-bound, review-only multi-strategy portfolio construction evidence."""
+"""Version-bound, review-only multi-strategy portfolio construction evidence.
+
+Number and hash rule (``HASH_RULE``): every value that has a NUMERIC column is rounded to the scale of that
+column *before* it is checked, hashed and persisted, so the columns of a stored run hash to its stored hashes
+(``PostgresPortfolioConstructionV2Store.verify_run``).
+
+* Target weights, effective weights and notionals round toward zero, and the limits are tested on the rounded
+  values. When rounding pushes an offsetting book over a limit, the book is scaled down, never rounded up.
+* ``cash_weight`` is exactly ``1 - net_weight``: the rounding residual stays in cash.
+* Reported statistics (volatility, risk contributions, stress loss) round half-even.
+* Policy values that have a column are never rounded: a policy they do not fit is refused.
+
+Runs stored before this rule hashed the unrounded values. They are immutable, so they are recognised, not
+rewritten: their report has no ``hash_rule`` and ``verify_run`` returns ``LEGACY_HASH_RULE`` for them.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
-from decimal import Decimal
+from datetime import UTC, datetime
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Context, Decimal
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .persistence import PostgresDatabase
@@ -34,6 +48,16 @@ class ConstraintState(StrEnum):
     REDUCED = "REDUCED"
     BLOCKED = "BLOCKED"
 
+
+HASH_RULE = "portfolio-hash-v2-quantized-to-column-scale"
+LEGACY_HASH_RULE = "portfolio-hash-v1-unquantized"
+
+# Migration 20260816_0019: weights and volatilities are NUMERIC(18,12), money and constraint values NUMERIC(30,12).
+_WEIGHT_PRECISION = 18
+_MONEY_PRECISION = 30
+_COLUMN_SCALE = 12
+_QUANTUM = Decimal(1).scaleb(-_COLUMN_SCALE)
+_WIDE = Context(prec=100, rounding=ROUND_HALF_EVEN)
 
 LIMITATIONS = (
     "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY",
@@ -67,8 +91,28 @@ def _aware(value: datetime, name: str) -> None:
 def _decimal(value: Decimal) -> str:
     if not value.is_finite():
         raise PortfolioConstructionV2Error("non_finite_portfolio_value")
-    normalized = value.normalize()
-    return "0" if normalized == 0 else format(normalized, "f")
+    if value == 0:
+        return "0"
+    # Textual, because Decimal.normalize() rounds to the ambient 28 digits and a NUMERIC(30,12) value has 30.
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _to_scale(value: Decimal, precision: int, name: str, *, rounding: str = ROUND_HALF_EVEN) -> Decimal:
+    """The exact value a NUMERIC(precision, 12) column holds for ``value``."""
+    if not value.is_finite():
+        raise PortfolioConstructionV2Error("non_finite_portfolio_value")
+    if value.adjusted() >= precision:
+        raise PortfolioConstructionV2Error(f"portfolio_value_exceeds_column_range:{name}")
+    rounded = value.quantize(_QUANTUM, rounding=rounding, context=_WIDE)
+    if abs(rounded) >= Decimal(1).scaleb(precision - _COLUMN_SCALE):
+        raise PortfolioConstructionV2Error(f"portfolio_value_exceeds_column_range:{name}")
+    return abs(rounded) if rounded == 0 else rounded
+
+
+def _require_scale(value: Decimal, precision: int, name: str) -> None:
+    if _to_scale(value, precision, name) != value:
+        raise PortfolioConstructionV2Error(f"portfolio_value_not_at_column_scale:{name}")
 
 
 def _canonical(value: object) -> str:
@@ -140,6 +184,14 @@ class PortfolioConstructionPolicyV2:
             or any(not key.strip() or limit < 0 for key, limit in self.factor_exposure_limits)
         ):
             raise PortfolioConstructionV2Error("invalid_portfolio_construction_policy")
+        for name, precision in (
+            ("equity", _MONEY_PRECISION),
+            ("target_volatility", _MONEY_PRECISION),
+            ("maximum_gross_leverage", _MONEY_PRECISION),
+            ("covariance_uncertainty", _WEIGHT_PRECISION),
+            ("correlation_stress", _WEIGHT_PRECISION),
+        ):
+            _require_scale(getattr(self, name), precision, name)
         payload = self.payload()
         content_hash = _digest(payload)
         object.__setattr__(self, "content_hash", content_hash)
@@ -199,9 +251,10 @@ class StrategySleeveInputV2:
     fx_weight: Decimal
     groups: tuple[tuple[str, str], ...]
     factor_loadings: tuple[tuple[str, Decimal], ...]
-    scorecard_status: ConstructionStatus = ConstructionStatus.REVIEW_REQUIRED
-    validation_integrity: str = "VERIFIED"
-    regime_status: ConstructionStatus = ConstructionStatus.REVIEW_REQUIRED
+    # Eligibility evidence has no default: a sleeve is never assumed verified or reviewable.
+    scorecard_status: ConstructionStatus
+    validation_integrity: str
+    regime_status: ConstructionStatus
     automatic_authority: bool = False
     sleeve_input_id: UUID = field(init=False)
     content_hash: str = field(init=False)
@@ -352,15 +405,13 @@ class ConstraintEvaluationV2:
     observed: Decimal | None
     limit: Decimal | None
     reasons: tuple[str, ...]
-    constraint_id: UUID = field(init=False)
-    content_hash: str = field(init=False)
 
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise PortfolioConstructionV2Error("invalid_constraint_name")
-        content_hash = _digest(self.payload())
-        object.__setattr__(self, "content_hash", content_hash)
-        object.__setattr__(self, "constraint_id", uuid5(NAMESPACE_URL, f"portfolio-constraint:{content_hash}"))
+        for name, value in (("observed", self.observed), ("limit", self.limit)):
+            if value is not None:
+                _require_scale(value, _MONEY_PRECISION, name)
 
     def payload(self) -> dict[str, object]:
         return {
@@ -381,6 +432,11 @@ class TargetSleeveWeightV2:
     marginal_risk: Decimal
     component_risk: Decimal
     adjustment_reasons: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        for name in ("target_weight", "marginal_risk", "component_risk"):
+            _require_scale(getattr(self, name), _WEIGHT_PRECISION, name)
+        _require_scale(self.effective_notional, _MONEY_PRECISION, "effective_notional")
 
     def payload(self) -> dict[str, object]:
         return {
@@ -403,12 +459,12 @@ class PortfolioRiskGateEvidenceV2:
     reasons: tuple[str, ...]
     report: dict[str, object]
     automatic_authority: bool = False
-    content_hash: str = field(init=False)
 
     def __post_init__(self) -> None:
         if self.automatic_authority:
             raise PortfolioConstructionV2Error("portfolio_risk_gate_cannot_grant_authority")
-        object.__setattr__(self, "content_hash", _digest(self.payload()))
+        for name in ("gross_notional", "net_notional", "stress_loss"):
+            _require_scale(getattr(self, name), _MONEY_PRECISION, name)
 
     def payload(self) -> dict[str, object]:
         return {
@@ -440,6 +496,10 @@ class PortfolioTargetCandidateV2:
         _aware(self.created_at, "portfolio_candidate_created_at")
         if self.automatic_authority or self.gross_weight < 0:
             raise PortfolioConstructionV2Error("invalid_portfolio_target_candidate")
+        for name in ("cash_weight", "gross_weight", "net_weight", "portfolio_volatility", "stressed_volatility"):
+            _require_scale(getattr(self, name), _WEIGHT_PRECISION, name)
+        if self.cash_weight + self.net_weight != 1:
+            raise PortfolioConstructionV2Error("portfolio_cash_residual_mismatch")
         content_hash = _digest(self.payload())
         object.__setattr__(self, "content_hash", content_hash)
         object.__setattr__(self, "candidate_id", uuid5(NAMESPACE_URL, f"portfolio-target:{content_hash}"))
@@ -452,7 +512,8 @@ class PortfolioTargetCandidateV2:
             "net_weight": _decimal(self.net_weight),
             "portfolio_volatility": _decimal(self.portfolio_volatility),
             "stressed_volatility": _decimal(self.stressed_volatility),
-            "created_at": self.created_at,
+            # In UTC: a TIMESTAMPTZ is read back in the time zone of the session.
+            "created_at": self.created_at.astimezone(UTC),
             "sleeves": tuple(item.payload() for item in self.sleeves),
             "automatic_authority": self.automatic_authority,
         }
@@ -488,6 +549,7 @@ class PortfolioConstructionRunV2:
 
     def payload(self) -> dict[str, object]:
         return {
+            "hash_rule": HASH_RULE,
             "policy_version_id": str(self.policy.policy_version_id),
             "regime_run_id": str(self.regime_run_id),
             "regime_content_hash": self.regime_content_hash,
@@ -496,7 +558,7 @@ class PortfolioConstructionRunV2:
             "sleeves": tuple(item.payload() for item in self.sleeves),
             "data_health_status": self.data_health_status,
             "data_health_assessment_ids": tuple(str(item) for item in self.data_health_assessment_ids),
-            "constructed_at": self.constructed_at,
+            "constructed_at": self.constructed_at.astimezone(UTC),
             "status": self.status.value,
             "reasons": self.reasons,
             "constraints": tuple(item.payload() for item in self.constraints),
@@ -544,67 +606,115 @@ def _portfolio_volatility(weights: tuple[Decimal, ...], matrix: tuple[tuple[Deci
     return max(variance, Decimal("0")).sqrt()
 
 
-def _effective_weights(
-    sleeves: tuple[StrategySleeveInputV2, ...], targets: dict[str, Decimal], scale: Decimal
-) -> dict[str, Decimal]:
-    return {
-        item.strategy_key: targets[item.strategy_key] * scale * item.delta_adjusted_multiplier
-        + item.pending_order_weight
-        + item.fx_weight
-        for item in sleeves
-    }
-
-
-def _aggregate_constraints_satisfied(
+def _aggregate_limits_satisfied(
     policy: PortfolioConstructionPolicyV2,
     sleeves: tuple[StrategySleeveInputV2, ...],
-    effective: dict[str, Decimal],
+    values: dict[str, Decimal],
+    unit: Decimal,
 ) -> bool:
-    gross = sum((abs(value) for value in effective.values()), Decimal("0"))
-    net = sum(effective.values(), Decimal("0"))
-    if gross > policy.maximum_gross_leverage or abs(net) > policy.maximum_net_leverage:
+    """Gross, net, group and factor limits, for weights (``unit`` 1) or notionals (``unit`` equity)."""
+    gross = sum((abs(value) for value in values.values()), Decimal("0"))
+    net = sum(values.values(), Decimal("0"))
+    if gross > policy.maximum_gross_leverage * unit or abs(net) > policy.maximum_net_leverage * unit:
         return False
     groups: dict[str, Decimal] = {}
     factors: dict[str, Decimal] = {}
     for item in sleeves:
-        value = effective[item.strategy_key]
+        value = values[item.strategy_key]
         for name, group_value in item.groups:
             key = f"{name}:{group_value}"
             groups[key] = groups.get(key, Decimal("0")) + value
         for name, loading in item.factor_loadings:
             factors[name] = factors.get(name, Decimal("0")) + value * loading
     return all(
-        abs(groups.get(key, Decimal("0"))) <= limit
+        abs(groups.get(key, Decimal("0"))) <= limit * unit
         for key, limit in policy.group_weight_limits
     ) and all(
-        abs(factors.get(key, Decimal("0"))) <= limit
+        abs(factors.get(key, Decimal("0"))) <= limit * unit
         for key, limit in policy.factor_exposure_limits
     )
 
 
-def _maximum_safe_scale(
+@dataclass(frozen=True, slots=True)
+class _Book:
+    """One candidate book at column scale. ``unrounded`` holds the effective weights of the rounded targets."""
+
+    targets: dict[str, Decimal]
+    unrounded: dict[str, Decimal]
+    effective: dict[str, Decimal]
+    notionals: dict[str, Decimal]
+
+
+def _book(
     policy: PortfolioConstructionPolicyV2,
     sleeves: tuple[StrategySleeveInputV2, ...],
     targets: dict[str, Decimal],
-) -> tuple[Decimal, bool]:
-    if not _aggregate_constraints_satisfied(policy, sleeves, _effective_weights(sleeves, targets, Decimal("0"))):
-        return Decimal("0"), False
-    if _aggregate_constraints_satisfied(policy, sleeves, _effective_weights(sleeves, targets, Decimal("1"))):
-        return Decimal("1"), True
-    low, high = Decimal("0"), Decimal("1")
+    scale: Decimal,
+) -> _Book:
+    rounded = {
+        key: _to_scale(value * scale, _WEIGHT_PRECISION, "target_weight", rounding=ROUND_DOWN)
+        for key, value in targets.items()
+    }
+    unrounded = {
+        item.strategy_key: rounded[item.strategy_key] * item.delta_adjusted_multiplier
+        + item.pending_order_weight
+        + item.fx_weight
+        for item in sleeves
+    }
+    effective = {
+        key: _to_scale(value, _WEIGHT_PRECISION, "effective_weight", rounding=ROUND_DOWN)
+        for key, value in unrounded.items()
+    }
+    notionals = {
+        key: _to_scale(value * policy.equity, _MONEY_PRECISION, "effective_notional", rounding=ROUND_DOWN)
+        for key, value in effective.items()
+    }
+    return _Book(rounded, unrounded, effective, notionals)
+
+
+def _book_satisfies_policy(
+    policy: PortfolioConstructionPolicyV2,
+    sleeves: tuple[StrategySleeveInputV2, ...],
+    book: _Book,
+    stressed_covariance: tuple[tuple[Decimal, ...], ...],
+) -> bool:
+    volatility = _portfolio_volatility(
+        tuple(book.targets[item.strategy_key] for item in sleeves), stressed_covariance
+    )
+    one = Decimal("1")
+    return _to_scale(volatility, _WEIGHT_PRECISION, "stressed_volatility") <= policy.target_volatility and all(
+        _aggregate_limits_satisfied(policy, sleeves, values, unit)
+        for values, unit in ((book.unrounded, one), (book.effective, one), (book.notionals, policy.equity))
+    )
+
+
+def _maximum_safe_book(
+    policy: PortfolioConstructionPolicyV2,
+    sleeves: tuple[StrategySleeveInputV2, ...],
+    targets: dict[str, Decimal],
+    stressed_covariance: tuple[tuple[Decimal, ...], ...],
+) -> tuple[_Book, bool, bool]:
+    """The largest tested book inside every limit, whether it was reduced, and whether one exists."""
+    empty = _book(policy, sleeves, targets, Decimal("0"))
+    if not _book_satisfies_policy(policy, sleeves, empty, stressed_covariance):
+        return empty, True, False
+    full = _book(policy, sleeves, targets, Decimal("1"))
+    if _book_satisfies_policy(policy, sleeves, full, stressed_covariance):
+        return full, False, True
+    best, low, high = empty, Decimal("0"), Decimal("1")
     for _ in range(64):
         midpoint = (low + high) / Decimal("2")
-        if _aggregate_constraints_satisfied(policy, sleeves, _effective_weights(sleeves, targets, midpoint)):
-            low = midpoint
+        candidate = _book(policy, sleeves, targets, midpoint)
+        if _book_satisfies_policy(policy, sleeves, candidate, stressed_covariance):
+            best, low = candidate, midpoint
         else:
             high = midpoint
-    return low, True
+    return best, True, True
 
 
 def _exposures(
-    policy: PortfolioConstructionPolicyV2,
     sleeves: tuple[StrategySleeveInputV2, ...],
-    effective: dict[str, Decimal],
+    notionals: dict[str, Decimal],
 ) -> list[PortfolioExposure]:
     result: list[PortfolioExposure] = []
     for item in sleeves:
@@ -612,7 +722,7 @@ def _exposures(
         result.append(
             PortfolioExposure(
                 instrument_id=f"SLEEVE:{item.strategy_key}",
-                notional=effective[item.strategy_key] * policy.equity,
+                notional=notionals[item.strategy_key],
                 asset_class=groups.get("asset_class", "UNAVAILABLE"),
                 sector=groups.get("sector", "UNAVAILABLE"),
                 country=groups.get("country", ""),
@@ -730,37 +840,35 @@ def construct_multi_strategy_portfolio(
         ConstraintEvaluationV2(
             "stressed_target_volatility",
             ConstraintState.REDUCED if volatility_scale < 1 else ConstraintState.SATISFIED,
-            stressed_volatility,
+            _to_scale(stressed_volatility, _MONEY_PRECISION, "stressed_target_volatility"),
             policy.target_volatility,
             ("correlation_uncertainty_can_only_reduce",) if volatility_scale < 1 else (),
         )
     )
 
-    aggregate_scale, base_feasible = _maximum_safe_scale(policy, ordered, targets)
-    if not base_feasible:
+    book, reduced, feasible = _maximum_safe_book(policy, ordered, targets, stressed_covariance)
+    if not feasible:
         blocking_reasons.append("pending_or_fx_hidden_leverage_exceeds_policy")
-    if aggregate_scale < 1:
-        for key in targets:
-            targets[key] *= aggregate_scale
-            adjustment_reasons[key].append("aggregate_constraint_reduction")
-    effective = _effective_weights(ordered, targets, Decimal("1"))
-    aggregate_ok = _aggregate_constraints_satisfied(policy, ordered, effective)
-    if not aggregate_ok:
         blocking_reasons.append("aggregate_constraints_not_satisfied")
+    if reduced:
+        for key in targets:
+            adjustment_reasons[key].append("aggregate_constraint_reduction")
+    gross_weight = sum((abs(value) for value in book.effective.values()), Decimal("0"))
+    net_weight = sum(book.effective.values(), Decimal("0"))
     constraints.append(
         ConstraintEvaluationV2(
             "aggregate_exposure_limits",
-            ConstraintState.BLOCKED if not aggregate_ok else ConstraintState.REDUCED if aggregate_scale < 1 else ConstraintState.SATISFIED,
-            sum((abs(value) for value in effective.values()), Decimal("0")),
+            ConstraintState.BLOCKED if not feasible else ConstraintState.REDUCED if reduced else ConstraintState.SATISFIED,
+            gross_weight,
             policy.maximum_gross_leverage,
             tuple(reason for reason in blocking_reasons if "aggregate" in reason or "hidden" in reason),
         )
     )
 
-    final_vector = tuple(targets[key] for key in covariance.strategy_keys)
+    final_vector = tuple(book.targets[key] for key in covariance.strategy_keys)
     final_raw_volatility = _portfolio_volatility(final_vector, covariance.matrix)
     final_stressed_volatility = _portfolio_volatility(final_vector, stressed_covariance)
-    exposures = _exposures(policy, ordered, effective)
+    exposures = _exposures(ordered, book.notionals)
     stress_scenario = StressScenario(
         "portfolio-construction-policy-stress",
         {item.instrument_id: policy.stress_shock for item in exposures},
@@ -778,9 +886,9 @@ def construct_multi_strategy_portfolio(
         blocking_reasons.extend(f"independent_risk_gate:{reason}" for reason in decision.reasons)
     risk_gate = PortfolioRiskGateEvidenceV2(
         decision.approved,
-        decision.gross,
-        decision.net,
-        decision.stress_loss,
+        _to_scale(decision.gross, _MONEY_PRECISION, "gross_notional"),
+        _to_scale(decision.net, _MONEY_PRECISION, "net_notional"),
+        _to_scale(decision.stress_loss, _MONEY_PRECISION, "stress_loss"),
         decision.reasons,
         {
             "engine": "trade_platform.portfolio_risk.evaluate_portfolio",
@@ -801,7 +909,7 @@ def construct_multi_strategy_portfolio(
         ConstraintEvaluationV2(
             "independent_portfolio_risk_gate",
             ConstraintState.SATISFIED if decision.approved else ConstraintState.BLOCKED,
-            decision.gross / policy.equity,
+            _to_scale(decision.gross / policy.equity, _MONEY_PRECISION, "gross_leverage"),
             policy.maximum_gross_leverage,
             decision.reasons,
         )
@@ -820,22 +928,20 @@ def construct_multi_strategy_portfolio(
             TargetSleeveWeightV2(
                 item.sleeve_input_id,
                 item.strategy_key,
-                targets[item.strategy_key],
-                effective[item.strategy_key] * policy.equity,
-                marginal,
-                component,
+                book.targets[item.strategy_key],
+                book.notionals[item.strategy_key],
+                _to_scale(marginal, _WEIGHT_PRECISION, "marginal_risk"),
+                _to_scale(component, _WEIGHT_PRECISION, "component_risk"),
                 tuple(adjustment_reasons[item.strategy_key]),
             )
         )
-    gross_weight = sum((abs(value) for value in effective.values()), Decimal("0"))
-    net_weight = sum(effective.values(), Decimal("0"))
     target = PortfolioTargetCandidateV2(
         status,
         Decimal("1") - net_weight,
         gross_weight,
         net_weight,
-        final_raw_volatility,
-        final_stressed_volatility,
+        _to_scale(final_raw_volatility, _WEIGHT_PRECISION, "portfolio_volatility"),
+        _to_scale(final_stressed_volatility, _WEIGHT_PRECISION, "stressed_volatility"),
         constructed_at,
         tuple(target_sleeves),
     )
@@ -861,6 +967,11 @@ def tuple_to_dict_scaled(items: tuple[tuple[str, Decimal], ...], scale: Decimal)
     return {key: value * scale for key, value in items}
 
 
+def _run_bound_hash(run_id: UUID, payload: dict[str, object]) -> str:
+    """Hash of evidence without an identity of its own: two runs may record equal constraints or gates."""
+    return _digest({"hash_rule": HASH_RULE, "run_id": str(run_id), "evidence": payload})
+
+
 class PostgresPortfolioConstructionV2Store:
     def __init__(self, database: PostgresDatabase) -> None:
         self._database = database
@@ -869,7 +980,9 @@ class PostgresPortfolioConstructionV2Store:
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
                 cursor.execute(
-                    "INSERT INTO portfolio_construction_policy_versions VALUES "
+                    "INSERT INTO portfolio_construction_policy_versions ("
+                    "policy_version_id, policy_id, version, implementation_version, status, policy, "
+                    "automatic_authority, created_at, content_hash) VALUES "
                     "(%s,%s,%s,%s,%s,%s::jsonb,FALSE,%s,%s) "
                     "ON CONFLICT (policy_version_id) DO NOTHING RETURNING content_hash",
                     (
@@ -966,7 +1079,9 @@ class PostgresPortfolioConstructionV2Store:
                 for sleeve in run.sleeves:
                     self._verify_sleeve(cursor, run, sleeve)
                 cursor.execute(
-                    "INSERT INTO portfolio_construction_runs VALUES "
+                    "INSERT INTO portfolio_construction_runs ("
+                    "run_id, policy_version_id, regime_run_id, regime_content_hash, constructed_at, "
+                    "status, equity, limitations, report, content_hash) VALUES "
                     "(%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s) "
                     "ON CONFLICT (run_id) DO NOTHING RETURNING content_hash",
                     (
@@ -987,12 +1102,16 @@ class PostgresPortfolioConstructionV2Store:
                         raise PortfolioConstructionV2Error("portfolio_run_replay_conflict")
                 for assessment_id in run.data_health_assessment_ids:
                     cursor.execute(
-                        "INSERT INTO portfolio_construction_run_data_health_assessments VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                        "INSERT INTO portfolio_construction_run_data_health_assessments ("
+                        "run_id, assessment_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                         (run.run_id, assessment_id),
                     )
                 for sequence, sleeve in enumerate(run.sleeves):
                     cursor.execute(
-                        "INSERT INTO portfolio_sleeve_inputs VALUES "
+                        "INSERT INTO portfolio_sleeve_inputs ("
+                        "sleeve_input_id, run_id, sequence, strategy_version_id, scorecard_id, "
+                        "validation_package_id, regime_candidate_id, strategy_key, payload, "
+                        "content_hash) VALUES "
                         "(%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s) ON CONFLICT (sleeve_input_id) DO NOTHING",
                         (
                             sleeve.sleeve_input_id, run.run_id, sequence,
@@ -1002,7 +1121,10 @@ class PostgresPortfolioConstructionV2Store:
                         ),
                     )
                 cursor.execute(
-                    "INSERT INTO portfolio_covariance_estimates VALUES "
+                    "INSERT INTO portfolio_covariance_estimates ("
+                    "covariance_id, run_id, dataset_version_id, dataset_version, "
+                    "dataset_content_hash, estimation_version, observations, as_of, raw_matrix, "
+                    "stressed_matrix, uncertainty, correlation_stress, content_hash) VALUES "
                     "(%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s) ON CONFLICT (covariance_id) DO NOTHING",
                     (
                         run.covariance.covariance_id, run.run_id,
@@ -1016,7 +1138,10 @@ class PostgresPortfolioConstructionV2Store:
                     ),
                 )
                 cursor.execute(
-                    "INSERT INTO portfolio_target_candidates VALUES "
+                    "INSERT INTO portfolio_target_candidates ("
+                    "candidate_id, run_id, status, automatic_authority, cash_weight, gross_weight, "
+                    "net_weight, portfolio_volatility, stressed_volatility, created_at, "
+                    "content_hash) VALUES "
                     "(%s,%s,%s,FALSE,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (candidate_id) DO NOTHING",
                     (
                         run.target.candidate_id, run.run_id, run.target.status.value,
@@ -1027,7 +1152,9 @@ class PostgresPortfolioConstructionV2Store:
                 )
                 for target in run.target.sleeves:
                     cursor.execute(
-                        "INSERT INTO portfolio_target_sleeve_weights VALUES "
+                        "INSERT INTO portfolio_target_sleeve_weights ("
+                        "candidate_id, sleeve_input_id, target_weight, effective_notional, "
+                        "marginal_risk, component_risk, adjustment_reasons) VALUES "
                         "(%s,%s,%s,%s,%s,%s,%s::jsonb) ON CONFLICT DO NOTHING",
                         (
                             run.target.candidate_id, target.sleeve_input_id,
@@ -1037,23 +1164,28 @@ class PostgresPortfolioConstructionV2Store:
                         ),
                     )
                 for constraint in run.constraints:
+                    constraint_hash = _run_bound_hash(run.run_id, constraint.payload())
                     cursor.execute(
-                        "INSERT INTO portfolio_constraint_evaluations VALUES "
+                        "INSERT INTO portfolio_constraint_evaluations ("
+                        "constraint_id, run_id, name, state, observed, limit_value, reasons, "
+                        "content_hash) VALUES "
                         "(%s,%s,%s,%s,%s,%s,%s::jsonb,%s) ON CONFLICT (constraint_id) DO NOTHING",
                         (
-                            constraint.constraint_id, run.run_id, constraint.name,
+                            uuid5(NAMESPACE_URL, f"portfolio-constraint:{constraint_hash}"), run.run_id, constraint.name,
                             constraint.state.value, constraint.observed, constraint.limit,
-                            _canonical(constraint.reasons), constraint.content_hash,
+                            _canonical(constraint.reasons), constraint_hash,
                         ),
                     )
                 cursor.execute(
-                    "INSERT INTO portfolio_risk_gate_evidence VALUES "
+                    "INSERT INTO portfolio_risk_gate_evidence ("
+                    "run_id, approved, gross_notional, net_notional, stress_loss, reasons, report, "
+                    "automatic_authority, content_hash) VALUES "
                     "(%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,FALSE,%s) ON CONFLICT (run_id) DO NOTHING",
                     (
                         run.run_id, run.risk_gate.approved, run.risk_gate.gross_notional,
                         run.risk_gate.net_notional, run.risk_gate.stress_loss,
                         _canonical(run.risk_gate.reasons), _canonical(run.risk_gate.report),
-                        run.risk_gate.content_hash,
+                        _run_bound_hash(run.run_id, run.risk_gate.payload()),
                     ),
                 )
                 cursor.execute(
@@ -1064,14 +1196,109 @@ class PostgresPortfolioConstructionV2Store:
                     item.sleeve_input_id for item in run.sleeves
                 ):
                     raise PortfolioConstructionV2Error("portfolio_sleeve_membership_conflict")
-                cursor.execute(
-                    "SELECT COUNT(*) FROM portfolio_target_sleeve_weights WHERE candidate_id=%s",
-                    (run.target.candidate_id,),
-                )
-                if int(cursor.fetchone()[0]) != len(run.target.sleeves):
-                    raise PortfolioConstructionV2Error("portfolio_target_membership_conflict")
+                # An ON CONFLICT skip above would leave this run without that evidence: read all of it back.
+                self._verify_stored_run(cursor, run.run_id)
             return run.run_id
         except PortfolioConstructionV2Error:
             raise
         except Exception as error:
             raise PortfolioConstructionV2Error("portfolio_run_publication_failed") from error
+
+    def verify_run(self, run_id: UUID) -> str:
+        """Recompute the hashes of a stored run from its columns and return the hash rule it was stored under.
+
+        For ``LEGACY_HASH_RULE`` only the run report is verified: the columns of those runs hold rounded copies
+        of the values that were hashed.
+        """
+        try:
+            with self._database.transaction() as connection, connection.cursor() as cursor:
+                return self._verify_stored_run(cursor, run_id)
+        except PortfolioConstructionV2Error:
+            raise
+        except Exception as error:
+            raise PortfolioConstructionV2Error("portfolio_run_verification_failed") from error
+
+    def _verify_stored_run(self, cursor: Any, run_id: UUID) -> str:
+        cursor.execute(
+            "SELECT r.report,r.content_hash,r.equity,p.policy FROM portfolio_construction_runs r "
+            "JOIN portfolio_construction_policy_versions p USING(policy_version_id) WHERE r.run_id=%s",
+            (run_id,),
+        )
+        run = cursor.fetchone()
+        if run is None:
+            raise PortfolioConstructionV2Error("portfolio_run_not_found")
+        report = dict(run[0])
+        if _digest(report) != str(run[1]):
+            raise PortfolioConstructionV2Error("portfolio_run_hash_mismatch")
+        if "hash_rule" not in report:
+            return LEGACY_HASH_RULE
+        if report["hash_rule"] != HASH_RULE:
+            raise PortfolioConstructionV2Error("portfolio_run_hash_rule_unknown")
+        if _decimal(run[2]) != run[3]["equity"]:
+            raise PortfolioConstructionV2Error("portfolio_run_equity_mismatch")
+        cursor.execute(
+            "SELECT raw_matrix,stressed_matrix,content_hash FROM portfolio_covariance_estimates WHERE run_id=%s",
+            (run_id,),
+        )
+        covariance = cursor.fetchone()
+        if covariance is None or (
+            covariance[0] != report["covariance"]["matrix"]
+            or covariance[1] != report["stressed_covariance"]
+            or str(covariance[2]) != _digest(report["covariance"])
+        ):
+            raise PortfolioConstructionV2Error("portfolio_covariance_evidence_mismatch")
+        cursor.execute(
+            "SELECT status,cash_weight,gross_weight,net_weight,portfolio_volatility,stressed_volatility,"
+            "created_at,automatic_authority,content_hash,candidate_id "
+            "FROM portfolio_target_candidates WHERE run_id=%s",
+            (run_id,),
+        )
+        candidate = cursor.fetchone()
+        if candidate is None:
+            raise PortfolioConstructionV2Error("portfolio_target_evidence_mismatch")
+        cursor.execute(
+            "SELECT s.sleeve_input_id,s.strategy_key,w.target_weight,w.effective_notional,w.marginal_risk,"
+            "w.component_risk,w.adjustment_reasons FROM portfolio_target_sleeve_weights w "
+            "JOIN portfolio_sleeve_inputs s USING(sleeve_input_id) WHERE w.candidate_id=%s ORDER BY s.sequence",
+            (candidate[9],),
+        )
+        target = PortfolioTargetCandidateV2(
+            ConstructionStatus(candidate[0]), candidate[1], candidate[2], candidate[3], candidate[4],
+            candidate[5], candidate[6],
+            tuple(
+                TargetSleeveWeightV2(row[0], row[1], row[2], row[3], row[4], row[5], tuple(row[6]))
+                for row in cursor.fetchall()
+            ),
+            candidate[7],
+        )
+        if target.content_hash != str(candidate[8]) or _canonical(target.payload()) != _canonical(report["target"]):
+            raise PortfolioConstructionV2Error("portfolio_target_evidence_mismatch")
+        cursor.execute(
+            "SELECT name,state,observed,limit_value,reasons,content_hash "
+            "FROM portfolio_constraint_evaluations WHERE run_id=%s",
+            (run_id,),
+        )
+        constraints: dict[str, dict[str, object]] = {}
+        for row in cursor.fetchall():
+            constraint = ConstraintEvaluationV2(row[0], ConstraintState(row[1]), row[2], row[3], tuple(row[4]))
+            if _run_bound_hash(run_id, constraint.payload()) != str(row[5]):
+                raise PortfolioConstructionV2Error("portfolio_constraint_evidence_mismatch")
+            constraints[constraint.name] = constraint.payload()
+        if _canonical(constraints) != _canonical({item["name"]: item for item in report["constraints"]}):
+            raise PortfolioConstructionV2Error("portfolio_constraint_evidence_mismatch")
+        cursor.execute(
+            "SELECT approved,gross_notional,net_notional,stress_loss,reasons,report,automatic_authority,content_hash "
+            "FROM portfolio_risk_gate_evidence WHERE run_id=%s",
+            (run_id,),
+        )
+        gate = cursor.fetchone()
+        if gate is None:
+            raise PortfolioConstructionV2Error("portfolio_risk_gate_evidence_mismatch")
+        risk_gate = PortfolioRiskGateEvidenceV2(
+            gate[0], gate[1], gate[2], gate[3], tuple(gate[4]), dict(gate[5]), gate[6]
+        )
+        if _run_bound_hash(run_id, risk_gate.payload()) != str(gate[7]) or _canonical(
+            risk_gate.payload()
+        ) != _canonical(report["risk_gate"]):
+            raise PortfolioConstructionV2Error("portfolio_risk_gate_evidence_mismatch")
+        return HASH_RULE

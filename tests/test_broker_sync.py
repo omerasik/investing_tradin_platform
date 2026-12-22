@@ -18,6 +18,7 @@ from trade_platform.domain import RiskDecision, RiskDecisionType
 from trade_platform.operational_alerts import SQLiteOperationalAlertStore
 from trade_platform.paper_execution import CashBalance
 from trade_platform.paper_oms import SQLitePaperOms
+from trade_platform.persistence import PersistenceError
 from trade_platform.policy_registry import PolicyDocument, SQLitePolicyRegistry
 from trade_platform.portfolio_risk import (
     PortfolioExposure,
@@ -30,6 +31,7 @@ from trade_platform.pretrade_assessment import (
     PreTradeInputEvidence,
     SQLitePreTradeAssessmentStore,
 )
+from trade_platform.risk import KillSwitchRegistry
 
 
 class BrokerSyncTests(unittest.TestCase):
@@ -40,13 +42,14 @@ class BrokerSyncTests(unittest.TestCase):
         return decision if approved else evaluate_portfolio([PortfolioExposure("US:NYSE:SPY", Decimal("200"), "EQUITY", "INDEX")], Decimal("100"), StressScenario("none", {}), PortfolioRiskPolicy(Decimal("100"), Decimal("1"), Decimal("100")))
 
     @staticmethod
-    def assessment_context(oms, adapter, events, *, alerts=None):
+    def assessment_context(oms, adapter, events, *, alerts=None, kill_switches=None):
+        kill_switches = KillSwitchRegistry() if kill_switches is None else kill_switches
         registry = SQLitePolicyRegistry()
         approved_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
         registry.append(PolicyDocument("risk", "risk:default", fixture_risk_payload(maximum_order_notional="10000"), "risk-committee", approved_at))
         registry.append(PolicyDocument("portfolio", "portfolio:default", {"maximum_gross_notional": "10000", "maximum_single_weight": "1", "maximum_scenario_loss": "10000"}, "risk-committee", approved_at))
         assessments = SQLitePreTradeAssessmentStore(integrity_key=BrokerSyncTests.integrity_key)
-        return PaperBrokerSyncService(oms, adapter, events, alerts, assessment_store=assessments, policy_registry=registry), assessments, registry
+        return PaperBrokerSyncService(oms, adapter, events, alerts, assessment_store=assessments, policy_registry=registry, kill_switches=kill_switches), assessments, registry
 
     @staticmethod
     def submit(service, assessments, registry, order_intent, risk_decision, portfolio_decision):
@@ -147,6 +150,38 @@ class BrokerSyncTests(unittest.TestCase):
         self.assertEqual(adapter.order_events(), ())
         self.assertFalse(assessments.get_for_intent(order_intent.intent_id).approved)
         registry.close(); assessments.close(); events.close(); oms.close()
+
+    def test_a_switch_after_the_assessment_stops_the_submission_with_a_recorded_reason(self) -> None:
+        class Unreadable(KillSwitchRegistry):
+            def active_scopes(self):
+                raise PersistenceError("connection_lost")
+
+        def activated(scope):
+            registry = KillSwitchRegistry()
+            registry.activate(scope)
+            return registry
+
+        for switches, reason in (
+            (activated("GLOBAL"), "kill_switch_active"),
+            (activated("BROKER:local-sandbox"), "kill_switch_active"),
+            (activated("STRATEGY:any"), "kill_switch_active"),  # the caller did not name the strategy
+            (Unreadable(), "kill_switch_state_uncertain"),
+        ):
+            with self.subTest(reason=reason, switches=type(switches).__name__):
+                oms = SQLitePaperOms()
+                adapter = SandboxPaperBrokerAdapter(
+                    BrokerConfiguration("local-sandbox", BrokerMode.SIMULATED_PAPER, "paper"),
+                    cash=CashBalance("USD", Decimal("10000")))
+                events = SQLiteBrokerEventStore()
+                service, assessments, registry = self.assessment_context(oms, adapter, events, kill_switches=switches)
+                order_intent = intent()
+                approved = RiskDecision.create(order_intent.intent_id, RiskDecisionType.APPROVE, [])
+                result = self.submit(service, assessments, registry, order_intent, approved, self.portfolio_decision())
+                self.assertEqual("RISK_REJECTED", result.status.value)
+                self.assertEqual((), adapter.order_events())
+                payloads = [row[0] for row in oms._connection.execute("SELECT payload_json FROM paper_order_events")]
+                self.assertTrue(any(reason in payload for payload in payloads), payloads)
+                registry.close(); assessments.close(); events.close(); oms.close()
 
 
 if __name__ == "__main__":

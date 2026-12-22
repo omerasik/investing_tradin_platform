@@ -877,7 +877,8 @@ class MonteCarloBoundaryTests(unittest.TestCase):
         )
         self.assertNotEqual(trade_returns, daily.daily_returns)
         evidence = evaluate_monte_carlo_trade_sequence(
-            strategy_version="s", dataset_version="d", trade_returns=trade_returns, seed=1, simulations=10
+            strategy_version="s", dataset_version="d", trade_returns=trade_returns, seed=1, simulations=10,
+            ruin_threshold=Decimal("0.5"),
         )
         self.assertEqual(evidence.simulations, 10)
 

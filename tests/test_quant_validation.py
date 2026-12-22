@@ -1,16 +1,19 @@
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from tests.test_strategy_validation import card
 from trade_platform.cross_engine import CrossEngineReport
 from trade_platform.quant_validation import (
+    LatencySensitivityEvidence,
     ParameterResult,
     QuantValidationError,
     SQLiteValidationEvidenceStore,
+    _wire,
     build_validation_package,
     evaluate_bootstrap,
     evaluate_capacity,
@@ -30,6 +33,21 @@ from trade_platform.strategy_promotion import (
     evaluate_promotion_package,
 )
 from trade_platform.strategy_validation import purged_walk_forward_splits
+
+
+def legacy_bootstrap_payload() -> dict[str, object]:
+    """A 252-period record exactly as ``bootstrap-v1`` stored it: no ``periods_per_year``, content hash pinned."""
+    evidence = evaluate_bootstrap(strategy_version="legacy-s", dataset_version="legacy-d", period_returns=(Decimal("0.01"), Decimal("-0.02"), Decimal("0.03")), seed=7, resamples=3)
+    payload = _wire(evidence)
+    del payload["periods_per_year"]
+    payload["identity"].update(artifact_id="4ca93637-5fcc-5a87-8112-e18624eb7168", artifact_version="bootstrap-v1", content_hash="a48afe7e0b2ac62f1677abd7b94f4c91a10d45193b2fa1b200bd8756543ee978")
+    return payload
+
+
+def insert_sqlite_payload(store: SQLiteValidationEvidenceStore, artifact_type: str, payload: dict) -> UUID:
+    identity = payload["identity"]
+    store._connection.execute("INSERT INTO validation_artifacts VALUES (?, ?, ?, ?, ?, ?, ?)", (identity["artifact_id"], identity["content_hash"], artifact_type, payload["strategy_version"], payload["dataset_version"], json.dumps(payload), identity["evaluated_at"]))
+    return UUID(identity["artifact_id"])
 
 
 class QuantValidationTests(unittest.TestCase):
@@ -65,18 +83,93 @@ class QuantValidationTests(unittest.TestCase):
         self.assertGreater(evidence.scenarios[-1].missed_fills, 0)
         self.assertGreater(evidence.scenarios[0].changed_fills, 0)
 
+    def _latency(self, **overrides: object) -> LatencySensitivityEvidence:
+        inputs: dict[str, object] = {"signals": self.signals, "timestamps": self.timestamps, **overrides}
+        return evaluate_latency_sensitivity(strategy_version="trend-v1", dataset_version="daily-v1", closes=self.closes, costs=self.costs,
+            data_frequency=timedelta(days=1), latency_levels=(timedelta(days=1),), maximum_return_degradation=Decimal("1"), **inputs)  # type: ignore[arg-type]
+
+    def test_latency_evidence_is_reproducible_and_discloses_its_fill_assumptions(self) -> None:
+        first, second = self._latency(), self._latency()
+        self.assertEqual((first.identity.artifact_id, first.identity.content_hash), (second.identity.artifact_id, second.identity.content_hash))
+        self.assertTrue(any("zero market impact" in item and "full participation" in item for item in first.limitations))
+
+    def test_latency_accepts_signals_finer_than_the_order_scale(self) -> None:
+        signals = tuple(Decimal(index % 3) / Decimal(3) for index in range(len(self.closes)))
+        evidence = self._latency(signals=signals)
+        self.assertGreater(evidence.scenarios[0].fill_percentage, Decimal("0"))
+
+    def test_latency_rejects_any_length_mismatch(self) -> None:
+        for overrides in ({"timestamps": self.timestamps[:-1]}, {"signals": self.signals[:-1]}):
+            with self.assertRaisesRegex(QuantValidationError, "invalid_latency_inputs"):
+                self._latency(**overrides)
+
+    def test_slippage_requires_a_stated_economic_threshold(self) -> None:
+        with self.assertRaises(TypeError):
+            evaluate_slippage_sensitivity(strategy_version="t", dataset_version="d", cost_model_version="c", closes=self.closes, signals=self.signals, costs=self.costs)  # type: ignore[call-arg]
+
     def test_bootstrap_and_monte_carlo_are_seeded_and_path_analysis_is_disclosed(self) -> None:
         returns = (Decimal(".1"), Decimal("-.08"), Decimal(".03"), Decimal("-.01"))
         first = evaluate_bootstrap(strategy_version="trend-v1", dataset_version="daily-v1", period_returns=returns, seed=7, resamples=30)
         second = evaluate_bootstrap(strategy_version="trend-v1", dataset_version="daily-v1", period_returns=returns, seed=7, resamples=30)
         self.assertEqual(first.return_distribution, second.return_distribution)
-        monte = evaluate_monte_carlo_trade_sequence(strategy_version="trend-v1", dataset_version="daily-v1", trade_returns=returns, seed=9, simulations=30)
+        monte = evaluate_monte_carlo_trade_sequence(ruin_threshold=Decimal(".5"), strategy_version="trend-v1", dataset_version="daily-v1", trade_returns=returns, seed=9, simulations=30)
         self.assertIn("not a forecast", monte.limitations[0])
         self.assertEqual(len(monte.maximum_drawdown_distribution), 30)
 
+    def test_bootstrap_evidence_carries_its_annualization_and_reads_back(self) -> None:
+        store = SQLiteValidationEvidenceStore()
+        hashes = set()
+        for periods in (252, 365):
+            evidence = evaluate_bootstrap(strategy_version="s", dataset_version="d", period_returns=(Decimal(".01"), Decimal("-.02")), seed=1, resamples=3, periods_per_year=periods)
+            stored = store.get(store.append(evidence))
+            self.assertEqual((stored["periods_per_year"], stored["identity"]["artifact_version"]), (periods, "bootstrap-v2"))
+            hashes.add(evidence.identity.content_hash)
+        self.assertEqual(len(hashes), 2)
+        store.close()
+
+    def _threshold_evidence(self, name: str, threshold: str) -> object:
+        inputs: dict[str, object] = {"strategy_version": "legacy-s", "dataset_version": "legacy-d"}
+        value = Decimal(threshold)
+        if name == "ruin_threshold":
+            return evaluate_monte_carlo_trade_sequence(trade_returns=(Decimal("0.01"), Decimal("-0.02"), Decimal("0.03")), seed=7, simulations=3, ruin_threshold=value, **inputs)  # type: ignore[arg-type]
+        if name == "minimum_return":
+            return evaluate_stress(closes=(Decimal(100), Decimal(110)), signals=(Decimal(1), Decimal(1)), costs=CostModel(), scenarios=(("x", Decimal("-0.1"), Decimal(1)),), minimum_return=value, **inputs)  # type: ignore[arg-type]
+        first, second = (("p", "1"),), (("p", "2"),)
+        return evaluate_parameter_stability(results=tuple(ParameterResult(item, Decimal("0.1"), Decimal(1)) for item in (first, second)), selected_parameters=first, minimum_stability=value, **inputs)  # type: ignore[arg-type]
+
+    def test_deciding_thresholds_are_in_the_evidence_and_older_records_verify(self) -> None:
+        # Content hashes as the v1 evidence functions produced them for the same inputs and thresholds.
+        for name, used, other, legacy_hash in (
+            ("ruin_threshold", "0.5", "0.4", "f89da8591f750105f49c6fe202edc7b5263aa408169a17330e5bab15f9210b29"),  # pragma: allowlist secret
+            ("minimum_return", "-1", "-0.9", "de897232a18d9276206da29ac924c3b4c0976f57f3f57ffcb06fe31c0893d47e"),  # pragma: allowlist secret
+            ("minimum_stability", "0.6", "0.5", "5f7aac7a80849a98c5b284d7596ed8abf1911bfa6fc4f39bf3d81e3562958be9"),  # pragma: allowlist secret
+        ):
+            store = SQLiteValidationEvidenceStore()
+            evidence, relaxed = self._threshold_evidence(name, used), self._threshold_evidence(name, other)
+            self.assertNotEqual(evidence.identity.content_hash, relaxed.identity.content_hash)  # type: ignore[attr-defined]
+            stored = store.get(store.append(evidence))
+            self.assertEqual(stored[name], str(Decimal(used)))
+            self.assertTrue(stored["identity"]["artifact_version"].endswith("-v2"))
+            legacy = _wire(evidence)
+            del legacy[name]
+            legacy["identity"].update(artifact_id=str(uuid5(NAMESPACE_URL, name)), content_hash=legacy_hash)
+            self.assertNotIn(name, store.get(insert_sqlite_payload(store, type(evidence).__name__, legacy)))
+            tampered = dict(legacy, seed=99, identity=dict(legacy["identity"], artifact_id=str(uuid5(NAMESPACE_URL, name + "x")), content_hash="0" * 64))
+            with self.assertRaisesRegex(QuantValidationError, "content_hash_mismatch"):
+                store.get(insert_sqlite_payload(store, type(evidence).__name__, tampered))
+            store.close()
+        self.assertEqual(self._latency().maximum_return_degradation, Decimal("1"))
+
+    def test_bootstrap_records_stored_before_v2_still_verify(self) -> None:
+        store = SQLiteValidationEvidenceStore()
+        payload = legacy_bootstrap_payload()
+        artifact_id = insert_sqlite_payload(store, "BootstrapEvidence", payload)
+        self.assertEqual(store.get(artifact_id)["return_distribution"], payload["return_distribution"])
+        store.close()
+
     def test_fragile_parameter_peak_fails_stability(self) -> None:
         selected = (("lookback", "10"),)
-        evidence = evaluate_parameter_stability(strategy_version="trend-v1", dataset_version="daily-v1", selected_parameters=selected,
+        evidence = evaluate_parameter_stability(minimum_stability=Decimal(".6"), strategy_version="trend-v1", dataset_version="daily-v1", selected_parameters=selected,
             results=(ParameterResult((("lookback", "9"),), Decimal(".01"), Decimal(".1")), ParameterResult(selected, Decimal(".5"), Decimal("2")), ParameterResult((("lookback", "11"),), Decimal(".01"), Decimal(".1"))))
         self.assertTrue(evidence.narrow_performance_spike)
         self.assertFalse(evidence.passed)
@@ -100,9 +193,9 @@ class QuantValidationTests(unittest.TestCase):
             slippage = evaluate_slippage_sensitivity(strategy_version=run_card.strategy_version, dataset_version=dataset, cost_model_version=run_card.cost_model_version, closes=self.closes, signals=self.signals, costs=self.costs, minimum_economic_return=Decimal("0"))
             latency = evaluate_latency_sensitivity(strategy_version=run_card.strategy_version, dataset_version=dataset, closes=self.closes, signals=self.signals, timestamps=self.timestamps, costs=self.costs, data_frequency=timedelta(days=1), latency_levels=(timedelta(days=1),), maximum_return_degradation=Decimal("1"))
             bootstrap = evaluate_bootstrap(strategy_version=run_card.strategy_version, dataset_version=dataset, period_returns=(Decimal(".01"), Decimal(".02")), seed=1, resamples=5)
-            monte = evaluate_monte_carlo_trade_sequence(strategy_version=run_card.strategy_version, dataset_version=dataset, trade_returns=(Decimal(".01"), Decimal("-.005")), seed=1, simulations=5)
+            monte = evaluate_monte_carlo_trade_sequence(ruin_threshold=Decimal(".5"), strategy_version=run_card.strategy_version, dataset_version=dataset, trade_returns=(Decimal(".01"), Decimal("-.005")), seed=1, simulations=5)
             stress = evaluate_stress(strategy_version=run_card.strategy_version, dataset_version=dataset, closes=self.closes, signals=self.signals, costs=self.costs, scenarios=(("sharp_equity_selloff", Decimal("-.1"), Decimal("1")),), minimum_return=Decimal("0"))
-            stability = evaluate_parameter_stability(strategy_version=run_card.strategy_version, dataset_version=dataset, selected_parameters=(("lookback", "10"),), results=(ParameterResult((("lookback", "9"),), Decimal(".1"), Decimal("1")), ParameterResult((("lookback", "10"),), Decimal(".11"), Decimal("1")), ParameterResult((("lookback", "11"),), Decimal(".1"), Decimal("1"))))
+            stability = evaluate_parameter_stability(minimum_stability=Decimal(".6"), strategy_version=run_card.strategy_version, dataset_version=dataset, selected_parameters=(("lookback", "10"),), results=(ParameterResult((("lookback", "9"),), Decimal(".1"), Decimal("1")), ParameterResult((("lookback", "10"),), Decimal(".11"), Decimal("1")), ParameterResult((("lookback", "11"),), Decimal(".1"), Decimal("1"))))
             multiple = evaluate_multiple_testing(strategy_version=run_card.strategy_version, dataset_version=dataset, p_values={run_card.strategy_version: Decimal(".001")}, observed_sharpe=Decimal("3"), holdout_passed=True, rejected_experiments=(), selected_experiments=(run_card.strategy_version,), parameter_combinations_tested=1, datasets_or_universes_tested=1, feature_combinations_tested=1, oos_results=(True, True, True))
             evidence = {name: store.append(item) for name, item in external.items()}
             for name, item in (("capacity", capacity), ("slippage", slippage), ("latency", latency), ("bootstrap", bootstrap), ("monte_carlo", monte), ("stress", stress), ("parameter_stability", stability), ("multiple_testing", multiple)):

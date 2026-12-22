@@ -159,10 +159,12 @@ class PostgresIntegrationTests(unittest.TestCase):
             None,
             "fixture_rejection",
             self.now,
-            version,
-            "portfolio:fixture",
             document.digest,
             "portfolio-digest",
+            risk_policy_version=version,
+            portfolio_policy_version="portfolio:fixture",
+            maximum_broker_snapshot_age_seconds=300,
+            maximum_input_evidence_age_seconds=240,
         )
         store = PostgresPreTradeAssessmentStore(database, integrity_key=b"integration-key")
         store.append(assessment)
@@ -517,6 +519,7 @@ class PostgresIntegrationTests(unittest.TestCase):
                     "maximum_single_weight": "1",
                     "maximum_scenario_loss": "10000",
                     "maximum_var_loss": "1",
+                    "tail_probability": "0.05",
                     "minimum_historical_observations": 1,
                     "return_history_window_observations": 1,
                     "maximum_return_history_age_seconds": 86400,
@@ -527,7 +530,9 @@ class PostgresIntegrationTests(unittest.TestCase):
             )
         )
         with database.transaction() as connection, connection.cursor() as cursor:
-            cursor.execute("SELECT model_id FROM runtime_models LIMIT 1")
+            cursor.execute(
+                "SELECT model_id FROM runtime_models WHERE name=%s", (f"runtime-{self.exchange_id}",)
+            )
             model_id = cursor.fetchone()[0]
             cursor.execute(
                 "INSERT INTO strategy_activation_events "
@@ -610,6 +615,24 @@ class PostgresIntegrationTests(unittest.TestCase):
                 self.assertEqual(Decimal(cursor.fetchone()[0]), Decimal("3.96"))
                 cursor.execute("SELECT count(*) FROM paper_order_intents WHERE intent_id=%s", (intent.intent_id,))
                 self.assertEqual(cursor.fetchone()[0], 1)
+            # A switch after the assessment, before the order: the approval no longer submits.
+            strategy_scope = f"STRATEGY:{strategy_version}"
+            late_intent = replace(intent, intent_id=uuid4())
+            late = runtime.assess(late_intent, observed_at=self.now)
+            self.assertTrue(late.approved, late.risk_decision.reasons)
+            runtime.core.kill_switches.activate(strategy_scope, actor="integration-risk")
+            stopped = runtime.assess_and_submit(late_intent, observed_at=self.now)
+            self.assertEqual(stopped.paper_order.status.value, "RISK_REJECTED")
+            with runtime.core.database.transaction() as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT payload->>'reason', payload->>'scopes' FROM oms_events "
+                    "WHERE intent_id=%s AND payload->>'to'='RISK_REJECTED'",
+                    (late_intent.intent_id,),
+                )
+                self.assertEqual(cursor.fetchone(), ("kill_switch_active", strategy_scope))
+            runtime.core.kill_switches.deactivate(
+                strategy_scope, explicit_operator_approval=True, actor="integration-risk"
+            )
             runtime.core.kill_switches.activate("GLOBAL", actor="integration-risk")
             blocked_intent = replace(intent, intent_id=uuid4())
             blocked = runtime.assess_and_submit(blocked_intent, observed_at=self.now)
@@ -1065,6 +1088,29 @@ class PostgresIntegrationTests(unittest.TestCase):
                 (f"intent:{intent.intent_id}",),
             )
             self.assertEqual(cursor.fetchone()[0], 0)
+        database.close()
+
+    def test_a_kill_switch_from_a_host_with_a_slow_clock_is_not_lost(self) -> None:
+        from unittest.mock import patch
+
+        from trade_platform.persistence import PostgresDatabase
+        from trade_platform.risk import (
+            PostgresKillSwitchRegistry,
+            active_kill_switch_scopes_in_transaction,
+        )
+
+        database = PostgresDatabase(os.environ["POSTGRES_TEST_DSN"])
+        switch, scope = PostgresKillSwitchRegistry(database), f"ACCOUNT:clock-{uuid4()}"
+        first = switch.activate(scope)
+        second = switch.deactivate(scope, explicit_operator_approval=True)
+        with patch("trade_platform.risk.utc_now", return_value=first.occurred_at - timedelta(seconds=2)):
+            third = switch.activate(scope)
+        self.assertLess(first.occurred_at, second.occurred_at)
+        self.assertLess(second.occurred_at, third.occurred_at)
+        self.assertIn(scope, switch.active_scopes())
+        with database.transaction() as connection, connection.cursor() as cursor:
+            self.assertIn(scope, active_kill_switch_scopes_in_transaction(cursor))
+        switch.deactivate(scope, explicit_operator_approval=True)
         database.close()
 
     def test_runtime_oms_cursor_reconciliation_and_kill_switch_survive_restart(self) -> None:

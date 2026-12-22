@@ -39,7 +39,7 @@ class SQLitePolicyRegistry:
         if document.policy_type not in {"risk", "portfolio"} or not document.version.strip() or not document.approved_by.strip() or not document.payload or document.approved_at.tzinfo is None or document.approved_at.utcoffset() is None:
             raise PolicyRegistryError("invalid_policy_document")
         try:
-            self._connection.execute("INSERT INTO policy_documents VALUES (?, ?, ?, ?, ?, ?)", (document.policy_type, document.version, json.dumps(document.payload, sort_keys=True), document.digest, document.approved_by, document.approved_at.isoformat()))
+            self._connection.execute("INSERT INTO policy_documents (policy_type, version, payload_json, digest, approved_by, approved_at) VALUES (?, ?, ?, ?, ?, ?)", (document.policy_type, document.version, json.dumps(document.payload, sort_keys=True), document.digest, document.approved_by, document.approved_at.isoformat()))
         except sqlite3.IntegrityError as error:
             raise PolicyRegistryError("duplicate_policy_version") from error
         self._connection.commit()
@@ -64,8 +64,9 @@ class SQLitePolicyRegistry:
         }
         if set(document.payload) - allowed:
             raise PolicyRegistryError("invalid_risk_policy_payload")
-        # R9: every base limit is required. A reviewed document never inherits a
-        # value from the RiskPolicy dataclass defaults (no economic default).
+        # R9: every base limit is required; RiskPolicy has no defaults to fall back on.
+        # A document without the per-trade stop control stays readable and resolves to an
+        # explicit "no per-trade control", never to a value it does not contain.
         base_fields = allowed - {"maximum_per_trade_loss", "maximum_stop_distance_fraction", "stop_gap_buffer_fraction"}
         missing = sorted(base_fields - set(document.payload))
         if missing:
@@ -126,12 +127,16 @@ class SQLitePolicyRegistry:
             "maximum_gross_notional", "maximum_single_weight", "maximum_scenario_loss",
             "maximum_net_notional", "maximum_var_loss", "maximum_cvar_loss",
             "maximum_beta_notional", "maximum_duration_notional", "maximum_drawdown_loss",
+            "tail_probability",
         }
         integer_fields = {"minimum_historical_observations", "return_history_window_observations", "maximum_return_history_age_seconds"}
         mapping_fields = {"maximum_group_notionals", "maximum_factor_notionals"}
         allowed = decimal_fields | integer_fields | mapping_fields | {"stress_scenarios"}
         if required - set(document.payload) or set(document.payload) - allowed:
             raise PolicyRegistryError("invalid_portfolio_policy_payload")
+        # A stored VaR/CVaR limit without its tail probability is ambiguous: refuse it, do not assume 5 %.
+        if any(document.payload.get(field) is not None for field in ("maximum_var_loss", "maximum_cvar_loss")) and document.payload.get("tail_probability") is None:
+            raise PolicyRegistryError("portfolio_policy_field_missing:tail_probability")
         try:
             values: dict[str, object] = {}
             for field in decimal_fields & set(document.payload):
@@ -151,6 +156,9 @@ class SQLitePolicyRegistry:
                 values[field] = {name: Decimal(str(limit)) for name, limit in mapping.items()}
             if any(field in values for field in ("maximum_var_loss", "maximum_cvar_loss", "maximum_drawdown_loss")) and not {"minimum_historical_observations", "return_history_window_observations", "maximum_return_history_age_seconds"} <= set(values):
                 raise TypeError("missing_historical_return_requirements")
+            tail_probability = values.get("tail_probability")
+            if isinstance(tail_probability, Decimal) and not Decimal("0") < tail_probability < Decimal("1"):
+                raise TypeError("invalid_tail_probability")
             return PortfolioRiskPolicy(**values)
         except (TypeError, ValueError, ArithmeticError) as error:
             raise PolicyRegistryError("invalid_portfolio_policy_payload") from error

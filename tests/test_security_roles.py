@@ -21,12 +21,12 @@ AUDIT_PAYLOAD = {
     "payload": {"scope": "paper"},
 }
 RISK_PAYLOAD = {
-    "equity": 1_000,
+    "equity": "1000",
     "exposures": [],
-    "shocks": {"EQUITY": -0.1},
-    "maximum_gross_notional": 500,
-    "maximum_single_weight": 0.5,
-    "maximum_scenario_loss": 50,
+    "shocks": {"EQUITY": "-0.1"},
+    "maximum_gross_notional": "500",
+    "maximum_single_weight": "0.5",
+    "maximum_scenario_loss": "50",
 }
 
 

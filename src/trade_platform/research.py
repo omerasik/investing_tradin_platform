@@ -13,6 +13,9 @@ from uuid import UUID, uuid4
 
 from .domain import utc_now
 
+# Rounding allowance between the two bar engines, both exact Decimal arithmetic at 28 digits.
+BAR_ENGINE_RECONCILIATION_TOLERANCE = Decimal("0.00000001")
+
 
 class ResearchValidationError(ValueError):
     pass
@@ -245,6 +248,7 @@ class SQLiteExperimentStore:
             result, closes, tuple(signals), fixed_per_turnover=costs.fixed_per_turnover,
             percentage_per_turnover=costs.percentage_per_turnover,
             spread_fraction_per_turnover=costs.spread_fraction_per_turnover,
+            tolerance=BAR_ENGINE_RECONCILIATION_TOLERANCE,
         )
         report.update({
             "independent_bar_engine_reconciled": int(cross_engine.reconciled),

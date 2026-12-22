@@ -129,6 +129,10 @@ class DryActivationE2EPostgresTests(unittest.TestCase):
             PostgresPaperIncubationStoreV1,
             expected_fill_bar_open_micros_v1,
         )
+        from trade_platform.paper_risk_evidence_v1 import (
+            KillSwitchHistoryV1,
+            marks_from_live_bars_v1,
+        )
         from trade_platform.persistence import PostgresDatabase
         from trade_platform.public_archive_research_bars_v1 import (
             acquire_and_derive_day_v1,
@@ -257,9 +261,11 @@ class DryActivationE2EPostgresTests(unittest.TestCase):
                 cursor.execute("SELECT signal_id, content_hash, identity FROM live_strategy_signals WHERE "
                                "signal_id::text = ANY(%s)", (ours,))
                 recorded_fills, recorded_signals = fills_signals_from_rows(fill_rows, cursor.fetchall())
+            # The proven bar marks are the synthetic forward bars themselves; no kill switch was ever set for them.
+            evidence = {"marks": marks_from_live_bars_v1(bars), "kill_switches": KillSwitchHistoryV1(True)}
             ledger = build_paper_account_ledger_v1(
                 accounts_policy(accounts, account), recorded_fills, recorded_signals, cost,
-                as_of=_first_open(bars) + timedelta(days=2))
+                as_of=_first_open(bars) + timedelta(days=2), **evidence)
             decisions = summarize_ledger_v1(ledger)["decisions"]
             self.assertGreater(decisions.get("APPROVED_FILLED", 0), 0, decisions)
             self.assertGreater(decisions.get("NOT_FILLED", 0), 0, decisions)
@@ -268,7 +274,7 @@ class DryActivationE2EPostgresTests(unittest.TestCase):
             self.assertTrue(ledger["promotable"] is not None and ledger["cost_complete"] is False)
             self.assertEqual(ledger["content_hash"], build_paper_account_ledger_v1(
                 accounts_policy(accounts, account), list(reversed(recorded_fills)), recorded_signals, cost,
-                as_of=_first_open(bars) + timedelta(days=2))["content_hash"])  # replay-identical
+                as_of=_first_open(bars) + timedelta(days=2), **evidence)["content_hash"])  # replay-identical
 
             # 8. Terminal read models of the REAL cycle: engineering evidence never enters them, and the
             # real holdout was never opened.

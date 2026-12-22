@@ -314,10 +314,32 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.json()["health.liveness.requests"], 1)
 
     def test_portfolio_risk_report_is_protected_and_explainable(self) -> None:
-        response = self.client.post("/risk/portfolio", headers=self.headers, json={"equity": 1000, "exposures": [{"instrument_id": "US:NYSE:SPY", "notional": 600, "asset_class": "EQUITY", "sector": "INDEX"}], "shocks": {"EQUITY": -0.1}, "maximum_gross_notional": 500, "maximum_single_weight": 0.5, "maximum_scenario_loss": 50})
+        response = self.client.post("/risk/portfolio", headers=self.headers, json={"equity": "1000", "exposures": [{"instrument_id": "US:NYSE:SPY", "notional": "600", "asset_class": "EQUITY", "sector": "INDEX"}], "shocks": {"EQUITY": "-0.1"}, "maximum_gross_notional": "500", "maximum_single_weight": "0.5", "maximum_scenario_loss": "50"})
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()["approved"])
         self.assertIn("gross_exposure_limit", response.json()["reasons"])
+
+    def test_portfolio_risk_report_takes_exact_decimal_strings_and_rejects_json_numbers(self) -> None:
+        payload = {"equity": "1000", "exposures": [{"instrument_id": "US:NYSE:SPY", "notional": "9007199254740993.000000000001", "asset_class": "EQUITY", "sector": "INDEX"}], "shocks": {"EQUITY": "0"}, "maximum_gross_notional": "500", "maximum_single_weight": "0.5", "maximum_scenario_loss": "50"}
+        client = TestClient(build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"), InMemoryRateLimiter(max_requests=50)))
+        exact = client.post("/risk/portfolio", headers=self.headers, json=payload)
+        self.assertEqual((exact.status_code, exact.json()["gross"]), (200, "9007199254740993.000000000001"))
+        for change in ({"equity": 1000.0}, {"maximum_gross_notional": 500}, {"maximum_single_weight": 0.5}, {"maximum_scenario_loss": 50}, {"shocks": {"EQUITY": -0.1}}, {"exposures": [{**payload["exposures"][0], "notional": 600.0}]}, {"equity": "1e3"}, {"equity": "NaN"}):
+            with self.subTest(change=change):
+                self.assertEqual(client.post("/risk/portfolio", headers=self.headers, json={**payload, **change}).status_code, 422)
+
+    def test_portfolio_risk_report_names_a_domain_refusal_instead_of_failing(self) -> None:
+        payload = {"equity": "1000", "exposures": [], "shocks": {}, "maximum_gross_notional": "500", "maximum_single_weight": "0.5", "maximum_scenario_loss": "50"}
+        client = TestClient(build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"), InMemoryRateLimiter(max_requests=50)))
+        for change, reason in (
+            ({"equity": "0"}, "portfolio_equity_must_be_positive"),
+            ({"equity": "-1"}, "portfolio_equity_must_be_positive"),
+            ({"maximum_single_weight": "0"}, "invalid_concentration_limits"),
+            ({"maximum_gross_notional": "-1"}, "portfolio_policy_field_invalid:maximum_gross_notional"),
+        ):
+            with self.subTest(change=change):
+                refused = client.post("/risk/portfolio", headers=self.headers, json={**payload, **change})
+                self.assertEqual((refused.status_code, refused.json()), (422, {"detail": reason}))
 
     def test_return_ingestion_health_and_commands_are_operator_protected(self) -> None:
         now = datetime(2026, 1, 10, tzinfo=timezone.utc); store = SQLitePortfolioReturnStore()

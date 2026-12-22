@@ -51,6 +51,7 @@ from .quant_validation import (
 from .research import BacktestResult, CostModel, WalkForwardProtocol, run_vectorized_backtest
 from .research_validation import WalkForwardResult, run_purged_walk_forward
 from .strategy_scorecard_v2 import (
+    RESEARCH_TAIL_PROBABILITY,
     EvidenceState,
     MetricFamily,
     MetricObservation,
@@ -325,6 +326,7 @@ class TrendResearchOrchestratorV2:
             fixed_per_turnover=request.costs.fixed_per_turnover,
             percentage_per_turnover=request.costs.percentage_per_turnover,
             spread_fraction_per_turnover=request.costs.spread_fraction_per_turnover,
+            tolerance=Decimal("0.00000001"),
         )
         event = self._event_reconciliation(request, exposures)
         walk_forward = self._walk_forward(request, closes, exposures)
@@ -457,6 +459,7 @@ class TrendResearchOrchestratorV2:
             bars=bars,
             signals=exposures,
             scenario=request.execution_scenario,
+            tolerance=Decimal("0.00000001"),
         )
         artifact_id = uuid5(NAMESPACE_URL, f"trend-golden-v2:{report.payload_digest}")
         return replace(report, artifact_id=artifact_id, created_at=request.evaluated_at)
@@ -551,6 +554,7 @@ class TrendResearchOrchestratorV2:
             trade_returns=vector.period_returns,
             seed=202,
             simulations=request.bootstrap_resamples,
+            ruin_threshold=Decimal("0.5"),
         )
         stress = evaluate_stress(
             strategy_version=strategy,
@@ -717,7 +721,7 @@ class TrendResearchOrchestratorV2:
                 average_holding_period=None,
             )
         )
-        metrics.extend(tail_risk_metrics(vector.period_returns))
+        metrics.extend(tail_risk_metrics(vector.period_returns, tail_probability=RESEARCH_TAIL_PROBABILITY))
         multiple = next(item for item in quant if isinstance(item, MultipleTestingEvidence))
         bootstrap = next(item for item in quant if isinstance(item, BootstrapEvidence))
         capacity = next(item for item in quant if isinstance(item, CapacityEvidence))

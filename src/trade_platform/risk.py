@@ -2,10 +2,12 @@
 
 import json
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 from .domain import (
@@ -30,14 +32,17 @@ class KillSwitchRegistry:
         self._active_scopes: set[str] = set()
 
     def activate(self, scope: str) -> None:
-        _validate_kill_switch_scope(scope)
+        validate_kill_switch_scope(scope)
         self._active_scopes.add(scope)
 
     def deactivate(self, scope: str, *, explicit_operator_approval: bool) -> None:
         if not explicit_operator_approval:
             raise PermissionError("Kill switch reactivation requires explicit operator approval.")
-        _validate_kill_switch_scope(scope)
+        validate_kill_switch_scope(scope)
         self._active_scopes.discard(scope)
+
+    def active_scopes(self) -> set[str]:
+        return set(self._active_scopes)
 
     def blocks(
         self,
@@ -210,7 +215,7 @@ def evaluate_per_trade_risk(
     return evidence, tuple(reasons)
 
 
-def _validate_kill_switch_scope(scope: str) -> None:
+def validate_kill_switch_scope(scope: str) -> None:
     if scope == "GLOBAL":
         return
     prefix, separator, value = scope.partition(":")
@@ -240,6 +245,52 @@ def _kill_switch_candidates(
     if asset_class:
         candidates.add(f"ASSET_CLASS:{asset_class}")
     return candidates
+
+
+def blocking_kill_switch_scopes(
+    active_scopes: Iterable[str],
+    *,
+    instrument_id: str,
+    strategies: Iterable[str] | None,
+    account_id: str,
+    broker_name: str | None = None,
+    exchange: str | None = None,
+    asset_class: str | None = None,
+) -> tuple[str, ...]:
+    """The active scopes that stop one paper order, sorted.
+
+    An attribute the caller cannot name (``None``) is not proof that a switch on it
+    does not apply: every active scope of that kind then blocks.
+    """
+    named: dict[str, set[str] | None] = {
+        "INSTRUMENT": {instrument_id},
+        "ACCOUNT": {account_id},
+        "STRATEGY": None if strategies is None else set(strategies),
+        "BROKER": None if broker_name is None else {broker_name},
+        "EXCHANGE": None if exchange is None else {exchange},
+        "ASSET_CLASS": None if asset_class is None else {asset_class},
+    }
+
+    def applies(scope: str) -> bool:
+        kind, _, value = scope.partition(":")
+        values = named.get(kind)
+        return scope == "GLOBAL" or values is None or value in values
+
+    return tuple(sorted(scope for scope in set(active_scopes) if applies(scope)))
+
+
+#: Serializes switch events against paper decisions: a writer holds it exclusively, a
+#: deciding transaction shared, so every decision sees each event ordered before it.
+_KILL_SWITCH_LOCK = "kill-switch-events"
+
+
+def active_kill_switch_scopes_in_transaction(cursor: Any) -> set[str]:
+    """The active scopes, held stable until the caller's transaction ends."""
+    cursor.execute("SELECT pg_advisory_xact_lock_shared(hashtext(%s))", (_KILL_SWITCH_LOCK,))
+    cursor.execute(
+        "SELECT DISTINCT ON (scope) scope, active FROM kill_switch_events ORDER BY scope, occurred_at DESC, event_id DESC"
+    )
+    return {str(row[0]) for row in cursor.fetchall() if bool(row[1])}
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,7 +361,7 @@ class SQLiteKillSwitchRegistry:
         )
 
     def _append(self, scope: str, active: bool, actor: str) -> KillSwitchEvent:
-        _validate_kill_switch_scope(scope)
+        validate_kill_switch_scope(scope)
         if not actor.strip():
             raise ValueError("kill_switch_actor_required")
         event = KillSwitchEvent(uuid4(), scope, active, actor, utc_now())
@@ -342,12 +393,24 @@ class PostgresKillSwitchRegistry:
         return self._append(scope, False, actor)
 
     def _append(self, scope: str, active: bool, actor: str) -> KillSwitchEvent:
-        _validate_kill_switch_scope(scope)
+        validate_kill_switch_scope(scope)
         if not actor.strip():
             raise ValueError("kill_switch_actor_required")
-        event = KillSwitchEvent(uuid4(), scope, active, actor, utc_now())
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext(%s))", (_KILL_SWITCH_LOCK,)
+                )
+                # The database's clock, not the host's: readers take the latest time of a scope, so a
+                # host whose clock is behind must not write an event that sorts before its predecessor.
+                cursor.execute(
+                    "SELECT GREATEST(clock_timestamp(), (SELECT max(occurred_at) + interval '1 microsecond' "
+                    "FROM kill_switch_events WHERE scope = %s))", (scope,)
+                )
+                stamped = cursor.fetchone()
+                if stamped is None:
+                    raise PersistenceError("kill_switch_time_unavailable")
+                event = KillSwitchEvent(uuid4(), scope, active, actor, stamped[0])
                 cursor.execute(
                     "INSERT INTO kill_switch_events (event_id, scope, active, actor, occurred_at) VALUES (%s,%s,%s,%s,%s)",
                     (event.event_id, event.scope, event.active, event.actor, event.occurred_at),
@@ -412,7 +475,12 @@ class PostgresRiskStore:
         daily_limit: Decimal,
         submission_approved: bool | None = None,
         violation_reasons: tuple[str, ...] | None = None,
+        strategy_version: str | None = None,
     ) -> RiskDecision:
+        """Record the decision once. An approval re-reads the kill switches in this transaction.
+
+        Without ``strategy_version`` any active strategy switch blocks (it cannot be told apart).
+        """
         if decision.intent_id != intent.intent_id or daily_limit <= 0:
             raise PostgresRiskStoreError("invalid_risk_persistence_request")
         final_approved = (
@@ -447,6 +515,20 @@ class PostgresRiskStore:
                         existing[3],
                     )
                 approved = decision.decision is RiskDecisionType.APPROVE
+                if approved and final_approved:
+                    active = active_kill_switch_scopes_in_transaction(cursor)
+                    unmatched = {"BROKER", "EXCHANGE", "ASSET_CLASS"}  # attributed at submission
+                    if blocking_kill_switch_scopes(
+                        {scope for scope in active if scope.partition(":")[0] not in unmatched},
+                        instrument_id=intent.instrument_id,
+                        strategies=None if strategy_version is None else (strategy_version,),
+                        account_id=intent.account_id,
+                    ):
+                        decision = RiskDecision.create(
+                            intent.intent_id, RiskDecisionType.REJECT, ["kill_switch_active"]
+                        )
+                        approved = final_approved = False
+                        final_reasons = decision.reasons
                 if approved and final_approved:
                     cursor.execute(
                         "SELECT pg_advisory_xact_lock(hashtext(%s))",
@@ -545,7 +627,7 @@ class SQLiteIdempotencyLedger:
     def claim(self, intent_id: object) -> bool:
         try:
             self._connection.execute(
-                "INSERT INTO risk_idempotency_claims VALUES (?, ?)",
+                "INSERT INTO risk_idempotency_claims (intent_id, claimed_at) VALUES (?, ?)",
                 (str(intent_id), utc_now().isoformat()),
             )
         except sqlite3.IntegrityError:
@@ -604,7 +686,7 @@ class SQLiteDailyNotionalLedger:
                 self._connection.execute("ROLLBACK")
                 return False
             self._connection.execute(
-                "INSERT INTO risk_daily_notional VALUES (?, ?, ?, ?)",
+                "INSERT INTO risk_daily_notional (intent_id, account_id, trading_day, notional) VALUES (?, ?, ?, ?)",
                 (str(intent.intent_id), intent.account_id, day.isoformat(), str(intent.notional)),
             )
             self._connection.execute("COMMIT")
@@ -629,7 +711,7 @@ class SQLiteRiskDecisionStore:
 
     def append(self, decision: RiskDecision) -> None:
         self._connection.execute(
-            "INSERT INTO risk_decisions VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO risk_decisions (decision_id, intent_id, decision, reasons_json, decided_at) VALUES (?, ?, ?, ?, ?)",
             (
                 str(decision.decision_id),
                 str(decision.intent_id),
@@ -642,7 +724,7 @@ class SQLiteRiskDecisionStore:
 
     def get(self, decision_id: UUID) -> RiskDecision:
         row = self._connection.execute(
-            "SELECT * FROM risk_decisions WHERE decision_id = ?", (str(decision_id),)
+            "SELECT decision_id, intent_id, decision, reasons_json, decided_at FROM risk_decisions WHERE decision_id = ?", (str(decision_id),)
         ).fetchone()
         if row is None:
             raise KeyError(str(decision_id))
@@ -656,7 +738,7 @@ class SQLiteRiskDecisionStore:
 
     def decisions_for_intent(self, intent_id: UUID) -> tuple[RiskDecision, ...]:
         rows = self._connection.execute(
-            "SELECT * FROM risk_decisions WHERE intent_id = ? ORDER BY decided_at, decision_id",
+            "SELECT decision_id, intent_id, decision, reasons_json, decided_at FROM risk_decisions WHERE intent_id = ? ORDER BY decided_at, decision_id",
             (str(intent_id),),
         ).fetchall()
         return tuple(
@@ -687,7 +769,7 @@ class RiskEngine:
         postgres_store: PostgresRiskStore | None = None,
     ) -> None:
         self._policy = policy
-        self._kill_switches = kill_switches or KillSwitchRegistry()
+        self._kill_switches = kill_switches  # None is an unknown state: every order is rejected
         self._idempotency_ledger = idempotency_ledger or IdempotencyLedger()
         self._daily_notional_ledger = daily_notional_ledger or DailyNotionalLedger()
         self._decision_store = decision_store
@@ -741,11 +823,13 @@ class RiskEngine:
         if not portfolio.reconciliation_complete or not portfolio.risk_increase_allowed:
             reasons.append("reconciliation_or_risk_increase_block")
         try:
-            if self._kill_switches.blocks(
+            if self._kill_switches is None:
+                reasons.append("kill_switch_state_uncertain")
+            elif self._kill_switches.blocks(
                 intent.instrument_id, signal.strategy_version, account_id=intent.account_id
             ):
                 reasons.append("kill_switch_active")
-        except PersistenceError:
+        except Exception:  # noqa: BLE001 - any failed read is an unknown state, never an inactive switch
             reasons.append("kill_switch_state_uncertain")
         if execution is None:
             reasons.append("missing_execution_context")
@@ -789,6 +873,7 @@ class RiskEngine:
                     result,
                     business_day=now.date(),
                     daily_limit=self._policy.maximum_daily_order_notional,
+                    strategy_version=signal.strategy_version,
                 )
             except PostgresRiskStoreError:
                 # No approval is usable if the durable outcome is uncertain.

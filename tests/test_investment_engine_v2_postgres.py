@@ -1,17 +1,20 @@
 import hashlib
+import json
 import os
 import unittest
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from tests.test_investment_engine_v2 import (
     HEALTH_ID,
+    SCORED_RECORDS,
     fixture_analysis,
     fixture_facts,
     fixture_macro,
     fixture_thesis,
+    retired_thesis,
 )
 
 
@@ -47,7 +50,8 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         command.upgrade(config, "head")
         database = PostgresDatabase(dsn)
         now = datetime(2025, 5, 1, tzinfo=UTC)
-        thesis = fixture_thesis(thesis_id=uuid4())
+        # The stored scored record below belongs to version 1.0.0 of the same instrument.
+        thesis = replace(fixture_thesis(thesis_id=uuid4()), version="1.0.1")
         professional = replace(
             mvp_instrument_universe(now)[0],
             instrument_id=thesis.pit_instrument_id,
@@ -91,6 +95,24 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         fundamental_store = PostgresPitFundamentalStore(database)
         fundamental_store.register_source(filing_source)
         fundamental_store.ingest(facts[0].filing, tuple(item.fact for item in facts))
+        # Accepted and ingested before the analysis, but public for research only after it.
+        pending_id = uuid4()
+        pending = replace(
+            facts[0].filing, filing_id="cycle203-10q", form_type="10-Q", filing_record_id=pending_id,
+            filing_at=now - timedelta(hours=2), accepted_at=now - timedelta(hours=2),
+            ingested_at=now - timedelta(hours=1), research_available_at=now + timedelta(hours=8),
+            reporting_period_start=date(2025, 1, 1), reporting_period_end=date(2025, 3, 31), fiscal_period="Q1",
+        )
+        fundamental_store.ingest(
+            pending, tuple(replace(item.fact, filing_record_id=pending_id, fact_id=uuid4()) for item in facts)
+        )
+        self.assertIn(
+            pending_id,
+            {
+                item.filing.filing_record_id
+                for item in fundamental_store.available_as_of(thesis.pit_instrument_id, now)
+            },
+        )
         macro_observation = fixture_macro()
         macro_source = AuthorizedMacroSource(
             "cycle203-macro-fixture", "test-only", "fixture://cycle203/macro-authorization",
@@ -108,6 +130,7 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         )
         expected = replace(fixture_analysis(), thesis_id=thesis.thesis_id, thesis_content_hash=thesis.content_hash())
         self.assertEqual(analysis.content_hash, expected.content_hash)
+        self.assertEqual({item.period[1] for item in analysis.quality.metrics}, {date(2024, 12, 31)})
         policy = InvestmentPortfolioPolicyV2(
             uuid4(), "1.0.0", "investment-cycle203", "USD", Decimal("100000"),
             Decimal("0.40"), Decimal("0.10"), Decimal("0.30"), "investment-committee", now,
@@ -119,14 +142,57 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
             current_weights={thesis.pit_instrument_id: Decimal("0.20")},
             candidate_weights={thesis.pit_instrument_id: Decimal("0.30")},
             analyses=(analysis,),
+            portfolio_value=Decimal("100000"),
+            portfolio_currency="USD",
         )
         store = PostgresInvestmentEngineV2Store(database)
         self.assertEqual(store.publish_thesis(thesis), thesis.thesis_id)
         self.assertEqual(store.publish_thesis(thesis), thesis.thesis_id)
         self.assertEqual(store.publish_analysis(analysis), analysis.analysis_id)
         self.assertEqual(store.publish_analysis(analysis), analysis.analysis_id)
+        stored = store.load_analysis(analysis.analysis_id)
+        self.assertFalse(stored.quality_score_withdrawn)
+        self.assertEqual(stored.quality_metrics, analysis.quality.metrics)
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "investment_analysis_not_found"):
+            store.load_analysis(uuid4())
+        # A row exactly as the scored engine wrote it stays readable, verified and withdrawn.
+        scored = SCORED_RECORDS["measured"]
+        stored_thesis = retired_thesis()
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "retired_thesis_schema_accepts_no_new_thesis"):
+            store.publish_thesis(stored_thesis)
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO investment_theses (thesis_id,instrument_id,version,status,created_at,thesis_schema_version,"
+                "pit_instrument_id,parent_thesis_id,knowledge_cutoff,contract,content_hash) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,NULL,%s,%s::jsonb,%s)",
+                (stored_thesis.thesis_id, stored_thesis.instrument_id, stored_thesis.version,
+                 stored_thesis.status.value, stored_thesis.created_at, stored_thesis.thesis_schema_version,
+                 stored_thesis.pit_instrument_id, stored_thesis.knowledge_cutoff,
+                 json.dumps(stored_thesis.contract()), scored["payload"]["thesis_content_hash"]),
+            )
+        self.assertEqual(store.publish_thesis(stored_thesis), stored_thesis.thesis_id)
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO investment_evidence (investment_evidence_id,thesis_id,occurred_at,payload,evidence_type,knowledge_cutoff,content_hash) "
+                "VALUES (%s,%s,%s,%s::jsonb,'ANALYSIS_PACKAGE_V2',%s,%s)",
+                (scored["analysis_id"], stored_thesis.thesis_id, now, json.dumps(scored["payload"]), now,
+                 scored["content_hash"]),
+            )
+            cursor.execute(
+                "INSERT INTO investment_evidence_data_health_assessments (investment_evidence_id,assessment_id) VALUES (%s,%s)",
+                (scored["analysis_id"], HEALTH_ID),
+            )
+        withdrawn = store.load_analysis(UUID(scored["analysis_id"]))
+        self.assertTrue(withdrawn.quality_score_withdrawn)
+        self.assertEqual(withdrawn.content_hash, scored["content_hash"])
         self.assertEqual(store.publish_policy(policy), policy.policy_version_id)
         self.assertEqual(store.publish_rebalance_candidate(candidate), candidate.candidate_id)
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "retired_policy_schema_accepts_no_new_policy"):
+            store.publish_policy(replace(policy, version="1.0.1", policy_schema_version="investment-policy-v2"))
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "retired_rebalance_schema_accepts_no_new_candidate"):
+            store.publish_rebalance_candidate(
+                replace(candidate, candidate_schema_version="investment-rebalance-v2")
+            )
         with self.assertRaisesRegex(
             InvestmentEngineV2Error, "investment_policy_requires_investment_account"
         ):
