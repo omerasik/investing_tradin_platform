@@ -477,6 +477,9 @@ def assess_pretrade(
         expected_slippage_fraction=expected_slippage_fraction, event_risk=event_risk,
         maximum_broker_snapshot_age=maximum_broker_snapshot_age,
     )
+    if kill_switch_registry is None:
+        # RiskEngine would otherwise judge against an empty in-memory registry.
+        return reject("kill_switch_state_uncertain")
     risk_decision = risk_engine.assess(intent, signal, market, portfolio_state, execution)
     portfolio_decision = evaluate_portfolio(expected_exposures, portfolio_equity, scenario, portfolio_policy, historical_returns=historical_returns)
     assessment = PreTradeAssessment(uuid4(), risk_decision, portfolio_decision, risk_policy_version=risk_policy_version, portfolio_policy_version=portfolio_policy_version, risk_policy_digest=risk_policy_digest, portfolio_policy_digest=portfolio_policy_digest, input_evidence=input_evidence, per_trade_risk=per_trade_risk, maximum_broker_snapshot_age_seconds=broker_age_seconds, maximum_input_evidence_age_seconds=input_age_seconds)

@@ -27,6 +27,7 @@ from .return_history import (
     ReturnIngestionRetryPolicy,
     SQLitePortfolioReturnStore,
 )
+from .risk import SQLiteKillSwitchRegistry
 from .signal_engine import SQLiteSignalStore
 from .strategy_promotion import SQLitePromotionLedger
 
@@ -83,6 +84,14 @@ class PaperRuntime:
         self.policies.close()
         self.events.close()
         self.oms.close()
+        if isinstance(self.durable_kill_switches, SQLiteKillSwitchRegistry):
+            self.durable_kill_switches.close()
+
+    def _strategy_version(self, intent, observed_at: datetime) -> str | None:
+        try:
+            return self.signals.risk_signal(intent.signal_id, as_of=observed_at).strategy_version
+        except ValueError:
+            return None
 
     def assess(self, intent, *, observed_at: datetime) -> PreTradeAssessment:
         """Derive every pre-trade input from this runtime's durable authorities."""
@@ -173,6 +182,7 @@ class PaperRuntime:
                 daily_limit=risk_policy.maximum_daily_order_notional,
                 submission_approved=assessment.approved,
                 violation_reasons=tuple(dict.fromkeys(violation_reasons)),
+                strategy_version=self._strategy_version(intent, observed_at),
             )
             if persisted != assessment.risk_decision:
                 assessment = replace(assessment, risk_decision=persisted)
@@ -181,7 +191,10 @@ class PaperRuntime:
 
     def assess_and_submit(self, intent, *, observed_at: datetime) -> PaperAssessmentResult:
         assessment = self.assess(intent, observed_at=observed_at)
-        return PaperAssessmentResult(assessment, self.broker.submit_after_assessment(intent, assessment) if assessment.approved else None)
+        if not assessment.approved:
+            return PaperAssessmentResult(assessment, None)
+        return PaperAssessmentResult(assessment, self.broker.submit_after_assessment(
+            intent, assessment, strategy_version=self._strategy_version(intent, observed_at)))
 
     def ingest_return_history(self, provider: PortfolioReturnProvider, *, account_id: str, start: datetime, end: datetime, actor: str, idempotency_key: str, retry_policy: ReturnIngestionRetryPolicy = ReturnIngestionRetryPolicy()) -> int:
         """Import return evidence through the runtime's only durable return authority.
@@ -236,6 +249,7 @@ def build_paper_runtime(
     return_history = SQLitePortfolioReturnStore(path)
     promotions = SQLitePromotionLedger(path)
     reconciled_accounts = OmsReconciledAccountStore(oms)
+    kill_switches = SQLiteKillSwitchRegistry(path)
     try:
         risk_policy = policies.resolve_risk_policy(policy_selection.risk_policy_version)
         if not risk_policy.per_trade_controls_configured:
@@ -248,8 +262,9 @@ def build_paper_runtime(
             model_approved = False
         if not model_approved:
             raise PaperRuntimeError("selected_model_not_approved")
-        broker = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=policies)
+        broker = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=policies, kill_switches=kill_switches)
     except Exception:
+        kill_switches.close()
         assessments.close()
         promotions.close()
         quotes.close()
@@ -262,4 +277,4 @@ def build_paper_runtime(
         events.close()
         oms.close()
         raise
-    return PaperRuntime(oms, events, policies, assessments, instruments, signals, models, execution_evidence, quotes, return_history, promotions, reconciled_accounts, broker, policy_selection, stress_scenarios)
+    return PaperRuntime(oms, events, policies, assessments, instruments, signals, models, execution_evidence, quotes, return_history, promotions, reconciled_accounts, broker, policy_selection, stress_scenarios, durable_kill_switches=kill_switches)

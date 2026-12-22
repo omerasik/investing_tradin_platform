@@ -129,14 +129,14 @@ class SQLitePaperOms:
         intent = OrderIntent(UUID(row[0]), UUID(row[1]), row[2], row[3], OrderSide(row[4]), Decimal(row[5]), Decimal(row[6]), datetime.fromisoformat(row[7]))
         return PaperOrder(intent, OrderStatus(row[8]), Decimal(row[9]), None if row[10] is None else Decimal(row[10]))
 
-    def transition(self, intent_id: UUID, next_status: OrderStatus, *, actor: str = "system") -> PaperOrder:
+    def transition(self, intent_id: UUID, next_status: OrderStatus, *, actor: str = "system", reason: str | None = None) -> PaperOrder:
         order = self.get(intent_id)
         try:
             updated = order.transition(next_status)
         except ValueError as error:
             raise PaperOmsError("invalid_order_transition") from error
         self._write_order(updated)
-        self._append_event(intent_id, "ORDER_STATUS_CHANGED", {"from": order.status.value, "to": next_status.value, "actor": actor})
+        self._append_event(intent_id, "ORDER_STATUS_CHANGED", {"from": order.status.value, "to": next_status.value, "actor": actor, **({} if reason is None else {"reason": reason})})
         self._connection.commit()
         return updated
 

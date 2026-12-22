@@ -7,6 +7,7 @@ from decimal import Decimal
 from inspect import Parameter, signature
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from tests.risk_policy_fixtures import fixture_risk_payload
@@ -57,6 +58,7 @@ from trade_platform.pretrade_context import (
 )
 from trade_platform.quotes import QuoteObservation, SQLiteQuoteStore
 from trade_platform.return_history import PortfolioReturnObservation, SQLitePortfolioReturnStore
+from trade_platform.risk import KillSwitchRegistry
 from trade_platform.signal_engine import (
     SignalEngine,
     SignalProposal,
@@ -126,7 +128,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
             registry.append(PolicyDocument("portfolio", portfolio_policy_version, payload, "risk-committee", datetime(2026, 1, 1, tzinfo=timezone.utc)))
         stored = self.execution_evidence.snapshot_as_of("TEST:SPY", OrderSide.BUY, self.now)
         input_evidence = evidence or stored.pretrade_input_evidence(market_reference=f"{self.quote.provider}:{self.quote.source_reference}:{self.quote.quote_id}", market=market, exposure_reference=self.account_evidence.exposure_reference, exposure_observed_at=self.now, exposures=exposures)
-        return assess_pretrade(intent=intent, maximum_broker_snapshot_age=timedelta(minutes=5), maximum_input_evidence_age=timedelta(minutes=4), signal_store=self.signals, market=market, portfolio_state=self.reconciled_accounts.portfolio_state_as_of("paper", self.now), instruments=self.instruments, broker_snapshot=snapshot, broker_healthy=True, models=self.models, model_id=self.model.model_id, strategy_enabled=True, instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), projected_exposures=exposures, portfolio_equity=Decimal("10000"), scenario=StressScenario("none", {"ETF": Decimal("0")}), historical_returns=historical_returns, observed_at=self.now, assessment_store=assessment_store, input_evidence=input_evidence, execution_evidence_store=self.execution_evidence, quote_store=self.quotes, reconciled_accounts=self.reconciled_accounts, return_history_store=return_history_store, risk_policy_version=risk_policy_version, portfolio_policy_version=portfolio_policy_version, policy_registry=registry)
+        return assess_pretrade(intent=intent, maximum_broker_snapshot_age=timedelta(minutes=5), maximum_input_evidence_age=timedelta(minutes=4), signal_store=self.signals, market=market, portfolio_state=self.reconciled_accounts.portfolio_state_as_of("paper", self.now), instruments=self.instruments, broker_snapshot=snapshot, broker_healthy=True, models=self.models, model_id=self.model.model_id, strategy_enabled=True, instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), projected_exposures=exposures, portfolio_equity=Decimal("10000"), scenario=StressScenario("none", {"ETF": Decimal("0")}), historical_returns=historical_returns, observed_at=self.now, assessment_store=assessment_store, input_evidence=input_evidence, execution_evidence_store=self.execution_evidence, quote_store=self.quotes, reconciled_accounts=self.reconciled_accounts, return_history_store=return_history_store, risk_policy_version=risk_policy_version, portfolio_policy_version=portfolio_policy_version, policy_registry=registry, kill_switch_registry=KillSwitchRegistry())
 
     def test_checked_signal_context_and_portfolio_produce_combined_nonexecuting_assessment(self) -> None:
         proposal = self._proposal(); self.signals.append(proposal); self.signals.append_validation(SignalEngine().validate(proposal, {stage: True for stage in ValidationStage}))
@@ -206,7 +208,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         assessment = self._assess(order, assessments)
         oms = SQLitePaperOms(); events = SQLiteBrokerEventStore()
         adapter = SandboxPaperBrokerAdapter(BrokerConfiguration("local", BrokerMode.SIMULATED_PAPER, "paper"), cash=CashBalance("USD", Decimal("10000")))
-        service = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=self.policy_registry)
+        service = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=self.policy_registry, kill_switches=KillSwitchRegistry())
         self.assertEqual(service.submit_after_assessment(order, assessment).status.value, "ACKNOWLEDGED")
         self.assertEqual(service.submit_after_assessment(order, assessment).status.value, "ACKNOWLEDGED")
         self.assertEqual(len(adapter.order_events()), 1)
@@ -219,7 +221,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         unpersisted = self._assess(order)
         oms = SQLitePaperOms(); events = SQLiteBrokerEventStore()
         adapter = SandboxPaperBrokerAdapter(BrokerConfiguration("local", BrokerMode.SIMULATED_PAPER, "paper"), cash=CashBalance("USD", Decimal("10000")))
-        service = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=self.policy_registry)
+        service = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=self.policy_registry, kill_switches=KillSwitchRegistry())
         with self.assertRaisesRegex(ValueError, "durable_assessment_evidence_unavailable"):
             service.submit_after_assessment(order, unpersisted)
         self.assertEqual(adapter.order_events(), ())
@@ -234,7 +236,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         assessments._connection.commit()
         oms = SQLitePaperOms(); events = SQLiteBrokerEventStore()
         adapter = SandboxPaperBrokerAdapter(BrokerConfiguration("local", BrokerMode.SIMULATED_PAPER, "paper"), cash=CashBalance("USD", Decimal("10000")))
-        service = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=self.policy_registry)
+        service = PaperBrokerSyncService(oms, adapter, events, assessment_store=assessments, policy_registry=self.policy_registry, kill_switches=KillSwitchRegistry())
         with self.assertRaisesRegex(ValueError, "durable_assessment_evidence_invalid"):
             service.submit_after_assessment(order, assessment)
         self.assertEqual(adapter.order_events(), ())
@@ -390,7 +392,7 @@ class PreTradeAssessmentTests(unittest.TestCase):
         market = MarketSnapshot("TEST:SPY", self.now, Decimal("99.9"), Decimal("100"), Decimal("100"), Decimal("1"))
         _, exposures = self.reconciled_accounts.projected_exposures_as_of(account_id="paper", intent=intent, decision_at=self.now, instruments=self.instruments, quotes=self.quotes)
         evidence = self.execution_evidence.snapshot_as_of("TEST:SPY", OrderSide.BUY, self.now).pretrade_input_evidence(market_reference=f"{self.quote.provider}:{self.quote.source_reference}:{self.quote.quote_id}", market=market, exposure_reference=self.account_evidence.exposure_reference, exposure_observed_at=self.now, exposures=exposures)
-        result = assess_pretrade(intent=intent, maximum_broker_snapshot_age=timedelta(minutes=5), maximum_input_evidence_age=timedelta(minutes=4), signal_store=self.signals, market=market, portfolio_state=self.reconciled_accounts.portfolio_state_as_of("paper", self.now), instruments=self.instruments, broker_snapshot=snapshot, broker_healthy=True, models=self.models, model_id=self.model.model_id, strategy_enabled=True, instrument_halted=True, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), projected_exposures=exposures, portfolio_equity=Decimal("10000"), scenario=StressScenario("none", {"ETF": Decimal("0")}), observed_at=self.now, input_evidence=evidence, execution_evidence_store=self.execution_evidence, quote_store=self.quotes, reconciled_accounts=self.reconciled_accounts, risk_policy_version="risk:default", portfolio_policy_version="portfolio:default", policy_registry=self.policy_registry)
+        result = assess_pretrade(intent=intent, maximum_broker_snapshot_age=timedelta(minutes=5), maximum_input_evidence_age=timedelta(minutes=4), signal_store=self.signals, market=market, portfolio_state=self.reconciled_accounts.portfolio_state_as_of("paper", self.now), instruments=self.instruments, broker_snapshot=snapshot, broker_healthy=True, models=self.models, model_id=self.model.model_id, strategy_enabled=True, instrument_halted=True, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), projected_exposures=exposures, portfolio_equity=Decimal("10000"), scenario=StressScenario("none", {"ETF": Decimal("0")}), observed_at=self.now, input_evidence=evidence, execution_evidence_store=self.execution_evidence, quote_store=self.quotes, reconciled_accounts=self.reconciled_accounts, risk_policy_version="risk:default", portfolio_policy_version="portfolio:default", policy_registry=self.policy_registry, kill_switch_registry=KillSwitchRegistry())
         self.assertIn("stored_execution_evidence_invalid", result.evidence_block_reason)
 
     def test_quote_store_rejects_caller_market_override(self) -> None:
@@ -436,8 +438,17 @@ class PreTradeAssessmentTests(unittest.TestCase):
         snapshot = self.execution_evidence.snapshot_as_of("TEST:SPY", OrderSide.BUY, self.now)
         _, exposures = self.reconciled_accounts.projected_exposures_as_of(account_id="paper", intent=intent, decision_at=self.now, instruments=self.instruments, quotes=self.quotes)
         evidence = snapshot.pretrade_input_evidence(market_reference=f"{self.quote.provider}:{self.quote.source_reference}:{self.quote.quote_id}", market=self.quote.market_snapshot(), exposure_reference=self.account_evidence.exposure_reference, exposure_observed_at=self.now, exposures=exposures)
-        result = assess_pretrade(intent=intent, maximum_broker_snapshot_age=timedelta(minutes=5), maximum_input_evidence_age=timedelta(minutes=4), signal_store=self.signals, market=self.quote.market_snapshot(), portfolio_state=self.reconciled_accounts.portfolio_state_as_of("paper", self.now), instruments=self.instruments, broker_snapshot=altered, broker_healthy=True, models=self.models, model_id=self.model.model_id, strategy_enabled=True, instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), projected_exposures=exposures, portfolio_equity=Decimal("10000"), scenario=StressScenario("none", {"ETF": Decimal("0")}), observed_at=self.now, input_evidence=evidence, execution_evidence_store=self.execution_evidence, quote_store=self.quotes, reconciled_accounts=self.reconciled_accounts, risk_policy_version="risk:default", portfolio_policy_version="portfolio:default", policy_registry=self.policy_registry)
+        result = assess_pretrade(intent=intent, maximum_broker_snapshot_age=timedelta(minutes=5), maximum_input_evidence_age=timedelta(minutes=4), signal_store=self.signals, market=self.quote.market_snapshot(), portfolio_state=self.reconciled_accounts.portfolio_state_as_of("paper", self.now), instruments=self.instruments, broker_snapshot=altered, broker_healthy=True, models=self.models, model_id=self.model.model_id, strategy_enabled=True, instrument_halted=False, quote_available=True, expected_slippage_fraction=Decimal("0.001"), event_risk=Decimal("0.1"), projected_exposures=exposures, portfolio_equity=Decimal("10000"), scenario=StressScenario("none", {"ETF": Decimal("0")}), observed_at=self.now, input_evidence=evidence, execution_evidence_store=self.execution_evidence, quote_store=self.quotes, reconciled_accounts=self.reconciled_accounts, risk_policy_version="risk:default", portfolio_policy_version="portfolio:default", policy_registry=self.policy_registry, kill_switch_registry=KillSwitchRegistry())
         self.assertIn("stored_account_evidence_invalid:stored_account_evidence_mismatch", result.evidence_block_reason)
+
+    def test_a_missing_kill_switch_authority_rejects(self) -> None:
+        proposal = self._proposal(); self.signals.append(proposal); self.signals.append_validation(SignalEngine().validate(proposal, {stage: True for stage in ValidationStage}))
+        order = OrderIntent(uuid4(), proposal.signal_id, "TEST:SPY", "paper", OrderSide.BUY, Decimal("10"), Decimal("100"))
+        real = assess_pretrade
+        with patch("tests.test_pretrade_assessment.assess_pretrade", lambda **values: real(**{**values, "kill_switch_registry": None})):
+            result = self._assess(order)
+        self.assertFalse(result.approved)
+        self.assertIn("kill_switch_state_uncertain", result.risk_decision.reasons)
 
 
 if __name__ == "__main__":

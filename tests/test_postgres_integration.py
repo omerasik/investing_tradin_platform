@@ -530,7 +530,9 @@ class PostgresIntegrationTests(unittest.TestCase):
             )
         )
         with database.transaction() as connection, connection.cursor() as cursor:
-            cursor.execute("SELECT model_id FROM runtime_models LIMIT 1")
+            cursor.execute(
+                "SELECT model_id FROM runtime_models WHERE name=%s", (f"runtime-{self.exchange_id}",)
+            )
             model_id = cursor.fetchone()[0]
             cursor.execute(
                 "INSERT INTO strategy_activation_events "
@@ -613,6 +615,24 @@ class PostgresIntegrationTests(unittest.TestCase):
                 self.assertEqual(Decimal(cursor.fetchone()[0]), Decimal("3.96"))
                 cursor.execute("SELECT count(*) FROM paper_order_intents WHERE intent_id=%s", (intent.intent_id,))
                 self.assertEqual(cursor.fetchone()[0], 1)
+            # A switch after the assessment, before the order: the approval no longer submits.
+            strategy_scope = f"STRATEGY:{strategy_version}"
+            late_intent = replace(intent, intent_id=uuid4())
+            late = runtime.assess(late_intent, observed_at=self.now)
+            self.assertTrue(late.approved, late.risk_decision.reasons)
+            runtime.core.kill_switches.activate(strategy_scope, actor="integration-risk")
+            stopped = runtime.assess_and_submit(late_intent, observed_at=self.now)
+            self.assertEqual(stopped.paper_order.status.value, "RISK_REJECTED")
+            with runtime.core.database.transaction() as connection, connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT payload->>'reason', payload->>'scopes' FROM oms_events "
+                    "WHERE intent_id=%s AND payload->>'to'='RISK_REJECTED'",
+                    (late_intent.intent_id,),
+                )
+                self.assertEqual(cursor.fetchone(), ("kill_switch_active", strategy_scope))
+            runtime.core.kill_switches.deactivate(
+                strategy_scope, explicit_operator_approval=True, actor="integration-risk"
+            )
             runtime.core.kill_switches.activate("GLOBAL", actor="integration-risk")
             blocked_intent = replace(intent, intent_id=uuid4())
             blocked = runtime.assess_and_submit(blocked_intent, observed_at=self.now)

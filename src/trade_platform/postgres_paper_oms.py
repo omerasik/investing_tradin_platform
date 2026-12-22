@@ -25,6 +25,7 @@ from .paper_oms import (
     RecordedReconciliation,
 )
 from .persistence import PostgresDatabase
+from .risk import active_kill_switch_scopes_in_transaction, blocking_kill_switch_scopes
 
 
 class PostgresPaperOms:
@@ -133,8 +134,42 @@ class PostgresPaperOms:
         except Exception as error:
             raise PaperOmsError("postgres_oms_read_failed") from error
 
+    def approve_unless_killed(
+        self, intent_id: UUID, *, broker_name: str, strategy_version: str | None
+    ) -> PaperOrder:
+        """RISK_PENDING to APPROVED, or RISK_REJECTED with its reason, in one transaction with the switch read."""
+        try:
+            with self._database.transaction() as connection, connection.cursor() as cursor:
+                order = self._order(cursor, intent_id)
+                scopes = blocking_kill_switch_scopes(
+                    active_kill_switch_scopes_in_transaction(cursor),
+                    instrument_id=order.intent.instrument_id,
+                    strategies=None if strategy_version is None else (strategy_version,),
+                    account_id=order.intent.account_id,
+                    broker_name=broker_name,
+                )
+                updated = order.transition(
+                    OrderStatus.RISK_REJECTED if scopes else OrderStatus.APPROVED
+                )
+                payload = {"from": order.status.value, "to": updated.status.value, "actor": "risk"}
+                if scopes:
+                    payload |= {"reason": "kill_switch_active", "scopes": ",".join(scopes)}
+                self._append_event(
+                    cursor, intent_id, "ORDER_STATUS_CHANGED", payload, utc_now()
+                )
+                return updated
+        except PaperOmsError:
+            raise
+        except Exception as error:
+            raise PaperOmsError("kill_switch_state_uncertain") from error
+
     def transition(
-        self, intent_id: UUID, next_status: OrderStatus, *, actor: str = "system"
+        self,
+        intent_id: UUID,
+        next_status: OrderStatus,
+        *,
+        actor: str = "system",
+        reason: str | None = None,
     ) -> PaperOrder:
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
@@ -147,7 +182,12 @@ class PostgresPaperOms:
                     cursor,
                     intent_id,
                     "ORDER_STATUS_CHANGED",
-                    {"from": order.status.value, "to": next_status.value, "actor": actor},
+                    {
+                        "from": order.status.value,
+                        "to": next_status.value,
+                        "actor": actor,
+                        **({} if reason is None else {"reason": reason}),
+                    },
                     utc_now(),
                 )
                 return updated
