@@ -1,9 +1,10 @@
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from tests.test_strategy_validation import card
 from trade_platform.cross_engine import CrossEngineReport
@@ -12,6 +13,7 @@ from trade_platform.quant_validation import (
     ParameterResult,
     QuantValidationError,
     SQLiteValidationEvidenceStore,
+    _wire,
     build_validation_package,
     evaluate_bootstrap,
     evaluate_capacity,
@@ -31,6 +33,21 @@ from trade_platform.strategy_promotion import (
     evaluate_promotion_package,
 )
 from trade_platform.strategy_validation import purged_walk_forward_splits
+
+
+def legacy_bootstrap_payload() -> dict[str, object]:
+    """A 252-period record exactly as ``bootstrap-v1`` stored it: no ``periods_per_year``, content hash pinned."""
+    evidence = evaluate_bootstrap(strategy_version="legacy-s", dataset_version="legacy-d", period_returns=(Decimal("0.01"), Decimal("-0.02"), Decimal("0.03")), seed=7, resamples=3)
+    payload = _wire(evidence)
+    del payload["periods_per_year"]
+    payload["identity"].update(artifact_id="4ca93637-5fcc-5a87-8112-e18624eb7168", artifact_version="bootstrap-v1", content_hash="a48afe7e0b2ac62f1677abd7b94f4c91a10d45193b2fa1b200bd8756543ee978")
+    return payload
+
+
+def insert_sqlite_payload(store: SQLiteValidationEvidenceStore, artifact_type: str, payload: dict) -> UUID:
+    identity = payload["identity"]
+    store._connection.execute("INSERT INTO validation_artifacts VALUES (?, ?, ?, ?, ?, ?, ?)", (identity["artifact_id"], identity["content_hash"], artifact_type, payload["strategy_version"], payload["dataset_version"], json.dumps(payload), identity["evaluated_at"]))
+    return UUID(identity["artifact_id"])
 
 
 class QuantValidationTests(unittest.TestCase):
@@ -98,6 +115,24 @@ class QuantValidationTests(unittest.TestCase):
         monte = evaluate_monte_carlo_trade_sequence(strategy_version="trend-v1", dataset_version="daily-v1", trade_returns=returns, seed=9, simulations=30)
         self.assertIn("not a forecast", monte.limitations[0])
         self.assertEqual(len(monte.maximum_drawdown_distribution), 30)
+
+    def test_bootstrap_evidence_carries_its_annualization_and_reads_back(self) -> None:
+        store = SQLiteValidationEvidenceStore()
+        hashes = set()
+        for periods in (252, 365):
+            evidence = evaluate_bootstrap(strategy_version="s", dataset_version="d", period_returns=(Decimal(".01"), Decimal("-.02")), seed=1, resamples=3, periods_per_year=periods)
+            stored = store.get(store.append(evidence))
+            self.assertEqual((stored["periods_per_year"], stored["identity"]["artifact_version"]), (periods, "bootstrap-v2"))
+            hashes.add(evidence.identity.content_hash)
+        self.assertEqual(len(hashes), 2)
+        store.close()
+
+    def test_bootstrap_records_stored_before_v2_still_verify(self) -> None:
+        store = SQLiteValidationEvidenceStore()
+        payload = legacy_bootstrap_payload()
+        artifact_id = insert_sqlite_payload(store, "BootstrapEvidence", payload)
+        self.assertEqual(store.get(artifact_id)["return_distribution"], payload["return_distribution"])
+        store.close()
 
     def test_fragile_parameter_peak_fails_stability(self) -> None:
         selected = (("lookback", "10"),)
