@@ -220,6 +220,22 @@ def _rounding_allowance(bars: tuple[GoldenMarketBar, ...], equity_curve: tuple[D
     return allowance
 
 
+def _expected_final_exposure(bars: tuple[GoldenMarketBar, ...], signals: tuple[Decimal, ...], actions: tuple[CorporateAction, ...]) -> Decimal:
+    """Exposure at the last bar of the holding set at the bar before it.
+
+    The last rebalance sets the weight ``s``; no trade follows it. The holding then grows with the raw price (times
+    any split ratio) and equity with the total return, so the weight drifts to ``s * h / (1 + s * (g - 1))``. The two
+    growth rates differ only when a dividend moves value from the holding to cash in that interval.
+    """
+    before, last, weight = bars[-2], bars[-1], signals[-2]
+    held = (last.bid + last.ask) / (before.bid + before.ask)
+    for action in actions:
+        if before.occurred_at < action.effective_at <= last.occurred_at and action.ratio is not None:
+            held *= action.ratio
+    total = last.adjusted_close / before.adjusted_close
+    return quantize_to_scale(weight * held / (1 + weight * (total - 1)), ROUND_HALF_EVEN)
+
+
 def _parity_differences(
     bars: tuple[GoldenMarketBar, ...], vector: BacktestResult, event_equity: Decimal, exposure: Decimal, expected_exposure: Decimal,
     *, has_actions: bool,
@@ -307,7 +323,7 @@ def run_golden_vector_event_reconciliation(
     final_bar = bars[-1]
     final_position = next((item for item in event_result.positions if item.instrument_id == instrument_id), Position(instrument_id, Decimal("0"), Decimal("0")))
     event_final_equity = quantize_to_scale(event_result.cash.amount + final_position.quantity * final_bar.bid, ROUND_FLOOR)
-    expected_exposure = signals[-2]
+    expected_exposure = _expected_final_exposure(bars, signals, corporate_actions)
     event_exposure = Decimal("0") if event_final_equity == 0 else quantize_to_scale(final_position.quantity * final_bar.bid / event_final_equity, ROUND_HALF_EVEN)
     differences = _parity_differences(bars, vector, event_final_equity, event_exposure, expected_exposure, has_actions=bool(corporate_actions))
     vector_final_equity = quantize_to_scale(vector.equity_curve[-1], ROUND_HALF_EVEN)
@@ -318,7 +334,7 @@ def run_golden_vector_event_reconciliation(
         "corporate_actions": [_action_payload(item) for item in corporate_actions],
         "outcome": {
             "vector_final_equity": canonical_decimal(vector_final_equity), "event_final_equity": canonical_decimal(event_final_equity),
-            "final_event_exposure": canonical_decimal(event_exposure), "differences": differences,
+            "final_event_exposure": canonical_decimal(event_exposure), "expected_event_exposure": canonical_decimal(expected_exposure), "differences": differences,
             "applied_corporate_actions": applied_actions, "fills": [_fill_payload(item) for item in event_result.fills],
         },
     }
@@ -401,7 +417,7 @@ def run_realistic_golden_vector_event_reconciliation(
     state = engine.result(); final_bar = bars[-1]; final_instrument_id = final_bar.resolved_instrument_id(instrument_id)
     position = next((item for item in state.positions if item.instrument_id == final_instrument_id), Position(final_instrument_id, Decimal("0"), Decimal("0")))
     event_equity = quantize_to_scale(state.cash.amount + position.quantity * final_bar.bid, ROUND_FLOOR)
-    expected_exposure = signals[-2]
+    expected_exposure = _expected_final_exposure(bars, signals, corporate_actions)
     exposure = Decimal("0") if event_equity == 0 else quantize_to_scale(position.quantity * final_bar.bid / event_equity, ROUND_HALF_EVEN)
     differences = _parity_differences(bars, vector, event_equity, exposure, expected_exposure, has_actions=bool(corporate_actions))
     vector_final_equity = quantize_to_scale(vector.equity_curve[-1], ROUND_HALF_EVEN)
@@ -427,7 +443,7 @@ def run_realistic_golden_vector_event_reconciliation(
         "signals": [canonical_decimal(item) for item in signals], "actions": [_action_payload(item) for item in corporate_actions],
         "outcome": {
             "vector_final_equity": canonical_decimal(vector_final_equity), "event_final_equity": canonical_decimal(event_equity),
-            "final_event_exposure": canonical_decimal(exposure), "differences": differences, "explained_by": explained_by, "unexplained": unexplained,
+            "final_event_exposure": canonical_decimal(exposure), "expected_event_exposure": canonical_decimal(expected_exposure), "differences": differences, "explained_by": explained_by, "unexplained": unexplained,
             "partially_filled_orders": partial, "working_orders": working, "applied_corporate_actions": applied_actions,
             "fills": [_fill_payload(item) for item in state.fills],
         },

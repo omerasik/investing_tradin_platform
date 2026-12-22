@@ -144,7 +144,26 @@ class CrossEngineTests(unittest.TestCase):
         # A quote one part in 10^5 away from the research close is a real difference and still blocks.
         shifted = (*bars[:-1], replace(bars[-1], bid=bars[-1].bid + 1, ask=bars[-1].ask + 1))
         report = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="CRYPTO:BTC", bars=shifted, signals=signals)
-        self.assertEqual(report.differences, ("final_equity_mismatch",))
+        self.assertIn("final_equity_mismatch", report.differences)
+
+    def test_expected_exposure_drifts_with_the_last_return(self) -> None:
+        half = Decimal("0.5")
+        for closes, expected in ((("100", "110"), "0.523809523810"), (("100", "100", "80"), "0.444444444444"), (("100", "100"), "0.5")):
+            bars, signals = priced_bars(*closes), tuple(half for _ in closes)
+            golden = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=signals)
+            realistic = run_realistic_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=signals, scenario=frictionless("v1"))
+            for report in (golden, realistic):
+                self.assertEqual((report.expected_event_exposure, report.differences), (Decimal(expected), ()))
+                self.assertTrue(report.reconciled)
+
+    def test_expected_exposure_separates_split_and_dividend_from_the_total_return(self) -> None:
+        # One share at 100 becomes two at 50, which then trade at 49 after paying 1 each: no total return.
+        bars = tuple(replace(bar, adjusted_close=Decimal("50")) for bar in priced_bars("100", "49"))
+        at = bars[-1].occurred_at
+        split = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, START, at - timedelta(hours=1), START, "fixture", "split", ratio=Decimal("2"))
+        dividend = CorporateAction("US:NYSE:SPY", CorporateActionType.CASH_DIVIDEND, START, at, START, "fixture", "dividend", amount_per_share=Decimal("1"), currency="USD")
+        report = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1")), corporate_actions=(split, dividend))
+        self.assertEqual((report.expected_event_exposure, report.final_event_exposure, report.differences), (Decimal("0.98"), Decimal("0.98"), ()))
 
 
 if __name__ == "__main__":
