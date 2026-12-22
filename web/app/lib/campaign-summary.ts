@@ -8,8 +8,6 @@
  * nothing is defaulted or repaired.
  */
 
-export const CAMPAIGN_SUMMARY_BANNER =
-  "GROSS_NON_PROMOTABLE — search-tier counts of recorded walk-forward reports. No verdict, no ranking, no p-value, no profitability claim.";
 export const CAMPAIGN_SUMMARY_LIMIT = 20;
 export const CAMPAIGN_LABELS = ["GROSS_NON_PROMOTABLE", "SEARCH_NON_AUTHORITATIVE", "RESEARCH_ONLY"] as const;
 

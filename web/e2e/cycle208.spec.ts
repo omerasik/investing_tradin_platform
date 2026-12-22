@@ -112,9 +112,10 @@ test("regime probabilities and uncertainty render without risk-increase control"
   // per-state probability breakdown it used to inline now lives on /regimes instead.
   await workspace.getByRole("link", { name: "Open Regime Workspace" }).click();
   await expect(page).toHaveURL(/\/regimes/);
-  await expect(page.getByText("BULL_TREND", { exact: false }).first()).toBeVisible();
-  await expect(page.getByText("0.8", { exact: false }).first()).toBeVisible();
-  await expect(page.getByText("REGIME CANNOT INCREASE GLOBAL RISK LIMITS").first()).toBeVisible();
+  const distribution = page.getByRole("group", { name: /probability distribution/ }).first();
+  await expect(distribution).toContainText("Bull trend");
+  await expect(distribution).toContainText("80.0%");
+  await expect(page.getByText("It can never raise a risk limit.")).toBeVisible();
   await expect(page.getByRole("button", { name: /increase.*risk/i })).toHaveCount(0);
 });
 
@@ -130,10 +131,12 @@ test("portfolio allocations and reductions are review-only with no execution act
   // inline now live on the dedicated /portfolio workspace instead.
   await workspace.getByRole("link", { name: "Open Portfolio Workspace" }).click();
   await expect(page).toHaveURL(/\/portfolio/);
-  await expect(page.getByText("capacity_reduction")).toBeVisible();
-  await expect(page.getByText("regime_reduction")).toBeVisible();
-  await expect(page.getByText("NO_REAL_PROVIDER_BACKED_COVARIANCE_EVIDENCE", { exact: false })).toBeVisible();
-  await expect(page.getByText("REVIEW ONLY", { exact: false }).first()).toBeVisible();
+  await expect(page.locator('[data-reason="capacity_reduction"]')).toBeVisible();
+  await expect(page.locator('[data-reason="regime_reduction"]')).toBeVisible();
+  await expect(page.locator("dt", { hasText: "Real provider data" }).locator("xpath=following-sibling::dd")).toHaveText("No");
+  // The run recorded a risk budget but no requested weight, so no requested weight is shown.
+  await expect(page.getByRole("img", { name: /^Asked for/ })).toHaveCount(0);
+  await expect(page.getByText("For review only: nothing here can apply, rebalance or trade.")).toBeVisible();
   await expect(page.getByRole("button", { name: /apply.*portfolio|execute|rebalance/i })).toHaveCount(0);
 });
 

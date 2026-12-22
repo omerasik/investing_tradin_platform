@@ -1,309 +1,137 @@
-import Link from "next/link";
-import { getWorkspaceContext, getRiskDecisions, getSreEvidence, stateText, utc } from "../../lib/data-access";
-import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import type { Metadata } from "next";
+import { getRiskDecisions, getSreEvidence, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { FilterBar } from "../../components/filter-bar";
-import { DataTable } from "../../components/data-table";
 import { Pagination } from "../../components/pagination";
-import { StatusBadge } from "../../components/status-badge";
-import { KeyValueGrid } from "../../components/key-value-grid";
 import { PaperRiskStrip } from "../../components/paper-risk-strip";
 import { ProvenancePanel } from "../../components/provenance-panel";
+import { SearchField } from "../../components/search-field";
+import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
+import { StatusPill } from "../../components/ui/badge";
+import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { codeWords } from "../../lib/status-language";
+import { formatPrice, trimDecimal } from "../../lib/format-decimal";
 
+export const metadata: Metadata = { title: "Risk decisions" };
 export const dynamic = "force-dynamic";
 
-function sumReservedNotional(items: { reserved_notional: string | null }[]): string {
-  const values = items.map((item) => item.reserved_notional).filter((value): value is string => value !== null);
-  if (values.length === 0) return "UNAVAILABLE";
-  const total = values.reduce((acc, value) => acc + Number(value), 0);
-  return Number.isFinite(total) ? String(total) : "UNAVAILABLE";
+function outcome(approved: boolean) {
+  return <StatusPill status={approved ? "APPROVED" : "REJECTED"} label={approved ? "Allowed" : "Refused"} />;
 }
 
-export default async function RiskPage({
-  searchParams,
-}: {
+function limitText(value: unknown): string {
+  return typeof value === "string" ? codeWords(trimDecimal(value)) : JSON.stringify(value) ?? "";
+}
+
+const flag = (value: string | undefined) => (value === "true" ? true : value === "false" ? false : undefined);
+
+export default async function RiskPage({ searchParams }: {
   searchParams?: Promise<{
-    approved?: string; has_reservation?: string; account_id?: string; policy_version_id?: string;
-    business_date?: string; selected?: string; offset?: string; limit?: string;
+    approved?: string; has_reservation?: string; account_id?: string; policy_version_id?: string; business_date?: string;
+    selected?: string; offset?: string;
   }>;
 }) {
-  const resolvedParams = await searchParams;
-  const approvedFilter = resolvedParams?.approved?.trim();
-  const hasReservationFilter = resolvedParams?.has_reservation?.trim();
-  const accountId = resolvedParams?.account_id?.trim() || undefined;
-  const policyVersionId = resolvedParams?.policy_version_id?.trim() || undefined;
-  const businessDate = resolvedParams?.business_date?.trim() || undefined;
-  const offset = Number(resolvedParams?.offset ?? 0) || 0;
-  const limit = Number(resolvedParams?.limit ?? 20) || 20;
+  const params = await searchParams;
+  const filters = {
+    approved: chosen(params?.approved), has_reservation: chosen(params?.has_reservation), account_id: chosen(params?.account_id),
+    policy_version_id: chosen(params?.policy_version_id), business_date: chosen(params?.business_date),
+  };
+  const offset = Number(params?.offset ?? 0) || 0;
 
   const ctx = await getWorkspaceContext();
-  const sreResult = await getSreEvidence(ctx);
-  const sre = sreResult.state === "AVAILABLE" ? sreResult.value : undefined;
-  const riskResult = await getRiskDecisions(ctx, {
-    approved: approvedFilter === "true" ? true : approvedFilter === "false" ? false : undefined,
-    has_reservation: hasReservationFilter === "true" ? true : hasReservationFilter === "false" ? false : undefined,
-    account_id: accountId, policy_version_id: policyVersionId, business_date: businessDate, limit, offset,
-  });
-  const riskPage = riskResult.state === "AVAILABLE" ? riskResult.value : undefined;
-  const items = riskPage?.items ?? [];
-
-  const selectedId = resolvedParams?.selected || (items.length > 0 ? items[0].risk_decision_id : undefined);
-  const selected = items.find((item) => item.risk_decision_id === selectedId);
-
-  const approvedCount = items.filter((item) => item.approved).length;
-  const rejectedCount = items.length - approvedCount;
-  const reservationCount = items.filter((item) => item.reservation_id !== null).length;
-  const reservedNotionalSum = sumReservedNotional(items);
-  const latestDecisionAt = items[0]?.decided_at;
-
-  const baseFilters = {
-    approved: approvedFilter ?? "", has_reservation: hasReservationFilter ?? "",
-    account_id: accountId ?? "", policy_version_id: policyVersionId ?? "", business_date: businessDate ?? "",
-    selected: selectedId ?? "",
-  };
+  const [operations, discovery] = await Promise.all([
+    getSreEvidence(ctx),
+    getRiskDecisions(ctx, { ...filters, approved: flag(filters.approved), has_reservation: flag(filters.has_reservation), limit: 20, offset }),
+  ]);
+  const platform = operations.state === "AVAILABLE" ? operations.value : undefined;
+  const page = discovery.state === "AVAILABLE" ? discovery.value : undefined;
+  const items = page?.items ?? [];
+  const selectedId = params?.selected || items[0]?.risk_decision_id;
+  const decision = items.find((item) => item.risk_decision_id === selectedId);
+  const limits = Object.entries(decision?.policy_limits ?? {});
+  const filtered = Object.values(filters).some(Boolean);
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Risk Workspace"
-        subtitle="Immutable risk-policy, decision and reservation evidence. Deterministic policy evaluation only -- no override, no release, no execution authority."
-        status={riskResult.state}
-        asOf={ctx.evidenceTime}
-      />
+      <WorkspaceToolbar title="Risk decisions" asOf={ctx.evidenceTime}
+        subtitle="Every paper order is checked against fixed limits first. This is the record of what was allowed or refused, and why. No decision can be overridden here." />
 
-      <PaperRiskStrip killSwitchState={sre?.kill_switch_state} riskStatus={sre?.risk_status} />
+      <PaperRiskStrip killSwitchState={platform?.kill_switch_state} riskStatus={platform?.risk_status} />
 
-      <section aria-label="Risk Summary" className="panel">
-        <h2>Risk Summary (current page)</h2>
-        <KeyValueGrid
-          columns={4}
-          items={[
-            { key: "total", label: "Decisions Returned", value: items.length },
-            { key: "approved", label: "Approved", value: approvedCount },
-            { key: "rejected", label: "Rejected", value: rejectedCount },
-            { key: "reservations", label: "Reservations Present", value: reservationCount },
-            { key: "notional", label: "Reserved Notional (sum, page-scoped)", value: reservedNotionalSum },
-            { key: "latest", label: "Latest Decision (UTC)", value: latestDecisionAt ? utc(latestDecisionAt) : "UNAVAILABLE" },
-          ]}
-        />
-        <p className="empty-notice">Presentation-level aggregates over the current bounded page only; not a new authoritative risk metric.</p>
-      </section>
-
-      <FilterBar
-        groups={[
-          {
-            id: "filter-risk-approved", name: "approved", label: "Outcome",
-            defaultValue: approvedFilter ?? "ALL",
-            options: [
-              { label: "All Outcomes", value: "ALL" },
-              { label: "Approved", value: "true" },
-              { label: "Rejected", value: "false" },
-            ],
-          },
-          {
-            id: "filter-risk-reservation", name: "has_reservation", label: "Reservation",
-            defaultValue: hasReservationFilter ?? "ALL",
-            options: [
-              { label: "All Reservation States", value: "ALL" },
-              { label: "Reservation Present", value: "true" },
-              { label: "No Reservation", value: "false" },
-            ],
-          },
-        ]}
-        resetHref="/risk"
-        ariaLabel="Risk Decision Filters"
-      >
+      <FilterBar resetHref="/risk" ariaLabel="Risk decision filters" groups={[
+        { id: "filter-risk-approved", name: "approved", label: "Decision", defaultValue: filters.approved ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, { label: "Allowed", value: "true" }, { label: "Refused", value: "false" }] },
+        { id: "filter-risk-reservation", name: "has_reservation", label: "Money set aside", defaultValue: filters.has_reservation ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, { label: "Yes", value: "true" }, { label: "No", value: "false" }] },
+      ]}>
+        <SearchField id="filter-risk-account" name="account_id" defaultValue={filters.account_id ?? ""} placeholder="Exact account ID" label="Account" />
+        {filters.policy_version_id ? <input type="hidden" name="policy_version_id" value={filters.policy_version_id} /> : null}
         <div className="filter-item">
-          <label htmlFor="filter-risk-account" className="filter-label">Account</label>
-          <input id="filter-risk-account" name="account_id" type="text" defaultValue={accountId ?? ""} className="filter-select" />
-        </div>
-        <div className="filter-item">
-          <label htmlFor="filter-risk-policy-version" className="filter-label">Policy Version ID</label>
-          <input id="filter-risk-policy-version" name="policy_version_id" type="text" defaultValue={policyVersionId ?? ""} className="filter-select" />
-        </div>
-        <div className="filter-item">
-          <label htmlFor="filter-risk-business-date" className="filter-label">Business Date</label>
-          <input id="filter-risk-business-date" name="business_date" type="date" defaultValue={businessDate ?? ""} className="filter-select" />
+          <label htmlFor="filter-risk-business-date" className="filter-label">Trading day</label>
+          <input id="filter-risk-business-date" name="business_date" type="date" defaultValue={filters.business_date ?? ""} className="filter-select" />
         </div>
       </FilterBar>
 
-      <div className="workspace-split-layout">
-        <section aria-label="Risk Decision Ledger">
-          <article className="panel">
-            <h2>
-              <span>Risk Decision Ledger</span>
-              <span className="badge tabular-num">{items.length} returned</span>
-            </h2>
-
-            {items.length > 0 ? (
-              <>
-                <DataTable caption="Risk Decisions Table" ariaLabel="Risk Decisions">
-                  <thead>
-                    <tr>
-                      <th scope="col">Outcome</th>
-                      <th scope="col">Policy</th>
-                      <th scope="col">Account</th>
-                      <th scope="col">Reserved Notional</th>
-                      <th scope="col">Business Date</th>
-                      <th scope="col">Reasons</th>
-                      <th scope="col">Decided (UTC)</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((item) => {
-                      const isSelected = item.risk_decision_id === selectedId;
-                      const inspectParams = new URLSearchParams();
-                      for (const [key, value] of Object.entries(baseFilters)) {
-                        if (value && key !== "selected") inspectParams.set(key, value);
-                      }
-                      if (offset > 0) inspectParams.set("offset", String(offset));
-                      inspectParams.set("selected", item.risk_decision_id);
-                      return (
-                        <tr key={item.risk_decision_id} className={isSelected ? "row-selected" : ""}>
-                          <td><StatusBadge status={item.approved ? "APPROVED" : "REJECTED"} /></td>
-                          <td>
-                            {item.policy_name} / {item.policy_version}
-                          </td>
-                          <td>{item.account_id ?? "UNAVAILABLE"}</td>
-                          <td>{item.reserved_notional ?? "NO RESERVATION"}</td>
-                          <td>{item.business_date ?? "UNAVAILABLE"}</td>
-                          <td><small>{item.reasons.join("; ") || "none recorded"}</small></td>
-                          <td><small>{utc(item.decided_at)}</small></td>
-                          <td className="cell-action">
-                            <Link href={`/risk?${inspectParams.toString()}`} className="table-link" aria-label={`Inspect risk decision ${item.risk_decision_id}`}>
-                              Inspect &rarr;
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </DataTable>
-
-                {riskPage && (
-                  <Pagination
-                    limit={riskPage.page.limit}
-                    offset={riskPage.page.offset}
-                    returned={riskPage.page.returned}
-                    hasMore={riskPage.page.has_more}
-                    basePath="/risk"
-                    searchParams={baseFilters}
-                  />
-                )}
-              </>
-            ) : (
-              <p className="empty-state">{stateText(riskResult)}</p>
-            )}
-          </article>
-        </section>
-
-        <aside aria-label="Risk Decision Inspector">
-          {selected ? (
-            <div className="inspector-card">
-              <header className="inspector-header">
-                <div className="inspector-title-group">
-                  <div className="inspector-title-row">
-                    <h2>{selected.policy_name}</h2>
-                    <StatusBadge status={selected.approved ? "APPROVED" : "REJECTED"} />
-                  </div>
-                  <code className="inspector-id-code">{selected.risk_decision_id}</code>
-                </div>
-              </header>
-
-              <div className="inspector-section inspector-section-first">
-                <span className="inspector-section-title">Decision Identity</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "decision", label: "Risk Decision ID", value: <code>{selected.risk_decision_id}</code> },
-                    { key: "intent", label: "Intent ID", value: <code>{selected.intent_id}</code> },
-                    { key: "decided", label: "Decided At (UTC)", value: utc(selected.decided_at) },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Policy Identity</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "policy-version-id", label: "Policy Version ID", value: <code>{selected.policy_version_id}</code> },
-                    { key: "policy-name", label: "Policy Name", value: selected.policy_name },
-                    { key: "policy-version", label: "Version", value: selected.policy_version },
-                    { key: "policy-hash", label: "Content Hash", value: <code>{selected.policy_content_hash}</code> },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Policy Limits</span>
-                {Object.keys(selected.policy_limits).length > 0 ? (
-                  <KeyValueGrid
-                    columns={2}
-                    items={Object.entries(selected.policy_limits).map(([key, value]) => ({
-                      key, label: key, value: String(value),
-                    }))}
-                  />
-                ) : (
-                  <p className="empty-state">UNAVAILABLE</p>
-                )}
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Outcome &amp; Reasons</span>
-                <p><StatusBadge status={selected.approved ? "APPROVED" : "REJECTED"} /></p>
-                <ul>
-                  {selected.reasons.length > 0 ? (
-                    selected.reasons.map((reason, index) => <li key={index}>{reason}</li>)
-                  ) : (
-                    <li>No reasons recorded.</li>
-                  )}
-                </ul>
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Reservation</span>
-                {selected.reservation_id ? (
-                  <KeyValueGrid
-                    columns={2}
-                    items={[
-                      { key: "reservation-id", label: "Reservation ID", value: <code>{selected.reservation_id}</code> },
-                      { key: "reservation-account", label: "Account", value: selected.account_id ?? "UNAVAILABLE" },
-                      { key: "reservation-date", label: "Business Date", value: selected.business_date ?? "UNAVAILABLE" },
-                      { key: "reservation-notional", label: "Reserved Notional", value: selected.reserved_notional ?? "UNAVAILABLE" },
-                      { key: "reservation-created", label: "Created At (UTC)", value: selected.reservation_created_at ? utc(selected.reservation_created_at) : "UNAVAILABLE" },
-                    ]}
-                  />
-                ) : (
-                  <p className="empty-state">NO RESERVATION</p>
-                )}
-              </div>
-
-              <div className="inspector-section inspector-section-warning">
-                <span className="inspector-section-title">Boundary</span>
-                <p>RESEARCH / PAPER ONLY</p>
-                <p>NO AUTOMATIC AUTHORITY</p>
-                <p>NO RISK OVERRIDE</p>
-              </div>
-
-              <ProvenancePanel
-                source="PostgreSQL Risk Decision Authority"
-                recordId={selected.risk_decision_id}
-                version={selected.policy_version}
-                contentHash={selected.policy_content_hash}
-                asOf={selected.decided_at}
-                limitations={["Risk decisions and reservations are immutable read-only evidence; this workspace cannot evaluate, override, release, or reserve."]}
-              />
+      <BrowseLayout list={
+        <BrowseList title="Decisions" selectedId={selectedId}
+          items={items.map((item) => ({
+            id: item.risk_decision_id,
+            href: hrefWith("/risk", { ...filters, offset: offset > 0 ? String(offset) : undefined, selected: item.risk_decision_id }),
+            title: item.account_id ?? item.policy_name,
+            note: <>{item.reasons.length > 0 ? item.reasons.map(codeWords).join(", ") : "No reason recorded"}, <When value={item.decided_at} dateOnly /></>,
+            aside: outcome(item.approved),
+          }))}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No decision matches these filters." : "No risk decision is on record.") : stateText(discovery)}
+          footer={page && (page.page.has_more || offset > 0) ? (
+            <div className="px-4 pb-3">
+              <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/risk"
+                searchParams={Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value ?? ""]))} />
             </div>
-          ) : (
-            <div className="inspector-card">
-              <p className="empty-state">
-                {items.length > 0 ? "Select a decision from the ledger to inspect details." : stateText(riskResult)}
-              </p>
+          ) : null} />
+      }>
+        {decision ? (
+          <RecordView label="Risk decision details" title={decision.approved ? "The order was allowed" : "The order was refused"}
+            note={<>{decision.account_id ? `Account ${decision.account_id}` : "No account recorded"}, decided <When value={decision.decided_at} /></>}
+            badges={outcome(decision.approved)}>
+            <RecordSection title="Reasons">
+              <PointList items={decision.reasons.map(codeWords)} empty="No reason is recorded." />
+            </RecordSection>
+
+            <RecordSection title="Money set aside" description="An allowed order sets aside part of the account's limit, so two orders cannot use the same room.">
+              {decision.reservation_id ? (
+                <Facts items={[
+                  { label: "Amount", value: formatPrice(decision.reserved_notional) },
+                  { label: "Trading day", value: decision.business_date },
+                  { label: "Set aside at", value: <When value={decision.reservation_created_at} /> },
+                ]} />
+              ) : <Missing>Nothing was set aside.</Missing>}
+            </RecordSection>
+
+            <RecordSection title="Limits in force" description={`${decision.policy_name}, version ${decision.policy_version}`}>
+              {limits.length > 0
+                ? <Facts items={limits.map(([key, value]) => ({ label: codeWords(key), value: limitText(value) }))} />
+                : <Missing>The limits are not recorded.</Missing>}
+            </RecordSection>
+
+            <div className="flex flex-col gap-2">
+              <TechnicalDetails summary="Record identities">
+                <Facts items={[
+                  { label: "Paper order", value: <code>{decision.intent_id}</code> },
+                  { label: "Policy version", value: <code>{decision.policy_version_id}</code> },
+                  { label: "Money set aside", value: decision.reservation_id ? <code>{decision.reservation_id}</code> : null },
+                ]} />
+              </TechnicalDetails>
+              <ProvenancePanel source="Risk decisions (PostgreSQL)" recordId={decision.risk_decision_id} version={decision.policy_version}
+                contentHash={decision.policy_content_hash} asOf={decision.decided_at}
+                limitations={["Decisions never change once recorded. This page cannot evaluate, override, release or reserve.", "Research and paper trading only."]} />
             </div>
-          )}
-        </aside>
-      </div>
+          </RecordView>
+        ) : (
+          <StateNotice title={items.length > 0 ? "That decision is not on this page of results" : "Nothing to show"}>
+            {items.length > 0 ? "Choose a decision from the list." : filtered ? "Change or reset the filters." : "Decisions appear here once a paper order has been checked."}
+          </StateNotice>
+        )}
+      </BrowseLayout>
     </div>
   );
 }

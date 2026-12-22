@@ -1,335 +1,139 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { getWorkspaceContext, getRegimeRunDiscovery, getRegimeRun, stateText, utc } from "../../lib/data-access";
-import { WorkspaceToolbar } from "../../components/workspace-toolbar";
-import { FilterBar } from "../../components/filter-bar";
+import { getRegimeRun, getRegimeRunDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, ShareBar, When, chosen, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
+import { FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
-import { StatusBadge } from "../../components/status-badge";
-import { KeyValueGrid } from "../../components/key-value-grid";
 import { ProvenancePanel } from "../../components/provenance-panel";
+import { SearchField } from "../../components/search-field";
+import { StateNotice } from "../../components/ui/panel";
+import { StatusPill } from "../../components/ui/badge";
+import { Term } from "../../components/ui/tip";
+import { buttonClass } from "../../components/ui/button";
+import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { codeWords, statusMeaning } from "../../lib/status-language";
+import { formatMultiple, formatShare, signOf, subtractDecimal } from "../../lib/format-decimal";
 
+export const metadata: Metadata = { title: "Market regimes" };
 export const dynamic = "force-dynamic";
 
-function probabilityPercent(value: string): number | null {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return null;
-  const clamped = Math.max(0, Math.min(1, numeric));
-  return Math.round(clamped * 1000) / 10;
+/** The recorded rule is that a regime only lowers risk. This checks the stored numbers exactly, without rounding. */
+function onlyLowersRisk(effect: { current_risk_multiplier: string; proposed_risk_multiplier: string; preapproved_maximum: string }): boolean {
+  const room = [effect.current_risk_multiplier, effect.preapproved_maximum].map((limit) => signOf(subtractDecimal(limit, effect.proposed_risk_multiplier)));
+  return room.every((sign) => sign === "positive" || sign === "zero");
 }
 
-function dominantSummary(items: { dimension: string; hard_label: string | null }[]): string {
-  if (items.length === 0) return "UNAVAILABLE";
-  return items.map((item) => `${item.dimension}=${item.hard_label ?? "UNAVAILABLE"}`).join("; ");
-}
-
-export default async function RegimesPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    instrument?: string; status?: string; model_version_id?: string; dataset_version?: string;
-    selected?: string; offset?: string; limit?: string;
-  }>;
+export default async function RegimesPage({ searchParams }: {
+  searchParams?: Promise<{ instrument?: string; status?: string; model_version_id?: string; dataset_version?: string; selected?: string; offset?: string }>;
 }) {
-  const resolvedParams = await searchParams;
-  const instrument = resolvedParams?.instrument?.trim() || undefined;
-  const status = resolvedParams?.status?.trim() || undefined;
-  const modelVersionId = resolvedParams?.model_version_id?.trim() || undefined;
-  const datasetVersion = resolvedParams?.dataset_version?.trim() || undefined;
-  const offset = Number(resolvedParams?.offset ?? 0) || 0;
-  const limit = Number(resolvedParams?.limit ?? 20) || 20;
+  const params = await searchParams;
+  const filters = {
+    instrument: chosen(params?.instrument), status: chosen(params?.status),
+    model_version_id: chosen(params?.model_version_id), dataset_version: chosen(params?.dataset_version),
+  };
+  const offset = Number(params?.offset ?? 0) || 0;
 
   const ctx = await getWorkspaceContext();
-  const discoveryResult = await getRegimeRunDiscovery(ctx, {
-    instrument, status, model_version_id: modelVersionId, dataset_version: datasetVersion, limit, offset,
-  });
-  const discoveryPage = discoveryResult.state === "AVAILABLE" ? discoveryResult.value : undefined;
-  const items = discoveryPage?.items ?? [];
-
-  const selectedId = resolvedParams?.selected || (items.length > 0 ? items[0].run_id : undefined);
-  const runResult = selectedId ? await getRegimeRun(ctx, { runId: selectedId }) : undefined;
-  const data = runResult?.state === "AVAILABLE" ? runResult.value : undefined;
-
-  const baseFilters = {
-    instrument: instrument ?? "", status: status ?? "", model_version_id: modelVersionId ?? "",
-    dataset_version: datasetVersion ?? "", selected: selectedId ?? "",
-  };
+  const discovery = await getRegimeRunDiscovery(ctx, { ...filters, limit: 20, offset });
+  const page = discovery.state === "AVAILABLE" ? discovery.value : undefined;
+  const items = page?.items ?? [];
+  const selectedId = params?.selected || items[0]?.run_id;
+  const result = selectedId ? await getRegimeRun(ctx, { runId: selectedId }) : undefined;
+  const run = result?.state === "AVAILABLE" ? result.value : undefined;
+  const filtered = Object.values(filters).some(Boolean);
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Regime Engine Workspace"
-        subtitle="Persisted regime assessments, dimension probabilities and risk-multiplier effects. No calculation runs here -- every value is read directly from PostgreSQL evidence."
-        status={discoveryResult.state}
-        asOf={ctx.evidenceTime}
-      />
+      <WorkspaceToolbar title="Market regimes" asOf={ctx.evidenceTime}
+        subtitle={<>What kind of market a model saw on a given day, and how sure it was. A <Term id="regime">regime</Term> may lower or block risk. It can never raise a risk limit.</>} />
 
-      <div className="transitional-banner">
-        <strong>REGIME MAY REDUCE OR BLOCK RISK.</strong> REGIME CANNOT INCREASE GLOBAL RISK LIMITS. No risk-increase control exists on this platform.
-      </div>
-
-      <FilterBar
-        groups={[
-          {
-            id: "filter-regime-status", name: "status", label: "Status",
-            defaultValue: status ?? "ALL",
-            options: [
-              { label: "All Statuses", value: "ALL" },
-              { label: "Blocked", value: "BLOCKED" },
-              { label: "Review Required", value: "REVIEW_REQUIRED" },
-            ],
-          },
-        ]}
-        resetHref="/regimes"
-        ariaLabel="Regime Run Discovery Filters"
-      >
-        <div className="filter-item">
-          <label htmlFor="filter-regime-instrument" className="filter-label">Instrument</label>
-          <input id="filter-regime-instrument" name="instrument" type="text" defaultValue={instrument ?? ""} className="filter-select" />
-        </div>
-        <div className="filter-item">
-          <label htmlFor="filter-regime-model-version" className="filter-label">Model Version ID</label>
-          <input id="filter-regime-model-version" name="model_version_id" type="text" defaultValue={modelVersionId ?? ""} className="filter-select" />
-        </div>
+      <FilterBar resetHref="/regimes" ariaLabel="Regime filters" groups={[
+        { id: "filter-regime-status", name: "status", label: "Status", defaultValue: filters.status ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, ...["BLOCKED", "REVIEW_REQUIRED"].map((value) => ({ value, label: statusMeaning(value).label }))] },
+      ]}>
+        <SearchField id="filter-regime-instrument" name="instrument" defaultValue={filters.instrument ?? ""} placeholder="Exact instrument ID" label="Instrument" />
       </FilterBar>
 
-      <div className="workspace-split-layout">
-        <section aria-label="Regime Run Discovery">
-          <article className="panel">
-            <h2>
-              <span>Regime Runs</span>
-              <span className="badge tabular-num">{items.length} returned</span>
-            </h2>
+      <BrowseLayout list={
+        <BrowseList title="Model runs" selectedId={selectedId}
+          items={items.map((item) => ({
+            id: item.run_id,
+            href: hrefWith("/regimes", { ...filters, offset: offset > 0 ? String(offset) : undefined, selected: item.run_id }),
+            title: item.instrument,
+            note: <>{item.dimension_summary.map((part) => `${codeWords(part.dimension)}: ${part.hard_label ? codeWords(part.hard_label).toLowerCase() : "not recorded"}`).join(", ") || "No result recorded"}, <When value={item.as_of_timestamp} dateOnly /></>,
+            aside: <StatusPill status={item.status} className="text-xs" />,
+          }))}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No run matches these filters." : "No regime run is on record.") : stateText(discovery)}
+          footer={page && (page.page.has_more || offset > 0) ? (
+            <div className="px-4 pb-3">
+              <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/regimes"
+                searchParams={Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value ?? ""]))} />
+            </div>
+          ) : null} />
+      }>
+        {run ? (
+          <RecordView label="Regime details" title={run.instrument}
+            note={<>Market state on <When value={run.as_of_timestamp} />, model {run.model_version}</>}
+            badges={<StatusPill status={run.status} />}
+            actions={<Link href={hrefWith("/portfolio", { regime_run_id: run.regime_assessment_id })} className={buttonClass({ size: "sm" })}>Allocations using this run</Link>}>
+            {run.dimensions.map((dimension) => (
+              <RecordSection key={dimension.observation_id} title={codeWords(dimension.dimension)}
+                description={<>{codeWords(dimension.method)} model, {codeWords(dimension.evidence_state).toLowerCase()}. Uncertainty: {dimension.uncertainty === null ? "not recorded" : formatShare(dimension.uncertainty, 0) ?? dimension.uncertainty}.</>}>
+                <p className="ui m-0 mb-2 font-medium">{dimension.hard_label ? codeWords(dimension.hard_label) : <Missing>No single state was chosen.</Missing>}</p>
+                {dimension.probabilities.length > 0 ? (
+                  <div role="group" aria-label={`${codeWords(dimension.dimension)} probability distribution`} className="max-w-2xl">
+                    {dimension.probabilities.map((item) => (
+                      <ShareBar key={item.state} label={codeWords(item.state)} value={item.probability} name={`${codeWords(item.state)} probability ${item.probability}`}
+                        text={formatShare(item.probability, 1) ?? item.probability} />
+                    ))}
+                  </div>
+                ) : <Missing>No probabilities are recorded.</Missing>}
+              </RecordSection>
+            ))}
 
-            {items.length > 0 ? (
-              <>
-                <DataTable caption="Regime Runs Table" ariaLabel="Regime Runs">
-                  <thead>
-                    <tr>
-                      <th scope="col">As Of</th>
-                      <th scope="col">Instrument</th>
-                      <th scope="col">Model / Rule Version</th>
-                      <th scope="col">Dataset Version</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Dominant Regime</th>
-                      <th scope="col">Uncertainty</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
+            <RecordSection title="Effect on risk" description="1× leaves a strategy's risk unchanged, 0.5× halves it. Nothing here is applied automatically.">
+              {run.risk_effects.length > 0 ? (
+                <DataTable caption="Effect on risk" captionHidden className="mb-0">
+                  <thead><tr><th scope="col">Action</th><th scope="col" className="text-right">Now</th><th scope="col" className="text-right">Proposed</th><th scope="col" className="text-right">Approved maximum</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
                   <tbody>
-                    {items.map((item) => {
-                      const isSelected = item.run_id === selectedId;
-                      const inspectParams = new URLSearchParams();
-                      for (const [key, value] of Object.entries(baseFilters)) {
-                        if (value && key !== "selected") inspectParams.set(key, value);
-                      }
-                      if (offset > 0) inspectParams.set("offset", String(offset));
-                      inspectParams.set("selected", item.run_id);
-                      return (
-                        <tr key={item.run_id} className={isSelected ? "row-selected" : ""}>
-                          <td><small>{utc(item.as_of_timestamp)}</small></td>
-                          <td>{item.instrument}</td>
-                          <td>{item.model_version} / {item.rule_version}</td>
-                          <td>{item.dataset_version}</td>
-                          <td><StatusBadge status={item.status} /></td>
-                          <td><small>{dominantSummary(item.dimension_summary)}</small></td>
-                          <td><small className="warning">{item.uncertainty_summary}</small></td>
-                          <td className="cell-action">
-                            <Link href={`/regimes?${inspectParams.toString()}`} className="table-link" aria-label={`Inspect regime run ${item.run_id}`}>
-                              Inspect &rarr;
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {run.risk_effects.map((effect) => (
+                      <tr key={effect.candidate_id} title={`Strategy version ${effect.strategy_version_id}`}>
+                        <td className="font-medium">{codeWords(effect.action)}</td>
+                        <td className="num text-right" title={effect.current_risk_multiplier}>{formatMultiple(effect.current_risk_multiplier) ?? effect.current_risk_multiplier}</td>
+                        <td className="num text-right" title={effect.proposed_risk_multiplier}>{formatMultiple(effect.proposed_risk_multiplier) ?? effect.proposed_risk_multiplier}</td>
+                        <td className="num text-right" title={effect.preapproved_maximum}>{formatMultiple(effect.preapproved_maximum) ?? effect.preapproved_maximum}</td>
+                        <td>{onlyLowersRisk(effect)
+                          ? <StatusPill status={effect.status} />
+                          : <span className="badge badge-danger">Breaks the rule: it would raise risk</span>}</td>
+                        <td>{effect.reasons.join(", ") || <Missing />}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </DataTable>
+              ) : <Missing>No change of risk was proposed from this run.</Missing>}
+            </RecordSection>
 
-                {discoveryPage && (
-                  <Pagination
-                    limit={discoveryPage.page.limit}
-                    offset={discoveryPage.page.offset}
-                    returned={discoveryPage.page.returned}
-                    hasMore={discoveryPage.page.has_more}
-                    basePath="/regimes"
-                    searchParams={baseFilters}
-                  />
-                )}
-              </>
-            ) : (
-              <p className="empty-state">{stateText(discoveryResult)}</p>
-            )}
-          </article>
-        </section>
+            <RecordSection title="Limits of this result"><PointList items={run.limitations} empty="No limit is recorded." /></RecordSection>
 
-        <aside aria-label="Regime Assessment Inspector">
-          {data ? (
-            <div className="inspector-card">
-              <header className="inspector-header">
-                <div className="inspector-title-group">
-                  <div className="inspector-title-row">
-                    <h2>{data.instrument}</h2>
-                    <StatusBadge status={data.status} />
-                  </div>
-                  <code className="inspector-id-code">{data.regime_assessment_id}</code>
-                </div>
-              </header>
+            <RecordSection title="When it was known">
+              <Facts items={[
+                { label: "Describes the market on", value: <When value={run.as_of_timestamp} /> },
+                { label: "Known here from", value: <When value={run.knowledge_timestamp} /> },
+                { label: "Rule version", value: run.rule_version },
+              ]} />
+            </RecordSection>
 
-              <div className="inspector-section inspector-section-first">
-                <span className="inspector-section-title">Identity</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "model", label: "Model Version", value: data.model_version },
-                    { key: "rule", label: "Rule Version", value: data.rule_version },
-                    { key: "dataset", label: "Dataset Version", value: data.dataset_version },
-                    { key: "instrument", label: "Instrument", value: data.instrument },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Point-in-Time Semantics</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "as-of", label: "As-Of Timestamp (UTC)", value: utc(data.as_of_timestamp) },
-                    { key: "knowledge", label: "Knowledge Timestamp (UTC)", value: data.knowledge_timestamp ? utc(data.knowledge_timestamp) : "UNAVAILABLE" },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section inspector-section-warning">
-                <span className="inspector-section-title">Risk Boundary</span>
-                <p>{data.risk_boundary}</p>
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Regime Dimensions</span>
-                {data.dimensions.map((dim) => (
-                  <div key={dim.observation_id} className="margin-bottom-16">
-                    <h3>
-                      {dim.dimension} <small>({dim.method})</small>
-                    </h3>
-                    <KeyValueGrid
-                      columns={3}
-                      items={[
-                        { key: "evidence-state", label: "Evidence State", value: dim.evidence_state },
-                        { key: "hard-label", label: "Hard Label", value: dim.hard_label ?? "UNAVAILABLE" },
-                        {
-                          key: "uncertainty", label: "Uncertainty",
-                          value: dim.uncertainty !== null
-                            ? <strong className="metric-value warning">{dim.uncertainty}</strong>
-                            : <strong className="metric-value warning">UNAVAILABLE</strong>,
-                        },
-                      ]}
-                    />
-                    <div className="probability-bars" role="group" aria-label={`${dim.dimension} probability distribution`}>
-                      {dim.probabilities.length > 0 ? (
-                        dim.probabilities.map((prob) => {
-                          const percent = probabilityPercent(prob.probability) ?? 0;
-                          return (
-                            <div key={prob.state} className="probability-bar-row">
-                              <span className="probability-bar-label">{prob.state}</span>
-                              <svg
-                                className="probability-bar-track" viewBox="0 0 100 10" preserveAspectRatio="none"
-                                role="img" aria-label={`${prob.state} probability ${prob.probability}`}
-                              >
-                                <rect className="probability-bar-track-bg" x="0" y="0" width="100" height="10" />
-                                <rect className="probability-bar-fill" x="0" y="0" width={percent} height="10" />
-                              </svg>
-                              <span className="probability-bar-value tabular-num">{prob.probability}</span>
-                            </div>
-                          );
-                        })
-                      ) : (
-                        <p className="empty-state">UNAVAILABLE</p>
-                      )}
-                    </div>
-                    <p><code>{dim.content_hash}</code></p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Regime Risk Effects</span>
-                {data.risk_effects.length > 0 ? (
-                  data.risk_effects.map((effect) => {
-                    const currentNum = Number(effect.current_risk_multiplier);
-                    const proposedNum = Number(effect.proposed_risk_multiplier);
-                    const maxNum = Number(effect.preapproved_maximum);
-                    const invariantHolds = Number.isFinite(currentNum) && Number.isFinite(proposedNum) && Number.isFinite(maxNum)
-                      && proposedNum <= currentNum && proposedNum <= maxNum;
-                    return (
-                      <div key={effect.candidate_id} className="margin-bottom-16">
-                        <KeyValueGrid
-                          columns={2}
-                          items={[
-                            { key: "strategy-version", label: "Strategy Version", value: <code>{effect.strategy_version_id}</code> },
-                            { key: "current", label: "Current Multiplier", value: effect.current_risk_multiplier },
-                            { key: "proposed", label: "Proposed Multiplier", value: effect.proposed_risk_multiplier },
-                            { key: "max", label: "Pre-Approved Maximum", value: effect.preapproved_maximum },
-                            { key: "action", label: "Action", value: effect.action },
-                            { key: "status", label: "Status", value: <StatusBadge status={effect.status} /> },
-                          ]}
-                        />
-                        <p>
-                          {invariantHolds ? (
-                            <span className="badge badge-available">PROPOSED &le; CURRENT / PREAPPROVED MAXIMUM</span>
-                          ) : (
-                            <span className="badge badge-danger">ERROR / BLOCKED &mdash; INVARIANT VIOLATED IN PERSISTED EVIDENCE</span>
-                          )}
-                        </p>
-                        <p><small>{effect.reasons.join(", ") || "No reasons recorded."}</small></p>
-                        <p><small>automatic_authority: {String(effect.automatic_authority)}</small></p>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="empty-state">UNAVAILABLE: no risk-adjustment candidate is bound to this run.</p>
-                )}
-              </div>
-
-              <div className="inspector-section inspector-section-warning">
-                <span className="inspector-section-title">Core Safety Boundary</span>
-                <p>REGIME MAY REDUCE OR BLOCK RISK</p>
-                <p>REGIME CANNOT INCREASE GLOBAL RISK LIMITS</p>
-              </div>
-
-              <div className="inspector-section inspector-section-warning">
-                <span className="inspector-section-title">Limitations</span>
-                <ul>
-                  {data.limitations.map((limitation, index) => (
-                    <li key={index}>{limitation}</li>
-                  ))}
-                </ul>
-              </div>
-
-              <p>
-                Related portfolio runs:{" "}
-                <Link href={`/portfolio?regime_run_id=${encodeURIComponent(data.regime_assessment_id)}`} className="workspace-link">
-                  View constructions using this run &rarr;
-                </Link>
-              </p>
-
-              <ProvenancePanel
-                source="PostgreSQL Regime Engine V2"
-                recordId={data.regime_assessment_id}
-                version={data.model_version}
-                datasetVersion={data.dataset_version}
-                contentHash={data.evidence_hash}
-                asOf={data.as_of_timestamp}
-                limitations={data.limitations}
-              />
-            </div>
-          ) : (
-            <div className="inspector-card">
-              <p className="empty-state">
-                {items.length > 0 ? (runResult ? stateText(runResult) : "Select a run from the table to inspect details.") : stateText(discoveryResult)}
-              </p>
-            </div>
-          )}
-        </aside>
-      </div>
+            <ProvenancePanel source="Regime engine (PostgreSQL)" recordId={run.regime_assessment_id} version={run.model_version} datasetVersion={run.dataset_version}
+              contentHash={run.evidence_hash} asOf={run.as_of_timestamp}
+              limitations={[run.risk_boundary, ...run.dimensions.map((dimension) => `${codeWords(dimension.dimension)} observation hash ${dimension.content_hash}`), ...run.limitations]} />
+          </RecordView>
+        ) : (
+          <StateNotice title={result ? "This run could not be read" : "Nothing to show"}>
+            {result ? stateText(result) : filtered ? "Change or reset the filters." : "Regime runs appear here once a model has been run."}
+          </StateNotice>
+        )}
+      </BrowseLayout>
     </div>
   );
 }

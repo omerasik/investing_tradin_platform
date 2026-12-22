@@ -41,7 +41,7 @@ async function expectAccessible(page: Page) {
 const PAGES = [
   { path: "/opportunities", title: "Review queue", marker: '[data-opportunity-state="AVAILABLE"]', hash: "[data-content-hash]", empty: /Nothing is waiting for review|could not be built/, unavailable: "could not be read" },
   { path: "/pit-coverage", title: "PIT Evidence Coverage", marker: '[data-pit-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "UNAVAILABLE", unavailable: "UNAVAILABLE" },
-  { path: "/campaign-summary", title: "Research Campaign Summary", marker: '[data-campaign-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "UNAVAILABLE", unavailable: "UNAVAILABLE" },
+  { path: "/campaign-summary", title: "Research campaigns", marker: '[data-campaign-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "Nothing is estimated in its place", unavailable: "The summary is unavailable" },
 ] as const;
 
 test.describe("unauthenticated access", () => {
@@ -173,8 +173,8 @@ test.describe("navigation", () => {
     ] as const) {
       await page.getByRole("navigation", { name: "Evidence review" }).getByRole("link", { name: label }).click();
       await expect(page).toHaveURL(url);
-      // The watch list and the chart are reached from here but, like the review queue, belong to other areas now.
-      if (label !== "Watch list (OR-9)" && label !== "Charts") await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
+      // The watch list and the chart are reached from here but, like the review queue, belong to other areas now. The campaigns are one tab away from the studies, so they need no strip.
+      if (label === "Market data") await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
       await page.goto("/pit-coverage");
     }
     await review.getByRole("link", { name: "Opportunity Review" }).click();

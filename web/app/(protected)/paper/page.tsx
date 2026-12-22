@@ -1,359 +1,160 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  getWorkspaceContext,
-  getPaperOrderDetail,
-  getPaperOrderDiscovery,
-  getPaperReconciliationDetail,
-  stateText,
-  utc,
-} from "../../lib/data-access";
-import { WorkspaceToolbar } from "../../components/workspace-toolbar";
-import { SafetyBanner } from "../../components/safety-banner";
-import { FilterBar } from "../../components/filter-bar";
-import { SearchField } from "../../components/search-field";
+import { getPaperOrderDetail, getPaperOrderDiscovery, getPaperReconciliationDetail, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
+import { FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
-import { StatusBadge } from "../../components/status-badge";
-import { KeyValueGrid } from "../../components/key-value-grid";
 import { ProvenancePanel } from "../../components/provenance-panel";
+import { SearchField } from "../../components/search-field";
+import { StateNotice } from "../../components/ui/panel";
+import { StatusPill } from "../../components/ui/badge";
+import { Term } from "../../components/ui/tip";
+import { buttonClass } from "../../components/ui/button";
+import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { codeWords } from "../../lib/status-language";
+import { formatPrice, subtractDecimal, trimDecimal } from "../../lib/format-decimal";
 
+export const metadata: Metadata = { title: "Paper trading" };
 export const dynamic = "force-dynamic";
 
-function remainingQuantity(order: { quantity: string; filled_quantity: string }): string {
-  const ordered = Number(order.quantity);
-  const filled = Number(order.filled_quantity);
-  if (!Number.isFinite(ordered) || !Number.isFinite(filled)) return "UNAVAILABLE";
-  const remaining = ordered - filled;
-  return Number.isFinite(remaining) ? String(remaining) : "UNAVAILABLE";
-}
+/** Every state the order lifecycle stores. */
+const STATUSES = ["PROPOSED", "RISK_PENDING", "RISK_REJECTED", "APPROVED", "SUBMISSION_PENDING", "SUBMITTED", "ACKNOWLEDGED",
+  "PARTIALLY_FILLED", "FILLED", "CANCEL_PENDING", "CANCELLED", "REJECTED", "EXPIRED", "UNKNOWN"];
 
-export default async function PaperPage({
-  searchParams,
-}: {
+const FILL_LABEL: Record<string, string> = { UNFILLED: "Nothing filled", PARTIAL_OR_FINAL_FILL: "Partly or fully filled" };
+const CHECK_LABEL: Record<string, string> = { HEALTHY: "Account agrees", RECONCILIATION_REQUIRED: "Account must be checked", UNAVAILABLE: "Never checked" };
+
+export default async function PaperPage({ searchParams }: {
   searchParams?: Promise<{
-    account?: string; instrument?: string; side?: string; status?: string;
-    fill_state?: string; reconciliation_state?: string; selected?: string;
-    offset?: string; limit?: string;
+    account?: string; instrument?: string; side?: string; status?: string; fill_state?: string; reconciliation_state?: string;
+    selected?: string; offset?: string;
   }>;
 }) {
-  const resolvedParams = await searchParams;
-  const accountFilter = resolvedParams?.account?.trim() || undefined;
-  const instrumentFilter = resolvedParams?.instrument?.trim() || undefined;
-  const sideFilter = resolvedParams?.side?.trim() || undefined;
-  const lifecycleFilter = resolvedParams?.status?.trim() || undefined;
-  const fillStateFilter = resolvedParams?.fill_state?.trim() || undefined;
-  const reconciliationFilter = resolvedParams?.reconciliation_state?.trim() || undefined;
-  const offset = Number(resolvedParams?.offset ?? 0) || 0;
-  const limit = Number(resolvedParams?.limit ?? 20) || 20;
+  const params = await searchParams;
+  const filters = {
+    account: chosen(params?.account), instrument: chosen(params?.instrument), side: chosen(params?.side),
+    status: chosen(params?.status), fill_state: chosen(params?.fill_state), reconciliation_state: chosen(params?.reconciliation_state),
+  };
+  const offset = Number(params?.offset ?? 0) || 0;
 
   const ctx = await getWorkspaceContext();
-  const orders = await getPaperOrderDiscovery(ctx, {
-    account_id: accountFilter, instrument: instrumentFilter, side: sideFilter,
-    lifecycle_status: lifecycleFilter, fill_state: fillStateFilter,
-    reconciliation_state: reconciliationFilter, limit, offset,
+  const discovery = await getPaperOrderDiscovery(ctx, {
+    account_id: filters.account, instrument: filters.instrument, side: filters.side, lifecycle_status: filters.status,
+    fill_state: filters.fill_state, reconciliation_state: filters.reconciliation_state, limit: 20, offset,
   });
-  const orderPage = orders.state === "AVAILABLE" ? orders.value : undefined;
-  const items = orderPage?.items ?? [];
-
-  const selectedId = resolvedParams?.selected || (items.length > 0 ? items[0].intent_id : undefined);
-  const selectedRow = items.find((item) => item.intent_id === selectedId);
-
-  const [detailResult, reconciliationResult] = await Promise.all([
-    selectedId ? getPaperOrderDetail(ctx, selectedId) : Promise.resolve(undefined),
-    selectedRow ? getPaperReconciliationDetail(ctx, selectedRow.account_id) : Promise.resolve(undefined),
-  ]);
-  const order = detailResult && detailResult.state === "AVAILABLE" ? detailResult.value : undefined;
-  const reconciliation = reconciliationResult && reconciliationResult.state === "AVAILABLE" ? reconciliationResult.value : undefined;
-
-  const baseFilters = {
-    account: accountFilter ?? "", instrument: instrumentFilter ?? "", side: sideFilter ?? "",
-    status: lifecycleFilter ?? "", fill_state: fillStateFilter ?? "", reconciliation_state: reconciliationFilter ?? "",
-    selected: selectedId ?? "",
-  };
+  const page = discovery.state === "AVAILABLE" ? discovery.value : undefined;
+  const items = page?.items ?? [];
+  const selectedId = params?.selected || items[0]?.intent_id;
+  const row = items.find((item) => item.intent_id === selectedId);
+  const detailResult = selectedId ? await getPaperOrderDetail(ctx, selectedId) : undefined;
+  const order = detailResult?.state === "AVAILABLE" ? detailResult.value : undefined;
+  const accountId = order?.account_id ?? row?.account_id;
+  const checkResult = accountId ? await getPaperReconciliationDetail(ctx, accountId) : undefined;
+  const check = checkResult?.state === "AVAILABLE" ? checkResult.value : undefined;
+  const filtered = Object.values(filters).some(Boolean);
+  const remaining = order ? subtractDecimal(order.quantity, order.filled_quantity) : null;
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Paper OMS"
-        subtitle="Paper order lifecycle, fills, and account reconciliation evidence. Simulation only."
-        status={orders.state}
-        asOf={ctx.evidenceTime}
-      />
+      <WorkspaceToolbar title="Paper trading" asOf={ctx.evidenceTime}
+        subtitle={<><Term id="paper-trading">Paper trading</Term> practises with pretend money. No broker is connected, and nothing here can place, change or cancel a real order.</>} />
 
-      <SafetyBanner message="PAPER ONLY. NO BROKER CONNECTIVITY. NO LIVE ORDER SUBMISSION. This console cannot place, cancel, or route a live order." />
-
-      <FilterBar
-        groups={[
-          {
-            id: "filter-paper-side", name: "side", label: "Side",
-            defaultValue: sideFilter ?? "ALL",
-            options: [
-              { label: "All Sides", value: "ALL" },
-              { label: "Buy", value: "BUY" },
-              { label: "Sell", value: "SELL" },
-            ],
-          },
-          {
-            id: "filter-paper-fill-state", name: "fill_state", label: "Fill State",
-            defaultValue: fillStateFilter ?? "ALL",
-            options: [
-              { label: "All Fill States", value: "ALL" },
-              { label: "Unfilled", value: "UNFILLED" },
-              { label: "Partial or Final Fill", value: "PARTIAL_OR_FINAL_FILL" },
-            ],
-          },
-          {
-            id: "filter-paper-reconciliation", name: "reconciliation_state", label: "Reconciliation",
-            defaultValue: reconciliationFilter ?? "ALL",
-            options: [
-              { label: "All Reconciliation States", value: "ALL" },
-              { label: "Healthy", value: "HEALTHY" },
-              { label: "Reconciliation Required", value: "RECONCILIATION_REQUIRED" },
-              { label: "Unavailable", value: "UNAVAILABLE" },
-            ],
-          },
-        ]}
-        resetHref="/paper"
-        ariaLabel="Paper Order Filters"
-      >
-        <SearchField id="paper-account-search" name="account" defaultValue={accountFilter ?? ""} placeholder="Account ID..." label="Filter by Account" />
-        <SearchField id="paper-instrument-search" name="instrument" defaultValue={instrumentFilter ?? ""} placeholder="Symbol or instrument ID..." label="Filter by Instrument" />
-        <div className="filter-item">
-          <label htmlFor="paper-status-search" className="filter-label">Lifecycle Status</label>
-          <input id="paper-status-search" name="status" type="text" defaultValue={lifecycleFilter ?? ""} className="filter-select" placeholder="e.g. FILLED" />
-        </div>
+      <FilterBar resetHref="/paper" ariaLabel="Paper order filters" groups={[
+        { id: "filter-paper-side", name: "side", label: "Side", defaultValue: filters.side ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, { label: "Buy", value: "BUY" }, { label: "Sell", value: "SELL" }] },
+        { id: "filter-paper-status", name: "status", label: "Status", defaultValue: filters.status ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, ...STATUSES.map((value) => ({ value, label: codeWords(value) }))] },
+        { id: "filter-paper-fill-state", name: "fill_state", label: "Filled", defaultValue: filters.fill_state ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, ...Object.entries(FILL_LABEL).map(([value, label]) => ({ value, label }))] },
+        { id: "filter-paper-reconciliation", name: "reconciliation_state", label: "Account check", defaultValue: filters.reconciliation_state ?? "ALL",
+          options: [{ label: "All", value: "ALL" }, ...Object.entries(CHECK_LABEL).map(([value, label]) => ({ value, label }))] },
+      ]}>
+        <SearchField id="paper-account-search" name="account" defaultValue={filters.account ?? ""} placeholder="Exact account ID" label="Account" />
+        <SearchField id="paper-instrument-search" name="instrument" defaultValue={filters.instrument ?? ""} placeholder="Symbol or instrument ID" label="Instrument" />
       </FilterBar>
 
-      <div className="workspace-split-layout">
-        <section aria-label="Discovered Paper Orders">
-          <article className="panel">
-            <h2>
-              <span>Paper Order Discovery</span>
-              <span className="badge tabular-num">{items.length} returned</span>
-            </h2>
-
-            {items.length > 0 ? (
-              <>
-                <DataTable caption="Paper Order Blotter" ariaLabel="Paper Orders">
-                  <thead>
-                    <tr>
-                      <th scope="col">Instrument</th>
-                      <th scope="col">Side</th>
-                      <th scope="col">Quantity</th>
-                      <th scope="col">Lifecycle Status</th>
-                      <th scope="col">Fill State</th>
-                      <th scope="col">Reconciliation</th>
-                      <th scope="col">Account</th>
-                      <th scope="col">Created (UTC)</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
+      <BrowseLayout list={
+        <BrowseList title="Paper orders" selectedId={selectedId}
+          items={items.map((item) => ({
+            id: item.intent_id,
+            href: hrefWith("/paper", { ...filters, offset: offset > 0 ? String(offset) : undefined, selected: item.intent_id }),
+            title: `${codeWords(item.side)} ${trimDecimal(item.quantity)} ${item.canonical_symbol ?? item.instrument_id}`,
+            note: <>{item.account_id}, <When value={item.created_at} dateOnly /></>,
+            aside: <StatusPill status={item.lifecycle_status} label={codeWords(item.lifecycle_status)} className="text-xs" />,
+          }))}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No paper order matches these filters." : "No paper order is on record.") : stateText(discovery)}
+          footer={page && (page.page.has_more || offset > 0) ? (
+            <div className="px-4 pb-3">
+              <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/paper"
+                searchParams={Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value ?? ""]))} />
+            </div>
+          ) : null} />
+      }>
+        {order ? (
+          <RecordView label="Paper order details" title={`${codeWords(order.side)} ${trimDecimal(order.quantity)} ${row?.canonical_symbol ?? order.instrument_id}`}
+            note={<>Account {order.account_id}, created <When value={order.created_at} /></>}
+            badges={<><StatusPill status={order.status} label={codeWords(order.status)} /><span className="badge">Paper only</span></>}
+            actions={<Link href={hrefWith("/risk", { account_id: order.account_id })} className={buttonClass({ size: "sm" })}>Risk decisions for this account</Link>}>
+            <RecordSection title="How much was filled">
+              <Facts items={[
+                { label: "Ordered", value: trimDecimal(order.quantity) },
+                { label: "Filled", value: trimDecimal(order.filled_quantity) },
+                { label: "Still open", value: remaining },
+                { label: "Average price", value: formatPrice(order.average_fill_price) },
+              ]} />
+              {order.fills.length > 0 ? (
+                <DataTable caption="Paper fills" captionHidden className="mb-0 mt-3">
+                  <thead><tr><th scope="col">When (UTC)</th><th scope="col" className="text-right">Quantity</th><th scope="col" className="text-right">Price</th></tr></thead>
                   <tbody>
-                    {items.map((item) => {
-                      const isSelected = item.intent_id === selectedId;
-                      const inspectParams = new URLSearchParams();
-                      for (const [key, value] of Object.entries(baseFilters)) {
-                        if (value && key !== "selected") inspectParams.set(key, value);
-                      }
-                      if (offset > 0) inspectParams.set("offset", String(offset));
-                      inspectParams.set("selected", item.intent_id);
-                      return (
-                        <tr key={item.intent_id} className={isSelected ? "row-selected" : ""}>
-                          <td>
-                            <strong>{item.canonical_symbol ?? item.instrument_id}</strong>
-                          </td>
-                          <td>{item.side}</td>
-                          <td className="tabular-num">{item.quantity}</td>
-                          <td><StatusBadge status={item.lifecycle_status} /></td>
-                          <td>{item.fill_state}</td>
-                          <td><StatusBadge status={item.reconciliation_state} /></td>
-                          <td>{item.account_id}</td>
-                          <td><small>{utc(item.created_at)}</small></td>
-                          <td className="cell-action">
-                            <Link href={`/paper?${inspectParams.toString()}`} className="table-link" aria-label={`Inspect paper order ${item.intent_id}`}>
-                              Inspect &rarr;
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {order.fills.map((fill) => (
+                      <tr key={fill.fill_id} title={`Fill ${fill.fill_id}, simulator reference ${fill.external_fill_id}`}>
+                        <td><When value={fill.occurred_at} /></td>
+                        <td className="num text-right">{trimDecimal(fill.quantity)}</td>
+                        <td className="num text-right" title={fill.price}>{formatPrice(fill.price) ?? fill.price}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </DataTable>
+              ) : <p className="ui m-0 mt-2 text-fg-muted">No fill is recorded.</p>}
+            </RecordSection>
 
-                {orderPage && (
-                  <Pagination
-                    limit={orderPage.page.limit}
-                    offset={orderPage.page.offset}
-                    returned={orderPage.page.returned}
-                    hasMore={orderPage.page.has_more}
-                    basePath="/paper"
-                    searchParams={baseFilters}
-                  />
-                )}
-              </>
-            ) : (
-              <p className="empty-state">{stateText(orders)}</p>
-            )}
-          </article>
-        </section>
+            <RecordSection title="History">
+              {order.events.length > 0 ? (
+                <ol aria-label="Order history" className="ui m-0 flex list-none flex-col gap-2 p-0">
+                  {order.events.map((event) => (
+                    <li key={event.event_id} title={`Event ${event.event_id}`} className="ui border-l-2 border-line pl-3">
+                      <span className="font-medium">{codeWords(event.event_type)}</span>
+                      <span className="block text-xs text-fg-muted"><When value={event.occurred_at} /></span>
+                    </li>
+                  ))}
+                </ol>
+              ) : <Missing>No event is recorded.</Missing>}
+            </RecordSection>
 
-        <aside aria-label="Paper Order Inspector">
-          {order ? (
-            <div className="inspector-card">
-              <header className="inspector-header">
-                <div className="inspector-title-group">
-                  <div className="inspector-title-row">
-                    <h2>{order.instrument_id}</h2>
-                    <StatusBadge status={order.status} />
-                  </div>
-                  <code className="inspector-id-code">{order.intent_id}</code>
-                </div>
-              </header>
+            <RecordSection title="Does the paper account agree?" description="Compares the paper account with its own records. No broker is involved.">
+              {check ? (
+                <>
+                  <Facts items={[
+                    { label: "Result", value: <StatusPill status={check.complete ? "HEALTHY" : "RECONCILIATION_REQUIRED"} label={check.complete ? "Agrees" : "Does not agree"} /> },
+                    { label: "Checked", value: <When value={check.occurred_at} /> },
+                    { label: "Buying power", value: formatPrice(check.reconciled_account?.buying_power ?? null) },
+                    { label: "Checked against", value: codeWords(check.source) },
+                  ]} />
+                  <div className="mt-2.5"><PointList items={check.discrepancies} empty="No difference is recorded." /></div>
+                </>
+              ) : <Missing>{checkResult ? stateText(checkResult) : "No check is recorded for this account."}</Missing>}
+            </RecordSection>
 
-              <div className="inspector-section inspector-section-first">
-                <span className="inspector-section-title">Identity</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "intent", label: "Intent ID", value: <code>{order.intent_id}</code> },
-                    { key: "account", label: "Account", value: order.account_id },
-                    { key: "instrument", label: "Instrument", value: order.instrument_id },
-                    { key: "side", label: "Side", value: order.side },
-                    { key: "quantity", label: "Quantity", value: order.quantity },
-                    { key: "created", label: "Created At (UTC)", value: utc(order.created_at) },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section inspector-section-warning">
-                <span className="inspector-section-title">Execution Boundary</span>
-                <p>PAPER ONLY</p>
-                <p>NO BROKER TRANSPORT</p>
-                <p>NO LIVE EXECUTION</p>
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Lifecycle Timeline</span>
-                {order.events.length > 0 ? (
-                  <ol className="lifecycle-timeline">
-                    {order.events.map((event) => (
-                      <li key={event.event_id}>
-                        <strong>{event.event_type}</strong> @ {utc(event.occurred_at)}
-                        <br />
-                        <code className="inspector-id-code">{event.event_id}</code>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="empty-state">No persisted lifecycle events.</p>
-                )}
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Fills</span>
-                {order.fills.length > 0 ? (
-                  <DataTable caption="Paper Fills" ariaLabel="Paper Fills">
-                    <thead>
-                      <tr>
-                        <th scope="col">Fill ID</th>
-                        <th scope="col">External Fill ID</th>
-                        <th scope="col">Quantity</th>
-                        <th scope="col">Price</th>
-                        <th scope="col">Occurred (UTC)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {order.fills.map((fill) => (
-                        <tr key={fill.fill_id}>
-                          <td><code>{fill.fill_id}</code></td>
-                          <td>{fill.external_fill_id}</td>
-                          <td className="tabular-num">{fill.quantity}</td>
-                          <td className="tabular-num">{fill.price}</td>
-                          <td><small>{utc(fill.occurred_at)}</small></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </DataTable>
-                ) : (
-                  <p className="empty-state">No fills recorded.</p>
-                )}
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Paper Fill Summary</span>
-                <KeyValueGrid
-                  columns={2}
-                  items={[
-                    { key: "ordered", label: "Ordered Quantity", value: order.quantity },
-                    { key: "filled", label: "Filled Quantity", value: order.filled_quantity },
-                    { key: "remaining", label: "Remaining Quantity", value: remainingQuantity(order) },
-                    { key: "avg-price", label: "Average Fill Price", value: order.average_fill_price ?? "UNAVAILABLE" },
-                  ]}
-                />
-              </div>
-
-              <div className="inspector-section">
-                <span className="inspector-section-title">Cross-Links</span>
-                <p>
-                  <Link href={`/risk?account_id=${encodeURIComponent(order.account_id)}`} className="table-link">
-                    View risk evidence for this account &rarr;
-                  </Link>
-                </p>
-              </div>
-
-              <ProvenancePanel
-                source="Paper OMS Authority"
-                recordId={order.intent_id}
-                version="paper-oms-v1"
-                asOf={order.created_at}
-                limitations={["Paper-only evidence; no broker execution capability; cannot submit, cancel, or route a live order."]}
-              />
-            </div>
-          ) : (
-            <div className="inspector-card">
-              <p className="empty-state">
-                {items.length > 0 ? "Select an order from the discovery table to inspect its lifecycle." : (detailResult ? stateText(detailResult) : "No paper order selected.")}
-              </p>
-            </div>
-          )}
-        </aside>
-      </div>
-
-      <article className="panel">
-        <h2>
-          <span>Paper Reconciliation</span>
-          <StatusBadge status={reconciliation ? (reconciliation.complete ? "HEALTHY" : "WARNING") : (reconciliationResult?.state ?? "UNAVAILABLE")} />
-        </h2>
-        {reconciliation ? (
-          <>
-            <KeyValueGrid
-              columns={2}
-              items={[
-                { key: "source", label: "Reconciliation Source", value: reconciliation.source },
-                { key: "occurred", label: "Occurred At (UTC)", value: utc(reconciliation.occurred_at) },
-                {
-                  key: "complete", label: "Status",
-                  value: <StatusBadge status={reconciliation.complete ? "AVAILABLE" : "WARNING"} label={reconciliation.complete ? "PAPER ACCOUNT RECONCILED" : "DISCREPANCY"} />,
-                },
-                { key: "buying-power", label: "Buying Power", value: reconciliation.reconciled_account?.buying_power ?? "UNAVAILABLE" },
-                {
-                  key: "discrepancies", label: "Discrepancies",
-                  value: reconciliation.discrepancies.length ? reconciliation.discrepancies.join(", ") : "None recorded.",
-                },
-              ]}
-            />
-            <p className="warning">
-              This reflects paper-account reconciliation only. It is not broker reconciliation and does not imply any live-broker connectivity.
-            </p>
-          </>
+            <ProvenancePanel source="Paper order records (PostgreSQL)" recordId={order.intent_id} version="paper-oms-v1" asOf={order.created_at}
+              limitations={["Paper only. This page cannot submit, change, cancel or route a real order."]} />
+          </RecordView>
         ) : (
-          <p className="empty-state">
-            {selectedRow
-              ? (reconciliationResult ? stateText(reconciliationResult) : "UNAVAILABLE: no reconciliation evidence recorded for this account.")
-              : "Select a paper order to view its account reconciliation evidence."}
-          </p>
+          <StateNotice title={detailResult ? "This order could not be read" : "Nothing to show"}>
+            {detailResult ? stateText(detailResult) : filtered ? "Change or reset the filters." : "Paper orders appear here once a paper account records one."}
+          </StateNotice>
         )}
-      </article>
+      </BrowseLayout>
     </div>
   );
 }

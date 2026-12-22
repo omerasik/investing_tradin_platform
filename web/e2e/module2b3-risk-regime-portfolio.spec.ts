@@ -20,27 +20,24 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
 
     await page.goto("/risk");
     await expect(page).toHaveURL(/\/risk/);
-    await expect(page.getByRole("heading", { name: "Risk Workspace", level: 1 })).toBeVisible();
-
-    await expect(page.getByRole("heading", { name: "Risk Summary (current page)" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Risk Decision Ledger" })).toBeVisible();
-    await expect(page.getByLabel("Risk Decision Filters")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Risk decisions", level: 1 })).toBeVisible();
+    await expect(page.getByLabel("Risk decision filters")).toBeVisible();
 
     // Module 1B demo evidence seeds one approved and one rejected risk decision.
-    await expect(page.getByText("APPROVED").first()).toBeVisible();
-    await expect(page.getByText("REJECTED").first()).toBeVisible();
-    await expect(page.getByText("paper-only approved", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("synthetic blocked risk decision", { exact: false }).first()).toBeVisible();
+    const list = page.getByRole("region", { name: "Decisions" });
+    await expect(list.locator('[data-state="APPROVED"]').first()).toBeVisible();
+    await expect(list.locator('[data-state="REJECTED"]').first()).toBeVisible();
+    await expect(list).toContainText("paper-only approved");
+    await expect(list).toContainText("synthetic blocked risk decision");
 
-    const inspector = page.getByLabel("Risk Decision Inspector");
-    await expect(page.getByText("Decision Identity")).toBeVisible();
-    await expect(page.getByText("Policy Limits")).toBeVisible();
-    await expect(page.getByText("Reservation").first()).toBeVisible();
-    await expect(inspector.getByText("NO RESERVATION").first()).toBeVisible();
+    const record = page.getByRole("article", { name: "Risk decision details" });
+    await expect(record.getByRole("heading", { name: "Reasons" })).toBeVisible();
+    await expect(record.getByRole("heading", { name: "Limits in force" })).toBeVisible();
+    await expect(record).toContainText("Nothing was set aside.");
 
-    await expect(page.getByText("RESEARCH / PAPER ONLY").first()).toBeVisible();
-    await expect(page.getByText("NO AUTOMATIC AUTHORITY").first()).toBeVisible();
-    await expect(page.getByText("NO RISK OVERRIDE").first()).toBeVisible();
+    const boundary = page.getByRole("status", { name: "Paper trading boundary" });
+    await expect(boundary).toContainText("Paper only. No broker, no real order, no real money.");
+    await expect(page.getByText("No decision can be overridden here.")).toBeVisible();
 
     // "Apply" is a GET-only discovery-filter submit, not a mutation control.
     await expect(page.getByRole("button", { name: /override|increase|release|reserve|approve|execute/i })).toHaveCount(0);
@@ -67,20 +64,17 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
 
     await page.goto("/regimes");
     await expect(page).toHaveURL(/\/regimes/);
-    await expect(page.getByRole("heading", { name: "Regime Engine Workspace", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Market regimes", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Model runs" })).toBeVisible();
+    await expect(page.getByLabel("Regime filters")).toBeVisible();
 
-    await expect(page.getByRole("heading", { name: "Regime Runs" })).toBeVisible();
-    await expect(page.getByLabel("Regime Run Discovery Filters")).toBeVisible();
-
-    await expect(page.getByText("Regime Dimensions")).toBeVisible();
-    await expect(page.getByRole("group", { name: /probability distribution/i }).first()).toBeVisible();
-    await expect(page.getByText("Uncertainty", { exact: false }).first()).toBeVisible();
-
-    await expect(page.getByText("Regime Risk Effects")).toBeVisible();
-    await expect(page.getByText("PROPOSED", { exact: false }).first()).toBeVisible();
-
-    await expect(page.getByText("REGIME MAY REDUCE OR BLOCK RISK").first()).toBeVisible();
-    await expect(page.getByText("REGIME CANNOT INCREASE GLOBAL RISK LIMITS").first()).toBeVisible();
+    const record = page.getByRole("article", { name: "Regime details" });
+    await expect(record.getByRole("group", { name: /probability distribution/i }).first()).toBeVisible();
+    await expect(record).toContainText("Uncertainty: 20%");
+    const effect = record.getByRole("region", { name: "Effect on risk" });
+    await expect(effect).toContainText("0.75×");
+    await expect(effect).not.toContainText("Breaks the rule");
+    await expect(page.getByText("may lower or block risk. It can never raise a risk limit.")).toBeVisible();
     // "Apply" is a GET-only discovery-filter submit, not a risk-increase control.
     await expect(page.getByRole("button", { name: /increase|override|execute/i })).toHaveCount(0);
     const regimeApplyButtons = page.getByRole("button", { name: /apply/i });
@@ -108,21 +102,23 @@ test.describe("Module 2B-3 Risk, Regime & Portfolio Workspaces", () => {
 
     await page.goto("/portfolio");
     await expect(page).toHaveURL(/\/portfolio/);
-    await expect(page.getByRole("heading", { name: "Portfolio Construction Workspace", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Portfolio construction", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Construction runs" })).toBeVisible();
+    await expect(page.getByLabel("Portfolio construction filters")).toBeVisible();
+    await expect(page.getByText("For review only: nothing here can apply, rebalance or trade.")).toBeVisible();
 
-    await expect(page.getByRole("heading", { name: "Construction Runs" })).toBeVisible();
-    await expect(page.getByLabel("Portfolio Construction Run Filters")).toBeVisible();
+    const record = page.getByRole("article", { name: "Portfolio construction details" });
+    const flow = record.getByRole("group", { name: /asked for and allowed/ }).first();
+    await expect(flow).toContainText("60.00%");
+    await expect(flow).toContainText("45.00%");
+    await expect(record.getByRole("heading", { name: "Limits applied" })).toBeVisible();
+    await expect(record.getByRole("heading", { name: "Separate risk gate" })).toBeVisible();
+    await expect(record.getByText("May be reviewed").first()).toBeVisible();
+    await expect(record).toContainText("It is never an approval to trade.");
+    // Inputs this run never recorded stay missing; they are not shown as zero.
+    await record.getByText("Inputs behind this").first().click();
+    await expect(record.locator("dt", { hasText: "Risk budget" }).locator("xpath=following-sibling::dd")).toHaveText("Not recorded");
 
-    await expect(page.getByText("Allocation Flow (Requested", { exact: false })).toBeVisible();
-    await expect(page.getByText("requested", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("review", { exact: false }).first()).toBeVisible();
-
-    await expect(page.getByText("Constraint Ledger").first()).toBeVisible();
-    await expect(page.getByText("Independent Portfolio Risk Gate").first()).toBeVisible();
-    await expect(page.getByText("REVIEW ELIGIBLE").first()).toBeVisible();
-    await expect(page.getByText("APPROVED FOR EXECUTION")).toHaveCount(0);
-
-    await expect(page.getByText("REVIEW ONLY", { exact: false }).first()).toBeVisible();
     // "Apply" is a GET-only discovery-filter submit, not an execution control.
     await expect(page.getByRole("button", { name: /execute|rebalance|buy|sell|order/i })).toHaveCount(0);
     const portfolioApplyButtons = page.getByRole("button", { name: /apply/i });

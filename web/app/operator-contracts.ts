@@ -163,9 +163,9 @@ export type PortfolioConstruction = {
   covariance: { covariance_id: string; dataset_version: string; dataset_content_hash: string; estimation_version: string; observations: number;
     as_of: string; uncertainty: string; correlation_stress: string; source_provider: string; source_terms_version: string;
     provider_backed: boolean; classification: string };
-  sleeves: { sleeve_input_id: string; strategy_key: string; requested_allocation: string; review_allocation: string | null;
-    effective_notional: string | null; risk_budget: string; capacity_weight: string; liquidity_score: string; drawdown: string;
-    regime_current_multiplier: string; regime_proposed_multiplier: string; marginal_risk: string | null; component_risk: string | null;
+  sleeves: { sleeve_input_id: string; strategy_key: string; requested_allocation: string | null; review_allocation: string | null;
+    effective_notional: string | null; risk_budget: string | null; capacity_weight: string | null; liquidity_score: string | null; drawdown: string | null;
+    regime_current_multiplier: string | null; regime_proposed_multiplier: string | null; marginal_risk: string | null; component_risk: string | null;
     adjustment_reasons: string[]; rejected: boolean; rejection_reasons: string[] }[];
   constraints: { constraint_id: string; name: string; state: string; observed: string | null; limit: string | null; reasons: string[] }[];
 };
