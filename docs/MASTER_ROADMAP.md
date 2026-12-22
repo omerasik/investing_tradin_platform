@@ -38,7 +38,7 @@ Status describes the whole target module, not whether some code exists.
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero | Saved screens, price and technical filters, history, server-side watch list |
 | E Portfolio | PARTIALLY COMPLETE | Ledger, cost basis, P/L, allocation, concentration | Dividends, splits, fees and interest as entries; FX; money- and time-weighted return; verified valuation; risk views |
-| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, trade explorer | Technical indicators (none exist), drawing, multi-chart, trade planner, journal, replay |
+| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner | Drawing, multi-chart, journal, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
@@ -117,8 +117,8 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | Hand-computed ledgers reconcile to the last decimal |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Matches an independent calculation; refuses when no unique solution exists |
 | P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
-| P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | Computed on the server; warm-up shown as unavailable; parity with an independent library |
-| P1-8 | Trade planner: position size, stop, target, reward to risk, cost | Pure calculation, no order object, every input supplied by the user |
+| P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | DONE. Computed on the server; warm-up shown as unavailable; parity with an independent exact calculation |
+| P1-8 | Trade planner: position size, stop, target, reward to risk, cost | DONE. Pure calculation, no order object, every input supplied by the user |
 | P1-9 | In-app alerts and a daily summary: price, data age, failed jobs | Each alert names its evidence; no duplicates after restart |
 | P1-10 | Fewer pages and instrument search. Search and the new areas are in UX-A; merging pages continues in UX-B to UX-E | Any instrument in two actions; pages without real data leave the main navigation |
 
@@ -128,7 +128,7 @@ Runs inside P1. It replaces the earlier UX-1 to UX-4 split. Each row is one PR t
 
 | ID | Slice | Contains | Status |
 | :--- | :--- | :--- | :--- |
-| UX-A | Foundation and structure | Tokens for both themes, type, shared components, sidebar with nine areas, tabs, palette with instrument search, Home, Learn, Settings, Sign in, System status | In review |
+| UX-A | Foundation and structure | Tokens for both themes, type, shared components, sidebar with nine areas, tabs, palette with instrument search, Home, Learn, Settings, Sign in, System status | DONE (PR #397) |
 | UX-B | Research pages | Chart (indicators arrive with P1-7, PR #396), screener, instrument and fundamentals pages, news, theses | Next |
 | UX-C | Portfolio pages | My portfolios, watch list, trade planner (built in PR #396, restyled here) | After UX-B |
 | UX-D | Strategy pages | Strategy lab, backtests, signals, paper, risk; duplicate study pages merged | After UX-C |

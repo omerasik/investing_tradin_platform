@@ -32,6 +32,7 @@ from .knowledge_time_doctrine_v1 import (
     restore_persisted_feature_knowledge_v1,
 )
 from .persistence import PostgresDatabase
+from .technical_indicators_v1 import ema_next
 
 
 class FeatureAuthorityError(ValueError):
@@ -144,7 +145,7 @@ class TransparentFeatureCalculator:
             alpha = Decimal("2") / Decimal(len(closes) + 1)
             result = closes[0]
             for close in closes[1:]:
-                result = alpha * close + (Decimal("1") - alpha) * result
+                result = ema_next(result, close, alpha)
             return result
         if name == "moving_average_distance":
             return closes[-1] / average_close - Decimal("1")

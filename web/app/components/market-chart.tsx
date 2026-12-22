@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { CandlestickData, HistogramData, IChartApi, SeriesMarker, Time, UTCTimestamp, WhitespaceData } from "lightweight-charts";
+import type { CandlestickData, HistogramData, IChartApi, ISeriesApi, LineData, SeriesMarker, Time, UTCTimestamp, WhitespaceData } from "lightweight-charts";
 import { Maximize2, Minimize2, MoveRight, Scan, ZoomIn, ZoomOut } from "lucide-react";
 import { decimalText } from "../lib/decimal-text";
 import { cn } from "../lib/cn";
+import { formatPrice, formatRatio } from "../lib/format-decimal";
+import { indicatorOption, indicatorTitle, lineReasonAt, segmentLeavesPoint, type Indicator } from "../lib/chart-indicators";
 import { onThemeChange, themeColor, themeFont, withAlpha } from "../lib/theme-colors";
 
 /** One drawn candle. Every value a reader sees is this exact decimal text; floats only place pixels. */
@@ -32,6 +34,32 @@ export type MarketChartMarker = {
 };
 
 const NO_ANNOTATIONS: MarketChartMarker[] = [];
+const NO_INDICATORS: Indicator[] = [];
+
+/** Colour follows the indicator, never its position. Dashes and labels carry identity without colour. */
+const LINE_STYLE: Record<string, { color: string; swatch: string; dash: 0 | 1 | 2; width: 1 | 2 }> = {
+  "sma.sma": { color: "--series-1", swatch: "bg-[var(--series-1)]", dash: 0, width: 2 },
+  "ema.ema": { color: "--series-2", swatch: "bg-[var(--series-2)]", dash: 0, width: 2 },
+  "bollinger.middle": { color: "--series-3", swatch: "bg-[var(--series-3)]", dash: 1, width: 1 },
+  "bollinger.upper": { color: "--series-3", swatch: "bg-[var(--series-3)]", dash: 0, width: 1 },
+  "bollinger.lower": { color: "--series-3", swatch: "bg-[var(--series-3)]", dash: 0, width: 1 },
+  "vwap.vwap": { color: "--fg", swatch: "bg-fg", dash: 2, width: 2 },
+  "rsi.rsi": { color: "--series-1", swatch: "bg-[var(--series-1)]", dash: 0, width: 2 },
+  "macd.macd": { color: "--series-1", swatch: "bg-[var(--series-1)]", dash: 0, width: 2 },
+  "macd.signal": { color: "--series-2", swatch: "bg-[var(--series-2)]", dash: 0, width: 2 },
+  "macd.histogram": { color: "--fg-subtle", swatch: "bg-fg-subtle", dash: 0, width: 1 },
+  "atr.atr": { color: "--series-1", swatch: "bg-[var(--series-1)]", dash: 0, width: 2 },
+};
+/** Each own pane adds height, so the candles never shrink to make room. */
+const CANVAS_HEIGHT = [
+  "h-[clamp(340px,56vh,620px)]", "h-[clamp(450px,70vh,760px)]", "h-[clamp(560px,84vh,900px)]", "h-[clamp(670px,98vh,1040px)]",
+] as const;
+
+/** Axis decimals for a pane, from the size of its values. Axis labels only: the legend shows the server's text. */
+function axisPrecision(values: (string | null)[]): number {
+  const largest = values.reduce((max, value) => Math.max(max, Math.abs(Number(value ?? 0))), 0);
+  return largest >= 10 || largest === 0 ? 2 : largest >= 0.1 ? 4 : 8;
+}
 
 /** Never more empty slots than this are drawn for gaps; the gap list still names every one. */
 const MAX_WHITESPACE = 5_000;
@@ -69,8 +97,11 @@ export function MarketChart({
   stepSeconds,
   title,
   annotations = NO_ANNOTATIONS,
+  indicators = NO_INDICATORS,
 }: {
   points: MarketChartPoint[];
+  /** Server-calculated lines, one value or one reason per point (already checked against these points). */
+  indicators?: Indicator[];
   annotations?: MarketChartMarker[];
   /** The candle width in seconds; ``null`` for count-based buckets (gaps then cannot be drawn). */
   stepSeconds: number | null;
@@ -90,7 +121,7 @@ export function MarketChart({
     if (!element || points.length === 0) return;
     let disposed = false;
     let cleanup: (() => void) | undefined;
-    import("lightweight-charts").then(({ CandlestickSeries, HistogramSeries, createChart, createSeriesMarkers }) => {
+    import("lightweight-charts").then(({ CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark }) => {
       if (disposed) return;
       const colors = palette();
       const chart = createChart(element, {
@@ -160,6 +191,44 @@ export function MarketChart({
       series.setData(data);
       volume.setData(volumes);
       if (markers.length > 0) createSeriesMarkers(series, markers);
+
+      const drawn: { series: ISeriesApi<"Line"> | ISeriesApi<"Histogram">; color: string }[] = [];
+      const relabel: ((color: string) => void)[] = [];
+      let pane = 0;
+      for (const indicator of indicators) {
+        const own = indicatorOption(indicator.kind)?.pane === "own";
+        if (indicator.state !== "AVAILABLE") continue;
+        if (own) pane += 1;
+        const precision = axisPrecision(indicator.lines.flatMap((line) => line.values));
+        // The histogram goes first so the lines are drawn over it.
+        for (const line of [...indicator.lines].sort((a, b) => Number(b.name === "histogram") - Number(a.name === "histogram"))) {
+          const style = LINE_STYLE[`${indicator.kind}.${line.name}`];
+          const color = themeColor(style.color, "#8394a8");
+          const common = {
+            color, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "price" as const, precision, minMove: 10 ** -precision },
+            // RSI is a 0 to 100 scale by definition; no threshold is drawn, because none is claimed.
+            ...(indicator.kind === "rsi" ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}),
+          };
+          const target = line.name === "histogram"
+            ? chart.addSeries(HistogramSeries, common, own ? pane : 0)
+            : chart.addSeries(LineSeries, { ...common, lineWidth: style.width, lineStyle: style.dash, crosshairMarkerVisible: false }, own ? pane : 0);
+          // The library joins a line across empty slots, and a point's colour paints the segment that leaves it.
+          const leaves = segmentLeavesPoint(line.values, points.map((point) => point.open_at), stepSeconds);
+          target.setData(line.values.map((value, index): LineData<Time> | WhitespaceData<Time> => {
+            const time = seconds(points[index].open_at);
+            if (value === null) return { time };
+            return { time, value: Number(value), ...(leaves[index] || line.name === "histogram" ? {} : { color: "transparent" }) };
+          }));
+          if (own) target.priceScale().applyOptions({ scaleMargins: { top: 0.16, bottom: 0.08 } });
+          drawn.push({ series: target, color: style.color });
+        }
+        if (own) {
+          const label = (color: string) => ({ horzAlign: "left" as const, vertAlign: "top" as const, lines: [{ text: indicatorTitle(indicator), color, fontSize: 11 }] });
+          const watermark = createTextWatermark(chart.panes()[pane], label(colors.text));
+          relabel.push((color) => watermark.applyOptions(label(color)));
+        }
+      }
+      if (pane > 0) chart.panes().forEach((item, index) => item.setStretchFactor(index === 0 ? 3 : 1));
       chart.timeScale().fitContent();
       chart.subscribeCrosshairMove((param) => {
         const time = param.time === undefined ? null : (param.time as number);
@@ -174,6 +243,8 @@ export function MarketChart({
           rightPriceScale: { borderColor: next.border },
         });
         series.applyOptions({ upColor: next.up, downColor: next.down, wickUpColor: next.up, wickDownColor: next.down });
+        for (const apply of relabel) apply(next.text);
+        for (const item of drawn) item.series.applyOptions({ color: themeColor(item.color, "#8394a8") });
       }
       const stopTheme = onThemeChange(retheme);
       setReady(true);
@@ -187,7 +258,7 @@ export function MarketChart({
       disposed = true;
       cleanup?.();
     };
-  }, [points, stepSeconds, byTime, annotations]);
+  }, [points, stepSeconds, byTime, annotations, indicators]);
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === figure.current);
@@ -211,6 +282,8 @@ export function MarketChart({
 
   if (points.length === 0) return <p className="empty-notice">No candles in this view.</p>;
   const shown = hovered === null ? points[points.length - 1] : hovered.index === null ? null : points[hovered.index];
+  const shownIndex = hovered === null ? points.length - 1 : hovered.index;
+  const ownPanes = indicators.filter((item) => item.state === "AVAILABLE" && indicatorOption(item.kind)?.pane === "own").length;
   const rising = shown ? Number(shown.close) >= Number(shown.open) : true;
 
   return (
@@ -257,13 +330,45 @@ export function MarketChart({
           </button>
         </div>
       </div>
+      {indicators.length > 0 ? (
+        <dl aria-label="Indicator values at the inspected candle" data-testid="indicator-legend"
+          className="num ui m-0 flex flex-wrap gap-x-4 gap-y-1 border-b border-line-subtle px-3 py-1.5 font-mono text-2xs text-fg-subtle">
+          {indicators.map((indicator) => (
+            <div key={indicator.key} data-indicator={indicator.kind} className="flex flex-wrap items-center gap-x-2">
+              <dt className="font-semibold text-fg-muted">{indicatorTitle(indicator)}</dt>
+              {indicator.lines.map((line) => {
+                const value = shownIndex === null ? null : line.values[shownIndex];
+                const reason = shownIndex === null ? "no candle here" : lineReasonAt(line, points[shownIndex].open_at);
+                const style = LINE_STYLE[`${indicator.kind}.${line.name}`];
+                return (
+                  <dd key={line.name} data-line={line.name} className="m-0 inline-flex items-center gap-1">
+                    <span aria-hidden="true" className={cn("inline-block w-3 rounded-full", style.width === 1 ? "h-px" : "h-0.5", line.name === "histogram" && "h-2 rounded-none", style.swatch)} />
+                    {indicator.lines.length > 1 ? <span>{line.name}</span> : null}
+                    {value === null
+                      ? <span className="text-warning-fg" title={reason ?? undefined}>n/a<span className="font-sans"> ({reason})</span></span>
+                      : <strong className="font-semibold text-fg" title={`Exact: ${value}`}>{(indicator.kind === "rsi" ? formatRatio(value) : formatPrice(value)) ?? value}</strong>}
+                  </dd>
+                );
+              })}
+            </div>
+          ))}
+        </dl>
+      ) : null}
       <div
         ref={container}
-        className={cn("market-chart-canvas relative w-full", fullscreen ? "min-h-0 flex-1" : "h-[clamp(340px,56vh,620px)]")}
+        className={cn("market-chart-canvas relative w-full [&_table]:m-0", fullscreen ? "min-h-0 flex-1" : CANVAS_HEIGHT[ownPanes])}
         role="img"
         aria-label={title}
         aria-busy={!ready}
       />
+      {indicators.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 border-t border-line-subtle px-3 py-2 text-2xs text-fg-subtle">
+          <label htmlFor="chart-candle-slider" className="font-medium text-fg-muted">Inspect candle</label>
+          <input id="chart-candle-slider" type="range" min={0} max={points.length - 1} step={1} value={shownIndex ?? points.length - 1} className="min-w-40 flex-1"
+            onChange={(event) => { const index = Number(event.target.value); setHovered({ time: seconds(points[index].open_at), index }); }}
+            aria-valuetext={shownIndex === null ? "No candle" : `${utcLabel(seconds(points[shownIndex].open_at))}: ${indicators.map((item) => `${indicatorTitle(item)} ${item.lines.map((line) => `${item.lines.length > 1 ? `${line.name} ` : ""}${line.values[shownIndex] === null ? "unavailable" : formatPrice(line.values[shownIndex])}`).join(", ")}`).join("; ")}`} />
+        </div>
+      ) : null}
       <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-subtle px-3 py-1.5 text-2xs text-fg-subtle">
         <span className="market-chart-hint">Drag to pan, scroll or pinch to zoom, hover to inspect. All times UTC.</span>
         {/* The library's NOTICE attribution (Apache-2.0 §4(d)) and the required link, since attributionLogo is off. */}

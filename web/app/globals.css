@@ -53,6 +53,10 @@
 
   --up: light-dark(#0f7b50, #45bd8b);
   --down: light-dark(#c4323b, #ef7076);
+  /* Chart line identities (validated for colour-vision deficiency on both surfaces); never a status. */
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#b07700, #d28e05);
+  --series-3: light-dark(#c2347a, #e24d8b);
 
   --positive: light-dark(#16875a, #3aa878);
   --positive-fg: light-dark(#0d6b45, #5cc99a);

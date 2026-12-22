@@ -20,7 +20,7 @@ const { readAllDatasets, paletteEntries, loadPaletteSeries } = require(path.join
 
 // --- Navigation: every protected route exactly once, in one area; nothing points nowhere. ---
 const areas = SECTIONS.flatMap((section) => section.areas);
-assert.deepEqual(areas.map((area) => area.label), ["Home", "Screener", "Instruments", "Charts", "News & events", "Theses", "Portfolios", "Watchlist",
+assert.deepEqual(areas.map((area) => area.label), ["Home", "Screener", "Instruments", "Charts", "News & events", "Theses", "Portfolios", "Watchlist", "Trade planner",
   "Strategy lab", "Backtests", "Paper trading", "Risk", "Data", "Status", "Learn", "Settings"]);
 const routes = [];
 const walkRoutes = (dir, route) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
