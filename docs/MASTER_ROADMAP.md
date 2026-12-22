@@ -37,7 +37,7 @@ Status describes the whole target module, not whether some code exists.
 | B Market intelligence | NOT STARTED (macro core and regime engine exist, fixtures only) | PIT macro store, regime engine | Overview, macro dashboard, calendars, breadth, sectors |
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list | Saved screens, price and technical filters, history |
-| E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, allocation, concentration | FX; money- and time-weighted return; verified valuation; risk views |
+| E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration | FX; time-weighted return; verified valuation; risk views |
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner | Drawing, multi-chart, journal, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
@@ -115,7 +115,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | P1-2 | SEC filings for a bounded company list | Real filings reproduce by hash; amendment and late-filing tests on real responses |
 | P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | DONE. Hand-computed ledgers reconcile to the last decimal (`tests/test_personal_portfolio_income_v1.py`, migration `0072`). Tax withheld is not modelled: a dividend is the amount credited |
-| P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Matches an independent calculation; refuses when no unique solution exists |
+| P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Money-weighted DONE (`personal_portfolio_return_v1`): matches an independent calculation, refuses when no solution is proven to be the only one. Time-weighted waits for D1 and D2 |
 | P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
 | P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | DONE. Computed on the server; warm-up shown as unavailable; parity with an independent exact calculation |
 | P1-8 | Trade planner: position size, stop, target, reward to risk, cost | DONE. Pure calculation, no order object, every input supplied by the user |

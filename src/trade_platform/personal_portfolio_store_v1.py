@@ -35,6 +35,7 @@ from .personal_portfolio_ledger_v1 import (
     validate_currency,
     validate_transaction,
 )
+from .personal_portfolio_return_v1 import MoneyWeightedReturnV1, money_weighted_return_v1
 
 SCHEMA_VERSION = "personal-portfolio-v1"
 ELIGIBLE_INSTRUMENT_TYPES = ("COMMON_STOCK", "ETF")
@@ -394,11 +395,21 @@ class PostgresPersonalPortfolioStoreV1:
                 })
             return {
                 "schema_version": SCHEMA_VERSION, "portfolio": portfolio, "snapshot": _snapshot_json(snapshot, symbols),
+                "money_weighted_return": _return_json(money_weighted_return_v1(active, snapshot)),
                 "transactions": history, "manual_valuations": [
                     {"instrument_id": v.instrument_id, "symbol": symbols.get(v.instrument_id), "price": canonical(v.price),
                      "currency": v.currency, "as_of": v.as_of.isoformat(), "source": v.source} for v in valuations],
                 "evidence_classification": "USER_RECORDED_NOT_BROKER_VERIFIED",
             }
+
+
+def _return_json(r: MoneyWeightedReturnV1) -> dict[str, Any]:
+    return {
+        "period_return": canonical(r.period_return), "annual_return": canonical(r.annual_return),
+        "unavailable_reason": r.unavailable_reason, "annual_unavailable_reason": r.annual_unavailable_reason,
+        "start": r.start.isoformat() if r.start else None, "end": r.end.isoformat() if r.end else None, "days": r.days,
+        "calculation_version": r.calculation_version,
+    }
 
 
 def _snapshot_json(s: PortfolioSnapshotV1, symbols: dict[str, str]) -> dict[str, Any]:
