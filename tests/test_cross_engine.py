@@ -1,3 +1,4 @@
+import random
 import unittest
 from dataclasses import MISSING, fields, replace
 from datetime import datetime, timedelta, timezone
@@ -5,6 +6,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from tests.test_paper_execution import intent
+from trade_platform import cross_engine
 from trade_platform.corporate_actions import CorporateAction, CorporateActionType
 from trade_platform.cross_engine import (
     ExecutionRecord,
@@ -17,6 +19,12 @@ from trade_platform.cross_engine import (
     reconcile_engines,
     run_golden_vector_event_reconciliation,
     run_realistic_golden_vector_event_reconciliation,
+)
+from trade_platform.domain import OrderSide
+from trade_platform.event_backtest import (
+    EventDrivenBacktester,
+    SimulatedOrderType,
+    create_order,
 )
 from trade_platform.paper_execution import PaperOrder, Position, progress_to_acknowledged
 from trade_platform.research import CostModel, run_vectorized_backtest
@@ -164,6 +172,84 @@ class CrossEngineTests(unittest.TestCase):
         dividend = CorporateAction("US:NYSE:SPY", CorporateActionType.CASH_DIVIDEND, START, at, START, "fixture", "dividend", amount_per_share=Decimal("1"), currency="USD")
         report = run_golden_vector_event_reconciliation(dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1")), corporate_actions=(split, dividend))
         self.assertEqual((report.expected_event_exposure, report.final_event_exposure, report.differences), (Decimal("0.98"), Decimal("0.98"), ()))
+
+    # --- rebalancing with orders still working ---------------------------------
+
+    def _run(self, bars: tuple[GoldenMarketBar, ...], signals: str, **assumptions: object) -> RealisticGoldenRunReport:
+        scenario = replace(frictionless("v1"), **assumptions)  # type: ignore[arg-type]
+        return run_realistic_golden_vector_event_reconciliation(
+            dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=tuple(Decimal(item) for item in signals.split()), scenario=scenario,
+        )
+
+    def test_latency_of_two_bars_orders_the_target_once(self) -> None:
+        flat = self._run(priced_bars("100", "100", "100", "100", "100"), "1 1 1 1 1", latency=timedelta(days=2))
+        self.assertEqual((flat.final_event_exposure, flat.fill_count, flat.differences), (Decimal("1"), 1, ()))
+        self.assertEqual(flat.explained_by, ())  # at a constant price the delay changed nothing, so it explains nothing
+        moving = self._run(priced_bars("100", "104", "103", "107", "105"), "1 1 1 1 1", latency=timedelta(days=2))
+        self.assertEqual((moving.explained_by, moving.unexplained_differences), (("latency", "unfilled_order"), ()))
+        self.assertAlmostEqual(moving.final_event_exposure, Decimal("1"), delta=Decimal("0.05"))
+
+    def test_partial_fills_are_completed_not_ordered_again(self) -> None:
+        # 0.01 units are wanted and each bar supplies 0.002, so four bars fill 0.008 and the fifth completes the target.
+        for count, exposure, partial in ((4, "0.8", 1), (5, "1", 0), (9, "1", 0)):
+            report = self._run(priced_bars(*["100"] * count, volume="0.004"), " ".join("1" * count), maximum_participation=Decimal("0.5"))
+            self.assertEqual((report.final_event_exposure, report.partially_filled_orders), (Decimal(exposure), partial))
+            self.assertTrue(report.reconciled)
+
+    def test_a_reversal_withdraws_what_is_still_resting(self) -> None:
+        report = self._run(priced_bars(*["100"] * 6, volume="0.004"), "1 1 0 0 0 0", maximum_participation=Decimal("0.5"))
+        # Three bars bought 0.006, the last just before the reversal; the next three sell it and buy nothing more.
+        self.assertEqual((report.final_event_exposure, report.unexplained_differences), (Decimal("0"), ()))
+        self.assertEqual((report.fill_count, report.partially_filled_orders + report.working_orders), (6, 0))
+
+    def test_a_reversal_offsets_an_order_in_transit(self) -> None:
+        report = self._run(priced_bars(*["100"] * 5), "1 0 0 0 0", latency=timedelta(days=2))
+        self.assertEqual((report.fill_count, report.final_event_exposure, report.differences), (2, Decimal("0"), ()))
+        in_between = self._run(priced_bars(*["100"] * 3), "1 0 0", latency=timedelta(days=2))
+        # The purchase has just arrived and its offset has not: the gap is exactly the open order.
+        self.assertEqual((in_between.final_event_exposure, in_between.expected_event_exposure), (Decimal("1"), Decimal("0")))
+        self.assertEqual((in_between.explained_by, in_between.working_orders), (("latency", "unfilled_order"), 1))
+
+    def test_a_split_replaces_orders_in_old_units(self) -> None:
+        bars = priced_bars("100", "50", "50", "50")
+        bars = tuple(replace(bar, adjusted_close=Decimal("50")) for bar in bars)
+        split = CorporateAction("US:NYSE:SPY", CorporateActionType.SPLIT, START, START + timedelta(days=1), START, "fixture", "split", ratio=Decimal("2"))
+        report = run_realistic_golden_vector_event_reconciliation(
+            dataset_version="d", strategy_version="s", instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"),) * 4, scenario=replace(frictionless("v1"), latency=timedelta(days=2)), corporate_actions=(split,),
+        )
+        self.assertEqual((report.final_event_exposure, report.fill_count, report.unexplained_differences), (Decimal("1"), 1, ()))
+
+    def test_configured_latency_cannot_excuse_over_ordering_or_bad_data(self) -> None:
+        def ignoring_open_orders(engine: EventDrivenBacktester, instrument_id: str, target: Decimal, at: datetime) -> None:
+            delta = target - engine.position(instrument_id)
+            if delta:
+                engine.submit(create_order(instrument_id, OrderSide.BUY if delta > 0 else OrderSide.SELL, SimulatedOrderType.MARKET, abs(delta), at))
+
+        with patch.object(cross_engine, "_rebalance", ignoring_open_orders):
+            report = self._run(priced_bars(*["100"] * 4), "1 1 1 1", latency=timedelta(days=2))
+        self.assertEqual(report.final_event_exposure, Decimal("2"))
+        self.assertIn("final_position_unaccounted", report.unexplained_differences)
+        self.assertFalse(report.reconciled)
+
+        bars = priced_bars("100", "101", "102", "103", "104")
+        bars = (*bars[:-1], replace(bars[-1], adjusted_close=Decimal("120")))
+        report = self._run(bars, "1 1 1 1 1", latency=timedelta(days=1))
+        self.assertIn("latency", report.explained_by)
+        self.assertIn("frictionless_control_final_equity_mismatch", report.unexplained_differences)
+        self.assertFalse(report.reconciled)
+
+    def test_rebalancing_never_shorts_or_loses_track_under_random_conditions(self) -> None:
+        for seed in range(120):
+            rng = random.Random(seed)  # nosec B311 - reproducible test data
+            bars = tuple(replace(bar, ask=bar.bid + Decimal(rng.randint(0, 40)) / 100, available_volume=Decimal(rng.randint(5, 400)) / 10000) for bar in priced_bars(*[str(rng.randint(80, 125)) for _ in range(14)]))
+            signals = tuple(Decimal(rng.choice(("0", "0", "0.4", "1", "1"))) for _ in bars)
+            assumptions = replace(cross_engine._FRICTIONLESS, latency=timedelta(hours=rng.choice((0, 5, 24, 50, 80))), maximum_participation=Decimal(rng.randint(1, 10)) / 10)
+            path = cross_engine._simulate(bars, signals, (), assumptions, "US:NYSE:SPY")
+            self.assertEqual(path.unaccounted, Decimal("0"), seed)
+            held = Decimal("0")
+            for fill in path.fills:
+                held += fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
+                self.assertGreaterEqual(held, Decimal("0"), seed)
 
 
 if __name__ == "__main__":

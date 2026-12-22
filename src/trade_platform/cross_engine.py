@@ -5,12 +5,26 @@ version and the outcome; ``artifact_id`` is derived from it. Identical evidence 
 digest, and ``created_at`` is a wall-clock record outside both. Reports stored before v2 carry a random ID and a
 digest of the inputs alone (without the terms of the corporate actions); they stay readable, are not
 re-verified, and their digests are not comparable with v2 ones.
+
+Realistic-run rebalancing (``net-open-orders-v1``): at each bar the order is ``target - held - open``, where ``open``
+is the signed unfilled quantity of every order still working, so nothing is ordered twice. When that correction
+opposes what is open, orders already resting at the market are cut back first, newest first, and only the
+rest is ordered; an order in transit cannot be recalled, so it is offset by a new order instead. A split or
+symbol change cancels the working orders, whose units no longer exist. A cut-back takes effect at once, which
+is the one place where the configured latency is not applied.
+
+A divergence counts as explained only when it is verified:
+
+* the frictionless control (same quotes at mid, no latency, cost, impact or liquidity limit) matches the vector
+  result, so the divergence comes from the execution assumptions and not from the data or the accounting;
+* at the end ``held + open`` equals the last target exactly, so any missing exposure is an order still open; and
+* removing one assumption from the run changes the outcome. Only such an assumption is named as an explanation.
 """
 
 import hashlib
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from pathlib import Path
@@ -21,10 +35,13 @@ from .domain import OrderSide, utc_now
 from .event_backtest import (
     EXECUTION_MODEL_VERSION,
     QUANTUM,
+    EventBacktestValidationError,
     EventDrivenBacktester,
     ExecutionAssumptions,
     MarketEvent,
     SimulatedFill,
+    SimulatedOrder,
+    SimulatedOrderStatus,
     SimulatedOrderType,
     canonical_decimal,
     create_order,
@@ -38,6 +55,10 @@ _DIGEST_SCHEMA = "golden-run-digest-v2"
 # A golden run accounts for one unit of normalized equity, held in the currency its dividend actions must name.
 _GOLDEN_EQUITY = Decimal("1")
 _GOLDEN_CURRENCY = "USD"
+_REBALANCE_RULE = "net-open-orders-v1"
+_FRICTIONLESS = ExecutionAssumptions(latency=timedelta(0), maximum_participation=Decimal("1"), commission_bps=Decimal("0"), fixed_fee=Decimal("0"), impact_coefficient=Decimal("0"))
+# Volume of the control run, where liquidity must never bind; the engine records at most 18 integer digits.
+_UNLIMITED_VOLUME = Decimal("1E17")
 
 @dataclass(frozen=True, slots=True)
 class CrossEngineReport:
@@ -131,18 +152,6 @@ class GoldenExecutionScenario:
             raise GoldenRunValidationError("invalid_golden_execution_scenario") from error
         return item
 
-    def non_parity_reasons(self) -> tuple[str, ...]:
-        reasons: list[str] = []
-        if self.latency:
-            reasons.append("latency")
-        if self.maximum_participation < Decimal("1"):
-            reasons.append("participation_limit")
-        if self.commission_bps or self.fixed_fee:
-            reasons.append("commission_or_fixed_fee")
-        if self.impact_coefficient:
-            reasons.append("market_impact")
-        return tuple(reasons)
-
 
 @dataclass(frozen=True, slots=True)
 class RealisticGoldenRunReport:
@@ -220,6 +229,16 @@ def _rounding_allowance(bars: tuple[GoldenMarketBar, ...], equity_curve: tuple[D
     return allowance
 
 
+def _quote_allowance(bars: tuple[GoldenMarketBar, ...], equity_curve: tuple[Decimal, ...]) -> Decimal:
+    """Bound on the equity gap of a run priced at mid when each research close may lie anywhere inside its quote."""
+    allowance = Decimal("0")
+    for before, after, equity in zip(bars, bars[1:], equity_curve):
+        growth = after.adjusted_close / before.adjusted_close
+        gap = (1 + (before.ask - before.bid) / (before.ask + before.bid)) / (1 - (after.ask - after.bid) / (after.ask + after.bid)) - 1
+        allowance = allowance * max(Decimal("1"), growth) + equity * growth * gap
+    return allowance
+
+
 def _expected_final_exposure(bars: tuple[GoldenMarketBar, ...], signals: tuple[Decimal, ...], actions: tuple[CorporateAction, ...]) -> Decimal:
     """Exposure at the last bar of the holding set at the bar before it.
 
@@ -238,10 +257,10 @@ def _expected_final_exposure(bars: tuple[GoldenMarketBar, ...], signals: tuple[D
 
 def _parity_differences(
     bars: tuple[GoldenMarketBar, ...], vector: BacktestResult, event_equity: Decimal, exposure: Decimal, expected_exposure: Decimal,
-    *, has_actions: bool,
+    *, has_actions: bool, quote_allowance: Decimal = Decimal("0"),
 ) -> tuple[str, ...]:
     tolerance = Decimal("0.00000001")
-    allowance = _rounding_allowance(bars, vector.equity_curve, has_actions=has_actions)
+    allowance = _rounding_allowance(bars, vector.equity_curve, has_actions=has_actions) + quote_allowance
     unit = 2 * max(bar.ask for bar in bars) * QUANTUM
     exposure_allowance = (unit + 2 * allowance) / event_equity if event_equity > 0 else Decimal("0")
     differences: list[str] = []
@@ -250,6 +269,124 @@ def _parity_differences(
     if abs(exposure - expected_exposure) > tolerance + exposure_allowance:
         differences.append("final_exposure_mismatch")
     return tuple(differences)
+
+
+def _signed(order: SimulatedOrder) -> Decimal:
+    return order.remaining_quantity if order.side is OrderSide.BUY else -order.remaining_quantity
+
+
+def _open_quantity(engine: EventDrivenBacktester, instrument_id: str) -> Decimal:
+    return sum((_signed(order) for order in engine.open_orders(instrument_id)), Decimal("0"))
+
+
+def _cuttable(engine: EventDrivenBacktester, order: SimulatedOrder) -> Decimal:
+    """How much of a resting order can go without a later sale in the queue finding too few units to sell."""
+    if order.side is OrderSide.SELL:
+        return order.remaining_quantity
+    held, lowest, reached = engine.position(order.instrument_id), order.remaining_quantity, False
+    for queued in engine.open_orders(order.instrument_id):
+        held += _signed(queued)
+        reached = reached or queued.order_id == order.order_id
+        if reached:
+            lowest = min(lowest, held)
+    return max(Decimal("0"), lowest)
+
+
+def _rebalance(engine: EventDrivenBacktester, instrument_id: str, target: Decimal, at: datetime) -> None:
+    """Order what is missing after everything held and everything still open (see the module docstring)."""
+    delta = target - engine.position(instrument_id) - _open_quantity(engine, instrument_id)
+    for order in reversed(engine.open_orders(instrument_id)):
+        opposes = delta < 0 if order.side is OrderSide.BUY else delta > 0
+        if not opposes or order.status is SimulatedOrderStatus.PENDING_LATENCY:
+            continue
+        cut = min(abs(delta), _cuttable(engine, order))
+        if cut > 0:
+            engine.cancel(order.order_id, cut)
+            delta += cut if delta < 0 else -cut
+    if delta:
+        engine.submit(create_order(instrument_id, OrderSide.BUY if delta > 0 else OrderSide.SELL, SimulatedOrderType.MARKET, abs(delta), at))
+
+
+@dataclass(frozen=True, slots=True)
+class _EventPath:
+    equity: Decimal
+    exposure: Decimal
+    unaccounted: Decimal  # last target less held and open units; anything but zero is a rebalancing error
+    rested: bool  # some order outlived an event that could fill it: liquidity was insufficient
+    orders: tuple[SimulatedOrder, ...]
+    fills: tuple[SimulatedFill, ...]
+    applied_actions: tuple[str, ...]
+
+
+def _simulate(
+    bars: tuple[GoldenMarketBar, ...], signals: tuple[Decimal, ...], actions: tuple[CorporateAction, ...], assumptions: ExecutionAssumptions, instrument_id: str,
+) -> _EventPath:
+    engine = EventDrivenBacktester(assumptions, initial_cash=_GOLDEN_EQUITY, cash_currency=_GOLDEN_CURRENCY)
+    pending_actions, applied_actions = list(actions), []
+    target, rested, held_id = Decimal("0"), False, instrument_id
+    for index, bar in enumerate(bars):
+        held_id = bar.resolved_instrument_id(instrument_id)
+        redenominated = False
+        while pending_actions and pending_actions[0].effective_at <= bar.occurred_at:
+            action = pending_actions.pop(0)
+            if action.action_type is not CorporateActionType.CASH_DIVIDEND:
+                redenominated = True
+                for order in engine.open_orders(action.instrument_id):
+                    engine.cancel(order.order_id)
+            engine.apply_corporate_actions([action], as_of=bar.occurred_at)
+            applied_actions.append(f"{action.provider}:{action.source_identifier}:{action.revision}")
+        if redenominated:
+            target = engine.position(held_id)
+        event = MarketEvent(held_id, bar.occurred_at, bar.bid, bar.ask, bar.available_volume)
+        engine.process(event)
+        if index < len(bars) - 1:
+            mark = bar.bid if signals[index] == 0 else bar.ask
+            equity = engine.cash + engine.position(held_id) * mark
+            target = quantize_to_scale(signals[index] * equity / mark, ROUND_DOWN)
+            _rebalance(engine, held_id, target, bar.occurred_at)
+            engine.process(event)
+        rested = rested or any(order.status is not SimulatedOrderStatus.PENDING_LATENCY for order in engine.open_orders(held_id))
+    if pending_actions:
+        raise GoldenRunValidationError("golden_run_corporate_action_after_last_bar")
+    held = engine.position(held_id)
+    equity = quantize_to_scale(engine.cash + held * bars[-1].bid, ROUND_FLOOR)
+    exposure = Decimal("0") if equity == 0 else quantize_to_scale(held * bars[-1].bid / equity, ROUND_HALF_EVEN)
+    result = engine.result()
+    return _EventPath(equity, exposure, target - held - _open_quantity(engine, held_id), rested, result.orders, result.fills, tuple(applied_actions))
+
+
+def _at_mid(bars: tuple[GoldenMarketBar, ...]) -> tuple[GoldenMarketBar, ...]:
+    return tuple(replace(bar, bid=(bar.bid + bar.ask) / 2, ask=(bar.bid + bar.ask) / 2) for bar in bars)
+
+
+def _verified_causes(
+    path: _EventPath, bars: tuple[GoldenMarketBar, ...], signals: tuple[Decimal, ...], actions: tuple[CorporateAction, ...], assumptions: ExecutionAssumptions, instrument_id: str,
+) -> tuple[str, ...]:
+    """Name the assumptions without which this run would have ended differently, plus observed liquidity shortfalls."""
+    zero = Decimal("0")
+    without = {
+        "latency": (bars, replace(assumptions, latency=timedelta(0))),
+        "participation_limit": (bars, replace(assumptions, maximum_participation=Decimal("1"))),
+        "commission_or_fixed_fee": (bars, replace(assumptions, commission_bps=zero, fixed_fee=zero)),
+        "market_impact": (bars, replace(assumptions, impact_coefficient=zero)),
+        "bid_ask_spread": (_at_mid(bars), assumptions),
+    }
+    causes: list[str] = []
+    for name, (other_bars, other_assumptions) in without.items():
+        if other_bars == bars and other_assumptions == assumptions:
+            continue
+        try:
+            other = _simulate(other_bars, signals, actions, other_assumptions, instrument_id)
+        except EventBacktestValidationError:  # only this assumption keeps the run executable
+            causes.append(name)
+            continue
+        if (other.equity, other.exposure) != (path.equity, path.exposure):
+            causes.append(name)
+    if path.rested:
+        causes.append("partial_fill")
+    if any(order.status in {SimulatedOrderStatus.PENDING_LATENCY, SimulatedOrderStatus.WORKING, SimulatedOrderStatus.PARTIALLY_FILLED} for order in path.orders):
+        causes.append("unfilled_order")
+    return tuple(sorted(causes))
 
 
 def run_golden_vector_event_reconciliation(
@@ -288,8 +425,7 @@ def run_golden_vector_event_reconciliation(
             raise GoldenRunValidationError("golden_run_corporate_action_not_point_in_time_available")
     vector = run_vectorized_backtest([bar.adjusted_close for bar in bars], list(signals), CostModel())
     # Vector parity is the claim under test, so every cost is stated as zero rather than left out.
-    frictionless = ExecutionAssumptions(latency=timedelta(0), maximum_participation=Decimal("1"), commission_bps=Decimal("0"), fixed_fee=Decimal("0"), impact_coefficient=Decimal("0"))
-    engine = EventDrivenBacktester(frictionless, initial_cash=_GOLDEN_EQUITY, cash_currency=_GOLDEN_CURRENCY)
+    engine = EventDrivenBacktester(_FRICTIONLESS, initial_cash=_GOLDEN_EQUITY, cash_currency=_GOLDEN_CURRENCY)
     pending_actions = sorted(corporate_actions, key=lambda item: (item.effective_at, item.provider, item.source_identifier, item.revision))
     applied_actions: list[str] = []
     submitted_orders = 0
@@ -350,8 +486,8 @@ def run_realistic_golden_vector_event_reconciliation(
     """Run the same data and strategy through event realism without hiding gaps.
 
     Vector output remains the no-cost next-period baseline. Event divergence is
-    reconciled only when every difference is attributable to persisted execution
-    assumptions or an observed unfilled/partial order. Corporate actions must
+    reconciled only when every difference is verified to come from the persisted
+    execution assumptions (module docstring). Corporate actions must
     still reconcile economically through the supplied adjusted-close series.
     """
     assumptions = scenario.assumptions()
@@ -391,49 +527,27 @@ def run_realistic_golden_vector_event_reconciliation(
     if any(bar.instrument_id is not None and bar.instrument_id != expected_bar_instruments[index] for index, bar in enumerate(bars)):
         raise GoldenRunValidationError("golden_run_symbol_timeline_mismatch")
     vector = run_vectorized_backtest([bar.adjusted_close for bar in bars], list(signals), CostModel())
-    engine = EventDrivenBacktester(assumptions, initial_cash=_GOLDEN_EQUITY, cash_currency=_GOLDEN_CURRENCY)
-    applied_actions: list[str] = []
-    for index, bar in enumerate(bars):
-        current_instrument_id = bar.resolved_instrument_id(instrument_id)
-        while pending_actions and pending_actions[0].effective_at <= bar.occurred_at:
-            action = pending_actions.pop(0)
-            engine.apply_corporate_actions([action], as_of=bar.occurred_at)
-            applied_actions.append(f"{action.provider}:{action.source_identifier}:{action.revision}")
-        event = MarketEvent(current_instrument_id, bar.occurred_at, bar.bid, bar.ask, bar.available_volume)
-        engine.process(event)
-        if index == len(bars) - 1:
-            continue
-        state = engine.result()
-        position = next((item for item in state.positions if item.instrument_id == current_instrument_id), Position(current_instrument_id, Decimal("0"), Decimal("0")))
-        mark = bar.bid if signals[index] == 0 else bar.ask
-        equity = state.cash.amount + position.quantity * mark
-        desired_quantity = quantize_to_scale(signals[index] * equity / mark, ROUND_DOWN)
-        delta = desired_quantity - position.quantity
-        if delta:
-            engine.submit(create_order(current_instrument_id, OrderSide.BUY if delta > 0 else OrderSide.SELL, SimulatedOrderType.MARKET, abs(delta), bar.occurred_at))
-            engine.process(event)
-    if pending_actions:
-        raise GoldenRunValidationError("golden_run_corporate_action_after_last_bar")
-    state = engine.result(); final_bar = bars[-1]; final_instrument_id = final_bar.resolved_instrument_id(instrument_id)
-    position = next((item for item in state.positions if item.instrument_id == final_instrument_id), Position(final_instrument_id, Decimal("0"), Decimal("0")))
-    event_equity = quantize_to_scale(state.cash.amount + position.quantity * final_bar.bid, ROUND_FLOOR)
-    expected_exposure = _expected_final_exposure(bars, signals, corporate_actions)
-    exposure = Decimal("0") if event_equity == 0 else quantize_to_scale(position.quantity * final_bar.bid / event_equity, ROUND_HALF_EVEN)
-    differences = _parity_differences(bars, vector, event_equity, exposure, expected_exposure, has_actions=bool(corporate_actions))
+    actions = tuple(pending_actions)
+    path = _simulate(bars, signals, actions, assumptions, instrument_id)
+    expected_exposure = _expected_final_exposure(bars, signals, actions)
+    has_actions = bool(actions)
+    divergence = _parity_differences(bars, vector, path.equity, path.exposure, expected_exposure, has_actions=has_actions)
+    control_bars = tuple(replace(bar, available_volume=_UNLIMITED_VOLUME) for bar in _at_mid(bars))
+    control = _simulate(control_bars, signals, actions, _FRICTIONLESS, instrument_id)
+    control_divergence = _parity_differences(
+        control_bars, vector, control.equity, control.exposure, expected_exposure, has_actions=has_actions, quote_allowance=_quote_allowance(bars, vector.equity_curve),
+    )
+    explained_by = _verified_causes(path, bars, signals, actions, assumptions, instrument_id)
+    unverified = tuple(f"frictionless_control_{item}" for item in control_divergence)
+    if path.unaccounted or control.unaccounted:
+        unverified += ("final_position_unaccounted",)
+    unexplained = unverified + (divergence if not explained_by else ())
+    differences = divergence + unverified
     vector_final_equity = quantize_to_scale(vector.equity_curve[-1], ROUND_HALF_EVEN)
-    partial = sum(1 for item in state.orders if item.status.value == "PARTIALLY_FILLED")
-    working = sum(1 for item in state.orders if item.status.value in {"PENDING_LATENCY", "WORKING"})
-    explanations = list(scenario.non_parity_reasons())
-    if any(bar.ask != bar.bid for bar in bars):
-        explanations.append("bid_ask_spread")
-    if partial:
-        explanations.append("partial_fill")
-    if working:
-        explanations.append("unfilled_order")
-    explained_by = tuple(sorted(set(explanations)))
-    unexplained = differences if differences and not explanations else ()
+    partial = sum(1 for item in path.orders if item.status is SimulatedOrderStatus.PARTIALLY_FILLED)
+    working = sum(1 for item in path.orders if item.status in {SimulatedOrderStatus.PENDING_LATENCY, SimulatedOrderStatus.WORKING})
     recorded_assumptions = {
-        "version": scenario.version, "execution_model_version": EXECUTION_MODEL_VERSION, "latency_seconds": str(scenario.latency.total_seconds()),
+        "version": scenario.version, "execution_model_version": EXECUTION_MODEL_VERSION, "rebalance_rule": _REBALANCE_RULE, "latency_seconds": str(scenario.latency.total_seconds()),
         "maximum_participation": canonical_decimal(scenario.maximum_participation), "commission_bps": canonical_decimal(scenario.commission_bps),
         "fixed_fee": canonical_decimal(scenario.fixed_fee), "impact_coefficient": canonical_decimal(scenario.impact_coefficient),
     }
@@ -442,14 +556,14 @@ def run_realistic_golden_vector_event_reconciliation(
         "bars": [_bar_payload(item, instrument_id) for item in bars],
         "signals": [canonical_decimal(item) for item in signals], "actions": [_action_payload(item) for item in corporate_actions],
         "outcome": {
-            "vector_final_equity": canonical_decimal(vector_final_equity), "event_final_equity": canonical_decimal(event_equity),
-            "final_event_exposure": canonical_decimal(exposure), "expected_event_exposure": canonical_decimal(expected_exposure), "differences": differences, "explained_by": explained_by, "unexplained": unexplained,
-            "partially_filled_orders": partial, "working_orders": working, "applied_corporate_actions": applied_actions,
-            "fills": [_fill_payload(item) for item in state.fills],
+            "vector_final_equity": canonical_decimal(vector_final_equity), "event_final_equity": canonical_decimal(path.equity),
+            "final_event_exposure": canonical_decimal(path.exposure), "expected_event_exposure": canonical_decimal(expected_exposure), "differences": differences, "explained_by": explained_by, "unexplained": unexplained,
+            "partially_filled_orders": partial, "working_orders": working, "applied_corporate_actions": path.applied_actions,
+            "fills": [_fill_payload(item) for item in path.fills],
         },
     }
     digest = _payload_digest(payload)
-    return RealisticGoldenRunReport(uuid5(_NAMESPACE, f"realistic-golden-run:{digest}"), dataset_version, strategy_version, instrument_id, scenario.version, recorded_assumptions, not differences, not unexplained, differences, explained_by, unexplained, vector_final_equity, event_equity, exposure, expected_exposure, len(state.fills), partial, working, tuple(applied_actions), digest, utc_now())
+    return RealisticGoldenRunReport(uuid5(_NAMESPACE, f"realistic-golden-run:{digest}"), dataset_version, strategy_version, instrument_id, scenario.version, recorded_assumptions, not differences, not unexplained, differences, explained_by, unexplained, vector_final_equity, path.equity, path.exposure, expected_exposure, len(path.fills), partial, working, path.applied_actions, digest, utc_now())
 
 
 class SQLiteGoldenRunStore:
