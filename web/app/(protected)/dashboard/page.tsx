@@ -95,7 +95,7 @@ async function Markets({ ctx }: { ctx: WorkspaceContext }) {
         <div className="px-4 py-6 text-sm text-fg-muted">
           {catalog.state === "AVAILABLE"
             ? <>No market history has been recorded yet. <Link href="/markets" className="text-accent-fg">See the data sources</Link> and what each one still needs.</>
-            : <>Market history could not be read just now. Your portfolios and research are unaffected. <Link href="/system" className="text-accent-fg">Check system status</Link></>}
+            : <>Market history could not be read just now. <Link href="/system" className="text-accent-fg">Check system status</Link></>}
         </div>
       ) : (
         <div className="table-scroll scroll-thin" tabIndex={0} role="region" aria-label="Recorded markets">
@@ -155,7 +155,7 @@ async function Portfolios({ ctx }: { ctx: WorkspaceContext }) {
     <Panel title="Your portfolios" aria-label="Your portfolios" bodyClassName="p-0"
       actions={summaries.length ? <Link href="/portfolios" className="ui text-sm text-accent-fg hover:underline">{summaries.length > PORTFOLIO_ROWS ? `All ${summaries.length}` : "Open"}</Link> : undefined}>
       {list.state !== "AVAILABLE" ? (
-        <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">Portfolios could not be read just now. Nothing you entered is lost.</p>
+        <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">Portfolios could not be read just now. The failed read changed nothing.</p>
       ) : summaries.length === 0 ? (
         <div className="px-4 py-4">
           <p className="ui m-0 mb-3 text-sm text-fg-muted">Record what you own to see cost, profit or loss and how concentrated you are.</p>
