@@ -91,14 +91,15 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: P0-CORRECTNESS
+  id: P1-DAILY-TERMINAL
   goal: >-
-    MASTER_ROADMAP.md section 3. P0-1 to P0-5 are done once the P0 correctness PR merges (owner
-    approval of its exact head). Next: P1-7 chart indicators and P1-8 trade planner, which need no
-    owner decision.
+    MASTER_ROADMAP.md P1. P0-1 to P0-5, P1-7 (chart indicators) and P1-8 (trade planner) are done.
+    Next without an owner decision: P1-10 (fewer pages, instrument search), the navigation entry and
+    server-side watch lists of P1-1, then P1-4 (income and corporate actions).
   scope: >-
-    New modules and components for P1-7 and P1-8 and their tests. P0-6 waits for owner decision D3.
-  in_flight_elsewhere: "PR #392 (screener V1)."
+    The modules, pages and tests of the slice in progress. P0-6 waits for owner decision D3, P1-2 for
+    D1, P1-3 for D2.
+  in_flight_elsewhere: none.
 
 # Roadmap P3 input. Blocked on owner decision D4.
 research_campaign_task:

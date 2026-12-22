@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 // Personal portfolio and trade planner workflows against the REAL stack: FastAPI dev app over a disposable, migrated PostgreSQL
-// (POSTGRES_DSN) plus the Next.js server. Not part of CI yet; see the PR notes.
+// (POSTGRES_DSN) plus the Next.js server. CI runs it in the core shard (.github/workflows/verify.yml).
 const viewToken = "portfolio-e2e-view-token"; // pragma: allowlist secret
 const api = process.env.PORTFOLIO_E2E_API_PORT ?? "8792";
 

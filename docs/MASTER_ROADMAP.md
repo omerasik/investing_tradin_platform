@@ -36,9 +36,9 @@ Status describes the whole target module, not whether some code exists.
 | A Market data | PARTIALLY COMPLETE, sources BLOCKED | Provenance, sealing, PIT storage, two clocks, quality checks, Bybit path, adapters for Alpha Vantage and SEC | Admitted equity, FX and macro sources; corporate actions feed; incremental daily ingestion |
 | B Market intelligence | NOT STARTED (macro core and regime engine exist, fixtures only) | PIT macro store, regime engine | Overview, macro dashboard, calendars, breadth, sectors |
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
-| D Screener | PARTIALLY COMPLETE (PR #392 open) | Fundamentals filters, comparison, missing data never zero | Saved screens, price and technical filters, history, server-side watch list |
+| D Screener | PARTIALLY COMPLETE | Fundamentals filters, comparison, missing data never zero | Saved screens, price and technical filters, history, server-side watch list |
 | E Portfolio | PARTIALLY COMPLETE | Ledger, cost basis, P/L, allocation, concentration | Dividends, splits, fees and interest as entries; FX; money- and time-weighted return; verified valuation; risk views |
-| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, trade explorer | Technical indicators (none exist), drawing, multi-chart, trade planner, journal, replay |
+| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner | Drawing, multi-chart, journal, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
@@ -111,14 +111,14 @@ both is not engineering: it is whether an equity price source has acceptable ter
 
 | ID | Slice | Acceptance |
 | :--- | :--- | :--- |
-| P1-1 | Screener V1 (PR #392), then a navigation entry and server-side watch lists | Watch list survives a new browser |
+| P1-1 | Screener V1 (done, PR #392), then a navigation entry and server-side watch lists | Watch list survives a new browser |
 | P1-2 | SEC filings for a bounded company list | Real filings reproduce by hash; amendment and late-filing tests on real responses |
 | P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | Hand-computed ledgers reconcile to the last decimal |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Matches an independent calculation; refuses when no unique solution exists |
 | P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
-| P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | Computed on the server; warm-up shown as unavailable; parity with an independent library |
-| P1-8 | Trade planner: position size, stop, target, reward to risk, cost | Pure calculation, no order object, every input supplied by the user |
+| P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | DONE. Computed on the server; warm-up shown as unavailable; parity with an independent exact calculation |
+| P1-8 | Trade planner: position size, stop, target, reward to risk, cost | DONE. Pure calculation, no order object, every input supplied by the user |
 | P1-9 | In-app alerts and a daily summary: price, data age, failed jobs | Each alert names its evidence; no duplicates after restart |
 | P1-10 | Fewer pages and instrument search | Any instrument in two actions; pages without real data leave the main navigation |
 
@@ -155,9 +155,9 @@ and number checks, high availability. Starts only with a measured bottleneck and
 ```text
 P0-1, P0-2a ─► P0-2b ─► P0-3 ─► P0-4 ───────────────► P3 paper observation
                  └────────────► P3 campaign (D4) ───────┘
-PR #392 ─► P0-6 hosted release ─► P1-4 ─► P1-6 ─► P2 portfolio risk
+           P0-6 hosted release ─► P1-4 ─► P1-6 ─► P2 portfolio risk
 D1, D2 ─► P1-2, P1-3 ─► P1-5 (time-weighted) ─► P2 valuation, opportunities
-P1-7, P1-8, P1-10: independent
+P1-10: independent
 ```
 
 | Can run in parallel | Must be sequential |
