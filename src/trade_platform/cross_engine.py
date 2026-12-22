@@ -1,26 +1,43 @@
-"""Independent reconciliation evidence for research and event-driven simulation outputs."""
+"""Independent reconciliation evidence for research and event-driven simulation outputs.
+
+Golden-run identity: ``payload_digest`` (``golden-run-digest-v2``) covers the inputs, the event execution model
+version and the outcome; ``artifact_id`` is derived from it. Identical evidence therefore has an identical ID and
+digest, and ``created_at`` is a wall-clock record outside both. Reports stored before v2 carry a random ID and a
+digest of the inputs alone (without the terms of the corporate actions); they stay readable, are not
+re-verified, and their digests are not comparable with v2 ones.
+"""
 
 import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from decimal import Decimal
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_DOWN, ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID, uuid5
 
 from .corporate_actions import CorporateAction, CorporateActionType
 from .domain import OrderSide, utc_now
 from .event_backtest import (
+    EXECUTION_MODEL_VERSION,
+    QUANTUM,
     EventDrivenBacktester,
     ExecutionAssumptions,
     MarketEvent,
+    SimulatedFill,
     SimulatedOrderType,
+    canonical_decimal,
     create_order,
+    quantize_to_scale,
 )
 from .paper_execution import PaperOrder, Position
 from .research import BacktestResult, CostModel, run_vectorized_backtest
 
+_NAMESPACE = UUID("b2c0b2de-3b0c-5b3a-8d0b-6a4f0f6f3c11")
+_DIGEST_SCHEMA = "golden-run-digest-v2"
+# A golden run accounts for one unit of normalized equity, held in the currency its dividend actions must name.
+_GOLDEN_EQUITY = Decimal("1")
+_GOLDEN_CURRENCY = "USD"
 
 @dataclass(frozen=True, slots=True)
 class CrossEngineReport:
@@ -95,14 +112,14 @@ class GoldenRunReport:
 
 @dataclass(frozen=True, slots=True)
 class GoldenExecutionScenario:
-    """Versioned event assumptions deliberately separated from vector parity."""
+    """Versioned event assumptions deliberately separated from vector parity; none has a default."""
 
     version: str
-    latency: timedelta = timedelta(0)
-    maximum_participation: Decimal = Decimal("1")
-    commission_bps: Decimal = Decimal("0")
-    fixed_fee: Decimal = Decimal("0")
-    impact_coefficient: Decimal = Decimal("0")
+    latency: timedelta
+    maximum_participation: Decimal
+    commission_bps: Decimal
+    fixed_fee: Decimal
+    impact_coefficient: Decimal
 
     def assumptions(self) -> ExecutionAssumptions:
         if not self.version.strip():
@@ -154,6 +171,71 @@ class RealisticGoldenRunReport:
     created_at: datetime
 
 
+def _action_payload(action: CorporateAction) -> dict[str, str | None]:
+    def text(value: Decimal | None) -> str | None:
+        return None if value is None else canonical_decimal(value)
+
+    return {
+        "id": f"{action.provider}:{action.source_identifier}:{action.revision}", "instrument_id": action.instrument_id,
+        "type": action.action_type.value, "announced_at": _utc(action.announced_at), "effective_at": _utc(action.effective_at),
+        "ingested_at": _utc(action.ingested_at), "ratio": text(action.ratio), "amount_per_share": text(action.amount_per_share),
+        "currency": action.currency, "successor_instrument_id": action.successor_instrument_id,
+    }
+
+
+def _bar_payload(bar: GoldenMarketBar, instrument_id: str) -> dict[str, str]:
+    return {
+        "at": _utc(bar.occurred_at), "instrument_id": bar.resolved_instrument_id(instrument_id), "adjusted_close": canonical_decimal(bar.adjusted_close),
+        "bid": canonical_decimal(bar.bid), "ask": canonical_decimal(bar.ask), "volume": canonical_decimal(bar.available_volume),
+    }
+
+
+def _utc(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _fill_payload(fill: SimulatedFill) -> dict[str, str]:
+    return {
+        "fill_id": str(fill.fill_id), "order_id": str(fill.order_id), "instrument_id": fill.instrument_id, "at": _utc(fill.occurred_at),
+        "side": fill.side.value, "quantity": canonical_decimal(fill.quantity), "price": canonical_decimal(fill.price), "fee": canonical_decimal(fill.fee),
+    }
+
+
+def _payload_digest(payload: dict[str, object]) -> str:
+    body = {"digest_schema": _DIGEST_SCHEMA, "execution_model_version": EXECUTION_MODEL_VERSION, **payload}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _rounding_allowance(bars: tuple[GoldenMarketBar, ...], equity_curve: tuple[Decimal, ...], *, has_actions: bool) -> Decimal:
+    """Bound on the equity gap that recording at ``QUANTUM`` alone can cause; it covers no modelling difference.
+
+    Holdings are rounded down, so each rebalance may leave one quantity quantum uninvested, which then misses the
+    next return. Price, fee and cash rounding add a few cash quanta, and an action may drop a fraction of a unit.
+    """
+    allowance = Decimal("0")
+    for before, after, equity in zip(bars, bars[1:], equity_curve):
+        growth = after.adjusted_close / before.adjusted_close
+        step = before.ask * abs(growth - 1) + 2 + equity / before.bid + (after.ask if has_actions else 0)
+        allowance = (allowance + QUANTUM * step) * max(Decimal("1"), growth)
+    return allowance
+
+
+def _parity_differences(
+    bars: tuple[GoldenMarketBar, ...], vector: BacktestResult, event_equity: Decimal, exposure: Decimal, expected_exposure: Decimal,
+    *, has_actions: bool,
+) -> tuple[str, ...]:
+    tolerance = Decimal("0.00000001")
+    allowance = _rounding_allowance(bars, vector.equity_curve, has_actions=has_actions)
+    unit = 2 * max(bar.ask for bar in bars) * QUANTUM
+    exposure_allowance = (unit + 2 * allowance) / event_equity if event_equity > 0 else Decimal("0")
+    differences: list[str] = []
+    if abs(vector.equity_curve[-1] - event_equity) > tolerance + allowance:
+        differences.append("final_equity_mismatch")
+    if abs(exposure - expected_exposure) > tolerance + exposure_allowance:
+        differences.append("final_exposure_mismatch")
+    return tuple(differences)
+
+
 def run_golden_vector_event_reconciliation(
     *, dataset_version: str, strategy_version: str, instrument_id: str, bars: tuple[GoldenMarketBar, ...],
     signals: tuple[Decimal, ...], corporate_actions: tuple[CorporateAction, ...] = (),
@@ -189,7 +271,9 @@ def run_golden_vector_event_reconciliation(
         if action.announced_at > action.effective_at or action.ingested_at > action.effective_at:
             raise GoldenRunValidationError("golden_run_corporate_action_not_point_in_time_available")
     vector = run_vectorized_backtest([bar.adjusted_close for bar in bars], list(signals), CostModel())
-    engine = EventDrivenBacktester(ExecutionAssumptions(maximum_participation=Decimal("1")), initial_cash=Decimal("1"))
+    # Vector parity is the claim under test, so every cost is stated as zero rather than left out.
+    frictionless = ExecutionAssumptions(latency=timedelta(0), maximum_participation=Decimal("1"), commission_bps=Decimal("0"), fixed_fee=Decimal("0"), impact_coefficient=Decimal("0"))
+    engine = EventDrivenBacktester(frictionless, initial_cash=_GOLDEN_EQUITY, cash_currency=_GOLDEN_CURRENCY)
     pending_actions = sorted(corporate_actions, key=lambda item: (item.effective_at, item.provider, item.source_identifier, item.revision))
     applied_actions: list[str] = []
     submitted_orders = 0
@@ -206,7 +290,7 @@ def run_golden_vector_event_reconciliation(
         result_before_trade = engine.result()
         current_position = next((item for item in result_before_trade.positions if item.instrument_id == instrument_id), Position(instrument_id, Decimal("0"), Decimal("0")))
         equity_before_trade = result_before_trade.cash.amount + current_position.quantity * bar.bid
-        desired_quantity = signals[index] * equity_before_trade / bar.bid
+        desired_quantity = quantize_to_scale(signals[index] * equity_before_trade / bar.bid, ROUND_DOWN)
         delta = desired_quantity - current_position.quantity
         if delta == 0:
             continue
@@ -222,23 +306,24 @@ def run_golden_vector_event_reconciliation(
     event_result = engine.result()
     final_bar = bars[-1]
     final_position = next((item for item in event_result.positions if item.instrument_id == instrument_id), Position(instrument_id, Decimal("0"), Decimal("0")))
-    event_final_equity = event_result.cash.amount + final_position.quantity * final_bar.bid
+    event_final_equity = quantize_to_scale(event_result.cash.amount + final_position.quantity * final_bar.bid, ROUND_FLOOR)
     expected_exposure = signals[-2]
-    event_exposure = Decimal("0") if event_final_equity == 0 else final_position.quantity * final_bar.bid / event_final_equity
-    differences: list[str] = []
-    tolerance = Decimal("0.00000001")
-    if abs(vector.equity_curve[-1] - event_final_equity) > tolerance:
-        differences.append("final_equity_mismatch")
-    if abs(event_exposure - expected_exposure) > tolerance:
-        differences.append("final_exposure_mismatch")
-    payload = {
+    event_exposure = Decimal("0") if event_final_equity == 0 else quantize_to_scale(final_position.quantity * final_bar.bid / event_final_equity, ROUND_HALF_EVEN)
+    differences = _parity_differences(bars, vector, event_final_equity, event_exposure, expected_exposure, has_actions=bool(corporate_actions))
+    vector_final_equity = quantize_to_scale(vector.equity_curve[-1], ROUND_HALF_EVEN)
+    payload: dict[str, object] = {
         "dataset_version": dataset_version, "strategy_version": strategy_version, "instrument_id": instrument_id,
-        "bars": [{"at": item.occurred_at.isoformat(), "adjusted_close": str(item.adjusted_close), "bid": str(item.bid), "ask": str(item.ask), "volume": str(item.available_volume)} for item in bars],
-        "signals": [str(item) for item in signals],
-        "corporate_actions": [f"{item.provider}:{item.source_identifier}:{item.revision}" for item in corporate_actions],
+        "bars": [_bar_payload(item, instrument_id) for item in bars],
+        "signals": [canonical_decimal(item) for item in signals],
+        "corporate_actions": [_action_payload(item) for item in corporate_actions],
+        "outcome": {
+            "vector_final_equity": canonical_decimal(vector_final_equity), "event_final_equity": canonical_decimal(event_final_equity),
+            "final_event_exposure": canonical_decimal(event_exposure), "differences": differences,
+            "applied_corporate_actions": applied_actions, "fills": [_fill_payload(item) for item in event_result.fills],
+        },
     }
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return GoldenRunReport(uuid4(), dataset_version, strategy_version, instrument_id, not differences, tuple(differences), vector.equity_curve[-1], event_final_equity, event_exposure, expected_exposure, len(event_result.fills), tuple(applied_actions), digest, utc_now())
+    digest = _payload_digest(payload)
+    return GoldenRunReport(uuid5(_NAMESPACE, f"golden-run:{digest}"), dataset_version, strategy_version, instrument_id, not differences, differences, vector_final_equity, event_final_equity, event_exposure, expected_exposure, len(event_result.fills), tuple(applied_actions), digest, utc_now())
 
 
 def run_realistic_golden_vector_event_reconciliation(
@@ -290,7 +375,7 @@ def run_realistic_golden_vector_event_reconciliation(
     if any(bar.instrument_id is not None and bar.instrument_id != expected_bar_instruments[index] for index, bar in enumerate(bars)):
         raise GoldenRunValidationError("golden_run_symbol_timeline_mismatch")
     vector = run_vectorized_backtest([bar.adjusted_close for bar in bars], list(signals), CostModel())
-    engine = EventDrivenBacktester(assumptions, initial_cash=Decimal("1"))
+    engine = EventDrivenBacktester(assumptions, initial_cash=_GOLDEN_EQUITY, cash_currency=_GOLDEN_CURRENCY)
     applied_actions: list[str] = []
     for index, bar in enumerate(bars):
         current_instrument_id = bar.resolved_instrument_id(instrument_id)
@@ -306,7 +391,7 @@ def run_realistic_golden_vector_event_reconciliation(
         position = next((item for item in state.positions if item.instrument_id == current_instrument_id), Position(current_instrument_id, Decimal("0"), Decimal("0")))
         mark = bar.bid if signals[index] == 0 else bar.ask
         equity = state.cash.amount + position.quantity * mark
-        desired_quantity = signals[index] * equity / mark
+        desired_quantity = quantize_to_scale(signals[index] * equity / mark, ROUND_DOWN)
         delta = desired_quantity - position.quantity
         if delta:
             engine.submit(create_order(current_instrument_id, OrderSide.BUY if delta > 0 else OrderSide.SELL, SimulatedOrderType.MARKET, abs(delta), bar.occurred_at))
@@ -315,15 +400,11 @@ def run_realistic_golden_vector_event_reconciliation(
         raise GoldenRunValidationError("golden_run_corporate_action_after_last_bar")
     state = engine.result(); final_bar = bars[-1]; final_instrument_id = final_bar.resolved_instrument_id(instrument_id)
     position = next((item for item in state.positions if item.instrument_id == final_instrument_id), Position(final_instrument_id, Decimal("0"), Decimal("0")))
-    event_equity = state.cash.amount + position.quantity * final_bar.bid
+    event_equity = quantize_to_scale(state.cash.amount + position.quantity * final_bar.bid, ROUND_FLOOR)
     expected_exposure = signals[-2]
-    exposure = Decimal("0") if event_equity == 0 else position.quantity * final_bar.bid / event_equity
-    differences: list[str] = []
-    tolerance = Decimal("0.00000001")
-    if abs(vector.equity_curve[-1] - event_equity) > tolerance:
-        differences.append("final_equity_mismatch")
-    if abs(exposure - expected_exposure) > tolerance:
-        differences.append("final_exposure_mismatch")
+    exposure = Decimal("0") if event_equity == 0 else quantize_to_scale(position.quantity * final_bar.bid / event_equity, ROUND_HALF_EVEN)
+    differences = _parity_differences(bars, vector, event_equity, exposure, expected_exposure, has_actions=bool(corporate_actions))
+    vector_final_equity = quantize_to_scale(vector.equity_curve[-1], ROUND_HALF_EVEN)
     partial = sum(1 for item in state.orders if item.status.value == "PARTIALLY_FILLED")
     working = sum(1 for item in state.orders if item.status.value in {"PENDING_LATENCY", "WORKING"})
     explanations = list(scenario.non_parity_reasons())
@@ -333,15 +414,26 @@ def run_realistic_golden_vector_event_reconciliation(
         explanations.append("partial_fill")
     if working:
         explanations.append("unfilled_order")
-    unexplained = tuple(differences) if differences and not explanations else ()
-    payload = {
-        "dataset_version": dataset_version, "strategy_version": strategy_version, "instrument_id": instrument_id,
-        "scenario": {"version": scenario.version, "latency_seconds": str(scenario.latency.total_seconds()), "maximum_participation": str(scenario.maximum_participation), "commission_bps": str(scenario.commission_bps), "fixed_fee": str(scenario.fixed_fee), "impact_coefficient": str(scenario.impact_coefficient)},
-        "bars": [{"at": item.occurred_at.isoformat(), "instrument_id": item.resolved_instrument_id(instrument_id), "adjusted_close": str(item.adjusted_close), "bid": str(item.bid), "ask": str(item.ask), "volume": str(item.available_volume)} for item in bars],
-        "signals": [str(item) for item in signals], "actions": [f"{item.provider}:{item.source_identifier}:{item.revision}" for item in corporate_actions],
+    explained_by = tuple(sorted(set(explanations)))
+    unexplained = differences if differences and not explanations else ()
+    recorded_assumptions = {
+        "version": scenario.version, "execution_model_version": EXECUTION_MODEL_VERSION, "latency_seconds": str(scenario.latency.total_seconds()),
+        "maximum_participation": canonical_decimal(scenario.maximum_participation), "commission_bps": canonical_decimal(scenario.commission_bps),
+        "fixed_fee": canonical_decimal(scenario.fixed_fee), "impact_coefficient": canonical_decimal(scenario.impact_coefficient),
     }
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return RealisticGoldenRunReport(uuid4(), dataset_version, strategy_version, instrument_id, scenario.version, payload["scenario"], not differences, not unexplained, tuple(differences), tuple(sorted(set(explanations))), unexplained, vector.equity_curve[-1], event_equity, exposure, expected_exposure, len(state.fills), partial, working, tuple(applied_actions), digest, utc_now())
+    payload: dict[str, object] = {
+        "dataset_version": dataset_version, "strategy_version": strategy_version, "instrument_id": instrument_id, "scenario": recorded_assumptions,
+        "bars": [_bar_payload(item, instrument_id) for item in bars],
+        "signals": [canonical_decimal(item) for item in signals], "actions": [_action_payload(item) for item in corporate_actions],
+        "outcome": {
+            "vector_final_equity": canonical_decimal(vector_final_equity), "event_final_equity": canonical_decimal(event_equity),
+            "final_event_exposure": canonical_decimal(exposure), "differences": differences, "explained_by": explained_by, "unexplained": unexplained,
+            "partially_filled_orders": partial, "working_orders": working, "applied_corporate_actions": applied_actions,
+            "fills": [_fill_payload(item) for item in state.fills],
+        },
+    }
+    digest = _payload_digest(payload)
+    return RealisticGoldenRunReport(uuid5(_NAMESPACE, f"realistic-golden-run:{digest}"), dataset_version, strategy_version, instrument_id, scenario.version, recorded_assumptions, not differences, not unexplained, differences, explained_by, unexplained, vector_final_equity, event_equity, exposure, expected_exposure, len(state.fills), partial, working, tuple(applied_actions), digest, utc_now())
 
 
 class SQLiteGoldenRunStore:

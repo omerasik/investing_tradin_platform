@@ -36,7 +36,7 @@ class StrategyPromotionTests(unittest.TestCase):
         self.multiple_testing = benjamini_hochberg({self.run_card.strategy_version: Decimal("0.01")})
         self.policy = PromotionPolicy(minimum_held_out_periods=20)
         bars = tuple(GoldenMarketBar(datetime(2025, 1, 1 + index, tzinfo=timezone.utc), Decimal("100") + Decimal(index), Decimal("100") + Decimal(index), Decimal("100") + Decimal(index), Decimal("10")) for index in range(4))
-        self.golden = run_realistic_golden_vector_event_reconciliation(dataset_version="golden-v1", strategy_version=self.run_card.strategy_version, instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")), scenario=GoldenExecutionScenario("parity-v1"))
+        self.golden = run_realistic_golden_vector_event_reconciliation(dataset_version="golden-v1", strategy_version=self.run_card.strategy_version, instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")), scenario=GoldenExecutionScenario("parity-v1", latency=timedelta(0), maximum_participation=Decimal("1"), commission_bps=Decimal("0"), fixed_fee=Decimal("0"), impact_coefficient=Decimal("0")))
 
     def test_missing_evidence_or_reconciliation_blocks_promotion(self) -> None:
         decision = evaluate_promotion(self.run_card, self.walk_forward, CrossEngineReport(False, ("fee",), Decimal("1"), Decimal("1")), self.multiple_testing, Decimal("0.99"), {"capacity": "capacity-1"}, self.policy)

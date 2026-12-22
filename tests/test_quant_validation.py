@@ -8,6 +8,7 @@ from uuid import NAMESPACE_URL, uuid5
 from tests.test_strategy_validation import card
 from trade_platform.cross_engine import CrossEngineReport
 from trade_platform.quant_validation import (
+    LatencySensitivityEvidence,
     ParameterResult,
     QuantValidationError,
     SQLiteValidationEvidenceStore,
@@ -64,6 +65,21 @@ class QuantValidationTests(unittest.TestCase):
         self.assertEqual(evidence.scenarios[0].executable_timestamp, self.timestamps[2])
         self.assertGreater(evidence.scenarios[-1].missed_fills, 0)
         self.assertGreater(evidence.scenarios[0].changed_fills, 0)
+
+    def _latency(self, **overrides: object) -> LatencySensitivityEvidence:
+        inputs: dict[str, object] = {"signals": self.signals, "timestamps": self.timestamps, **overrides}
+        return evaluate_latency_sensitivity(strategy_version="trend-v1", dataset_version="daily-v1", closes=self.closes, costs=self.costs,
+            data_frequency=timedelta(days=1), latency_levels=(timedelta(days=1),), maximum_return_degradation=Decimal("1"), **inputs)  # type: ignore[arg-type]
+
+    def test_latency_evidence_is_reproducible_and_discloses_its_fill_assumptions(self) -> None:
+        first, second = self._latency(), self._latency()
+        self.assertEqual((first.identity.artifact_id, first.identity.content_hash), (second.identity.artifact_id, second.identity.content_hash))
+        self.assertTrue(any("zero market impact" in item and "full participation" in item for item in first.limitations))
+
+    def test_latency_accepts_signals_finer_than_the_order_scale(self) -> None:
+        signals = tuple(Decimal(index % 3) / Decimal(3) for index in range(len(self.closes)))
+        evidence = self._latency(signals=signals)
+        self.assertGreater(evidence.scenarios[0].fill_percentage, Decimal("0"))
 
     def test_bootstrap_and_monte_carlo_are_seeded_and_path_analysis_is_disclosed(self) -> None:
         returns = (Decimal(".1"), Decimal("-.08"), Decimal(".03"), Decimal("-.01"))

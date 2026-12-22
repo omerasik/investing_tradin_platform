@@ -14,7 +14,7 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from math import ceil, sqrt
 from pathlib import Path
 from statistics import NormalDist, mean, pstdev
@@ -23,11 +23,13 @@ from uuid import UUID, uuid5
 
 from .domain import OrderSide, utc_now
 from .event_backtest import (
+    EXECUTION_MODEL_VERSION,
     EventDrivenBacktester,
     ExecutionAssumptions,
     MarketEvent,
     SimulatedOrderType,
     create_order,
+    quantize_to_scale,
 )
 from .research import BacktestResult, CostModel, run_vectorized_backtest
 
@@ -268,7 +270,7 @@ class LatencySensitivityEvidence:
 def evaluate_latency_sensitivity(*, strategy_version: str, dataset_version: str, closes: tuple[Decimal, ...],
                                  signals: tuple[Decimal, ...], timestamps: tuple[datetime, ...], costs: CostModel,
                                  data_frequency: timedelta, latency_levels: tuple[timedelta, ...],
-                                 maximum_return_degradation: Decimal, artifact_version: str = "latency-v1") -> LatencySensitivityEvidence:
+                                 maximum_return_degradation: Decimal, artifact_version: str = "latency-v2") -> LatencySensitivityEvidence:
     if (not strategy_version.strip() or not dataset_version.strip() or len(closes) < 2 or len(closes) != len(signals) != len(timestamps)
             or data_frequency <= timedelta(0) or not latency_levels or any(item < timedelta(0) for item in latency_levels)):
         raise QuantValidationError("invalid_latency_inputs")
@@ -278,17 +280,22 @@ def evaluate_latency_sensitivity(*, strategy_version: str, dataset_version: str,
     first_signal_index = next((index for index, item in enumerate(signals) if item != 0), 0)
 
     def event_fills(latency: timedelta) -> tuple[int, int, Decimal | None]:
-        """Use the independent event engine for actual fill/miss observations."""
+        """Use the independent event engine for actual fill/miss observations.
+
+        Only latency may delay or miss a fill here, so liquidity is stated as unconstrained and
+        impact as zero; the evidence limitations disclose both.
+        """
         assumptions = ExecutionAssumptions(latency=latency, maximum_participation=Decimal("1"),
             commission_bps=(costs.percentage_per_turnover + costs.spread_fraction_per_turnover) * Decimal("10000"),
-            fixed_fee=costs.fixed_per_turnover)
-        engine = EventDrivenBacktester(assumptions, initial_cash=Decimal("1000000"))
+            fixed_fee=costs.fixed_per_turnover, impact_coefficient=Decimal("0"))
+        engine = EventDrivenBacktester(assumptions, initial_cash=Decimal("1000000"), cash_currency="VALIDATION_UNITS")
         desired = Decimal("0"); submitted = 0
-        for index, (signal, timestamp, price) in enumerate(zip(signals, timestamps, closes)):
-            if signal != desired:
-                side = OrderSide.BUY if signal > desired else OrderSide.SELL
-                engine.submit(create_order("VALIDATION:INSTRUMENT", side, SimulatedOrderType.MARKET, abs(signal - desired), timestamp))
-                submitted += 1; desired = signal
+        for signal, timestamp, price in zip(signals, timestamps, closes, strict=True):
+            target = quantize_to_scale(signal, ROUND_DOWN)
+            if target != desired:
+                side = OrderSide.BUY if target > desired else OrderSide.SELL
+                engine.submit(create_order("VALIDATION:INSTRUMENT", side, SimulatedOrderType.MARKET, abs(target - desired), timestamp))
+                submitted += 1; desired = target
             engine.process(MarketEvent("VALIDATION:INSTRUMENT", timestamp, price, price, Decimal("1000000")))
         result = engine.result()
         missed = sum(order.remaining_quantity > 0 for order in result.orders)
@@ -316,7 +323,8 @@ def evaluate_latency_sensitivity(*, strategy_version: str, dataset_version: str,
                                          degradation, degradation <= maximum_return_degradation))
     payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "data_frequency": data_frequency,
                "baseline_total_return": baseline.total_return, "scenarios": scenarios,
-               "limitations": ("Latency is evaluated in whole data-frequency bars; no artificial sub-bar precision.",)}
+               "limitations": ("Latency is evaluated in whole data-frequency bars; no artificial sub-bar precision.",
+                               f"Fill counts come from {EXECUTION_MODEL_VERSION} with full participation, unconstrained liquidity, zero spread and zero market impact.")}
     return LatencySensitivityEvidence(_identity("latency", artifact_version, payload), **payload)
 
 
