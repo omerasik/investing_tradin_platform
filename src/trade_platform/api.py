@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .activation_readiness_v1 import ActivationReadiness, read_window_catalogue_v1
 from .agent_research import AgentResearchError, AgentResearchOutput, SQLiteAgentResearchStore
 from .audit import AuditEvent, AuditStore, SQLiteAuditStore
+from .chart_indicators_v1 import chart_indicator_router_v1
 from .config import PlatformConfig
 from .evidence_catalog_v1 import (
     CaptureAvailabilityView,
@@ -1024,6 +1025,11 @@ def build_app(
             raise HTTPException(status_code=404, detail="Chart timeframe unavailable for this series.") from error
         except Exception as error:
             raise HTTPException(status_code=503, detail="Chart candles unavailable.") from error
+
+    app.include_router(chart_indicator_router_v1(
+        operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
+        research_root=lambda: app.state.research_data_root,
+    ))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)
     def dashboard_chart_series_bars(
