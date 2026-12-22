@@ -291,8 +291,8 @@ def _vwap(
     bars: Sequence[IndicatorBarV1], step_seconds: int, session: SessionDefinition | None,
 ) -> IndicatorLineV1:
     if session is None or step_seconds >= _DAY_SECONDS:
-        reason = Unavailable.SESSION_UNKNOWN if session is None else Unavailable.INTRADAY_BARS_REQUIRED
-        return IndicatorLineV1("vwap", (None,) * len(bars), (reason,) * len(bars))
+        never = Unavailable.SESSION_UNKNOWN if session is None else Unavailable.INTRADAY_BARS_REQUIRED
+        return IndicatorLineV1("vwap", (None,) * len(bars), (never,) * len(bars))
     step = timedelta(seconds=step_seconds)
     values: list[Decimal | None] = []
     reasons: list[Unavailable | None] = []
@@ -311,7 +311,7 @@ def _vwap(
         expected = opened + step
         turnover_x3 += (bar.high + bar.low + bar.close) * bar.volume
         volume += bar.volume
-        reason = broken or (Unavailable.NO_SESSION_VOLUME if volume == 0 else None)
+        reason: Unavailable | None = broken or (Unavailable.NO_SESSION_VOLUME if volume == 0 else None)
         reasons.append(reason)
         values.append(None if reason else turnover_x3 / (3 * volume))
     return IndicatorLineV1("vwap", tuple(values), tuple(reasons))
