@@ -117,11 +117,11 @@ async function acceptance() {
     await expect(studyPanel.getByRole("heading", { name: /Synthetic BTCUSDT breakout fixture/ })).toBeVisible();
     await studyPanel.getByText("Authority Provenance & Verification").click();
     await expect(studyPanel.getByText(dataset, { exact: false }).first()).toBeVisible();
-    await expect(studyPanel.getByRole("link", { name: /Synthetic bars for BTCUSDT.*Market Chart/ }))
+    await expect(studyPanel.getByRole("link", { name: "See these bars on the chart" }))
       .toHaveAttribute("href", new RegExp(`series=${series}`));
     const economics = studyPanel.getByRole("region", { name: "Economics", exact: true });
-    await expect(economics.getByRole("row", { name: /^Verified costs/ })).toContainText("UNAVAILABLE");
-    await expect(economics.getByRole("row", { name: /^Net profitability/ })).toContainText("UNAVAILABLE");
+    await expect(economics.locator('[data-economics="verified"]')).toContainText("Not available");
+    await expect(economics.locator('[data-economics="net"]')).toContainText("Not available");
 
     const detail = await read(studyPath);
     assert.equal(detail.summary.study_id, study);
@@ -141,9 +141,11 @@ async function acceptance() {
     );
     const evaluated = trials.items.find(trial => trial.outcome === "EVALUATED");
     assert.ok(evaluated && typeof evaluated.metrics.total_return === "string");
-    await page.getByRole("region", { name: "Trial results", exact: true })
+    await studyPanel.getByRole("link", { name: "Variants", exact: true }).click();
+    await page.getByRole("region", { name: "Variant results", exact: true })
       .getByRole("link", { name: String(evaluated.ordinal), exact: true }).click();
-    const trialPanel = page.getByRole("article", { name: "Trial Detail", exact: true });
+    const trialPanel = page.getByRole("article", { name: "Variant details", exact: true });
+    await trialPanel.getByText("Identities", { exact: true }).click();
     await expect(trialPanel.getByText(evaluated.result_content_hash, { exact: true })).toBeVisible();
     await expect(trialPanel.getByRole("region", { name: "Search metrics" })
       .getByText(evaluated.metrics.total_return, { exact: true }).first()).toBeVisible();

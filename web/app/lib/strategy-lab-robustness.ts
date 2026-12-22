@@ -42,14 +42,6 @@ export type StrategyLabParameterRobustness = {
   selection: string[];
 };
 
-/** Labels shown with the view; fixed text, never derived from the response. */
-export const ROBUSTNESS_BANNER = [
-  "GROSS",
-  "NON-PROMOTABLE",
-  "NO VERDICT",
-  "HOLDOUT NOT READ",
-] as const;
-
 export function robustnessPath(studyId: string, metric: string): string {
   return `/operator-dashboard/strategy-lab/studies/${encodeURIComponent(studyId)}/robustness?metric=${encodeURIComponent(metric)}`;
 }
@@ -72,11 +64,6 @@ export function robustnessCounts(points: StrategyLabRobustnessPoint[]): {
     incomplete: points.filter((point) => !point.complete).length,
     missingNeighbours: points.reduce((sum, point) => sum + point.missing_neighbour_count, 0),
   };
-}
-
-/** ``null`` statistics are shown as UNAVAILABLE, not as 0 or blank. */
-export function statText(value: string | null): string {
-  return value === null ? "UNAVAILABLE" : value;
 }
 
 export function sameSignText(point: StrategyLabRobustnessPoint): string {

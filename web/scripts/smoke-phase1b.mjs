@@ -121,7 +121,7 @@ async function acceptance() {
     await chart.getByRole("link", { name: "Strategy Lab studies on BTCUSDT" }).click();
     await page.waitForURL(url => url.pathname === "/strategy-lab");
     await expect(banner).toContainText(provenance);
-    await expect(page.getByRole("article", { name: "Studies", exact: true })).toContainText("No study matches these filters.");
+    await expect(page.getByRole("region", { name: "Studies", exact: true })).toContainText("No study matches these filters.");
     const studyList = await page.request.get(authorities("/strategy-lab/studies?instrument=BTCUSDT"));
     assert.equal(studyList.status(), 200);
     assert.deepEqual((await studyList.json()).items, []);

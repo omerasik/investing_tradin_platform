@@ -19,11 +19,13 @@ export function FilterBar({
   children,
   resetHref,
   ariaLabel = "Filter Options",
+  submitLabel = "Apply",
 }: {
   groups?: FilterGroup[];
   children?: React.ReactNode;
   resetHref?: string;
   ariaLabel?: string;
+  submitLabel?: string;
 }) {
   return (
     <form method="GET" className="filter-bar" aria-label={ariaLabel}>
@@ -52,7 +54,7 @@ export function FilterBar({
 
       <div className="filter-actions">
         <button type="submit" className="filter-apply-btn">
-          Apply
+          {submitLabel}
         </button>
         {resetHref && (
           <Link href={resetHref} className="filter-reset-btn">
