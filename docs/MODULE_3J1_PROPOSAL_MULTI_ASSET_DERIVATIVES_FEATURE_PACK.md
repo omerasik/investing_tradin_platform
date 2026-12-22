@@ -19,7 +19,7 @@ revision recommends **seven** feature definitions, not six.
 
 3J.0 (generalized Feature Authority subject identity — `INSTRUMENT` |
 `FUTURES_SERIES`) is merged and exact-main verified (see
-[MASTER_ROADMAP.md](MASTER_ROADMAP.md), commit `73c44e909f2bea63cdd2580b61f86f80d3d4422f`,
+[MASTER_ROADMAP.md](MASTER_ROADMAP_HISTORY.md), commit `73c44e909f2bea63cdd2580b61f86f80d3d4422f`,
 exact-main run `34249496551`). 3J.1 is the first module that would actually
 *use* `materialize_subject()` / `latest_as_of_subject()` for a real feature
 family — 3J.0 itself computed nothing.

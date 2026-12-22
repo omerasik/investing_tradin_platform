@@ -299,7 +299,7 @@ Key points this mapping makes explicit:
   controls, not a copy of contract text or a credential.
 - No credential of any kind is placed in frontend code, logs, or committed
   configuration, consistent with the existing rule in
-  [MASTER_ROADMAP.md](MASTER_ROADMAP.md) (RQ-024) and
+  [MASTER_ROADMAP.md](MASTER_ROADMAP_HISTORY.md) (RQ-024) and
   [SECURITY_MODEL.md](SECURITY_MODEL.md).
 
 ## 8. Rate-limit strategy, retry/backoff, and raw-data retention

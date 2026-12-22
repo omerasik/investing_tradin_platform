@@ -1,5 +1,8 @@
 # Institutional terminal roadmap (proposal)
 
+> **Superseded on 2026-12-22 by [MASTER_ROADMAP.md](../MASTER_ROADMAP.md).** Kept for the Phase A to C
+> delivery record.
+
 Status: proposal, 2026-12-18. Not approved, not scheduled. It does not alter
 `docs/current-phase.yaml` or the consolidated delivery plan in `MASTER_ROADMAP.md`; each slice
 needs owner approval and its own PR (branch → PR → CI → merge, CONTRIBUTING.md). Order revised
