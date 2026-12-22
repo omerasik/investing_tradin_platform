@@ -1439,3 +1439,19 @@ button:not(.ui):disabled {
 .fw-chip[data-class="SEC_EDGAR_DECLARED"] { color: var(--positive-fg); background: var(--positive-soft); border-color: transparent; }
 .fw-spark { color: var(--accent-fg); display: block; }
 @media (max-width: 640px) { .fw-table th[scope="row"], .fw-table thead th:first-child { min-width: 7rem; } }
+
+/* Stock screener */
+.sc-form { align-items: flex-end; padding: 0.5rem 0; }
+.sc-input { background: var(--surface-inset); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 0.3rem 0.45rem; font-size: 0.75rem; min-height: 1.9rem; }
+.sc-num { width: 5.5rem; }
+.sc-filter-row { display: inline-flex; gap: 0.25rem; }
+.sc-btn { background: var(--accent-soft); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 0.3rem 0.8rem; font-size: 0.75rem; min-height: 1.9rem; cursor: pointer; }
+button.sc-watch { background: transparent; border: 0; box-shadow: none; color: var(--accent-fg); font-size: 1rem; cursor: pointer; min-width: 1.75rem; min-height: 1.75rem; }
+.sc-chips { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 0; padding: 0; }
+.sc-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; font-size: 0.75rem; color: var(--fg-muted); padding: 0.25rem 0.25rem 0.5rem; }
+.sc-group { text-align: center; font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-subtle); border-left: 1px solid var(--line-subtle); }
+.sc-table thead th a { color: inherit; }
+.sc-pager { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0.25rem; font-size: 0.75rem; }
+.fw-chip[data-tone="warning"] { color: var(--warning-fg); background: var(--warning-soft); border-color: transparent; }
+.fw-chip[data-tone="ok"] { color: var(--positive-fg); background: var(--positive-soft); border-color: transparent; }
+@media (max-width: 640px) { .sc-form label { flex: 1 1 100%; } .sc-filter-row { display: flex; } .sc-filter-row select:first-child { flex: 1; } }

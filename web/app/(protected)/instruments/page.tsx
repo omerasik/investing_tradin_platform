@@ -77,6 +77,10 @@ export default async function InstrumentsPage({
         <DemoEvidenceBanner message="Some instruments listed below are synthetic test instruments designated with DEMO tags. No live market orders or broker execution are supported." />
       )}
 
+      <p className="m-0 text-xs">
+        <Link href="/instruments/screener" className="table-link" data-testid="open-screener">Stock screener and comparison workspace &rarr;</Link>
+      </p>
+
       {/* Filter and Search Bar */}
       <FilterBar
         groups={[

@@ -232,6 +232,53 @@ function instrumentsResponse(url: URL, mode: StubMode): { status: number; body: 
     symbol_mappings: [], lifecycle_events: [], dataset_versions: [] } };
 }
 
+// ---- Stock screener: rows are real screener_row_v1 output (generate_screener_fixtures.py); the stub only filters, sorts and pages them ----
+type ScreenerCellStub = { state: string; value: string | null };
+type ScreenerRowStub = { instrument_id: string; symbol: string; state: string; metrics: Record<string, ScreenerCellStub> };
+const screenerFixture = () => JSON.parse(readFileSync(join(FIXTURES, "screener.rows.json"), "utf8")) as { as_of: string; metrics: Json[]; rows: ScreenerRowStub[] };
+
+function screenerResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
+  if (url.pathname !== "/operator-dashboard/screener") return undefined;
+  if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
+  const fx = screenerFixture();
+  const query = (url.searchParams.get("query") ?? "").toLowerCase();
+  const asset = url.searchParams.get("asset_class");
+  const ids = url.searchParams.getAll("instrument_id");
+  const filters = url.searchParams.getAll("filter").map((f) => f.split(":"));
+  if (filters.some((f) => f.length !== 3 || Number.isNaN(Number(f[2])))) return { status: 422, body: { detail: "screener_filter_operand_not_a_decimal" } };
+  let rows = fx.rows.filter((r) => (ids.length ? ids.includes(r.instrument_id) : true)
+    && (!query || r.symbol.toLowerCase().includes(query) || r.instrument_id.toLowerCase().includes(query))
+    && (!asset || (asset === "ETF" ? r.instrument_id.includes("ARCX") : !r.instrument_id.includes("ARCX"))));
+  const universe = rows.length;
+  const excluded: Record<string, number> = Object.fromEntries(filters.map((f) => [f.join(":"), 0]));
+  const ops: Record<string, (a: number, b: number) => boolean> = { gte: (a, b) => a >= b, lte: (a, b) => a <= b, gt: (a, b) => a > b, lt: (a, b) => a < b, eq: (a, b) => a === b };
+  rows = rows.filter((r) => filters.every(([metric, op, value]) => {
+    const cell = r.metrics[metric];
+    if (!cell || cell.state !== "AVAILABLE" || cell.value === null) { excluded[`${metric}:${op}:${value}`] += 1; return false; }
+    return ops[op](Number(cell.value), Number(value));
+  }));
+  const [key, dir = key === "symbol" ? "asc" : "desc"] = (url.searchParams.get("sort") ?? "symbol:asc").split(":");
+  const sign = dir === "desc" ? -1 : 1;
+  rows = [...rows].sort((a, b) => {
+    if (key === "symbol") return sign * a.symbol.localeCompare(b.symbol);
+    const av = a.metrics[key]?.state === "AVAILABLE" ? Number(a.metrics[key].value) : null;
+    const bv = b.metrics[key]?.state === "AVAILABLE" ? Number(b.metrics[key].value) : null;
+    if (av === null || bv === null) return av === bv ? a.symbol.localeCompare(b.symbol) : av === null ? 1 : -1;
+    return sign * (av - bv);
+  });
+  const limit = Number(url.searchParams.get("limit") ?? 25), offset = Number(url.searchParams.get("offset") ?? 0);
+  const page = rows.slice(offset, offset + limit);
+  const body = {
+    schema_version: "research-screener-v1", state: page.length ? "AVAILABLE" : "UNAVAILABLE", reason: page.length ? null : "NO_INSTRUMENT_MATCHES",
+    as_of: url.searchParams.get("as_of") ?? fx.as_of, query: url.searchParams.get("query"), asset_class: asset, filters: url.searchParams.getAll("filter"),
+    sort: url.searchParams.get("sort") ?? "symbol:asc", universe_size: universe, with_fundamentals: fx.rows.filter((r) => r.state === "AVAILABLE").length,
+    matched: rows.length, excluded_unavailable: excluded, not_comparable: [], page: { limit, offset, returned: page.length, has_more: offset + limit < rows.length },
+    metrics: fx.metrics, rows: page, limitations: ["NO_SCORE_RANKING_OR_BUY_SELL_SIGNAL_IS_PRODUCED", "RESEARCH_EVIDENCE_ONLY_NOT_EXECUTABLE_AUTHORITY"],
+    content_hash: "a".repeat(64),
+  };
+  return mode === "invalid" ? { status: 200, body: { ...body, rows: [{ ...page[0], metrics: { gross_margin: { state: "UNAVAILABLE", value: "0" } } }] } } : { status: 200, body };
+}
+
 export type StubApi = { setMode(mode: StubMode): void; setChartMatches(matches: boolean): void; requests: string[]; close(): Promise<void> };
 
 export async function startStubApi(): Promise<StubApi> {
@@ -246,6 +293,8 @@ export async function startStubApi(): Promise<StubApi> {
     if (request.headers.authorization !== `Bearer ${STUB_OPERATOR_TOKEN}`) return send(401, { detail: "Unauthorized." });
     if (request.method !== "GET") return send(405, { detail: "Method not allowed." });
     requests.push(`${url.pathname}${url.search}`);
+    const screenerReply = screenerResponse(url, mode);
+    if (screenerReply) return send(screenerReply.status, screenerReply.body);
     const instrumentReply = instrumentsResponse(url, mode);
     if (instrumentReply) return send(instrumentReply.status, instrumentReply.body);
     const explorerReply = explorerResponse(url, mode);

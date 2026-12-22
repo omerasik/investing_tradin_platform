@@ -81,6 +81,15 @@ from .research_campaign_summary_read_v1 import (
     ResearchCampaignSummaryPage,
     read_research_campaign_summary_v1,
 )
+from .research_screener_v1 import (
+    MAX_UNIVERSE,
+    SCREENER_ASSET_CLASSES,
+    ScreenerFilterV1,
+    ScreenerSortV1,
+    build_screener_page_v1,
+    screener_row_v1,
+    screener_unavailable_v1,
+)
 from .research_terminal_commands_v1 import CommandView, read_commands_v1
 from .research_terminal_read_model_v1 import (
     AccountView,
@@ -262,6 +271,29 @@ class FundamentalsWorkspaceView(BaseModel):
     definitions: dict[str, dict[str, Any]] = {}
     market: dict[str, Any] = {}
     truncated: dict[str, bool] = {}
+    limitations: list[str] = []
+    content_hash: str
+
+
+class ScreenerView(BaseModel):
+    """Screener / comparison page: rows are projections of the fundamentals workspace (latest annual period)."""
+
+    schema_version: str
+    state: Literal["AVAILABLE", "UNAVAILABLE"]
+    reason: str | None = None
+    as_of: datetime
+    query: str | None = None
+    asset_class: str | None = None
+    filters: list[str] = []
+    sort: str
+    universe_size: int
+    with_fundamentals: int
+    matched: int
+    excluded_unavailable: dict[str, int] = {}
+    not_comparable: list[str] = []
+    page: PageInfo
+    metrics: list[dict[str, str]] = []
+    rows: list[dict[str, Any]] = []
     limitations: list[str] = []
     content_hash: str
 
@@ -2090,64 +2122,102 @@ class PostgresOperatorDashboardQueries:
 
     def fundamentals_workspace(self, *, instrument_id: str, as_of: datetime) -> FundamentalsWorkspaceView:
         """Company fundamentals derived on read from admitted PIT filing facts (both clocks at ``as_of``)."""
-        def operation(cursor: _Cursor) -> FundamentalsWorkspaceView:
-            cursor.execute(
-                "SELECT p.canonical_symbol,p.asset_class,"
-                "(STARTS_WITH(p.instrument_id,'DEMO:') OR STARTS_WITH(p.canonical_symbol,'DEMO_')) "
-                "FROM professional_instruments p WHERE p.instrument_id=%s", (instrument_id,),
-            )
-            instrument = cursor.fetchone()
-            if instrument is None:
-                raise DashboardObjectNotFound("instrument_not_found")
-            symbol, asset_class, demo = str(instrument[0]), str(instrument[1]), bool(instrument[2])
+        return self._read(lambda cursor: self._fundamentals_in(cursor, instrument_id, as_of))
 
-            def unavailable(reason: str) -> FundamentalsWorkspaceView:
-                return FundamentalsWorkspaceView(**fundamentals_unavailable_view_v1(
-                    instrument_id=instrument_id, symbol=symbol, asset_class=asset_class, as_of=as_of,
-                    reason=reason, synthetic_demo=demo))
-            if asset_class != "EQUITY":
-                return unavailable(f"COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:{asset_class}")
+    def _fundamentals_in(self, cursor: _Cursor, instrument_id: str, as_of: datetime) -> FundamentalsWorkspaceView:
+        """The workspace view on an open read cursor; shared by the workspace and the screener (one engine)."""
+        cursor.execute(
+            "SELECT p.canonical_symbol,p.asset_class,"
+            "(STARTS_WITH(p.instrument_id,'DEMO:') OR STARTS_WITH(p.canonical_symbol,'DEMO_')) "
+            "FROM professional_instruments p WHERE p.instrument_id=%s", (instrument_id,),
+        )
+        instrument = cursor.fetchone()
+        if instrument is None:
+            raise DashboardObjectNotFound("instrument_not_found")
+        symbol, asset_class, demo = str(instrument[0]), str(instrument[1]), bool(instrument[2])
+
+        def unavailable(reason: str) -> FundamentalsWorkspaceView:
+            return FundamentalsWorkspaceView(**fundamentals_unavailable_view_v1(
+                instrument_id=instrument_id, symbol=symbol, asset_class=asset_class, as_of=as_of,
+                reason=reason, synthetic_demo=demo))
+        if asset_class != "EQUITY":
+            return unavailable(f"COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS:{asset_class}")
+        cursor.execute(
+            "SELECT f.filing_record_id,f.source_id,f.instrument_id,f.filing_id,f.form_type,f.filing_at,"
+            "f.accepted_at,f.reporting_period_start,f.reporting_period_end,f.fiscal_year,f.fiscal_period,"
+            "f.revision,f.ingested_at,f.provenance_uri,f.raw_payload_sha256,f.research_available_at,"
+            "f.availability_policy_version,s.provider,s.terms_version,s.authorization_reference,"
+            "(SELECT count(*) FROM pit_fundamental_facts x WHERE x.filing_record_id=f.filing_record_id) "
+            "FROM pit_fundamental_filings f JOIN pit_fundamental_sources s ON s.source_id=f.source_id "
+            "WHERE f.instrument_id=%s AND f.research_available_at<=%s AND f.ingested_at<=%s "
+            "ORDER BY f.research_available_at DESC,f.filing_id,f.revision LIMIT %s",
+            (instrument_id, as_of, as_of, MAX_FILINGS_READ + 1),
+        )
+        filing_rows = cursor.fetchall()
+        if len(filing_rows) > MAX_FILINGS_READ:
+            return unavailable("FILING_VOLUME_EXCEEDS_READ_BOUND")
+        filings = [
+            FilingEvidenceRowV1(
+                filing=PostgresPitFundamentalStore.filing_from_row(row),
+                fact_count=int(row[20]), provider=str(row[17]), terms_version=str(row[18]),
+                authorization_reference=str(row[19]))
+            for row in filing_rows
+        ]
+        facts: tuple[Any, ...] = ()
+        if filings:
+            inner = ",".join(PostgresPitFundamentalStore.PIT_FILING_COLUMNS + PostgresPitFundamentalStore.PIT_FACT_COLUMNS)
             cursor.execute(
-                "SELECT f.filing_record_id,f.source_id,f.instrument_id,f.filing_id,f.form_type,f.filing_at,"
-                "f.accepted_at,f.reporting_period_start,f.reporting_period_end,f.fiscal_year,f.fiscal_period,"
-                "f.revision,f.ingested_at,f.provenance_uri,f.raw_payload_sha256,f.research_available_at,"
-                "f.availability_policy_version,s.provider,s.terms_version,s.authorization_reference,"
-                "(SELECT count(*) FROM pit_fundamental_facts x WHERE x.filing_record_id=f.filing_record_id) "
-                "FROM pit_fundamental_filings f JOIN pit_fundamental_sources s ON s.source_id=f.source_id "
+                f"SELECT {inner} FROM pit_fundamental_filings f "  # nosec B608 - fixed internal column allow-list
+                "JOIN pit_fundamental_facts x ON x.filing_record_id=f.filing_record_id "
                 "WHERE f.instrument_id=%s AND f.research_available_at<=%s AND f.ingested_at<=%s "
-                "ORDER BY f.research_available_at DESC,f.filing_id,f.revision LIMIT %s",
-                (instrument_id, as_of, as_of, MAX_FILINGS_READ + 1),
+                "AND x.dimensions='{}'::jsonb AND x.concept=ANY(%s) "
+                "ORDER BY f.reporting_period_end,x.concept,x.fact_id LIMIT %s",
+                (instrument_id, as_of, as_of, sorted({c for spec in CONCEPT_MAP.values() for _, c in spec.concepts}),
+                 MAX_FACTS_READ + 1),
             )
-            filing_rows = cursor.fetchall()
-            if len(filing_rows) > MAX_FILINGS_READ:
-                return unavailable("FILING_VOLUME_EXCEEDS_READ_BOUND")
-            filings = [
-                FilingEvidenceRowV1(
-                    filing=PostgresPitFundamentalStore.filing_from_row(row),
-                    fact_count=int(row[20]), provider=str(row[17]), terms_version=str(row[18]),
-                    authorization_reference=str(row[19]))
-                for row in filing_rows
+            fact_rows = cursor.fetchall()
+            if len(fact_rows) > MAX_FACTS_READ:
+                return unavailable("FACT_VOLUME_EXCEEDS_READ_BOUND")
+            facts = tuple(PostgresPitFundamentalStore.available_fact_from_row(row) for row in fact_rows)
+        market = self._equity_market_evidence(cursor, instrument_id, as_of) if filings else None
+        return FundamentalsWorkspaceView(**build_fundamentals_workspace_v1(
+            instrument_id=instrument_id, symbol=symbol, asset_class=asset_class, synthetic_demo=demo,
+            as_of=as_of, filings=filings, facts=facts, market=market))
+
+    def screener(
+        self, *, as_of: datetime, query: str | None = None, asset_class: str | None = None,
+        filters: tuple[ScreenerFilterV1, ...] = (), sort: ScreenerSortV1 = ScreenerSortV1("symbol", "asc"),
+        instrument_ids: tuple[str, ...] = (), limit: int = 50, offset: int = 0,
+    ) -> ScreenerView:
+        """Equity/ETF universe of the instrument master with each equity's workspace-derived annual ratios.
+
+        Every value is the fundamentals workspace's own (one engine, one read path). The universe is bounded: past
+        ``MAX_UNIVERSE`` the screen refuses instead of showing a partial, order-dependent subset.
+        """
+        def operation(cursor: _Cursor) -> ScreenerView:
+            search = f"%{query.strip()}%" if query and query.strip() else None
+            classes = [asset_class] if asset_class else list(SCREENER_ASSET_CLASSES)
+            cursor.execute(
+                "SELECT p.instrument_id FROM professional_instruments p "
+                "WHERE p.asset_class=ANY(%s) AND p.registered_at<=%s "
+                "AND (CAST(%s AS text) IS NULL OR p.canonical_symbol ILIKE %s OR p.instrument_id ILIKE %s) "
+                "AND (cardinality(%s::text[])=0 OR p.instrument_id=ANY(%s)) "
+                "AND ((CAST(%s AS text) IS NOT NULL OR cardinality(%s::text[])>0) OR NOT STARTS_WITH(p.instrument_id, %s)) "
+                "ORDER BY p.canonical_symbol,p.instrument_id LIMIT %s",
+                (classes, as_of, search, search, search, list(instrument_ids), list(instrument_ids), search,
+                 list(instrument_ids), RESERVED_TEST_FIXTURE_PREFIX, MAX_UNIVERSE + 1),
+            )
+            ids = [str(row[0]) for row in cursor.fetchall()]
+            if len(ids) > MAX_UNIVERSE:
+                return ScreenerView(**screener_unavailable_v1(
+                    as_of=as_of, reason="UNIVERSE_EXCEEDS_SCREENER_BOUND_NARROW_THE_SEARCH"))
+            rows = [
+                screener_row_v1(self._fundamentals_in(cursor, instrument_id, as_of).model_dump(mode="json"), as_of=as_of)
+                for instrument_id in ids
             ]
-            facts: tuple[Any, ...] = ()
-            if filings:
-                inner = ",".join(PostgresPitFundamentalStore.PIT_FILING_COLUMNS + PostgresPitFundamentalStore.PIT_FACT_COLUMNS)
-                cursor.execute(
-                    f"SELECT {inner} FROM pit_fundamental_filings f "  # nosec B608 - fixed internal column allow-list
-                    "JOIN pit_fundamental_facts x ON x.filing_record_id=f.filing_record_id "
-                    "WHERE f.instrument_id=%s AND f.research_available_at<=%s AND f.ingested_at<=%s "
-                    "AND x.dimensions='{}'::jsonb AND x.concept=ANY(%s) "
-                    "ORDER BY f.reporting_period_end,x.concept,x.fact_id LIMIT %s",
-                    (instrument_id, as_of, as_of, sorted({c for spec in CONCEPT_MAP.values() for _, c in spec.concepts}),
-                     MAX_FACTS_READ + 1),
-                )
-                fact_rows = cursor.fetchall()
-                if len(fact_rows) > MAX_FACTS_READ:
-                    return unavailable("FACT_VOLUME_EXCEEDS_READ_BOUND")
-                facts = tuple(PostgresPitFundamentalStore.available_fact_from_row(row) for row in fact_rows)
-            market = self._equity_market_evidence(cursor, instrument_id, as_of) if filings else None
-            return FundamentalsWorkspaceView(**build_fundamentals_workspace_v1(
-                instrument_id=instrument_id, symbol=symbol, asset_class=asset_class, synthetic_demo=demo,
-                as_of=as_of, filings=filings, facts=facts, market=market))
+            return ScreenerView(**build_screener_page_v1(
+                as_of=as_of, rows=rows, universe_size=len(ids), filters=filters, sort=sort, limit=limit,
+                offset=offset, query=query, asset_class=asset_class))
         return self._read(operation)
 
     def _equity_market_evidence(self, cursor: _Cursor, instrument_id: str, as_of: datetime) -> EquityMarketEvidenceV1:
