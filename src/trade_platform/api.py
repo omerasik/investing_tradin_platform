@@ -205,13 +205,15 @@ class PersonalPortfolioCreateRequest(BaseModel):
 class PersonalTransactionRequest(BaseModel):
     """Money and quantities are decimal *strings*: a JSON float is rejected rather than silently rounded."""
 
-    transaction_type: Literal["DEPOSIT", "WITHDRAWAL", "BUY", "SELL"]
+    transaction_type: Literal["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "INTEREST", "FEE", "SPLIT"]
     trade_date: date
     instrument_id: str | None = Field(default=None, max_length=200)
     quantity: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
     price: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
     fee: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
     amount: str | None = Field(default=None, pattern=_DECIMAL_TEXT)
+    split_new: int | None = Field(default=None, strict=True)
+    split_old: int | None = Field(default=None, strict=True)
     note: str | None = Field(default=None, max_length=500)
     idempotency_key: str = Field(min_length=1, max_length=128)
 
@@ -232,7 +234,7 @@ class PersonalValuationRequest(BaseModel):
 
 def _personal_input(request: PersonalTransactionRequest) -> TransactionInput:
     return TransactionInput(request.transaction_type, request.trade_date, request.instrument_id, request.quantity,
-                            request.price, request.fee, request.amount, request.note)
+                            request.price, request.fee, request.amount, request.note, request.split_new, request.split_old)
 
 
 class ExposureRequest(BaseModel):

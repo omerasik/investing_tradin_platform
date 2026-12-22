@@ -22,7 +22,7 @@ result from a real source is available in it.
 | Finding | Evidence |
 | :--- | :--- |
 | Data, not features, is the main blocker | Screener, fundamentals, valuation, portfolio valuation and campaigns all work on fixtures and wait for the same few source decisions |
-| The hosted release is behind `main` | Schema pins name `0068`, head is `0071`; the hosted API is read-only, so My portfolios cannot be used there and stars stay in the browser (`docs/DEPLOYMENT_RUNBOOK.md`) |
+| The hosted release is behind `main` | Schema pins name `0068`, head is `0072`; the hosted API is read-only, so My portfolios cannot be used there and stars stay in the browser (`docs/DEPLOYMENT_RUNBOOK.md`) |
 | Much code has no user path | 54 modules (about 26,600 lines, after 11 were removed) are reached by no service entry point and no script, including the prop firm rulebook, opportunity cards and risk contribution |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | No net result, no opened holdout, no forward observation. Nothing here may be called profitable |
@@ -36,8 +36,8 @@ Status describes the whole target module, not whether some code exists.
 | A Market data | PARTIALLY COMPLETE, sources BLOCKED | Provenance, sealing, PIT storage, two clocks, quality checks, Bybit path, adapters for Alpha Vantage and SEC | Admitted equity, FX and macro sources; corporate actions feed; incremental daily ingestion |
 | B Market intelligence | NOT STARTED (macro core and regime engine exist, fixtures only) | PIT macro store, regime engine | Overview, macro dashboard, calendars, breadth, sectors |
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
-| D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero | Saved screens, price and technical filters, history, server-side watch list |
-| E Portfolio | PARTIALLY COMPLETE | Ledger, cost basis, P/L, allocation, concentration | Dividends, splits, fees and interest as entries; FX; money- and time-weighted return; verified valuation; risk views |
+| D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list | Saved screens, price and technical filters, history |
+| E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, allocation, concentration | FX; money- and time-weighted return; verified valuation; risk views |
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner | Drawing, multi-chart, journal, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
@@ -114,7 +114,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | P1-1 | Screener V1, its navigation entry and a saved watch list | DONE. Watch list survives a new browser (`personal_watchlist_v1`, migration `0071`). Stars of an earlier browser can be saved with one click |
 | P1-2 | SEC filings for a bounded company list | Real filings reproduce by hash; amendment and late-filing tests on real responses |
 | P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
-| P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | Hand-computed ledgers reconcile to the last decimal |
+| P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | DONE. Hand-computed ledgers reconcile to the last decimal (`tests/test_personal_portfolio_income_v1.py`, migration `0072`). Tax withheld is not modelled: a dividend is the amount credited |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Matches an independent calculation; refuses when no unique solution exists |
 | P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
 | P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | DONE. Computed on the server; warm-up shown as unavailable; parity with an independent exact calculation |

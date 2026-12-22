@@ -30,6 +30,7 @@ REVISION_0068 = "20261021_0068"
 REVISION_0069 = "20261021_0069"
 REVISION_0070 = "20261022_0070"
 REVISION_0071 = "20261023_0071"
+HEAD_REVISION = "20261024_0072"
 PERSONAL_TABLES = {"personal_portfolios", "personal_portfolio_transactions", "personal_portfolio_transaction_voids", "personal_portfolio_valuations"}
 WATCHLIST_TABLE = "personal_watchlist_events"
 BENCHMARK_TABLE = "experiment_benchmark_associations"
@@ -134,8 +135,8 @@ class RestoreVerifierRevisionPostgresTests(unittest.TestCase):
 
     def test_head_source_with_evidence_reconciles_every_table(self) -> None:
         restored = self._restore_of(self.head_source, "ok")
-        result = vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=REVISION_0071)
-        self.assertEqual(result["alembic_revision"], REVISION_0071)
+        result = vr.verify_restore(self.head_source, restored, profile=vr.PROFILE_EVIDENCE, expected_revision=HEAD_REVISION)
+        self.assertEqual(result["alembic_revision"], HEAD_REVISION)
         self.assertEqual(result["profile"], "evidence")
         self.assertEqual(result["reconciliation"], "MATCHED")
         self.assertTrue(all(entry["state"] == "RECONCILED" for entry in result["tables"].values()))

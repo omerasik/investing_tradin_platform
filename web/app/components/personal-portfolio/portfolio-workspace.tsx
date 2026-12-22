@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Metric, Panel, StateNotice } from "../ui/panel";
 import { formatPercent, formatPrice, formatRatio, signOf } from "../../lib/format-decimal";
 import {
-  buildTransactionPayload, newIdempotencyKey, reasonLabel, valuationStatusText,
+  TRANSACTION_TYPES, buildTransactionPayload, fieldsOf, newIdempotencyKey, reasonLabel, valuationStatusText,
   type PortfolioHolding, type PortfolioSummary, type PortfolioTransaction, type PortfolioView, type TradeForm,
 } from "../../lib/personal-portfolio";
 
@@ -61,12 +61,12 @@ function CreatePortfolio({ onDone }: { onDone: (id: string) => void }) {
 }
 
 function TransactionForm({ view, instruments, today, onDone }: { view: PortfolioView; instruments: Instrument[]; today: string; onDone: () => void }) {
-  const empty: TradeForm = { transaction_type: "BUY", trade_date: today, instrument_id: "", quantity: "", price: "", fee: "", amount: "", note: "" };
+  const empty: TradeForm = { transaction_type: "BUY", trade_date: today, instrument_id: "", quantity: "", price: "", fee: "", amount: "", note: "", split_new: "", split_old: "" };
   const [form, setForm] = useState<TradeForm>(empty); const [err, setErr] = useState<string | null>(null);
   const [key, setKey] = useState(newIdempotencyKey); const [busy, setBusy] = useState(false); const [ok, setOk] = useState<string | null>(null);
   const ccy = view.portfolio.base_currency;
   const eligible = instruments.filter((i) => i.currency === ccy);
-  const cash = form.transaction_type === "DEPOSIT" || form.transaction_type === "WITHDRAWAL";
+  const fields = fieldsOf(form.transaction_type);
   const set = (k: keyof TradeForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
   return (
     <form className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="transaction-form" onSubmit={async (e) => {
@@ -82,20 +82,27 @@ function TransactionForm({ view, instruments, today, onDone }: { view: Portfolio
     }}>
       <Label text="Type">
         <select className={field} value={form.transaction_type} onChange={set("transaction_type")} data-testid="tx-type">
-          <option value="BUY">Buy</option><option value="SELL">Sell</option><option value="DEPOSIT">Deposit</option><option value="WITHDRAWAL">Withdrawal</option>
+          {TRANSACTION_TYPES.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
         </select>
       </Label>
-      <Label text="Trade date"><input className={field} type="date" max={today} value={form.trade_date} onChange={set("trade_date")} data-testid="tx-date" /></Label>
-      {cash ? (
-        <Label text={`Amount (${ccy})`}><input className={field} inputMode="decimal" value={form.amount} onChange={set("amount")} data-testid="tx-amount" /></Label>
+      <Label text={fields === "trade" ? "Trade date" : fields === "split" ? "Effective date" : "Booking date"}><input className={field} type="date" max={today} value={form.trade_date} onChange={set("trade_date")} data-testid="tx-date" /></Label>
+      {fields !== "cash" ? (
+        <Label text="Instrument">
+          <select className={field} value={form.instrument_id} onChange={set("instrument_id")} data-testid="tx-instrument">
+            <option value="">Select…</option>
+            {eligible.map((i) => <option key={i.instrument_id} value={i.instrument_id}>{i.symbol} · {i.instrument_type}</option>)}
+          </select>
+        </Label>
+      ) : null}
+      {fields === "cash" || fields === "dividend" ? (
+        <Label text={fields === "dividend" ? `Amount credited (${ccy})` : `Amount (${ccy})`}><input className={field} inputMode="decimal" value={form.amount} onChange={set("amount")} data-testid="tx-amount" /></Label>
+      ) : fields === "split" ? (
+        <>
+          <Label text="New shares"><input className={field} inputMode="numeric" value={form.split_new} onChange={set("split_new")} data-testid="tx-split-new" /></Label>
+          <Label text="For old shares"><input className={field} inputMode="numeric" value={form.split_old} onChange={set("split_old")} data-testid="tx-split-old" /></Label>
+        </>
       ) : (
         <>
-          <Label text="Instrument">
-            <select className={field} value={form.instrument_id} onChange={set("instrument_id")} data-testid="tx-instrument">
-              <option value="">Select…</option>
-              {eligible.map((i) => <option key={i.instrument_id} value={i.instrument_id}>{i.symbol} · {i.instrument_type}</option>)}
-            </select>
-          </Label>
           <Label text="Quantity"><input className={field} inputMode="decimal" value={form.quantity} onChange={set("quantity")} data-testid="tx-quantity" /></Label>
           <Label text={`Execution price (${ccy})`}><input className={field} inputMode="decimal" value={form.price} onChange={set("price")} data-testid="tx-price" /></Label>
           <Label text={`Fee (${ccy})`}><input className={field} inputMode="decimal" value={form.fee} placeholder="0" onChange={set("fee")} data-testid="tx-fee" /></Label>
@@ -104,7 +111,7 @@ function TransactionForm({ view, instruments, today, onDone }: { view: Portfolio
       <Label text="Note"><input className={field} value={form.note} maxLength={500} onChange={set("note")} data-testid="tx-note" /></Label>
       <div className="col-span-2 flex items-end gap-3 lg:col-span-4">
         <button className={button} disabled={busy} type="submit" data-testid="tx-submit">Record completed transaction</button>
-        <p className="m-0 text-xs text-fg-subtle">Records something that already happened. This does not place an order. Currency: {ccy} only; no conversion.</p>
+        <p className="m-0 text-xs text-fg-subtle">Records something that already happened. This does not place an order. Currency: {ccy} only; no conversion.{fields === "split" ? " The cost basis stays. If the broker paid a fraction in cash, also record a sell of that fraction." : ""}</p>
       </div>
       {err ? <p role="alert" className="col-span-2 m-0 text-xs text-negative-fg lg:col-span-4" data-testid="tx-error">{err}</p> : null}
       {ok ? <p role="status" className="col-span-2 m-0 text-xs text-positive-fg lg:col-span-4" data-testid="tx-ok">{ok}</p> : null}
@@ -183,7 +190,7 @@ function HoldingsTable({ view }: { view: PortfolioView }) {
               <td className="num text-right">{formatRatio(h.quantity, 4)}</td>
               <td className="num text-right">{formatRatio(h.average_cost, 4)}</td>
               <td className="num text-right">{formatRatio(h.cost_basis)}</td>
-              <td className="num text-right">{h.price ? <>{formatPrice(h.price)} <span className="rounded border border-warning/40 px-1 text-2xs text-warning-fg" title={`User-provided, unverified; as of ${h.price_as_of}`}>unverified</span></> : <span className="text-fg-subtle">Not entered</span>}</td>
+              <td className="num text-right">{h.price ? <>{formatPrice(h.price)} <span className="rounded border border-warning/40 px-1 text-2xs text-warning-fg" title={`User-provided, unverified; as of ${h.price_as_of}`}>unverified</span></> : <span className="text-fg-subtle">{view.snapshot.prices_before_split.includes(h.instrument_id) ? "Older than the split" : "Not entered"}</span>}</td>
               <td className="num text-right">{h.market_value ? formatRatio(h.market_value) : <span className="text-fg-subtle">Unavailable</span>}</td>
               <td className={`num text-right ${pnlClass(h.unrealized_pnl)}`}>{h.unrealized_pnl ? <>{formatRatio(h.unrealized_pnl)}{h.unrealized_pnl_pct ? ` (${formatPercent(h.unrealized_pnl_pct)})` : ""}</> : <span className="text-fg-subtle">Unavailable</span>}</td>
               <td className="num text-right">{h.weight ? (formatPercent(h.weight) ?? "").replace("+", "") : "—"}</td>
@@ -209,7 +216,7 @@ function History({ view, onDone }: { view: PortfolioView; onDone: () => void }) 
           {rows.map((t: PortfolioTransaction) => (
             <React.Fragment key={t.transaction_id}>
               <tr className={t.status === "VOIDED" ? "opacity-60" : ""} data-testid={`tx-${t.transaction_type}`}>
-                <td className="num">{t.trade_date}</td><td>{t.transaction_type}</td><td>{t.symbol ?? "—"}</td>
+                <td className="num">{t.trade_date}</td><td>{t.transaction_type}{t.split_new ? ` ${t.split_new}:${t.split_old}` : ""}</td><td>{t.symbol ?? "—"}</td>
                 <td className="num text-right">{t.quantity ? formatRatio(t.quantity, 4) : "—"}</td>
                 <td className="num text-right">{t.price ? formatPrice(t.price) : "—"}</td>
                 <td className="num text-right">{formatRatio(t.fee)}</td>
@@ -271,8 +278,10 @@ export function PortfolioWorkspace({ portfolios, selectedId, view, viewProblem, 
               <Metric label="Cost basis" value={money(s.holdings_cost_basis, ccy)} />
               <Metric label="Realized P/L" value={<span className={pnlClass(s.realized_pnl)}>{money(s.realized_pnl, ccy)}</span>} />
               <Metric label="Unrealized P/L" value={s.unrealized_pnl ? <span className={pnlClass(s.unrealized_pnl)}>{money(s.unrealized_pnl, ccy)}</span> : "Unavailable"} />
-              <Metric label="Total P/L" value={s.total_pnl ? <span className={pnlClass(s.total_pnl)}>{money(s.total_pnl, ccy)}</span> : "Unavailable"} />
-              <Metric label="Fees paid" value={money(s.total_fees, ccy)} />
+              <Metric label="Total P/L" value={s.total_pnl ? <span className={pnlClass(s.total_pnl)}>{money(s.total_pnl, ccy)}</span> : "Unavailable"} hint="Realized, unrealized and income, less account fees" />
+              <Metric label="Dividends" value={money(s.dividends_received, ccy)} />
+              <Metric label="Interest" value={money(s.interest_received, ccy)} />
+              <Metric label="Fees paid" value={money(s.total_fees, ccy)} hint={signOf(s.account_fees) === "positive" ? `Of which account fees: ${formatRatio(s.account_fees)}` : undefined} />
             </div>
             <p className="m-0 mt-3 text-2xs text-fg-subtle" data-testid="evidence-note">Transactions and prices are entered by you and are not broker- or market-verified. Verified market data: not connected. Time-weighted return, drawdown and volatility: unavailable without verified valuation history.</p>
           </Panel>

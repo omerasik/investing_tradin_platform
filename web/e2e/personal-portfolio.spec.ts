@@ -17,8 +17,12 @@ async function record(page: Page, f: Record<string, string>) {
   await page.getByTestId("tx-type").selectOption(f.type);
   await page.getByTestId("tx-date").fill(f.date);
   if (f.amount) await page.getByTestId("tx-amount").fill(f.amount);
-  if (f.instrument) {
-    await page.getByTestId("tx-instrument").selectOption({ label: f.instrument });
+  if (f.instrument) await page.getByTestId("tx-instrument").selectOption({ label: f.instrument });
+  if (f.splitNew) {
+    await page.getByTestId("tx-split-new").fill(f.splitNew);
+    await page.getByTestId("tx-split-old").fill(f.splitOld);
+  }
+  if (f.qty) {
     await page.getByTestId("tx-quantity").fill(f.qty);
     await page.getByTestId("tx-price").fill(f.price);
     await page.getByTestId("tx-fee").fill(f.fee ?? "");
@@ -103,4 +107,20 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
   await page.getByTestId("void-submit").click();
   await expect(page.getByTestId("holding-ZZETF")).toHaveCount(0);
   await expect(page.getByText("Voided: entered in error")).toBeVisible();
+
+  // Income and a split. ZZSTK: 8 shares, cost 1229.6. Cash with the ETF buy voided = 8885.581.
+  // + 2.55 dividend + 0.37 interest - 4 fee = 8884.501; split 3:1 -> 24 shares, cost unchanged; 180 was entered
+  // today, the day of the split, so it is a price of new shares: 24 * 180 + 8884.501 = 13204.501.
+  await record(page, { type: "DIVIDEND", date: day(3), instrument: "ZZSTK · COMMON_STOCK", amount: "2.55" });
+  await record(page, { type: "INTEREST", date: day(3), amount: "0.37" });
+  await record(page, { type: "FEE", date: day(3), amount: "4" });
+  await record(page, { type: "SPLIT", date: day(0), instrument: "ZZSTK · COMMON_STOCK", splitNew: "3", splitOld: "1" });
+  await page.reload();
+  await expect(page.getByTestId("overview")).toContainText("8,884.50");
+  await expect(page.getByTestId("overview")).toContainText("13,204.50");
+  await expect(stk).toContainText("24");
+  await expect(stk).toContainText("1,229.60");
+  await expect(page.getByTestId("tx-SPLIT")).toContainText("SPLIT 3:1");
+  await page.getByTestId("tx-type").selectOption("SPLIT");
+  await page.screenshot({ path: `${SHOTS}/income.png`, fullPage: true });
 });
