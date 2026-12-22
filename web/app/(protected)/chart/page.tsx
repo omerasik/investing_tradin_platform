@@ -28,8 +28,8 @@ import { EVIDENCE_CLASS_BADGE, EVIDENCE_CLASS_LABEL, evidenceClass } from "../..
 import { ageText } from "../../lib/terminal-overview";
 import { isPhase1BArchiveReplay, isSyntheticTerminalFixture } from "../../dashboard-config";
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
-import { researchChart, researchChartHref, strategyLabHref, terminalContext, terminalQuery } from "../terminal/compare-section";
-import { terminalSymbol } from "../terminal/symbol-navigation";
+import { researchChart, researchChartHref, strategyLabHref, terminalContext, terminalQuery } from "../terminal/terminal-address";
+import { terminalSymbol } from "../terminal/terminal-address";
 
 export const dynamic = "force-dynamic";
 
@@ -318,7 +318,7 @@ export default async function ChartPage({
                   {selected.window && selected.instrument ? (
                     <li><Link href={strategyLabHref(selection.paperStudy, selection.paperTrial, selection)}>Strategy Lab studies on {selected.instrument}</Link></li>
                   ) : null}
-                  <li><Link href={`/terminal?${terminalQuery(selection)}`}>Research terminal</Link></li>
+                  <li><Link href={`/terminal?${terminalQuery(selection)}`}>Candidate review</Link></li>
                 </ul>
               </div>
             </Panel>

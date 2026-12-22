@@ -82,9 +82,12 @@ async function acceptance() {
     await expect(banner).toContainText(provenance);
     await expect(banner).toContainText("Publication lag is unknown.");
     await expect(banner).toContainText("Strategy scoring, verified trading costs and net profitability are unavailable.");
+    await page.goto("/terminal?view=commands");
+    await expect(page.locator("main")).toContainText("This version is read only");
     await expect(page.getByRole("form", { name: "Terminal command console" })).toHaveCount(0);
+    await page.goto("/terminal?symbol=BTCUSDT");
 
-    await page.getByRole("link", { name: "Market Chart for BTCUSDT" }).click();
+    await page.getByRole("link", { name: "BTCUSDT research chart" }).click();
     await page.waitForURL(url => url.pathname === "/chart" && url.searchParams.get("series") === series);
     const chart = page.getByRole("article", { name: "Market Chart", exact: true });
     await expect(chart.getByRole("img", { name: /BTCUSDT/ }).locator("canvas").first()).toBeVisible();
@@ -135,7 +138,7 @@ async function acceptance() {
     const absentSeries = "f".repeat(64);
     assert.notEqual(series, absentSeries);
     await page.goto(`/chart?symbol=BTCUSDT&series=${absentSeries}`);
-    await expect(chart).toContainText("No exact historical catalogue association");
+    await expect(chart).toContainText("No exact price history");
     await expect(chart.locator("canvas")).toHaveCount(0);
     await page.getByRole("button", { name: "Sign Out" }).click();
     await page.waitForURL(/\/login/);

@@ -12,7 +12,7 @@ import type {
  */
 
 /** Short unit label shown beside every economics figure. */
-export const RETURN_UNIT_LABEL = "return per unit notional";
+export const RETURN_UNIT_LABEL = "return per 1 of position value";
 
 /** The exact decimal text plus its unit; never a currency symbol, a percentage or a rounded number. */
 export function returnFigure(value: string | null | undefined): string {
@@ -37,14 +37,14 @@ function componentRow(component: string, item: EconomicsComponent): EconomicsRow
 export function economicsRows(economics: PaperEconomicsSection): EconomicsRow[] {
   if (economics.status !== "PROJECTED" || !economics.gross_realized || !economics.gross_unrealized
       || !economics.fees || !economics.slippage || !economics.funding || !economics.net) {
-    return [{ component: "Paper economics", status: economics.status, figure: "—", reasons: economics.reasons }];
+    return [{ component: "Paper result", status: economics.status, figure: "—", reasons: economics.reasons }];
   }
   const unrealized = economics.gross_unrealized;
   const net = economics.net;
   return [
-    { component: "Realized gross (closed round trips)", status: "REALIZED", figure: returnFigure(economics.gross_realized.value), reasons: [] },
+    { component: "Closed trades, before costs", status: "REALIZED", figure: returnFigure(economics.gross_realized.value), reasons: [] },
     {
-      component: "Unrealized evidence (not in net)", status: unrealized.status,
+      component: "Open position, not in the net result", status: unrealized.status,
       figure: unrealized.status === "AVAILABLE" ? returnFigure(unrealized.value) : "—",
       reasons: unrealized.reasons,
     },
@@ -52,7 +52,7 @@ export function economicsRows(economics: PaperEconomicsSection): EconomicsRow[] 
     componentRow("Slippage", economics.slippage),
     componentRow("Funding", economics.funding),
     {
-      component: "Net (realized, costed)", status: net.status,
+      component: "Net result, after costs", status: net.status,
       figure: net.status === "CONFIRMED" && net.by_scenario
         ? Object.entries(net.by_scenario).map(([name, value]) => `${name}: ${returnFigure(value)}`).join("; ")
         : "—",
@@ -68,7 +68,7 @@ export function netCostability(economics: PaperEconomicsSection): string {
 
 /** Proposed sensitivity rows only ever come from the server; they are labelled and never part of net. */
 export function sensitivityLabel(row: { name: string; cost_bps_per_side: string; value: string; in_net: false }): string {
-  return `${row.name} ${row.cost_bps_per_side} bps/side → ${returnFigure(row.value)} · PROPOSED_SENSITIVITY_SCENARIO · not in net`;
+  return `${row.name.replaceAll("_", " ")}: ${row.cost_bps_per_side} bps per buy or sell gives ${returnFigure(row.value)}. Proposed only, not in the net result.`;
 }
 
 /** The account policy as resolved: ACTIVE only when the resolver said so, otherwise its reasons. */
@@ -77,13 +77,15 @@ export function policySummary(policy: AccountPolicyResolution | null | undefined
   return { status: policy.status, reasons: [...policy.blocking, ...policy.unresolved] };
 }
 
-/** Sizing is shown only for an ALLOWED verdict; anything else shows why it is absent. */
+/** Sizing is shown only for an ALLOWED verdict; anything else reads "No size" and ``sizingReasons`` says why. */
 export function sizingText(risk: PaperRiskView): string {
-  if (risk.status === "ALLOWED" && risk.sizing) {
-    return Object.entries(risk.sizing).map(([key, value]) => `${key}=${value ?? "—"}`).join(", ");
-  }
-  const why = risk.status === "NOT_LOADED" ? ["NOT_LOADED"] : risk.sizing_absent_reasons.length ? risk.sizing_absent_reasons : [`VERDICT_${risk.status}`];
-  return `no sizing (${why.join(", ")})`;
+  return risk.status === "ALLOWED" && risk.sizing
+    ? Object.entries(risk.sizing).map(([key, value]) => `${key.replaceAll("_", " ")}: ${value ?? "—"}`).join(", ") : "No size";
+}
+
+export function sizingReasons(risk: PaperRiskView): string[] {
+  // "VERDICT_*" repeats the check's own result, which is shown beside it.
+  return risk.status === "ALLOWED" && risk.sizing ? [] : risk.sizing_absent_reasons.filter((code) => !code.startsWith("VERDICT_"));
 }
 
 type StoredEvidence = {
@@ -92,20 +94,21 @@ type StoredEvidence = {
 };
 
 /**
- * What a stored-evidence status means, never conflated: a loaded row (verbatim status, with its own instants),
- * NOT_LOADED (nothing stored for the candidate in the cycle) or REFUSED (a stored row that does not re-derive).
+ * Why stored evidence is not shown, never conflated: nothing stored (NOT_LOADED), or a stored row that does not
+ * re-derive (REFUSED). A loaded row returns nothing here: its own status and instants are shown instead.
  */
-export function storedEvidenceText(evidence: StoredEvidence): string {
-  if (evidence.status === "REFUSED") return "stored row refused: it does not re-derive (not shown, not treated as absent)";
-  if (!evidence.loaded) return "nothing stored for this candidate in the cycle";
-  const window = evidence.window_start || evidence.window_end
-    ? `; window ${evidence.window_start ?? "—"} → ${evidence.window_end ?? "—"}` : "";
-  return `stored evidence as of ${evidence.evidence_as_of ?? "—"}, recorded ${evidence.recorded_at ?? "—"}${window}`;
+export function absentEvidenceText(evidence: StoredEvidence): string | undefined {
+  if (evidence.status === "REFUSED") return "A record is stored but failed its check. It is not shown and not treated as missing.";
+  return evidence.loaded ? undefined : "Nothing is stored for this candidate in this round.";
 }
 
-/** The recorded target a risk view assessed, or why none was assessed. */
+/** A recorded target: 1 is long, -1 is short, 0 is no position. */
+export function sideText(value: number): string {
+  return value === 1 ? "long" : value === -1 ? "short" : value === 0 ? "no position" : String(value);
+}
+
+/** The recorded target a risk view assessed, or that none was. Its decision time is shown beside it. */
 export function targetText(risk: PaperRiskView): string {
   const target = risk.requested_target;
-  if (!target) return "no recorded target";
-  return `${target.symbol} ${target.target_from} → ${target.target_to} (stored signal decided ${target.decided_at})`;
+  return target ? `${target.symbol}, from ${sideText(target.target_from)} to ${sideText(target.target_to)}` : "No signal recorded";
 }

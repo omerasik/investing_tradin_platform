@@ -10,7 +10,7 @@ import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
 import { stateText, type StrategyLabTrial, type StrategyLabTrialDetail, type StrategyLabTrialPage, type StrategyLabTrialQuery } from "../../lib/data-access";
 import { codeWords } from "../../lib/status-language";
 import type { EvidenceResult } from "../../operator-contracts";
-import { candidateHref, terminalContext, terminalQuery } from "../terminal/compare-section";
+import { candidateHref, terminalContext } from "../terminal/terminal-address";
 import { MetricValue, metricLabel } from "./metric-value";
 import { lagText, Reasons } from "./study-overview";
 import { labHref, type Params } from "./study-address";
@@ -33,7 +33,7 @@ export function settingValue(value: string): string {
   return /^[a-z_]+$/.test(value) ? codeWords(value) : value;
 }
 
-function settingsText(parameters: Record<string, string>): string {
+export function settingsText(parameters: Record<string, string>): string {
   return Object.entries(parameters).map(([key, value]) => `${codeWords(key)} ${settingValue(value)}`).join(", ");
 }
 
@@ -171,8 +171,7 @@ export function VariantDetail({ studyId, trialId, result, params }: {
             </DataTable>
           ) : null}
           <nav aria-label="Next steps for this variant" className="flex flex-wrap gap-2">
-            <a href={candidateHref(studyId, detail.trial.trial_id, context)} className={buttonClass({ size: "sm" })}>Review candidate, risk and paper</a>
-            <a href={`/terminal?${terminalQuery({ ...context, paperStudy: studyId, paperTrial: detail.trial.trial_id })}#validation`} className={buttonClass({ size: "sm" })}>Validation status</a>
+            <Link href={candidateHref(studyId, detail.trial.trial_id, context)} className={buttonClass({ size: "sm" })}>Review as a candidate</Link>
           </nav>
           <TechnicalDetails summary="Identities">
             <dl className="ui m-0 grid gap-1.5">

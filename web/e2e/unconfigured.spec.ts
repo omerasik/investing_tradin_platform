@@ -43,14 +43,20 @@ test("unconfigured Home invents nothing and stays accessible", async ({ page }) 
 
 test("unconfigured terminal distinguishes unavailable reads from empty evidence", async ({ page }) => {
   await page.goto("/terminal");
-  await expect(page.getByRole("heading", { name: "Research Terminal", level: 1 })).toBeVisible();
-  const monitoring = page.getByRole("article", { name: "Monitoring", exact: true });
-  await expect(monitoring).toContainText("Latest live signal: EXTERNAL_BLOCKED: Research terminal overview is unavailable.");
-  await expect(monitoring).toContainText("Paper fills: EXTERNAL_BLOCKED: Research terminal overview is unavailable.");
-  await expect(monitoring).not.toContainText("none recorded");
+  await expect(page.getByRole("heading", { name: "Candidate review", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activation readiness" })).toContainText("The steps could not be checked");
+  await page.goto("/terminal?view=paper");
+  const overview = page.getByRole("region", { name: "Paper overview" });
+  await expect(overview).toContainText("Latest signalCould not be read");
+  await expect(overview).toContainText("Paper tradesCould not be read");
+  await expect(overview).not.toContainText("None recorded");
+  await page.goto("/terminal?view=candidates");
+  await expect(page.locator("main")).toContainText("The candidates could not be read");
+  await expect(page.locator("main")).not.toContainText("There is no candidate yet");
+  await page.goto("/terminal?view=compare");
   const comparison = page.getByRole("form", { name: "Candidate comparison selection" });
-  await expect(comparison).toContainText("EXTERNAL_BLOCKED");
-  await expect(comparison).not.toContainText("No study registered");
+  await expect(comparison).toContainText("The studies could not be read");
+  await expect(comparison).not.toContainText("No study is recorded yet");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
 });
