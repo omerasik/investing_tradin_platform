@@ -5,20 +5,16 @@ import type { IChartApi, Time, UTCTimestamp } from "lightweight-charts";
 import { decimalText } from "../../lib/decimal-text";
 import { formatEquityMultiple, formatExposure, formatPercent } from "../../lib/format-decimal";
 import { plotNumber, type EquityPoint } from "../../lib/trade-explorer";
-
-function token(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
+import { onThemeChange, themeColor, themeFont } from "../../lib/theme-colors";
 
 function palette() {
   return {
-    equity: token("--accent", "#3b82f6"),
-    realized: token("--fg-subtle", "#8394a8"),
-    drawdown: token("--negative", "#ef4444"),
-    text: token("--fg-subtle", "#8394a8"),
-    grid: token("--line-subtle", "#1c2733"),
-    border: token("--line", "#263342"),
+    equity: themeColor("--accent", "#3b82f6"),
+    realized: themeColor("--fg-subtle", "#8394a8"),
+    drawdown: themeColor("--negative", "#ef4444"),
+    text: themeColor("--fg-subtle", "#8394a8"),
+    grid: themeColor("--line-subtle", "#1c2733"),
+    border: themeColor("--line", "#263342"),
   };
 }
 
@@ -51,7 +47,7 @@ export function EquityDrawdownChart({ points, title }: { points: EquityPoint[]; 
       const colors = palette();
       const chart = createChart(element, {
         autoSize: true,
-        layout: { background: { color: "transparent" }, textColor: colors.text, fontFamily: token("--font-sans", "sans-serif"), fontSize: 11, attributionLogo: false },
+        layout: { background: { color: "transparent" }, textColor: colors.text, fontFamily: themeFont(), fontSize: 11, attributionLogo: false },
         grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
         localization: { timeFormatter: (time: Time) => `bar ${time as number}` },
         timeScale: { borderColor: colors.border, rightOffset: 2, tickMarkFormatter: (time: Time) => String(time as number) },
@@ -87,10 +83,10 @@ export function EquityDrawdownChart({ points, title }: { points: EquityPoint[]; 
         realized.applyOptions({ color: next.realized });
         drawdown.applyOptions({ lineColor: next.drawdown, bottomColor: `${next.drawdown}55` });
       }
-      window.addEventListener("tip:theme", retheme);
+      const stopTheme = onThemeChange(retheme);
       setReady(true);
       cleanup = () => {
-        window.removeEventListener("tip:theme", retheme);
+        stopTheme();
         chartRef.current = null;
         chart.remove();
       };

@@ -18,10 +18,16 @@ const unauthenticatedApi = await fetch(`${baseUrl}/api/operator`);
 if (unauthenticatedApi.status !== 401) {
   throw new Error(`Expected unauthenticated API request to return 401, received ${unauthenticatedApi.status}`);
 }
-const html = await page.text();
+const home = await page.text();
+for (const required of ["What would you like to do?", "Markets", "Your portfolios", "Needs attention", "Live trading: disabled"]) {
+  if (!home.includes(required)) throw new Error(`Home content missing: ${required}`);
+}
+const system = await fetch(`${baseUrl}/system`, { headers });
+if (!system.ok) throw new Error(`System status returned ${system.status}`);
+const html = await system.text();
 for (const required of [
-  "Command Center", "PAPER ONLY", "Instrument Workstation",
-  "Data Sources / Providers", "Feature Authority", "Signal Explorer", "Strategy Laboratory", "Backtest / Validation", "Strategy Scorecard V2", "Regime Workspace", "Portfolio Construction", "Investment Workspace", "News / Event Intelligence", "Paper OMS", "Open Operations", "Audit", "LIVE TRADING: DISABLED", "EXTERNAL_BLOCKED", "Live trading is deliberately unavailable",
+  "System status", "PAPER ONLY", "Instrument Workstation",
+  "Data Sources / Providers", "Feature Authority", "Signal Explorer", "Strategy Laboratory", "Backtest / Validation", "Strategy Scorecard V2", "Regime Workspace", "Portfolio Construction", "Investment Workspace", "News / Event Intelligence", "Paper OMS", "Open Operations", "Audit", "Live trading: disabled", "EXTERNAL_BLOCKED", "Live trading is deliberately unavailable",
 ]) {
   if (!html.includes(required)) throw new Error(`Dashboard content missing: ${required}`);
 }
@@ -33,5 +39,5 @@ const operator = await fetch(`${baseUrl}/api/operator`, { headers });
 if (![502, 503].includes(operator.status)) throw new Error(`Expected operator proxy to fail closed with 502/503, received ${operator.status}`);
 const authorities = await fetch(`${baseUrl}/api/authorities?target=${encodeURIComponent("/operator-dashboard/sre-overview")}`, { headers });
 if (![502, 503].includes(authorities.status)) throw new Error(`Expected authority proxy to fail closed with 502/503, received ${authorities.status}`);
-if (html.includes("Start Live") || html.includes("EXECUTE")) throw new Error("Live-execution UI marker found.");
+if ([home, html].some((text) => text.includes("Start Live") || text.includes("EXECUTE"))) throw new Error("Live-execution UI marker found.");
 console.log("PASS: evidence-first dashboard content and fail-closed operator proxies verified.");

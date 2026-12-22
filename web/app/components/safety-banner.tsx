@@ -1,12 +1,8 @@
+/** One line on what a page can and cannot do. */
 export function SafetyBanner({
-  message = "LIVE TRADING IS DELIBERATELY UNAVAILABLE. THIS CONSOLE HAS NO LIVE-EXECUTION, RISK-OVERRIDE, OR BROKER CONTROL.",
+  message = "Read only. This page cannot place an order, change a limit or contact a broker.",
 }: {
   message?: string;
 }) {
-  return (
-    <aside className="safety-banner" role="status" aria-label="Safety Boundary">
-      <span>{message}</span>
-      <span className="badge">LIVE TRADING: DISABLED</span>
-    </aside>
-  );
+  return <p className="ui mb-4 mt-0 text-sm text-fg-muted" role="status" aria-label="Safety Boundary">{message}</p>;
 }

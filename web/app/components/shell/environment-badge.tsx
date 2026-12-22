@@ -1,14 +1,13 @@
-import { Cloud, CircleHelp, FlaskConical, Laptop, Server } from "lucide-react";
 import type { EnvironmentInfo } from "../../dashboard-config";
 import { cn } from "../../lib/cn";
 
-const PRESENTATION: Record<EnvironmentInfo["environment"], { label: string; icon: typeof Cloud; className: string }> = {
-  HOSTED: { label: "Hosted", icon: Cloud, className: "text-accent-fg" },
-  STAGING: { label: "Staging", icon: Server, className: "text-warning-fg" },
-  PAPER: { label: "Paper environment", icon: Server, className: "text-accent-fg" },
-  CI: { label: "CI", icon: FlaskConical, className: "text-fg-muted" },
-  LOCAL: { label: "Local", icon: Laptop, className: "text-fg-muted" },
-  UNKNOWN: { label: "Environment unknown", icon: CircleHelp, className: "text-warning-fg" },
+const PRESENTATION: Record<EnvironmentInfo["environment"], { label: string; caution?: true }> = {
+  HOSTED: { label: "Hosted" },
+  STAGING: { label: "Staging", caution: true },
+  PAPER: { label: "Paper" },
+  CI: { label: "CI" },
+  LOCAL: { label: "Local" },
+  UNKNOWN: { label: "Environment unknown", caution: true },
 };
 
 /**
@@ -17,17 +16,11 @@ const PRESENTATION: Record<EnvironmentInfo["environment"], { label: string; icon
  */
 export function EnvironmentBadge({ info }: { info: EnvironmentInfo }) {
   const view = PRESENTATION[info.environment];
-  const Icon = view.icon;
   const detail = `Environment: ${info.environment} (source: ${info.source}${info.detail ? `; ${info.detail}` : ""})`;
   return (
-    <span
-      className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line px-2 text-2xs font-semibold"
-      title={detail}
-      data-environment={info.environment}
-    >
-      <Icon aria-hidden="true" className={cn("size-3.5", view.className)} />
+    <span className="hidden text-xs md:inline-flex" title={detail} data-environment={info.environment}>
       <span className="sr-only">{detail}</span>
-      <span aria-hidden="true" className="hidden text-fg-muted md:inline">{view.label}</span>
+      <span aria-hidden="true" className={cn(view.caution ? "font-medium text-warning-fg" : "text-fg-subtle")}>{view.label}</span>
     </span>
   );
 }

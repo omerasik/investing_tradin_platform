@@ -30,7 +30,7 @@ async function signIn(page: Page, mode: StubMode) {
 
 async function expectNoActionControls(page: Page) {
   await expect(page.getByRole("main").getByRole("button", { name: FORBIDDEN_CONTROL })).toHaveCount(0);
-  await expect(page.getByText("LIVE TRADING: DISABLED").first()).toBeVisible();
+  await expect(page.getByText("Live trading: disabled").first()).toBeVisible();
 }
 
 async function expectAccessible(page: Page) {
@@ -149,16 +149,16 @@ test.describe("evidence-review states", () => {
 test.describe("navigation", () => {
   test("sidebar and cross-links reach every evidence-review screen", async ({ page }) => {
     await signIn(page, "populated");
-    // UX-1: each screen is one tab of one workspace; the sidebar marks the workspace, the tabs the page.
-    const workspaces = page.getByRole("navigation", { name: "Workspaces" });
-    await expect(workspaces.getByRole("link", { name: "Opportunities", exact: true })).toHaveAttribute("href", "/opportunities");
-    for (const [href, workspace, tab] of [
-      ["/pit-coverage", "Data & System", "PIT coverage"], ["/campaign-summary", "Research", "Campaign summary"],
-      ["/opportunities", "Opportunities", "Review queue"], ["/watchlist", "Opportunities", "Watch list"],
+    // The sidebar marks the area; an area with several pages shows them as tabs.
+    const main = page.getByRole("navigation", { name: "Main" });
+    for (const [href, area, tab] of [
+      ["/pit-coverage", "Data", "Coverage"], ["/campaign-summary", "Strategy lab", "Campaigns"],
+      ["/opportunities", "Theses", "Review queue"], ["/watchlist", "Watchlist", null],
     ] as const) {
       await page.goto(href);
-      await expect(workspaces.getByRole("link", { name: workspace, exact: true })).toHaveAttribute("aria-current", /^(page|true)$/);
-      const tabs = page.getByRole("navigation", { name: `${workspace} pages` });
+      await expect(main.getByRole("link", { name: area, exact: true })).toHaveAttribute("aria-current", /^(page|true)$/);
+      if (!tab) continue;
+      const tabs = page.getByRole("navigation", { name: `${area} pages` });
       await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("href", href);
       await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
     }

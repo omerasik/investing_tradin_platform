@@ -4,11 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi, Time, UTCTimestamp } from "lightweight-charts";
 import { formatPercent, formatRatio } from "../../../lib/format-decimal";
 import { plotNumber, reasonText, ROLLING_METRICS, rollingSeries, type RollingMetricName, type RollingWindow } from "../../../lib/performance-analytics";
-
-function token(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
+import { onThemeChange, themeColor, themeFont } from "../../../lib/theme-colors";
 
 const kindOf = (name: RollingMetricName) => ROLLING_METRICS.find((metric) => metric.name === name)!.kind;
 const show = (kind: "ratio" | "percent", value: string | null) => (value === null ? null : kind === "ratio" ? formatRatio(value) : formatPercent(value));
@@ -40,13 +36,13 @@ export function RollingChart({ windows, assumptionsText }: { windows: RollingWin
     import("lightweight-charts").then(({ LineSeries, createChart }) => {
       if (disposed) return;
       const colors = () => ({
-        line: token("--accent", "#3b82f6"), text: token("--fg-subtle", "#8394a8"),
-        grid: token("--line-subtle", "#1c2733"), border: token("--line", "#263342"),
+        line: themeColor("--accent", "#3b82f6"), text: themeColor("--fg-subtle", "#8394a8"),
+        grid: themeColor("--line-subtle", "#1c2733"), border: themeColor("--line", "#263342"),
       });
       const c = colors();
       const chart: IChartApi = createChart(element, {
         autoSize: true,
-        layout: { background: { color: "transparent" }, textColor: c.text, fontFamily: token("--font-sans", "sans-serif"), fontSize: 11, attributionLogo: false },
+        layout: { background: { color: "transparent" }, textColor: c.text, fontFamily: themeFont(), fontSize: 11, attributionLogo: false },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
         timeScale: { borderColor: c.border, rightOffset: 2 },
         rightPriceScale: { borderColor: c.border },
@@ -72,10 +68,10 @@ export function RollingChart({ windows, assumptionsText }: { windows: RollingWin
         });
         series.applyOptions({ color: next.line });
       };
-      window.addEventListener("tip:theme", retheme);
+      const stopTheme = onThemeChange(retheme);
       setReady(true);
       cleanup = () => {
-        window.removeEventListener("tip:theme", retheme);
+        stopTheme();
         chart.remove();
       };
     });

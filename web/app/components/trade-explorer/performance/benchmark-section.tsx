@@ -8,11 +8,7 @@ import {
   BENCHMARK_RELATIVE, BENCHMARK_TOTALS, plotNumber, reasonText, type BenchmarkPoint, type BenchmarkSection,
 } from "../../../lib/performance-analytics";
 import { ExactValue } from "../exact-value";
-
-function token(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
+import { onThemeChange, themeColor, themeFont } from "../../../lib/theme-colors";
 
 /** Growth of 1 for the strategy and the verified benchmark; every figure is the server's text, drawn without arithmetic. */
 function EquityVersusBenchmarkChart({ points, label }: { points: BenchmarkPoint[]; label: string }) {
@@ -32,13 +28,13 @@ function EquityVersusBenchmarkChart({ points, label }: { points: BenchmarkPoint[
     import("lightweight-charts").then(({ LineSeries, createChart }) => {
       if (disposed) return;
       const colors = () => ({
-        strategy: token("--accent", "#3b82f6"), benchmark: token("--fg-muted", "#94a3b8"), text: token("--fg-subtle", "#8394a8"),
-        grid: token("--line-subtle", "#1c2733"), border: token("--line", "#263342"),
+        strategy: themeColor("--accent", "#3b82f6"), benchmark: themeColor("--fg-muted", "#94a3b8"), text: themeColor("--fg-subtle", "#8394a8"),
+        grid: themeColor("--line-subtle", "#1c2733"), border: themeColor("--line", "#263342"),
       });
       const c = colors();
       const chart: IChartApi = createChart(element, {
         autoSize: true,
-        layout: { background: { color: "transparent" }, textColor: c.text, fontFamily: token("--font-sans", "sans-serif"), fontSize: 11, attributionLogo: false },
+        layout: { background: { color: "transparent" }, textColor: c.text, fontFamily: themeFont(), fontSize: 11, attributionLogo: false },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
         timeScale: { borderColor: c.border, rightOffset: 2 }, rightPriceScale: { borderColor: c.border },
       });
@@ -59,9 +55,9 @@ function EquityVersusBenchmarkChart({ points, label }: { points: BenchmarkPoint[
         strategy.applyOptions({ color: n.strategy });
         benchmark.applyOptions({ color: n.benchmark });
       };
-      window.addEventListener("tip:theme", retheme);
+      const stopTheme = onThemeChange(retheme);
       setReady(true);
-      cleanup = () => { window.removeEventListener("tip:theme", retheme); chart.remove(); };
+      cleanup = () => { stopTheme(); chart.remove(); };
     });
     return () => { disposed = true; cleanup?.(); };
   }, [drawable]);
