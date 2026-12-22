@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import {
+  absentEvidenceText,
   RETURN_UNIT_LABEL,
   economicsRows,
   netCostability,
   policySummary,
   returnFigure,
   sensitivityLabel,
+  sizingReasons,
   sizingText,
-  storedEvidenceText,
   targetText,
 } from "../app/(protected)/terminal/paper-economics.ts";
 
@@ -43,12 +44,12 @@ assert.doesNotMatch(returnFigure("0.0123"), /[$€£%]|USD|profit/i);
 // Each component keeps its own status; realized and unrealized are apart; no figure without VERIFIED.
 const rows = economicsRows(section());
 assert.deepEqual(rows.map((row) => [row.component, row.status]), [
-  ["Realized gross (closed round trips)", "REALIZED"],
-  ["Unrealized evidence (not in net)", "UNAVAILABLE"],
+  ["Closed trades, before costs", "REALIZED"],
+  ["Open position, not in the net result", "UNAVAILABLE"],
   ["Fees", "MISSING"],
   ["Slippage", "MISSING"],
   ["Funding", "NON_COSTABLE_EVIDENCE"],
-  ["Net (realized, costed)", "NOT_COSTABLE"],
+  ["Net result, after costs", "NOT_COSTABLE"],
 ]);
 assert.equal(rows[0].figure, `0.012300000000 (${RETURN_UNIT_LABEL})`);
 assert.ok(rows.slice(1).every((row) => row.figure === "—"));
@@ -70,45 +71,43 @@ for (const status of ["NOT_LOADED", "REFUSED"]) {
   const empty = section({ status, reasons: ["CANDIDATE_HAS_NO_PAPER_FILL_IN_THE_CURRENT_CYCLE"], gross_realized: null,
     gross_unrealized: null, fees: null, slippage: null, funding: null, net: null, economics_hash: null });
   assert.equal(netCostability(empty), status);
-  assert.deepEqual(economicsRows(empty), [{ component: "Paper economics", status, figure: "—",
+  assert.deepEqual(economicsRows(empty), [{ component: "Paper result", status, figure: "—",
     reasons: ["CANDIDATE_HAS_NO_PAPER_FILL_IN_THE_CURRENT_CYCLE"] }]);
 }
 assert.equal(netCostability(section({ net: { status: "INCOMPLETE", scope: "x", by_scenario: null, reasons: ["POSITION_CHAIN_BROKEN"] } })), "INCOMPLETE");
 
 // Proposed sensitivity rows are labelled and never in net.
 assert.match(sensitivityLabel({ name: "conservative-medium-mid", cost_bps_per_side: "2.5", value: "-0.0005", in_net: false }),
-  /PROPOSED_SENSITIVITY_SCENARIO · not in net$/);
+  /Proposed only, not in the net result\.$/);
 
 // Risk: sizing only when ALLOWED; NOT_LOADED and verdicts stay distinct; no target is invented.
 const notLoaded = { status: "NOT_LOADED", loaded: false, reasons: ["NO_STORED_INCUBATING_SIGNAL_TARGET_FOR_CANDIDATE_IN_CYCLE"],
   requested_target: null, sizing: null, sizing_absent_reasons: [] };
-assert.equal(sizingText(notLoaded), "no sizing (NOT_LOADED)");
-assert.equal(targetText(notLoaded), "no recorded target");
+assert.equal(sizingText(notLoaded), "No size");
+assert.equal(targetText(notLoaded), "No signal recorded");
 const target = { source: "LATEST_STORED_INCUBATING_SIGNAL", signal_id: "s", symbol: "ETHUSDT", study_id: "a", trial_id: "b",
   target_from: 0, target_to: 1, decided_at: "2026-09-02T00:00:01+00:00" };
 assert.equal(sizingText({ ...notLoaded, status: "UNRESOLVED", loaded: true, requested_target: target,
-  sizing: { open_quantity: "1" }, sizing_absent_reasons: ["VERDICT_UNRESOLVED"] }), "no sizing (VERDICT_UNRESOLVED)");
+  sizing: { open_quantity: "1" }, sizing_absent_reasons: ["VERDICT_UNRESOLVED"] }), "No size", "a size is shown only when the check allows it");
+assert.deepEqual(sizingReasons({ ...notLoaded, sizing_absent_reasons: ["VERDICT_UNRESOLVED", "NO_POSITION_TO_CLOSE"] }), ["NO_POSITION_TO_CLOSE"]);
 assert.equal(sizingText({ ...notLoaded, status: "ALLOWED", loaded: true, requested_target: target,
-  sizing: { basis: "CLOSE_HELD_POSITION", close_quantity: "-1" } }), "basis=CLOSE_HELD_POSITION, close_quantity=-1");
-assert.match(targetText({ ...notLoaded, requested_target: target }), /ETHUSDT 0 → 1 \(stored signal decided/);
+  sizing: { basis: "CLOSE_HELD_POSITION", close_quantity: "-1" } }), "basis: CLOSE_HELD_POSITION, close quantity: -1");
+assert.match(targetText({ ...notLoaded, requested_target: target }), /^ETHUSDT, from no position to long$/);
 
 // An unconfigured policy is never presented as active; its missing owner values are listed.
 assert.deepEqual(policySummary({ status: "UNRESOLVED", blocking: [], unresolved: ["ACCOUNT_POLICY_UNCONFIGURED", "MISSING_OWNER_PAPER_STARTING_CAPITAL_OR_11"] }),
   { status: "UNRESOLVED", reasons: ["ACCOUNT_POLICY_UNCONFIGURED", "MISSING_OWNER_PAPER_STARTING_CAPITAL_OR_11"] });
 assert.deepEqual(policySummary(null), { status: "NOT_LOADED", reasons: ["NO_ACCOUNT_RESOLVED_FOR_THIS_VIEW"] });
 
-// Stored parity/funding: a loaded row shows its own instants; NOT_LOADED and REFUSED read differently.
-assert.equal(storedEvidenceText({ status: "INCOMPLETE", loaded: true, reasons: ["R"], evidence_as_of: "2026-08-02T00:00:00Z",
-  recorded_at: "2026-08-02T01:00:00Z", window_start: "2026-08-01T00:00:00Z", window_end: "2026-08-01T01:29:00Z" }),
-"stored evidence as of 2026-08-02T00:00:00Z, recorded 2026-08-02T01:00:00Z; window 2026-08-01T00:00:00Z → 2026-08-01T01:29:00Z");
-assert.equal(storedEvidenceText({ status: "NOT_LOADED", loaded: false, reasons: ["NO_STORED_PARITY_ASSESSMENT_FOR_CANDIDATE_IN_CYCLE"] }),
-  "nothing stored for this candidate in the cycle");
-assert.match(storedEvidenceText({ status: "REFUSED", loaded: false, reasons: ["STORED_EVIDENCE_REFUSED:X"] }), /^stored row refused/);
-assert.notEqual(storedEvidenceText({ status: "REFUSED", loaded: false, reasons: [] }),
-  storedEvidenceText({ status: "NOT_LOADED", loaded: false, reasons: [] }));
+// Stored parity/funding: a loaded row is shown with its own state and instants; NOT_LOADED and REFUSED read differently.
+assert.equal(absentEvidenceText({ status: "INCOMPLETE", loaded: true, reasons: ["R"] }), undefined);
+const nothing = absentEvidenceText({ status: "NOT_LOADED", loaded: false, reasons: ["NO_STORED_PARITY_ASSESSMENT_FOR_CANDIDATE_IN_CYCLE"] });
+const refused = absentEvidenceText({ status: "REFUSED", loaded: false, reasons: ["STORED_EVIDENCE_REFUSED:X"] });
+assert.match(nothing, /^Nothing is stored/);
+assert.match(refused, /failed its check.*not treated as missing/);
 
 // The terminal never hard-codes an economic number: no bps scenario literal in the terminal sources.
-for (const file of ["paper-economics.ts", "compare-section.tsx", "page.tsx"]) {
+for (const file of readdirSync(new URL("../app/(protected)/terminal/", import.meta.url)).filter((name) => /\.tsx?$/.test(name))) {
   const source = readFileSync(new URL(`../app/(protected)/terminal/${file}`, import.meta.url), "utf8");
   assert.doesNotMatch(source, /CONSERVATIVE_MEDIUM|\b2\.5\s*bps|toLocaleString\(|style:\s*["']currency|Intl\.NumberFormat/, file);
 }

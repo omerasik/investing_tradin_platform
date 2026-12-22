@@ -88,10 +88,10 @@ async function acceptance() {
 
     await page.goto("/terminal?symbol=BTCUSDT");
     await expect(syntheticNotice).toContainText("SYNTHETIC DATA");
-    await expect(page.getByRole("region", { name: "Strategy Lab studies" })
+    await expect(page.getByRole("region", { name: "Studies to compare" })
       .getByRole("link", { name: "Synthetic BTCUSDT breakout fixture" })).toHaveAttribute("href", new RegExp(`study=${study}`));
 
-    await page.getByRole("link", { name: "Market Chart for BTCUSDT" }).click();
+    await page.getByRole("link", { name: "BTCUSDT research chart" }).click();
     await page.waitForURL(url => url.pathname === "/chart" && url.searchParams.get("series") === series);
     await expect(syntheticNotice).toContainText("SYNTHETIC DATA");
     const chart = page.getByRole("article", { name: "Market Chart", exact: true });
@@ -151,7 +151,7 @@ async function acceptance() {
       .getByText(evaluated.metrics.total_return, { exact: true }).first()).toBeVisible();
 
     await page.goto(`/chart?symbol=BTCUSDT&series=${absentSeries}`);
-    await expect(chart).toContainText("No exact historical catalogue association");
+    await expect(chart).toContainText("No exact price history");
     await expect(chart.locator("canvas")).toHaveCount(0);
     await page.goto(`/strategy-lab?study=${absentStudy}`);
     await expect(studyPanel).toContainText("EMPTY: No durable evidence matched this configured reference.");

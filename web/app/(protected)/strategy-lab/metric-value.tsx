@@ -26,6 +26,9 @@ const METRICS: Record<string, { label: string; format: Format; unit?: string }> 
   near_tie_decisions: { label: "Close calls", format: "count" },
 };
 
+/** The results most studies record, offered before anything is read. */
+export const RESULT_CHOICES = ["total_return", "sharpe_daily_annualized", "max_drawdown", "trades", "break_even_bps_per_side"] as const;
+
 export function metricLabel(key: string): string {
   return METRICS[key]?.label ?? codeWords(key);
 }
