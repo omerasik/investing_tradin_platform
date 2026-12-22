@@ -163,11 +163,14 @@ test.describe("Module 2B-2 Professional Research, Backtest, Scorecard & Signal W
 
     // Module 1B seed data is entirely synthetic and no real market-data provider is
     // authorized on this platform: demo evidence must be marked synthetic, never real.
-    await expect(page.locator('main [data-evidence-class="SYNTHETIC"]').first()).toBeVisible();
+    await expect(page.locator('main [data-evidence-class="REAL"]')).toHaveCount(0);
+    // The newest signal may belong to another fixture in a shared database, so the demo's own is opened by its instrument.
+    await page.goto("/signals?instrument=DEMO%3AXNAS%3ADEMO_EQ_A");
+    await expect(record.locator('[data-evidence-class="SYNTHETIC"]')).toBeVisible();
     await expect(page.locator('main [data-evidence-class="REAL"]')).toHaveCount(0);
     // A validated signal is not the same claim as real data.
-    await page.goto("/signals?status=VALIDATED");
-    await expect(page.locator('main [data-evidence-class="SYNTHETIC"]').first()).toBeVisible();
+    await page.goto("/signals?status=VALIDATED&instrument=DEMO%3AXNAS%3ADEMO_EQ_A");
+    await expect(record.locator('[data-evidence-class="SYNTHETIC"]')).toBeVisible();
     await expect(page.locator('main [data-evidence-class="REAL"]')).toHaveCount(0);
 
     await expect(page.getByRole("button", { name: /execute|trade|buy|sell|order/i })).toHaveCount(0);
