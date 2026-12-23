@@ -168,7 +168,8 @@ Changes taken from price history, correlation and factor exposure wait for price
 Done: trade journal and statistics (`personal_trade_journal_v1`, migration `0074`, page Trade journal). The owner types
 trades made elsewhere. A correction is a new version, and a plan changed or a trade entered afterwards is marked.
 Figures are per currency; the win rate comes with its 95 % range, because few trades prove little. One entry and one
-exit price per trade; no link to the instrument master, the trade planner or a broker file yet.
+exit price per trade; no link to the instrument master or a broker file yet. A calculated plan of the trade planner
+opens the journal form filled in; the owner corrects it to the real fill and saves.
 
 **Gate P2:** every opportunity shows its evidence, risks, invalidation and expiry, and past ones can be
 audited, including those that failed. A prop firm profile cites its source document and date.

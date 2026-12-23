@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildTrade, compareDecimals, EMPTY_JOURNAL_FORM, formOf, hindsightNotes, journalRefusal, validateHistory, validateJournal } from "../app/lib/trade-journal.ts";
+import { buildTrade, compareDecimals, EMPTY_JOURNAL_FORM, formOf, hindsightNotes, journalLinkOf, journalRefusal, multiplyDecimals, plannedTradeOf, validateHistory, validateJournal } from "../app/lib/trade-journal.ts";
 
 const row = (change = {}) => ({ trade_id: "t", revision: 1, status: "CLOSED", instrument_name: "ABC", currency: "USD", direction: "LONG", quantity: "10.00000000", entry_date: "2026-01-05",
   entry_price: "100.00000000", stop_price: "95.00000000", setup: null, reason: "r", exit_date: "2026-01-09", exit_price: "112.50000000", fees: "3.00000000", followed_plan: null, lesson: null,
@@ -43,6 +43,19 @@ for (const text of ["1,5", "1e3", "-1", "0", "0.123456789"]) assert.ok(problem({
 assert.equal(problem({ exit_price: "0" }, "exit_price"), undefined, "something can become worthless");
 assert.equal(compareDecimals("9.5", "10"), -1);
 assert.equal(compareDecimals("100000000000.00000001", "100000000000"), 1);
+assert.equal(multiplyDecimals("18.56100000", "1"), "18.561");
+assert.equal(multiplyDecimals("3", "50"), "150", "contracts become the units the price is for");
+assert.equal(multiplyDecimals("0.001", "0.00001"), "0.00000001");
+assert.equal(multiplyDecimals("0.001", "0.000001"), null, "too small for the journal: left out, not rounded");
+assert.equal(multiplyDecimals("999999999999", "10"), null);
+for (const text of ["", "1e3", "-1", ".5"]) assert.equal(multiplyDecimals("2", text), null, text);
+const link = (plan, planForm) => journalLinkOf({ side: "SHORT", quantity: "2.00000000", ...plan }, { entry_price: " 100.50 ", stop_price: "101", contract_multiplier: "10", ...planForm });
+const back = (href) => plannedTradeOf(Object.fromEntries(new URL(href, "http://x").searchParams));
+assert.deepEqual(back(link()), { direction: "SHORT", quantity: "20", entry_price: "100.50", stop_price: "101" }, "a plan arrives as it was calculated");
+assert.equal(back(link({}, { contract_multiplier: "0.000000001" })).quantity, "");
+assert.equal(plannedTradeOf({}), null);
+assert.equal(plannedTradeOf({ direction: "UP", quantity: "1" }), null);
+assert.deepEqual(plannedTradeOf({ direction: "LONG", quantity: ["1", "2"], entry_price: "<b>", stop_price: "1e9" }), { direction: "LONG", quantity: "", entry_price: "", stop_price: "" });
 assert.deepEqual(hindsightNotes(listed({ entered_after_the_end: true, changed_plan_fields: ["stop_price", "reason"] })), ["Entered after it had ended", "Changed later: stop, reason"]);
 assert.equal(journalRefusal("some_new_rule"), "some new rule");
 assert.match(journalRefusal("trade_changed_since_it_was_read"), /another window/);
