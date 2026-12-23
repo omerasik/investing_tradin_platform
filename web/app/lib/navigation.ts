@@ -54,7 +54,13 @@ export const SECTIONS: readonly NavSection[] = [
     id: "start",
     label: null,
     areas: [
-      single("home", "/dashboard", "Home", "Markets, your portfolios and what needs attention", ["dashboard", "command center", "overview", "start"]),
+      {
+        id: "home", label: "Home", summary: "Markets, your portfolios and what needs attention",
+        pages: [
+          { href: "/dashboard", label: "Home", description: "Markets, your portfolios and what needs attention", keywords: ["dashboard", "command center", "overview", "start"] },
+          { href: "/summary", label: "Daily summary", description: "What needs attention, how old the data is and what was recorded on a day", keywords: ["alerts", "notifications", "inbox", "today", "report", "jobs"] },
+        ],
+      },
     ],
   },
   {

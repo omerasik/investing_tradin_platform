@@ -97,6 +97,7 @@ const queryTargets: Record<string, { allowed: string[]; required?: string[] }> =
   "/operator-dashboard/news-events": {
     allowed: ["instrument", "entity", "category", "start", "end", "correction_state", "limit", "offset"],
   },
+  "/operator-dashboard/daily-summary": { allowed: ["day"] },
   "/operator-dashboard/sre-overview": { allowed: ["service_version_id"] },
   "/operator-dashboard/strategy-lab/studies": { allowed: ["limit", "offset", "strategy_family", "instrument"] },
   "/operator-dashboard/opportunity-review": { allowed: ["limit"] },

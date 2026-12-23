@@ -53,6 +53,30 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await context.close();
   });
 
+  test("/summary names what is open, how old the data is and what a day recorded", async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });
+    const page = await context.newPage();
+    await login(page);
+    await page.goto("/dashboard");
+    await page.getByRole("region", { name: "Needs attention" }).getByRole("link", { name: "Daily summary", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Daily summary", level: 1 })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Age of the data" }).getByRole("row")).toHaveCount(5);
+    // Around midnight UTC the demo records belong to the day before, so either answer is right here.
+    await expect(page.locator("#recorded")).toContainText(/Nothing was recorded\.|\d/);
+    // Every open problem names the record that proves it.
+    for (const entry of await page.locator("[data-attention]").all()) await expect(entry.locator("code")).toHaveText(/\S/);
+
+    await page.getByRole("link", { name: "Day before" }).click();
+    await expect(page).toHaveURL(/\/summary\?day=\d{4}-\d{2}-\d{2}$/);
+    await expect(page.locator("#attention")).toContainText("What was open on an earlier day is not reconstructed.");
+    await page.goto("/summary?day=yesterday");
+    await expect(page.getByText("That is not a day")).toBeVisible();
+    await page.goto("/summary?day=9999-01-01");
+    await expect(page.getByText("The summary could not be read")).toBeVisible();
+    await expect(page.getByRole("button", { name: /acknowledge|resolve|dismiss/i })).toHaveCount(0);
+    await context.close();
+  });
+
   test("/operations workspace renders service overview, dependency health, SLO target vs measured, incidents, drills, and kill switch with no mutation control", async ({ browser }) => {
     const consoleErrors: string[] = [];
     const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });

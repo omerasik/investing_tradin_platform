@@ -2,6 +2,7 @@ import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, ty
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
 import { resolveDashboardWorkspaceReferences, type DiscoveredWorkspaceReferences, type ResolvedDashboardWorkspace } from "../dashboard-workspace";
 import {
+  DailySummary,
   type CommandCenterEvidence,
   type DataHealthAssessment,
   type DataHealthAssessmentPage,
@@ -1852,6 +1853,14 @@ export async function getAlertsEvidence(ctx: WorkspaceContext): Promise<Evidence
     `${ctx.origin}/api/alerts`,
     ctx.protectedApi,
     "Operator alert credentials are not configured.",
+  );
+}
+
+export async function getDailySummary(ctx: WorkspaceContext, day?: string): Promise<EvidenceResult<DailySummary>> {
+  return readEvidence<DailySummary>(
+    authorityUrl(ctx.origin, `/operator-dashboard/daily-summary${day ? `?day=${encodeURIComponent(day)}` : ""}`),
+    ctx.protectedApi,
+    "The daily summary needs the server's access key.",
   );
 }
 

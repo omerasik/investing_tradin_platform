@@ -57,6 +57,8 @@ const requested = [
   "/operator-dashboard/paper-accounts/demo-paper/reconciliation",
   "/operator-dashboard/audit-events?limit=20",
   `/operator-dashboard/audit-events/${uuid}`,
+  "/operator-dashboard/daily-summary",
+  "/operator-dashboard/daily-summary?day=2026-12-01",
   "/operator-dashboard/sre-overview",
   "/operator-dashboard/strategy-lab/studies?limit=50",
   "/operator-dashboard/strategy-lab/studies?limit=25&offset=0&strategy_family=trend_ma_cross&instrument=ETHUSDT",

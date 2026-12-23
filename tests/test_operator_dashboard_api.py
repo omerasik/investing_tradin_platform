@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from trade_platform.api import build_app
 from trade_platform.audit import SQLiteAuditStore
 from trade_platform.config import PlatformConfig
+from trade_platform.daily_summary_v1 import DailySummaryView
 from trade_platform.operator_dashboard import (
     ActiveStopView,
     CovarianceEvidenceView,
@@ -250,6 +251,8 @@ class OperatorDashboardApiTests(unittest.TestCase):
         )
         self.queries.command_summaries.return_value = []
         self.queries.emergency_stop.return_value = EmergencyStopView(active=[], last_changed_at=None)
+        self.queries.daily_summary.return_value = DailySummaryView(
+            as_of=now, day=now.date(), current=True, attention=[], data_age=[], recorded=[])
         self.client = TestClient(build_app(
             PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"),
             InMemoryRateLimiter(max_requests=100), operator_dashboard_queries=self.queries,
@@ -283,6 +286,7 @@ class OperatorDashboardApiTests(unittest.TestCase):
             "/operator-dashboard/investment-portfolios",
             "/operator-dashboard/investment-portfolios?status=REVIEW_REQUIRED&account_id=demo-investment",
             "/operator-dashboard/news-events?limit=20",
+            "/operator-dashboard/daily-summary",
             "/operator-dashboard/sre-overview",
         ]
         for path in paths:
@@ -311,6 +315,13 @@ class OperatorDashboardApiTests(unittest.TestCase):
         self.assertEqual(state()["details"]["active"], [{"scope": "GLOBAL", "switched_on_at": "2026-12-01T00:00:00Z", "actor": "operator"}])
         self.queries.emergency_stop.side_effect = DashboardQueryError("operator_dashboard_query_failed")
         self.assertEqual((state()["status"], state()["details"]), ("ERROR", {}))
+
+    def test_a_day_that_has_not_come_is_refused_before_any_read(self) -> None:
+        response = self.client.get("/operator-dashboard/daily-summary?day=9999-01-01", headers=self.headers)
+        self.assertEqual(response.status_code, 422)
+        self.queries.daily_summary.assert_not_called()
+        self.queries.daily_summary.side_effect = DashboardQueryError("operator_dashboard_query_failed")
+        self.assertEqual(self.client.get("/operator-dashboard/daily-summary", headers=self.headers).status_code, 503)
 
     def test_query_validation_fails_closed_without_calling_authority(self) -> None:
         identity = self.queries.feature_definition.return_value.feature_definition_id

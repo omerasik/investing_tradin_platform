@@ -2,12 +2,11 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import {
-  getAlertsEvidence,
   getAllHistoricalDatasets,
-  getCadenceEvidence,
   getChartCandles,
   getChartSeriesCatalog,
   getCommandCenterEvidence,
+  getDailySummary,
   getInstrumentDetail,
   getInvestmentThesisDiscovery,
   getPersonalPortfolio,
@@ -28,7 +27,7 @@ import { Sparkline } from "../../components/ui/sparkline";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { EVIDENCE_CLASS_LABEL, EVIDENCE_CLASS_SHORT, evidenceClass, type EvidenceClass } from "../../lib/evidence-class";
 import { formatPrice, readableTimestamp } from "../../lib/format-decimal";
-import { emergencyStop, stopWords } from "../../lib/emergency-stop";
+import { attentionText } from "../../lib/daily-summary";
 import { SPARK_DAYS, marketDay, type MarketDay } from "../../lib/home";
 import { INTRO_COOKIE, parseIntroHidden } from "../../lib/preferences";
 import { WATCHLIST_COOKIE } from "../../lib/research-screener";
@@ -44,6 +43,7 @@ const MARKET_ROWS = 8;
 const PORTFOLIO_ROWS = 3;
 const WATCH_ROWS = 6;
 const RESEARCH_ROWS = 6;
+const ATTENTION_ROWS = 6;
 
 const shortDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -261,32 +261,26 @@ async function RecentResearch({ ctx }: { ctx: WorkspaceContext }) {
 
 /** What the reader should act on. An unread source is named, so silence is never mistaken for "all clear". */
 async function Attention({ ctx }: { ctx: WorkspaceContext }) {
-  const [alerts, cadence, command] = await Promise.all([getAlertsEvidence(ctx), getCadenceEvidence(ctx), getCommandCenterEvidence(ctx)]);
+  const [summary, command] = await Promise.all([getDailySummary(ctx), getCommandCenterEvidence(ctx)]);
   const items: { key: string; text: string; href: string }[] = [];
-  if (alerts.state === "AVAILABLE" && alerts.value.length) {
-    items.push({ key: "alerts", text: `${alerts.value.length} ${alerts.value.length === 1 ? "alert is" : "alerts are"} waiting for review`, href: "/audit" });
-  }
-  if (cadence.state === "AVAILABLE" && cadence.value.some((entry) => entry.overdue)) {
-    items.push({ key: "cadence", text: "Scheduled data collection is overdue", href: "/data-health" });
-  }
-  const stop = emergencyStop(command);
-  if (stop.state === "on") {
-    items.push({ key: "stop", text: `The emergency stop is on: ${stop.stops.map((item) => stopWords(item.scope)).join("; ")}`, href: "/operations#stop" });
+  const attention = summary.state === "AVAILABLE" ? summary.value.attention ?? [] : [];
+  for (const item of attention) {
+    const words = attentionText(item);
+    items.push({ key: item.key, text: `${words.title}: ${words.detail.charAt(0).toLowerCase()}${words.detail.slice(1)}`, href: words.href });
   }
   if (command.state === "AVAILABLE") for (const entry of command.value.states) {
     const kind = statusMeaning(entry.status).kind;
-    if (entry.id === "kill-switch") {
-      if (kind === "error") items.push({ key: "stop", text: "It could not be checked whether the emergency stop is on", href: "/operations#stop" });
-    } else if (kind === "error" || kind === "stale") items.push({ key: entry.id, text: `${entry.id.replaceAll("-", " ")}: ${statusMeaning(entry.status).label.toLowerCase()}`, href: "/system" });
+    if (kind === "error" || kind === "stale") items.push({ key: entry.id, text: `${entry.id.replaceAll("-", " ")}: ${statusMeaning(entry.status).label.toLowerCase()}`, href: "/system" });
   }
+  const shown = items.slice(0, ATTENTION_ROWS);
   const storage = command.state === "AVAILABLE" ? command.value.states.find((entry) => entry.id === "database-authority") : undefined;
-  const unread = [alerts.state !== "AVAILABLE" ? "alerts" : null, command.state !== "AVAILABLE" ? "platform status" : null].filter(Boolean);
+  const unread = [summary.state !== "AVAILABLE" ? "alerts" : null, command.state !== "AVAILABLE" ? "platform status" : null].filter(Boolean);
   return (
     <Panel title="Needs attention" aria-label="Needs attention" bodyClassName="p-0"
-      actions={<Link href="/system" className="ui text-sm text-accent-fg hover:underline">System status</Link>}>
+      actions={<Link href="/summary" className="ui text-sm text-accent-fg hover:underline">Daily summary</Link>}>
       {items.length ? (
         <ul className="ui m-0 list-none divide-y divide-line-subtle p-0">
-          {items.map((item) => (
+          {shown.map((item) => (
             <li key={item.key}>
               <Link href={item.href} className="ui flex items-center gap-2.5 px-4 py-2.5 text-sm text-fg hover:bg-surface-2">
                 <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-warning" />
@@ -296,6 +290,7 @@ async function Attention({ ctx }: { ctx: WorkspaceContext }) {
           ))}
         </ul>
       ) : unread.length === 0 ? <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">Nothing needs you right now.</p> : null}
+      {items.length > shown.length ? <p className="ui m-0 border-t border-line-subtle px-4 py-2.5 text-sm text-fg-muted">{items.length - shown.length} more in the <Link href="/summary" className="text-accent-fg">daily summary</Link>.</p> : null}
       {unread.length ? <p className="ui m-0 px-4 py-3 text-sm text-fg-muted">Could not check {unread.join(" or ")}.</p> : null}
       {storage ? (
         <p className="ui m-0 flex items-center justify-between gap-3 border-t border-line-subtle px-4 py-2 text-xs text-fg-subtle">
