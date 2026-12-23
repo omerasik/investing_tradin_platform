@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CandlestickData, HistogramData, IChartApi, ISeriesApi, LineData, SeriesMarker, Time, UTCTimestamp, WhitespaceData } from "lightweight-charts";
-import { History, Maximize2, Minimize2, MoveRight, Pause, Play, Scan, StepBack, StepForward, X, ZoomIn, ZoomOut } from "lucide-react";
+import { History, Maximize2, Minimize2, MoveRight, Pause, PencilLine, Play, Scan, StepBack, StepForward, X, ZoomIn, ZoomOut } from "lucide-react";
+import { drawingsUpTo, drawnPrice, type Drawing, type DrawingPoint } from "../lib/chart-drawings";
 import { REPLAY_SPEEDS, replayStart, replayStep, upTo } from "../lib/chart-replay";
 import { decimalText } from "../lib/decimal-text";
+import { attachDrawings, type DrawingLayer } from "./chart-drawing-layer";
+import { DrawingBar, useDrawings } from "./chart-drawings";
 import { cn } from "../lib/cn";
 import { formatPrice, formatRatio, readableTimestamp } from "../lib/format-decimal";
 import { indicatorOption, indicatorTitle, lineReasonAt, segmentLeavesPoint, type Indicator } from "../lib/chart-indicators";
@@ -110,6 +113,8 @@ export function MarketChart({
   annotations = NO_ANNOTATIONS,
   indicators = NO_INDICATORS,
   replayable = false,
+  compact = false,
+  drawingSeries,
 }: {
   points: MarketChartPoint[];
   /** Server-calculated lines, one value or one reason per point (already checked against these points). */
@@ -120,8 +125,13 @@ export function MarketChart({
   title: string;
   /** Offers to hide the later candles and reveal them one by one. */
   replayable?: boolean;
+  /** A lower chart, for a page with several of them. */
+  compact?: boolean;
+  /** Offers to draw lines, kept in this browser under this name. */
+  drawingSeries?: string;
 }) {
   const figure = useRef<HTMLElement>(null);
+  const sliderId = useId();
   const container = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const slotsRef = useRef(0);
@@ -136,6 +146,12 @@ export function MarketChart({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(2);
   const replayButton = useRef<HTMLButtonElement>(null);
+  const drawing = useDrawings(drawingSeries);
+  const layerRef = useRef<DrawingLayer | null>(null);
+  const timesRef = useRef<readonly number[]>([]);
+  const linesRef = useRef<Drawing[]>([]);
+  /** Takes a clicked spot while a line is being drawn. */
+  const placeRef = useRef<((point: DrawingPoint) => void) | null>(null);
 
   const byTime = useMemo(() => new Map(points.map((point, index) => [seconds(point.open_at), index])), [points]);
 
@@ -254,13 +270,17 @@ export function MarketChart({
         }
       }
       if (pane > 0) chart.panes().forEach((item, index) => item.setStretchFactor(index === 0 ? 3 : 1));
+      const layer = attachDrawings(chart, series, stepSeconds, themeColor("--accent", "#3aa0c4"));
+      layerRef.current = layer;
       const draw = (cutoff: number | null) => {
         const shownData = upTo(data, cutoff);
         series.setData(shownData);
         volume.setData(upTo(volumes, cutoff));
         marks?.setMarkers(upTo(markers, cutoff));
-        for (const layer of layers) layer(cutoff);
+        for (const set of layers) set(cutoff);
         slotsRef.current = shownData.length;
+        timesRef.current = shownData.map((item) => item.time as number);
+        layer.show(linesRef.current, timesRef.current);
         element.dataset.drawnUntil = String(shownData.at(-1)?.time ?? "");
       };
       draw(cutoffRef.current);
@@ -270,6 +290,23 @@ export function MarketChart({
         const time = param.time === undefined ? null : (param.time as number);
         setHovered(time === null ? null : { time, index: byTime.get(time as UTCTimestamp) ?? null });
       });
+      // Read from the pointer itself: the library drops a second click that follows within half a second.
+      let pressed: { x: number; y: number } | null = null;
+      const press = (event: PointerEvent) => { pressed = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : null; };
+      const release = (event: PointerEvent) => {
+        const still = pressed !== null && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 5;
+        pressed = null;
+        const box = element.getBoundingClientRect(); const x = event.clientX - box.left; const y = event.clientY - box.top;
+        const times = timesRef.current;
+        // Only a click into the price pane is a price: not a drag, the price axis or an indicator below.
+        if (!placeRef.current || !still || times.length === 0 || x >= chart.timeScale().width() || y >= chart.panes()[0].getHeight()) return;
+        const logical = chart.timeScale().coordinateToLogical(x);
+        const price = drawnPrice(series.coordinateToPrice(y), priceDecimals);
+        if (logical === null || price === null) return;
+        placeRef.current({ time: times[Math.max(0, Math.min(Math.round(logical), times.length - 1))], price });
+      };
+      element.addEventListener("pointerdown", press);
+      element.addEventListener("pointerup", release);
       function retheme() {
         const next = palette();
         chart.applyOptions({
@@ -280,6 +317,7 @@ export function MarketChart({
         });
         series.applyOptions({ upColor: next.up, downColor: next.down, wickUpColor: next.up, wickDownColor: next.down });
         for (const apply of relabel) apply(next.text);
+        layer.color(themeColor("--accent", "#3aa0c4"));
         for (const item of drawn) item.series.applyOptions({ color: themeColor(item.color, "#8394a8") });
       }
       const stopTheme = onThemeChange(retheme);
@@ -288,6 +326,9 @@ export function MarketChart({
         stopTheme();
         chartRef.current = null;
         drawRef.current = null;
+        layerRef.current = null;
+        element.removeEventListener("pointerdown", press);
+        element.removeEventListener("pointerup", release);
         chart.remove();
       };
     });
@@ -302,6 +343,13 @@ export function MarketChart({
     cutoffRef.current = cutoff;
     drawRef.current?.(cutoff);
   }, [cutoff]);
+
+  const lines = useMemo(() => drawingsUpTo(drawing.drawings, cutoff), [drawing.drawings, cutoff]);
+  useEffect(() => {
+    linesRef.current = lines;
+    layerRef.current?.show(lines, timesRef.current);
+  }, [lines]);
+  useEffect(() => { placeRef.current = drawing.tool ? drawing.place : null; });
 
   const atEnd = replay !== null && replay >= points.length - 1;
   const running = playing && replay !== null && !atEnd;
@@ -391,6 +439,11 @@ export function MarketChart({
               <History aria-hidden="true" />Replay
             </button>
           ) : null}
+          {drawingSeries ? (
+            <button type="button" className={cn(TOOL, "w-auto gap-1.5 px-2 text-sm", drawing.open && "bg-surface-2 text-fg")} aria-expanded={drawing.open} onClick={() => drawing.setOpen(!drawing.open)} title="Draw price lines and trend lines" data-testid="draw-open">
+              <PencilLine aria-hidden="true" />Draw
+            </button>
+          ) : null}
           <button type="button" className={TOOL} onClick={() => zoom(0.5)} aria-label="Zoom in" title="Zoom in"><ZoomIn aria-hidden="true" /></button>
           <button type="button" className={TOOL} onClick={() => zoom(2)} aria-label="Zoom out" title="Zoom out"><ZoomOut aria-hidden="true" /></button>
           <button type="button" className={TOOL} onClick={() => { if (chartRef.current) fitAll(chartRef.current, slotsRef.current); }} aria-label="Fit all candles in view" title="Fit all candles in view">
@@ -444,16 +497,17 @@ export function MarketChart({
           <button type="button" className={cn(TOOL, "ml-auto w-auto gap-1.5 px-2 text-sm")} onClick={endReplay} data-testid="replay-end"><X aria-hidden="true" />End replay</button>
         </div>
       ) : null}
+      {drawing.open ? <DrawingBar state={drawing} candle={shown ? { time: seconds(shown.open_at), price: shown.close } : null} /> : null}
       <div
         ref={container}
-        className={cn("market-chart-canvas relative w-full [&_table]:m-0 [&_table]:bg-transparent [&_td]:bg-transparent [&_tr]:bg-transparent", fullscreen ? "min-h-0 flex-1" : CANVAS_HEIGHT[ownPanes])}
+        className={cn("market-chart-canvas relative w-full [&_table]:m-0 [&_table]:bg-transparent [&_td]:bg-transparent [&_tr]:bg-transparent", fullscreen ? "min-h-0 flex-1" : compact ? "h-[clamp(260px,38vh,420px)]" : CANVAS_HEIGHT[ownPanes], drawing.tool && "cursor-crosshair")}
         role="img"
         aria-label={title}
         aria-busy={!ready}
       />
       <div className="flex items-center gap-3 px-3 py-1.5 text-xs text-fg-subtle">
-        <label htmlFor="chart-candle-slider" className="ui shrink-0 text-fg-muted">{replay === null ? "Inspect candle" : "Show up to candle"}</label>
-        <input id="chart-candle-slider" type="range" min={0} max={points.length - 1} step={1} value={replay ?? shownIndex ?? points.length - 1} className="ui h-6 min-w-0 flex-1 accent-accent-solid"
+        <label htmlFor={sliderId} className="ui shrink-0 text-fg-muted">{replay === null ? "Inspect candle" : "Show up to candle"}</label>
+        <input id={sliderId} data-testid="chart-candle-slider" type="range" min={0} max={points.length - 1} step={1} value={replay ?? shownIndex ?? points.length - 1} className="ui h-6 min-w-0 flex-1 accent-accent-solid"
           onChange={(event) => { const index = Number(event.target.value); if (replay !== null) moveReplay(index); else setHovered({ time: seconds(points[index].open_at), index }); }}
           aria-valuetext={shownIndex === null ? "No candle" : [`${readable(points[shownIndex].open_at)}: close ${decimalText(points[shownIndex].close)}`,
             ...indicators.map((item) => `${indicatorTitle(item)} ${item.lines.map((line) => `${item.lines.length > 1 ? `${line.name} ` : ""}${line.values[shownIndex] === null ? "unavailable" : formatPrice(line.values[shownIndex])}`).join(", ")}`)].join("; ")} />
