@@ -38,11 +38,11 @@ Status describes the whole target module, not whether some code exists.
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list, saved screens | Price and technical filters, history |
 | E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration | FX; time-weighted return; verified valuation; risk views |
-| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay, technical indicators, trade explorer, trade planner, trade journal | Drawing, multi-chart |
+| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay and drawn lines, up to four charts side by side, technical indicators, trade explorer, trade planner, trade journal | Saved chart layouts, price alerts (need live data) |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
-| J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits | Margin and liquidation; risk of ruin; portfolio risk page on real holdings |
+| J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits; liquidation price from typed numbers | Risk of ruin; portfolio risk page on real holdings |
 | K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline); challenge odds page with typed rules | Storage and page of a rulebook, a named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
@@ -155,7 +155,7 @@ annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
 storage, page and outcome tracking (done for typed ideas); prop firm center on the existing rulebook, with challenge odds (done);
 portfolio risk on real holdings (correlation, factor exposure); macro dashboard from vintage data; economic and
-earnings calendars where a free source exists; multi-chart layouts and drawing; Form 4 and 13F evidence.
+earnings calendars where a free source exists; Form 4 and 13F evidence.
 
 Done: rebalancing and contribution planning (`personal_portfolio_rebalance_v1`, page Rebalance). The owner types every
 target; the plan uses the recorded holdings and typed prices, is not stored and is not an order. The owner also types
@@ -176,6 +176,16 @@ conditions and opens it again with the latest figures. Only the conditions are k
 
 Done: chart replay (page Charts). It hides the candles after a chosen one and reveals them one by one, by hand or at a
 chosen speed; indicators and volume stop at the same candle. It only shows recorded candles and records no practice trade.
+
+Done: price lines and trend lines on the chart. They belong to one price series, appear on each of its timeframes and
+are kept in this browser only. They are drawn, never used in a calculation; a replay hides a trend line until its later end.
+
+Done: charts side by side (page Side by side, next to Charts). Up to four charts for several candle lengths or
+instruments; the address keeps the choice. A drawn line appears on every chart of its series.
+
+Done: liquidation price (`liquidation_price_v1`, page Liquidation price next to the trade planner). The owner types the
+position, the margin and the venue's rates; the page shows the price at which the venue would close it, and whether a stop
+comes first. One position at a time; no venue's margin table is stored, and funding is not included.
 
 Done: challenge odds (`challenge_odds_v1`, page Challenge odds next to the trade planner). The owner types the rules of a
 challenge and the own results; the page shows how often the target comes before a loss limit, calculated exactly and not

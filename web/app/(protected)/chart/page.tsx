@@ -10,10 +10,10 @@ import {
   getWorkspaceContext,
   unreadText,
   utc,
-  type ChartSeriesRef,
 } from "../../lib/data-access";
 import { ChartControls } from "../../components/chart/chart-controls";
-import { SeriesTable, type SeriesRow } from "../../components/chart/series-table";
+import { DEFAULT_TIMEFRAME, frameSource, seriesRows, STEP_SECONDS, TIMEFRAME_NAME } from "../../components/chart/series-rows";
+import { SeriesTable } from "../../components/chart/series-table";
 import { Facts, OriginBadge, When } from "../../components/browse";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { IndicatorEvidence, IndicatorNotices } from "../../components/chart-indicators";
@@ -42,24 +42,6 @@ const CEILING_MEANING: Record<string, string> = {
   T4_FIRST_PARTY_CAPTURE: "Recorded by our own recorder, with real arrival times. Whether they can support a professional claim is decided for each sealed dataset, not by this chart.",
   NO_TIMING_AUTHORITY: "When these bars were published is not declared, so they cannot show what was known at the moment of a decision (owner decision OR-5).",
 };
-
-/** Which kind of data a frame holds, from its published frame kind: never inferred from a label. */
-const FRAME_SOURCE: Record<string, string> = {
-  T2_ARCHIVE_OHLCV_1M: "Public trade archive",
-  OHLCV: "Exchange history, downloaded later",
-  T4_OHLCV_1M: "Our own recorder (recorded, not streamed)",
-};
-
-function frameSource(item: ChartSeriesRef, synthetic: boolean): string {
-  if (synthetic) return "Generated research fixture";
-  const source = FRAME_SOURCE[item.frame_kind] ?? "Unrecognised kind of data";
-  return item.window ? `${source}, research window` : source;
-}
-
-const TIMEFRAME_NAME: Record<string, string> = { "1m": "1-minute", "1h": "1-hour", "4h": "4-hour", "1d": "Daily" };
-const CLASS_ORDER: Record<string, number> = { REAL: 0, RECOVERED: 1, UNVERIFIED: 1, CONFLICT: 1, SYNTHETIC: 2 };
-const STEP_SECONDS: Record<string, number> = { "1m": 60, "1h": 3_600, "4h": 14_400, "1d": 86_400 };
-const DEFAULT_TIMEFRAME = process.env.TRADE_PLATFORM_LITE === "1" ? "1h" : "1d";
 
 export default async function ChartPage({
   searchParams,
@@ -96,10 +78,6 @@ export default async function ChartPage({
     : catalogResult.state !== "AVAILABLE" ? "CATALOGUE_UNAVAILABLE"
     : preferred.kind === "AMBIGUOUS_REAL" ? "SELECTION_NEEDED"
     : catalog.length === 0 ? "NO_DATA" : "NOT_SELECTED";
-  const classOf = (item: ChartSeriesRef) => {
-    const dataset = datasetItems.find((d) => d.dataset_version_id === item.dataset_version_id);
-    return evidenceClass(dataset?.evidence_classification, isSyntheticSeries(item) || dataset?.synthetic_demo === true);
-  };
   const selection = params?.terminal_context !== undefined ? context : {...context,
     series: selected?.manifest_hash, symbol: terminalSymbol(selected?.instrument)};
   function chartHref(series: string, timeframe?: string, end?: string): string {
@@ -149,19 +127,7 @@ export default async function ChartPage({
     : { at: buckets?.buckets.at(-1)?.last_bar_at ?? null, verb: "opened" };
   // Only the newest page of candles ends with the series' last recorded close.
   const lastClose = candles?.end ? null : points.at(-1)?.close ?? null;
-  const seriesName = (item: ChartSeriesRef) => isSyntheticSeries(item) && item.window
-    ? `${item.instrument} ${item.window.first_utc_day} to ${item.window.last_utc_day}` : item.label;
-  const rows: SeriesRow[] = catalog.map((item) => {
-    const dataset = datasetItems.find((d) => d.dataset_version_id === item.dataset_version_id);
-    const lastBarAt = item.window?.last_bar_close_at ?? null;
-    return {
-      key: item.manifest_hash, href: chartHref(item.manifest_hash), name: seriesName(item),
-      source: `${item.instrument ? `${item.instrument}. ` : ""}${frameSource(item, isSyntheticSeries(item))}`,
-      classification: dataset?.evidence_classification ?? null, syntheticFlag: isSyntheticSeries(item) || dataset?.synthetic_demo === true,
-      lastBarAt, age: lastBarAt ? ageText(lastBarAt, ctx.evidenceTime) : null, timeframes: item.timeframes, ceiling: item.tier_ceiling,
-      order: CLASS_ORDER[classOf(item)],
-    };
-  }).sort((a, b) => a.order - b.order);
+  const rows = seriesRows(catalog, datasetItems, isSyntheticSeries, ctx.evidenceTime, (item) => chartHref(item.manifest_hash));
   const candleName = timeframe ? `${TIMEFRAME_NAME[timeframe] ?? timeframe} candles` : "Grouped bars";
 
   return (
@@ -208,6 +174,7 @@ export default async function ChartPage({
               <MarketChart
                 key={`${selected.manifest_hash}-${timeframe ?? "grouped"}-${params?.instrument ?? ""}-${params?.end ?? ""}`}
                 replayable
+                drawingSeries={buckets?.instrument ? `${selected.manifest_hash}:${buckets.instrument}` : selected.manifest_hash}
                 points={points}
                 indicators={indicators?.indicators}
                 stepSeconds={timeframe ? STEP_SECONDS[timeframe] : null}

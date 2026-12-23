@@ -70,7 +70,13 @@ export const SECTIONS: readonly NavSection[] = [
       single("screener", "/instruments/screener", "Screener", "Filter companies by their reported fundamentals", ["filter", "stocks", "find", "ideas"]),
       single("instruments", "/instruments", "Instruments", "Every instrument on file, with its company fundamentals", ["symbols", "companies", "ticker", "fundamentals", "instrument workstation"]),
       single("valuation", "/valuation", "Valuation", "What a share is worth under your own assumptions, and what its price assumes", ["dcf", "discounted cash flow", "fair value", "intrinsic value", "reverse dcf", "calculator"]),
-      single("charts", "/chart", "Charts", "Candlestick charts of recorded market history", ["market chart", "candles", "ohlc", "price", "technical"]),
+      {
+        id: "charts", label: "Charts", summary: "Candlestick charts of recorded market history",
+        pages: [
+          { href: "/chart", label: "Charts", description: "Candlestick charts of recorded market history", keywords: ["market chart", "candles", "ohlc", "price", "technical"] },
+          { href: "/chart/compare", label: "Side by side", description: "Up to four charts on one page, for several candle lengths or instruments", keywords: ["multi chart", "layout", "timeframes", "compare", "grid"] },
+        ],
+      },
       single("news", "/news", "News & events", "Recorded news and company events", ["events", "headlines"]),
       {
         id: "theses", label: "Theses", summary: "Written investment cases and the candidates waiting for review",
@@ -102,6 +108,7 @@ export const SECTIONS: readonly NavSection[] = [
         pages: [
           { href: "/trade-planner", label: "Trade planner", description: "Position size, stop loss, target gain and costs from your own numbers", keywords: ["position size", "stop", "target", "reward to risk", "calculator"] },
           { href: "/trade-planner/challenge", label: "Challenge odds", description: "How often your trading would pass a prop firm challenge", keywords: ["prop firm", "funded account", "evaluation", "drawdown", "daily loss", "probability"] },
+          { href: "/trade-planner/liquidation", label: "Liquidation price", description: "Where a position on margin would be closed by the venue", keywords: ["margin", "leverage", "futures", "perpetual", "margin call", "liquidated"] },
         ],
       },
       single("trade-journal", "/trade-journal", "Trade journal", "Your own trades, why you made them and what they brought", ["log", "diary", "win rate", "statistics", "profit factor", "review"]),

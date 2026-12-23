@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
 const until = async (page: Page) => Number(await page.locator(".market-chart-canvas").getAttribute("data-drawn-until"));
 
 test("later candles are hidden and come back one by one, by hand and by themselves", async ({ page }) => {
-  const slider = page.locator("#chart-candle-slider");
+  const slider = page.getByTestId("chart-candle-slider");
   const end = await until(page);
   const count = Number(await slider.getAttribute("max")) + 1;
   await slider.fill("40");

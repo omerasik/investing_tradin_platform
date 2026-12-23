@@ -48,6 +48,7 @@ from .investments import (
     SQLiteInvestmentStore,
     materialize_fundamental_facts_authorized,
 )
+from .liquidation_price_api_v1 import liquidation_price_router
 from .observability import MetricsRegistry, StructuredEventLogger
 from .operational_alerts import (
     AlertError,
@@ -515,6 +516,7 @@ def build_app(
     app.state.personal_idea_log = personal_idea_log
     app.include_router(trade_planner_router)
     app.include_router(challenge_odds_router)
+    app.include_router(liquidation_price_router)
     app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)
     app.include_router(personal_portfolio_combined_router)
