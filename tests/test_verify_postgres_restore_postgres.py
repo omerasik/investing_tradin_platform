@@ -30,10 +30,11 @@ REVISION_0068 = "20261021_0068"
 REVISION_0069 = "20261021_0069"
 REVISION_0070 = "20261022_0070"
 REVISION_0071 = "20261023_0071"
-HEAD_REVISION = "20261025_0073"
+HEAD_REVISION = "20261026_0074"
 PERSONAL_TABLES = {"personal_portfolios", "personal_portfolio_transactions", "personal_portfolio_transaction_voids", "personal_portfolio_valuations"}
 WATCHLIST_TABLE = "personal_watchlist_events"
 RATES_TABLE = "personal_exchange_rates"
+JOURNAL_TABLE = "personal_trade_journal_revisions"
 BENCHMARK_TABLE = "experiment_benchmark_associations"
 
 
@@ -68,19 +69,19 @@ class RevisionTableMapTests(unittest.TestCase):
     def test_applicable_tables_split_by_revision(self) -> None:
         known = vr.known_revisions()
         present, absent = vr.applicable_tables(REVISION_0067, known)
-        self.assertEqual(set(absent), {"backtest_trade_ledgers", "backtest_trades", BENCHMARK_TABLE, WATCHLIST_TABLE, RATES_TABLE} | PERSONAL_TABLES)
+        self.assertEqual(set(absent), {"backtest_trade_ledgers", "backtest_trades", BENCHMARK_TABLE, WATCHLIST_TABLE, RATES_TABLE, JOURNAL_TABLE} | PERSONAL_TABLES)
         self.assertIn("runner_consumed_live_bars", present)
         present, absent = vr.applicable_tables(REVISION_0068, known)
-        self.assertEqual(set(absent), {BENCHMARK_TABLE, WATCHLIST_TABLE, RATES_TABLE} | PERSONAL_TABLES)
+        self.assertEqual(set(absent), {BENCHMARK_TABLE, WATCHLIST_TABLE, RATES_TABLE, JOURNAL_TABLE} | PERSONAL_TABLES)
         self.assertIn("backtest_trades", present)
         present, absent = vr.applicable_tables(REVISION_0069, known)
-        self.assertEqual(set(absent), {WATCHLIST_TABLE, RATES_TABLE} | PERSONAL_TABLES)
+        self.assertEqual(set(absent), {WATCHLIST_TABLE, RATES_TABLE, JOURNAL_TABLE} | PERSONAL_TABLES)
         self.assertIn(BENCHMARK_TABLE, present)
         present, absent = vr.applicable_tables(REVISION_0070, known)
-        self.assertEqual(set(absent), {WATCHLIST_TABLE, RATES_TABLE})
+        self.assertEqual(set(absent), {WATCHLIST_TABLE, RATES_TABLE, JOURNAL_TABLE})
         self.assertTrue(PERSONAL_TABLES <= set(present))
         present, absent = vr.applicable_tables(REVISION_0071, known)
-        self.assertEqual(absent, (RATES_TABLE,))
+        self.assertEqual(set(absent), {RATES_TABLE, JOURNAL_TABLE})
         self.assertIn(WATCHLIST_TABLE, present)
         self.assertEqual(vr.applicable_tables(HEAD_REVISION, known)[1], ())
         with self.assertRaises(RuntimeError) as raised:

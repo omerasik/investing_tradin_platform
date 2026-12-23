@@ -8,7 +8,7 @@ const dashboardUrl = process.env.DASHBOARD_URL ?? "http://127.0.0.1:3000";
 const AREAS: ReadonlyArray<readonly [string, string]> = [
   ["Home", "/dashboard"],
   ["Screener", "/instruments/screener"], ["Instruments", "/instruments"], ["Valuation", "/valuation"], ["Charts", "/chart"], ["News & events", "/news"], ["Theses", "/investments"],
-  ["Portfolios", "/portfolios"], ["Watchlist", "/watchlist"], ["Trade planner", "/trade-planner"],
+  ["Portfolios", "/portfolios"], ["Watchlist", "/watchlist"], ["Trade planner", "/trade-planner"], ["Trade journal", "/trade-journal"],
   ["Strategy lab", "/strategy-lab"], ["Backtests", "/backtests"], ["Paper trading", "/paper"], ["Risk", "/risk"],
   ["Data", "/markets"], ["Status", "/system"],
   ["Learn", "/learn"], ["Settings", "/settings"],

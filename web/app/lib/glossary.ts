@@ -32,6 +32,8 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   { id: "concentration", term: "Concentration", group: "Portfolio and risk", definition: "How much depends on a few holdings. A high value means one bad outcome hurts the whole portfolio." },
   { id: "drawdown", term: "Drawdown", group: "Portfolio and risk", definition: "The fall from a previous high to a later low. Maximum drawdown is the worst one in the period." },
   { id: "position-size", term: "Position size", group: "Portfolio and risk", definition: "How much you buy. Sizing from the distance to your stop keeps the loss on any one trade known in advance." },
+  { id: "r-multiple", term: "R (result in units of risk)", group: "Portfolio and risk", definition: "A trade's result divided by what you would have lost at your stop. 2 means you made twice what you risked, \u22121 means you lost about all of it. It makes small and large trades comparable." },
+  { id: "profit-factor", term: "Profit factor", group: "Portfolio and risk", definition: "All money won divided by all money lost. Above 1 the winners paid for the losers. With few trades one lucky trade can decide it." },
   { id: "kill-switch", term: "Emergency stop", group: "Portfolio and risk", definition: "A control that stops new simulated orders at once, also called a kill switch. The dashboard shows its state and cannot change it." },
 
   { id: "backtest", term: "Backtest", group: "Strategy testing", definition: "Running a strategy's rules over past data. A good result is necessary, not sufficient: rules can fit the past by luck." },
