@@ -405,9 +405,13 @@ def _persist_sec(
         facts_bytes = config.file(block["companyfacts_file"])
         facts, facts_hash = parse_company_facts_response(json.loads(facts_bytes)), hashlib.sha256(facts_bytes).hexdigest()
     store = PostgresPitFundamentalStore(db)
-    source = AuthorizedFilingSource("SEC_EDGAR", str(block.get("terms_version", "sec-fair-access")),
-                                    str(_req(config.raw, "authorization_reference", "config")), registered, registered)
-    store.register_source(source)
+    terms = str(block.get("terms_version", "sec-fair-access"))
+    source_id = store.find_source_id("SEC_EDGAR", terms)
+    if source_id is None:
+        source = AuthorizedFilingSource(
+            "SEC_EDGAR", terms, str(_req(config.raw, "authorization_reference", "config")), registered, registered)
+        store.register_source(source)
+        source_id = source.source_id
     register_sec_cik_mapping(master, instrument_id=instrument_id, cik10=cik10, captured_at=registered,
                              source_reference=f"https://data.sec.gov/submissions/CIK{cik10}.json")
     audit = SQLiteAuditStore(":memory:")
@@ -417,7 +421,7 @@ def _persist_sec(
             continue
         own = tuple(f for f in facts if f.accession_number == header.accession_number)
         filing = ingest_filing_from_company_facts(
-            store, master, audit, source_id=source.source_id, instrument_id=instrument_id, venue=str(block.get("venue", "XNAS")),
+            store, master, audit, source_id=source_id, instrument_id=instrument_id, venue=str(block.get("venue", "XNAS")),
             filing_header=header, facts_for_this_accession=own, companyfacts_response_hash=facts_hash,
             companyfacts_source_uri=f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik10}.json", ingested_at=ingested_at)
         ingested += filing is not None

@@ -190,6 +190,16 @@ class PostgresPitFundamentalStore:
         except Exception as error:
             raise PitFundamentalError("filing_source_registration_failed") from error
 
+    def find_source_id(self, provider: str, terms_version: str) -> UUID | None:
+        """The registered source for this provider and terms, so a repeated run reuses it."""
+        with self._database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT source_id FROM pit_fundamental_sources WHERE provider=%s AND terms_version=%s",
+                (provider, terms_version),
+            )
+            row = cursor.fetchone()
+        return None if row is None else UUID(str(row[0]))
+
     def ingest(self, filing: FundamentalFiling, facts: tuple[FilingFact, ...]) -> None:
         filing.validate()
         if not facts or any(fact.filing_record_id != filing.filing_record_id for fact in facts):
@@ -293,6 +303,20 @@ class PostgresPitFundamentalStore:
             )
             row = cursor.fetchone()
         return None if row is None or row[0] is None else int(row[0])
+
+    def latest_accepted_at_for_reporting_period(
+        self, source_id: UUID, instrument_id: str, form_type: str, reporting_period_end: date,
+    ) -> datetime | None:
+        """When the latest stored filing of this form family and reporting period was accepted."""
+        form_base = form_type.removesuffix("/A")
+        with self._database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT MAX(accepted_at) FROM pit_fundamental_filings WHERE source_id=%s AND instrument_id=%s "
+                "AND reporting_period_end=%s AND form_type IN (%s,%s)",
+                (source_id, instrument_id, reporting_period_end, form_base, form_base + "/A"),
+            )
+            row = cursor.fetchone()
+        return None if row is None else cast("datetime | None", row[0])
 
     #: Explicit, stable column list for both PIT queries below -- deliberately
     #: not ``SELECT f.*,x.*`` so adding a filing column (as this module just
