@@ -143,3 +143,62 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
   await page.getByTestId("tx-type-SPLIT").click();
   await page.screenshot({ path: `${SHOTS}/income.png`, fullPage: true });
 });
+
+test("add up portfolios of two currencies: a missing rate blocks the total, a typed rate completes it", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/portfolios");
+  // Runs after the workflow above, which leaves one USD portfolio behind.
+  await page.getByRole("button", { name: "New portfolio" }).click();
+  await page.getByTestId("portfolio-name").fill("Savings in lira");
+  await page.getByTestId("portfolio-currency").fill("TRY");
+  await page.getByTestId("create-portfolio").click();
+  const today = new Date().toISOString().slice(0, 10);
+  await page.getByTestId("tx-date").fill(today);
+  await page.getByTestId("tx-amount").fill("8100");
+  await page.getByTestId("tx-submit").click();
+  await expect(page.getByTestId("tx-ok")).toBeVisible();
+
+  await page.goto("/portfolios/total?currency=EUR");
+  const total = page.getByTestId("combined-total");
+  await expect(total).toContainText("Needs the rate for");
+  await expect(total).toContainText("TRY");
+  await page.getByTestId("rate-TRY").click();
+  await page.getByTestId("rate-value").fill("0.0123456789");
+  await page.getByTestId("rate-submit").click();
+  await expect(page.getByTestId("rate-error")).toContainText("8 decimals");
+  // 1 EUR = 40.5 TRY, so 8,100 TRY are 200 EUR.
+  await page.getByTestId("rate-form").getByRole("combobox").selectOption({ label: "1 EUR in TRY" });
+  await page.getByTestId("rate-value").fill("40.5");
+  await page.getByTestId("rate-submit").click();
+  await expect(page.getByTestId("rate-error")).toContainText("where you read");
+  await page.getByTestId("rate-source").fill("Central bank");
+  await page.getByTestId("rate-submit").click();
+  const row = page.getByRole("row").filter({ hasText: "Savings in lira" });
+  await expect(row).toContainText("200.00");
+  await expect(row).toContainText("1 EUR = 40.5 TRY");
+  await expect(row).toContainText("Central bank");
+  await expect(total).toContainText("Needs the rate for USD");
+
+  // 13,204.501 USD at 0.5 are 6,602.2505 EUR; with the 200 EUR that makes 6,802.2505.
+  await page.getByTestId("rate-USD").click();
+  await page.getByTestId("rate-value").fill("0.5");
+  await page.getByTestId("rate-source").fill("Central bank");
+  await page.getByTestId("rate-submit").click();
+  await expect(total).toContainText("6,802.25 EUR");
+  await expect(row).toContainText("2.94%");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `${SHOTS}/total-${theme}-${width}.png`, fullPage: true });
+    }
+  }
+
+  // In lira only the dollar portfolio needs a rate or prices; its own currency needs none.
+  await page.goto("/portfolios/total?currency=TRY");
+  await expect(page.getByRole("row").filter({ hasText: "Savings in lira" })).toContainText("Same currency");
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+});

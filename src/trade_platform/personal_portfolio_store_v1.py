@@ -43,6 +43,7 @@ MAX_NAME = 120
 MAX_NOTE = 500
 MAX_KEY = 128
 MAX_READ_ROWS = 5_000
+MAX_PORTFOLIOS = 200
 
 
 class PortfolioNotFound(LookupError):
@@ -97,6 +98,18 @@ class TransactionInput:
     note: str | None = None
     split_new: int | None = None
     split_old: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PersonalPortfolioValueV1:
+    """One portfolio's own total. ``total_value`` is ``None`` while an open position has no usable price."""
+
+    portfolio_id: UUID
+    name: str
+    currency: str
+    total_value: Decimal | None
+    #: The days of the prices behind ``total_value``.
+    price_days: tuple[date, ...]
 
 
 class PostgresPersonalPortfolioStoreV1:
@@ -338,7 +351,7 @@ class PostgresPersonalPortfolioStoreV1:
 
     def list_portfolios(self) -> list[dict[str, Any]]:
         with self._session(read_only=True) as cursor:
-            cursor.execute("SELECT portfolio_id FROM personal_portfolios ORDER BY created_at, portfolio_id LIMIT 200")
+            cursor.execute("SELECT portfolio_id FROM personal_portfolios ORDER BY created_at, portfolio_id LIMIT %s", (MAX_PORTFOLIOS,))
             return [self._portfolio_row(cursor, UUID(str(r[0]))) for r in cursor.fetchall()]
 
     def eligible_instruments(self, query: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
@@ -354,6 +367,30 @@ class PostgresPersonalPortfolioStoreV1:
             return [{"instrument_id": r[0], "symbol": r[1], "instrument_type": r[2], "exchange": r[3],
                      "currency": str(r[4])} for r in cursor.fetchall()]
 
+    @staticmethod
+    def _latest_valuations(cursor: Any, portfolio_id: UUID) -> list[ManualValuationV1]:
+        cursor.execute(
+            "SELECT DISTINCT ON (instrument_id) instrument_id, price, currency, as_of, source, recorded_at"
+            " FROM personal_portfolio_valuations WHERE portfolio_id=%s"
+            " ORDER BY instrument_id, as_of DESC, recorded_at DESC", (portfolio_id,))
+        return [ManualValuationV1(r[0], r[1], str(r[2]), r[3], r[4]) for r in cursor.fetchall()]
+
+    def values_in_transaction(self, cursor: Any) -> list[PersonalPortfolioValueV1]:
+        """Every portfolio's own total, from the same ledger replay as :meth:`view`. The caller owns the transaction."""
+        cursor.execute("SELECT portfolio_id, name, base_currency FROM personal_portfolios"
+                       " ORDER BY created_at, portfolio_id LIMIT %s", (MAX_PORTFOLIOS + 1,))
+        rows = cursor.fetchall()
+        if len(rows) > MAX_PORTFOLIOS:
+            raise LedgerError("portfolio_count_exceeds_bound")
+        values = []
+        for portfolio_id, name, currency in rows:
+            state = replay_ledger_v1(str(currency), self._active_transactions(cursor, portfolio_id))
+            snapshot = build_snapshot_v1(state, self._latest_valuations(cursor, portfolio_id))
+            values.append(PersonalPortfolioValueV1(
+                portfolio_id, str(name), str(currency), snapshot.total_value,
+                tuple(sorted({h.price_as_of for h in snapshot.holdings if h.price_as_of is not None}))))
+        return values
+
     def view(self, portfolio_id: UUID) -> dict[str, Any]:
         """Portfolio, derived snapshot, full transaction history (with void status) and valuation inputs."""
         with self._session(read_only=True) as cursor:
@@ -361,11 +398,7 @@ class PostgresPersonalPortfolioStoreV1:
             base = portfolio["base_currency"]
             active = self._active_transactions(cursor, portfolio_id)
             state = replay_ledger_v1(base, active)
-            cursor.execute(
-                "SELECT DISTINCT ON (instrument_id) instrument_id, price, currency, as_of, source, recorded_at"
-                " FROM personal_portfolio_valuations WHERE portfolio_id=%s"
-                " ORDER BY instrument_id, as_of DESC, recorded_at DESC", (portfolio_id,))
-            valuations = [ManualValuationV1(r[0], r[1], str(r[2]), r[3], r[4]) for r in cursor.fetchall()]
+            valuations = self._latest_valuations(cursor, portfolio_id)
             cursor.execute("SELECT instrument_id, canonical_symbol FROM professional_instruments WHERE instrument_id IN"
                            " (SELECT instrument_id FROM personal_portfolio_transactions WHERE portfolio_id=%s"
                            "  AND instrument_id IS NOT NULL)", (portfolio_id,))

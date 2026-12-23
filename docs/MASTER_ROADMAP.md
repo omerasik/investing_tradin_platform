@@ -48,7 +48,7 @@ Status describes the whole target module, not whether some code exists.
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
 | N Opportunities | PARTIALLY COMPLETE | Review queue, card contract with thesis, invalidation, expiry | Card storage and page, real evidence, outcome tracking |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
-| P Alerts and automation | PARTIALLY COMPLETE | Outbox, scheduler, inert rule plans, daily summary page with open problems and data age | Price alerts |
+| P Alerts and automation | PARTIALLY COMPLETE | Outbox, scheduler, inert rule plans, daily summary page with open problems and data age | Price alerts, once a price source is updated (D2 or D3) |
 | Q UI and UX | PARTIALLY COMPLETE, all pages redesigned (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | Saved workspaces |
 | R Infrastructure | PARTIALLY COMPLETE | CI (8 to 14 min), keyless deploy, supply-chain checks, restore drill | A release that matches `main`, scheduled backups, monitoring |
 
@@ -119,10 +119,10 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | DONE. Hand-computed ledgers reconcile to the last decimal (`tests/test_personal_portfolio_income_v1.py`, migration `0072`). Tax withheld is not modelled: a dividend is the amount credited |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Money-weighted DONE (`personal_portfolio_return_v1`): matches an independent calculation, refuses when no solution is proven to be the only one. Time-weighted waits for D2 |
-| P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
+| P1-6 | Multi-currency portfolios | DONE. Each portfolio keeps one currency, so cost and profit are never converted; the page All portfolios adds up their values (`personal_portfolio_combined_v1`, migration `0073`). Each rate is typed with a source and date; a missing rate or price blocks the total. Profit in the common currency is not shown: it needs the rate of every deposit day |
 | P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | DONE. Computed on the server; warm-up shown as unavailable; parity with an independent exact calculation |
 | P1-8 | Trade planner: position size, stop, target, reward to risk, cost | DONE. Pure calculation, no order object, every input supplied by the user |
-| P1-9 | In-app alerts and a daily summary: price, data age, failed jobs. The daily summary with stops, incidents, jobs, data checks, alerts and data age is built. Price alerts are open: they need a table for the prices the user sets, so a migration | Each alert names its evidence; no duplicates after restart |
+| P1-9 | In-app alerts and a daily summary: price, data age, failed jobs. The daily summary with stops, incidents, jobs, data checks, alerts and data age is built. Price alerts wait for D2 or D3: no recorded daily close is updated today (the archive ends at the holdout date and the live recorder is not deployed), so an alert could never fire | Each alert names its evidence; no duplicates after restart |
 | P1-10 | Fewer pages and instrument search. Search and the new areas are in UX-A; merging pages continues in UX-B to UX-E | Any instrument in two actions; pages without real data leave the main navigation |
 
 #### Redesign of the user interface (owner-directed 2026-12-22)

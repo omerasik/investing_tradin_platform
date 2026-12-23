@@ -97,6 +97,10 @@ from .opportunity_review_v1 import OpportunityReviewPage
 from .paper_oms import PaperOmsError, SQLitePaperOms
 from .performance_analytics_view_v1 import parse_assumptions_v1
 from .persistence import PersistenceError, PersistenceTarget
+from .personal_portfolio_combined_v1 import (
+    PostgresCombinedPortfoliosV1,
+    personal_portfolio_combined_router,
+)
 from .personal_portfolio_ledger_v1 import LedgerError
 from .personal_portfolio_store_v1 import (
     PortfolioConflict,
@@ -447,6 +451,7 @@ def build_app(
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
     personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
+    personal_portfolio_combined: PostgresCombinedPortfoliosV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -491,9 +496,11 @@ def build_app(
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
+    app.state.personal_portfolio_combined = personal_portfolio_combined
     app.include_router(trade_planner_router)
     app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)
+    app.include_router(personal_portfolio_combined_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:
