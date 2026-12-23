@@ -98,6 +98,7 @@ from .opportunity_review_v1 import OpportunityReviewPage
 from .paper_oms import PaperOmsError, SQLitePaperOms
 from .performance_analytics_view_v1 import parse_assumptions_v1
 from .persistence import PersistenceError, PersistenceTarget
+from .personal_idea_log_v1 import PostgresPersonalIdeaLogV1, personal_idea_log_router
 from .personal_portfolio_combined_v1 import (
     PostgresCombinedPortfoliosV1,
     personal_portfolio_combined_router,
@@ -463,6 +464,7 @@ def build_app(
     personal_portfolio_combined: PostgresCombinedPortfoliosV1 | None = None,
     personal_trade_journal: PostgresPersonalTradeJournalV1 | None = None,
     personal_saved_screens: PostgresPersonalSavedScreensV1 | None = None,
+    personal_idea_log: PostgresPersonalIdeaLogV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -510,6 +512,7 @@ def build_app(
     app.state.personal_portfolio_combined = personal_portfolio_combined
     app.state.personal_trade_journal = personal_trade_journal
     app.state.personal_saved_screens = personal_saved_screens
+    app.state.personal_idea_log = personal_idea_log
     app.include_router(trade_planner_router)
     app.include_router(challenge_odds_router)
     app.include_router(valuation_calculator_router)
@@ -517,6 +520,7 @@ def build_app(
     app.include_router(personal_portfolio_combined_router)
     app.include_router(personal_trade_journal_router)
     app.include_router(personal_saved_screens_router)
+    app.include_router(personal_idea_log_router)
     app.include_router(personal_portfolio_rebalance_router)
     app.include_router(personal_portfolio_stress_router)
 
