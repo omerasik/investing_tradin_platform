@@ -101,6 +101,7 @@ export const SECTIONS: readonly NavSection[] = [
         pages: [
           { href: "/trade-planner", label: "Trade planner", description: "Position size, stop loss, target gain and costs from your own numbers", keywords: ["position size", "stop", "target", "reward to risk", "calculator"] },
           { href: "/trade-planner/challenge", label: "Challenge odds", description: "How often your trading would pass a prop firm challenge", keywords: ["prop firm", "funded account", "evaluation", "drawdown", "daily loss", "probability"] },
+          { href: "/trade-planner/liquidation", label: "Liquidation price", description: "Where a position on margin would be closed by the venue", keywords: ["margin", "leverage", "futures", "perpetual", "margin call", "liquidated"] },
         ],
       },
       single("trade-journal", "/trade-journal", "Trade journal", "Your own trades, why you made them and what they brought", ["log", "diary", "win rate", "statistics", "profit factor", "review"]),

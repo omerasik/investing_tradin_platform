@@ -42,7 +42,7 @@ Status describes the whole target module, not whether some code exists.
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
-| J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits | Margin and liquidation; risk of ruin; portfolio risk page on real holdings |
+| J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits; liquidation price from typed numbers | Risk of ruin; portfolio risk page on real holdings |
 | K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline); challenge odds page with typed rules | Storage and page of a rulebook, a named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
@@ -176,6 +176,10 @@ conditions and opens it again with the latest figures. Only the conditions are k
 
 Done: chart replay (page Charts). It hides the candles after a chosen one and reveals them one by one, by hand or at a
 chosen speed; indicators and volume stop at the same candle. It only shows recorded candles and records no practice trade.
+
+Done: liquidation price (`liquidation_price_v1`, page Liquidation price next to the trade planner). The owner types the
+position, the margin and the venue's rates; the page shows the price at which the venue would close it, and whether a stop
+comes first. One position at a time; no venue's margin table is stored, and funding is not included.
 
 Done: challenge odds (`challenge_odds_v1`, page Challenge odds next to the trade planner). The owner types the rules of a
 challenge and the own results; the page shows how often the target comes before a loss limit, calculated exactly and not
