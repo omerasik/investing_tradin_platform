@@ -105,7 +105,7 @@ function Holdings({ view, today, onDone }: { view: PortfolioView; today: string;
                 <span className="inline-flex items-center justify-end gap-2">
                   {h.price ? <span title={`${h.price}. Entered by you, unverified.`}>{formatPrice(h.price)}<span className="block text-xs text-fg-muted">{day(h.price_as_of)}</span></span> : view.snapshot.prices_before_split.includes(h.instrument_id) ? <span className="text-xs text-fg-muted">Older than the split</span> : null}
                   <button type="button" className={buttonClass({ size: "xs" })} aria-expanded={editing === h.instrument_id} data-testid={`price-${h.symbol}`}
-                    aria-label={`${h.price ? "Update" : "Enter"} the price of ${h.symbol}`} onClick={() => setEditing(editing === h.instrument_id ? null : h.instrument_id)}>{h.price ? "Update" : "Enter price"}</button>
+                    aria-label={`${h.price ? "Update the" : "Enter"} price of ${h.symbol}`} onClick={() => setEditing(editing === h.instrument_id ? null : h.instrument_id)}>{h.price ? "Update" : "Enter price"}</button>
                 </span>
               </td>
               <td className="text-right">{h.market_value ? <Amount value={h.market_value} /> : unpriced}</td>

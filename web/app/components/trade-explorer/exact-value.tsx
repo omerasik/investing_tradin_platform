@@ -77,14 +77,15 @@ export function ExactValues({ items }: { items: { label: string; exact: string |
 
 function CopyExact({ exact, label }: { exact: string; label: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const text = state === "done" ? "Copied" : state === "failed" ? "Copy unavailable" : "Copy";
   return (
     <>
-      <button type="button" className="xv-copy xv-copy-visible" aria-label={`Copy exact ${label}`}
+      <button type="button" className="xv-copy xv-copy-visible" aria-label={`${text} exact ${label}`}
         onClick={async () => {
           try { await navigator.clipboard.writeText(exact); setState("done"); } catch { setState("failed"); }
           setTimeout(() => setState("idle"), 2500);
         }}>
-        {state === "done" ? "Copied" : state === "failed" ? "Copy unavailable" : "Copy"}
+        {text}
       </button>
     </>
   );
