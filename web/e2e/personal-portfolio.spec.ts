@@ -217,6 +217,8 @@ test("plan the shares of a portfolio: every target is asked for, a plan adds up 
   await calculate.click();
   await expect(page.getByTestId("rebalance-refused")).toContainText("The target for cash is missing.");
   await expect(target("cash")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByTestId("rebalance-refused")).toContainText("The trading cost is missing.");
+  await page.getByTestId("cost-percent").fill("0");
   await page.getByTestId("add-instrument").selectOption({ label: "ZZETF" });
   await target("ZZETF").fill("30");
   await expect(page.getByTestId("target-sum")).toContainText("Adds up to 80%, 20% left.");
@@ -239,7 +241,7 @@ test("plan the shares of a portfolio: every target is asked for, a plan adds up 
   await target("ZZSTK").fill("20");
   await expect(plan).toHaveCount(0);
   await target("ZZETF").fill("60");
-  await page.getByTestId("whole-units").check();
+  await page.getByLabel("Whole units of ZZSTK only").check();
   await calculate.click();
   await expect(page.getByTestId("plan-ZZSTK")).toContainText("Sell for 1,620.00");
   await expect(page.getByTestId("plan-ZZSTK")).toContainText("9 at your price");
@@ -248,6 +250,11 @@ test("plan the shares of a portfolio: every target is asked for, a plan adds up 
   await expect(plan).toContainText("Buying alone does not reach every target");
   await expect(page.getByTestId("plan-ZZSTK")).toContainText("Keep");
   await expect(page.getByTestId("plan-ZZETF")).toContainText("Buy for 6,880.00");
+  // A cost of 1%: (9,680 - 2,800) / (1 + 0.01 - 0.2 x 0.01) buys, 1% of it is the cost.
+  await page.getByTestId("cost-percent").fill("1");
+  await calculate.click();
+  await expect(page.getByTestId("plan-ZZETF")).toContainText("Buy for 6,825.40");
+  await expect(plan).toContainText("68.25");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const theme of ["dark", "light"]) {
