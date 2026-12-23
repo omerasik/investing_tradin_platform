@@ -58,7 +58,7 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     const page = await context.newPage();
     await login(page);
     await page.goto("/dashboard");
-    await page.getByRole("region", { name: "Needs attention" }).getByRole("link", { name: "Daily summary" }).click();
+    await page.getByRole("region", { name: "Needs attention" }).getByRole("link", { name: "Daily summary", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Daily summary", level: 1 })).toBeVisible();
     await expect(page.getByRole("table", { name: "Age of the data" }).getByRole("row")).toHaveCount(5);
     // Around midnight UTC the demo records belong to the day before, so either answer is right here.
