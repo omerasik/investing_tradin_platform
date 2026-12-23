@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPortfolioConstructionRun, getPortfolioConstructionRunDiscovery, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
+import { getPortfolioConstructionRun, getPortfolioConstructionRunDiscovery, getCommandCenterEvidence, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, ShareBar, When, chosen, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
 import { PaperRiskStrip } from "../../components/paper-risk-strip";
+import { emergencyStop } from "../../lib/emergency-stop";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
 import { StatusPill } from "../../components/ui/badge";
@@ -40,8 +41,8 @@ export default async function PortfolioPage({ searchParams }: {
   const offset = Number(params?.offset ?? 0) || 0;
 
   const ctx = await getWorkspaceContext();
-  const [operations, discovery] = await Promise.all([
-    getSreEvidence(ctx), getPortfolioConstructionRunDiscovery(ctx, { ...filters, limit: 20, offset }),
+  const [command, operations, discovery] = await Promise.all([
+    getCommandCenterEvidence(ctx), getSreEvidence(ctx), getPortfolioConstructionRunDiscovery(ctx, { ...filters, limit: 20, offset }),
   ]);
   const platform = operations.state === "AVAILABLE" ? operations.value : undefined;
   const page = discovery.state === "AVAILABLE" ? discovery.value : undefined;
@@ -56,7 +57,7 @@ export default async function PortfolioPage({ searchParams }: {
       <WorkspaceToolbar title="Portfolio construction" asOf={ctx.evidenceTime}
         subtitle="How much of the portfolio each strategy would get, which limits reduced it, and why. For review only: nothing here can apply, rebalance or trade." />
 
-      <PaperRiskStrip killSwitchState={platform?.kill_switch_state} riskStatus={platform?.risk_status} />
+      <PaperRiskStrip stop={emergencyStop(command)} riskStatus={platform?.risk_status} />
 
       <FilterBar resetHref="/portfolio" ariaLabel="Portfolio construction filters" groups={[
         { id: "filter-portfolio-status", name: "status", label: "Status", defaultValue: filters.status ?? "ALL",

@@ -498,6 +498,31 @@ def build_app(
         app.state.metrics.increment("health.liveness.requests")
         return {"status": "ok"}
 
+    def emergency_stop_state(now: str) -> OperatorEvidenceState:
+        """An active stop is BLOCKED. A log that cannot be read is an error, never "not active"."""
+        queries = app.state.operator_dashboard_queries
+        if queries is None:
+            return OperatorEvidenceState(
+                id="kill-switch", status="UNAVAILABLE", version="kill-switch-v1",
+                source="not_configured", as_of=now, freshness="NO_CONFIGURED_SOURCE",
+                limitations=["No kill-switch authority is wired into this API process."],
+                evidence_references=[], details={},
+            )
+        try:
+            stop = queries.emergency_stop()
+        except DashboardQueryError:
+            return OperatorEvidenceState(
+                id="kill-switch", status="ERROR", version="kill-switch-v1", source="kill_switch_events", as_of=now,
+                freshness="QUERY_FAILED", limitations=["The log could not be read, so it is not known whether a stop is active."],
+                evidence_references=[], details={},
+            )
+        return OperatorEvidenceState(
+            id="kill-switch", status="BLOCKED" if stop.active else "AVAILABLE", version="kill-switch-v1",
+            source="kill_switch_events", as_of=now, freshness="QUERY_AT_REQUEST",
+            limitations=["Read-only. This API cannot switch the stop."],
+            evidence_references=[], details=stop.model_dump(mode="json"),
+        )
+
     @app.get("/operator-dashboard/command-center", response_model=CommandCenterResponse)
     def command_center(_: None = Depends(protected_operator)) -> CommandCenterResponse:
         """Read-only operating evidence.  Absence is preserved as unavailable evidence."""
@@ -536,12 +561,7 @@ def build_app(
                 limitations=["No recovery or reconciliation authority is wired into this API process."],
                 evidence_references=[], details={},
             ),
-            OperatorEvidenceState(
-                id="kill-switch", status="UNAVAILABLE", version="kill-switch-v1",
-                source="not_configured", as_of=now, freshness="NO_CONFIGURED_SOURCE",
-                limitations=["No kill-switch authority is wired into this API process."],
-                evidence_references=[], details={},
-            ),
+            emergency_stop_state(now),
             OperatorEvidenceState(
                 id="backup-restore", status="UNAVAILABLE", version="backup-restore-v1",
                 source="not_configured", as_of=now, freshness="NO_CONFIGURED_SOURCE",

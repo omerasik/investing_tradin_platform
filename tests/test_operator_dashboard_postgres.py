@@ -357,6 +357,30 @@ class OperatorDashboardPostgresTests(unittest.TestCase):
         self.assertIn("news_document_pit_idx", news_plan)
         database.close()
 
+    def test_emergency_stop_follows_the_newest_event_of_each_scope(self) -> None:
+        dsn = os.getenv("POSTGRES_TEST_DSN")
+        if not dsn:
+            self.skipTest("Disposable PostgreSQL DSN is required.")
+        from trade_platform.operator_dashboard import PostgresOperatorDashboardQueries
+        from trade_platform.persistence import PostgresDatabase
+        from trade_platform.risk import PostgresKillSwitchRegistry
+
+        database = PostgresDatabase(dsn)
+        self.addCleanup(database.close)
+        queries = PostgresOperatorDashboardQueries(database)
+        switches = PostgresKillSwitchRegistry(database)
+        scope = f"STRATEGY:dashboard-{uuid4()}"
+
+        def mine() -> list[tuple[str, str, object]]:
+            return [(item.scope, item.actor, item.switched_on_at) for item in queries.emergency_stop().active if item.scope == scope]
+
+        self.assertEqual(mine(), [])
+        event = switches.activate(scope, actor="dashboard-test")
+        self.assertEqual(mine(), [(scope, "dashboard-test", event.occurred_at)])
+        self.assertGreaterEqual(queries.emergency_stop().last_changed_at, event.occurred_at)
+        switches.deactivate(scope, explicit_operator_approval=True, actor="dashboard-test")
+        self.assertEqual(mine(), [])
+
     def test_evidence_classification_fails_closed_without_authorized_real_provider(self) -> None:
         """Module 2B-2.1 truthfulness invariant, exercised against real PostgreSQL lineage.
 

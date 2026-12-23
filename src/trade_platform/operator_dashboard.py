@@ -1174,11 +1174,23 @@ class SreOverviewView(BaseModel):
     risk_status: str
     reconciliation_status: str
     backup_restore_status: str
-    kill_switch_state: str
     dependencies: list[DependencyHealthView]
     slos: list[SloEvidenceView]
     incidents: list[IncidentView]
     failure_drills: list[FailureDrillView]
+
+
+class ActiveStopView(BaseModel):
+    scope: str
+    switched_on_at: datetime
+    actor: str
+
+
+class EmergencyStopView(BaseModel):
+    """The paper emergency stop as the append-only log records it. ``active`` is empty when nothing is stopped."""
+
+    active: list[ActiveStopView]
+    last_changed_at: datetime | None
 
 
 class AuthoritySummary(BaseModel):
@@ -3287,8 +3299,22 @@ class PostgresOperatorDashboardQueries:
                 research_job_health=status("research", "strategy"), signal_freshness=status("signal"),
                 risk_status=status("risk"), reconciliation_status=status("reconciliation"),
                 backup_restore_status=("UNAVAILABLE" if restore is None else "PASSED" if restore.passed else "FAILED"),
-                kill_switch_state=status("kill-switch", "kill switch"), dependencies=dependencies,
+                dependencies=dependencies,
                 slos=slos, incidents=incidents, failure_drills=drills,
+            )
+        return self._read(operation)
+
+    def emergency_stop(self) -> EmergencyStopView:
+        """Read-only view of the log that paper decisions obey; same latest-event rule, no lock and no control."""
+        def operation(cursor: _Cursor) -> EmergencyStopView:
+            cursor.execute(
+                "SELECT DISTINCT ON (scope) scope,active,actor,occurred_at FROM kill_switch_events "
+                "ORDER BY scope,occurred_at DESC,event_id DESC"
+            )
+            latest = cursor.fetchall()
+            return EmergencyStopView(
+                active=[ActiveStopView(scope=str(row[0]), switched_on_at=row[3], actor=str(row[2])) for row in latest if bool(row[1])],
+                last_changed_at=max((row[3] for row in latest), default=None),
             )
         return self._read(operation)
 
