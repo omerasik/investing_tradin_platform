@@ -1,5 +1,13 @@
-import assert from "node:assert/strict";
-import { buildValuationRequest, EMPTY_VALUATION, emptyScenario, filedInputs, missingValuationInputs, nextScenarioName, readValuationAnswer, validateValuation } from "../app/lib/valuation-calculator.ts";
+/* eslint-disable @typescript-eslint/no-require-imports -- Pure-logic checks, loaded through the TypeScript transpiler. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+
+require.extensions[".ts"] = (module, file) => module._compile(
+  ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, file);
+
+const { buildValuationRequest, EMPTY_VALUATION, emptyScenario, filedInputs, missingValuationInputs, nextScenarioName, readValuationAnswer, validateValuation } = require(path.join(__dirname, "../app/lib/valuation-calculator.ts"));
 
 const row = (over = {}) => ({
   name: "Base case", growth_percent: "-5.00000000", terminal_growth_percent: "0.00000000", required_return_percent: "10.00000000", value_per_share: "130.00000000",

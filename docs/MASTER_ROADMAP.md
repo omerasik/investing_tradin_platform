@@ -150,7 +150,8 @@ page and check a chart on real data, with no manual database step, and a restore
 Started before the P1 gate, because it needs neither an owner decision nor a price source: a valuation calculator
 (`valuation_calculator_v1`, page Valuation). It covers DCF, up to five scenarios and the growth a price assumes. Every
 assumption is typed by the owner. A company page hands over the free cash flow and the diluted share count of its latest
-annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
+annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2). A rebalance planner (`rebalance_planner_v1`, tab Rebalance under Portfolios) shows what
+to buy or sell to reach the owner's target percentages, once with the free cash only and once with sales.
 
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
 storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge simulation;

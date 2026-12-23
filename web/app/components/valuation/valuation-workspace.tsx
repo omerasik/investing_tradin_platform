@@ -1,20 +1,20 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { cn } from "../../lib/cn";
 import { formatCompactAmount, formatPrice, formatRatio, signOf } from "../../lib/format-decimal";
 import { fundamentalsHref, reasonText } from "../../lib/fundamentals-workspace";
 import {
   buildValuationRequest, EMPTY_VALUATION, emptyScenario, MAX_SCENARIOS, missingValuationInputs, nextScenarioName, readValuationAnswer, SCENARIO_LABELS,
-  type FiledInputs, type FiledValue, type ScenarioForm, type ScenarioResult, type Valuation, type ValuationAnswer, type ValuationForm,
+  type FiledInputs, type FiledValue, type ScenarioForm, type ScenarioResult, type Valuation, type ValuationForm,
 } from "../../lib/valuation-calculator";
+import { useCalculation } from "../../lib/use-calculation";
 import { Button, buttonClass } from "../ui/button";
 import { NumberField } from "../ui/number-field";
 import { Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 import { Term } from "../ui/tip";
 
-const DEBOUNCE_MS = 350;
 const tableClass = "wt [&_th]:whitespace-normal [&_th]:break-normal max-sm:[&_td]:px-2 max-sm:[&_th]:px-2";
 const money = (v: string) => formatPrice(v) ?? "Unavailable";
 const compact = (v: string) => formatCompactAmount(v) ?? "Unavailable";
@@ -138,32 +138,11 @@ const LIMITS_BEFORE_A_VALUE = [
 
 export function ValuationWorkspace({ filed }: { filed: FiledInputs | null }) {
   const [form, setForm] = useState<ValuationForm>(EMPTY_VALUATION);
-  const [answered, setAnswered] = useState<{ request: string; answer: ValuationAnswer } | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const addScenario = useRef<HTMLButtonElement>(null);
   const missing = missingValuationInputs(form);
   const complete = missing.length === 0;
   const request = JSON.stringify(buildValuationRequest(form));
-
-  useEffect(() => {
-    if (!complete) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      let answer: ValuationAnswer;
-      try {
-        const response = await fetch("/api/valuation", { method: "POST", headers: { "Content-Type": "application/json" }, body: request, signal: controller.signal });
-        answer = readValuationAnswer(response.status, await response.json().catch(() => null));
-      } catch {
-        if (controller.signal.aborted) return;
-        answer = { kind: "FAILED", message: "The calculation service did not answer." };
-      }
-      if (!controller.signal.aborted) setAnswered({ request, answer });
-    }, DEBOUNCE_MS);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [request, complete, attempt]);
-
-  // An answer is shown only for the exact numbers it was calculated from.
-  const answer = complete && answered?.request === request ? answered.answer : null;
+  const { answer, again } = useCalculation("/api/valuation", request, complete, readValuationAnswer);
   const reasons = answer?.kind === "REFUSED" ? answer.reasons : [];
   const problems = (id: string) => reasons.filter((r) => r.field === id).map((r) => r.message);
   const set = (name: Exclude<keyof ValuationForm, "scenarios">) => (value: string) => setForm((current) => ({ ...current, [name]: value }));
@@ -175,7 +154,7 @@ export function ValuationWorkspace({ filed }: { filed: FiledInputs | null }) {
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      <form className="grid min-w-0 gap-4" aria-label="Valuation inputs" onSubmit={(event) => { event.preventDefault(); setAttempt((n) => n + 1); }}>
+      <form className="grid min-w-0 gap-4" aria-label="Valuation inputs" onSubmit={(event) => { event.preventDefault(); again(); }}>
         <Panel title="Company" description="Use a point for decimals. Keep every amount in one currency.">
           {filed ? <FiledFigures filed={filed} onUse={(values) => setForm((current) => ({ ...current, ...values }))} /> : (
             <p className="ui m-0 mb-4 text-sm text-fg-muted">
@@ -248,7 +227,7 @@ export function ValuationWorkspace({ filed }: { filed: FiledInputs | null }) {
             </StateNotice>
           ) : (
             <StateNotice tone="warning" title={answer.message}>
-              <Button className="mt-2" onClick={() => setAttempt((n) => n + 1)}>Calculate again</Button>
+              <Button className="mt-2" onClick={() => again()}>Calculate again</Button>
             </StateNotice>
           )}
         </Panel>

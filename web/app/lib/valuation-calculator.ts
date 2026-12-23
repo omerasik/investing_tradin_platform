@@ -4,6 +4,7 @@
  * Numbers are decimal STRINGS end to end and are never converted here. An answer that breaks the contract is refused
  * whole, so a wrong value can not be shown because one field was read loosely.
  */
+import { isObj, readCalculationAnswer, type CalculationAnswer } from "./calculation-answer";
 import type { FundamentalsView } from "./fundamentals-workspace.ts";
 
 export const VALUATION_VERSION = "valuation-calculator-v1";
@@ -11,7 +12,6 @@ export const MAX_SCENARIOS = 5;
 const UNSIGNED = /^\d+\.\d+$/;
 const SIGNED = /^-?\d+\.\d+$/;
 
-export type Reason = { code: string; field: string | null; message: string };
 export type ValuationYear = { year: number; cash_flow: string; present_value: string };
 export type ScenarioResult = {
   name: string; growth_percent: string; terminal_growth_percent: string; required_return_percent: string; value_per_share: string;
@@ -22,9 +22,8 @@ export type Valuation = {
   calculation_version: string; free_cash_flow: string; shares_outstanding: string; forecast_years: number; price: string | null;
   scenarios: ScenarioResult[]; limitations: string[];
 };
-export type ValuationAnswer = { kind: "VALUE"; value: Valuation } | { kind: "REFUSED"; reasons: Reason[] } | { kind: "FAILED"; message: string };
+export type ValuationAnswer = CalculationAnswer<Valuation>;
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, pattern: RegExp) => typeof v === "string" && pattern.test(v);
 const ASSUMED_REASONS = ["PRICE_BELOW_ANY_GROWTH", "PRICE_ABOVE_ANY_GROWTH"];
 
@@ -60,21 +59,7 @@ export function validateValuation(body: unknown): { ok: true; value: Valuation }
   return { ok: true, value: body as unknown as Valuation };
 }
 
-/** Turn one HTTP answer of the valuation route into what the page shows. */
-export function readValuationAnswer(status: number, body: unknown): ValuationAnswer {
-  if (status === 200) {
-    const checked = validateValuation(body);
-    return checked.ok ? { kind: "VALUE", value: checked.value } : { kind: "FAILED", message: `The answer was not readable (${checked.reason}). No result is shown.` };
-  }
-  const detail = isObj(body) ? body.detail : undefined;
-  if (status === 422 && isObj(detail) && detail.code === "VALUATION_REFUSED" && Array.isArray(detail.reasons) && detail.reasons.length > 0
-    && detail.reasons.every((r) => isObj(r) && typeof r.code === "string" && typeof r.message === "string" && (r.field === null || typeof r.field === "string")))
-    return { kind: "REFUSED", reasons: detail.reasons as Reason[] };
-  if (status === 401 || status === 403) return { kind: "FAILED", message: "You are not signed in, or your role may not use the calculator." };
-  if (status === 429) return { kind: "FAILED", message: "Too many requests in one minute. Wait a moment, then calculate again." };
-  if (status === 422) return { kind: "FAILED", message: "The request was not accepted. Check the numbers you entered." };
-  return { kind: "FAILED", message: "The calculation service did not answer." };
-}
+export const readValuationAnswer = (status: number, body: unknown): ValuationAnswer => readCalculationAnswer(status, body, "VALUATION_REFUSED", validateValuation);
 
 export type ScenarioForm = { name: string; growth_percent: string; terminal_growth_percent: string; required_return_percent: string };
 export type ValuationForm = { free_cash_flow: string; shares_outstanding: string; forecast_years: string; price: string; scenarios: ScenarioForm[] };

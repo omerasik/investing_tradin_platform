@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { DataTable } from "../data-table";
@@ -235,6 +236,9 @@ export function PortfolioWorkspace({ portfolios, selectedId, view, viewProblem, 
         </select>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass({ size: "md" })} aria-expanded={creating} onClick={() => setCreating(!creating)}>New portfolio</button>
+          {view && view.transactions.length > 0 ? (
+            <Link href={`/portfolios/rebalance?selected=${encodeURIComponent(view.portfolio.portfolio_id)}`} className={buttonClass({ size: "md" })} data-testid="plan-rebalance">Plan a rebalance</Link>
+          ) : null}
           {view && view.transactions.length > 0 ? (
             <button type="button" className={buttonClass({ variant: "primary", size: "md" })} aria-expanded={open} data-testid="record-toggle" onClick={() => setRecording(open ? null : view.portfolio.portfolio_id)}><Plus aria-hidden="true" />Record transaction</button>
           ) : null}

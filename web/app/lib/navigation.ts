@@ -86,7 +86,13 @@ export const SECTIONS: readonly NavSection[] = [
     id: "portfolio",
     label: "Portfolio",
     areas: [
-      single("portfolios", "/portfolios", "Portfolios", "Your holdings, transactions and profit or loss", ["holdings", "transactions", "my portfolio", "tracking", "allocation"]),
+      {
+        id: "portfolios", label: "Portfolios", summary: "Your holdings, transactions and profit or loss",
+        pages: [
+          { href: "/portfolios", label: "Portfolios", description: "Your holdings, transactions and profit or loss", keywords: ["holdings", "transactions", "my portfolio", "tracking", "allocation"] },
+          { href: "/portfolios/rebalance", label: "Rebalance", description: "What to buy or sell to reach the percentages you want", keywords: ["target weights", "contribution", "invest new money", "allocation", "drift"] },
+        ],
+      },
       single("watchlist", "/watchlist", "Watchlist", "Instruments you are following", ["watch list", "or-9", "alerts", "favourites"]),
       single("trade-planner", "/trade-planner", "Trade planner", "Position size, stop loss, target gain and costs from your own numbers", ["position size", "stop", "target", "reward to risk", "calculator"]),
     ],
