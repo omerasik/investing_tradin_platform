@@ -102,6 +102,7 @@ from .personal_portfolio_combined_v1 import (
     personal_portfolio_combined_router,
 )
 from .personal_portfolio_ledger_v1 import LedgerError
+from .personal_portfolio_rebalance_v1 import personal_portfolio_rebalance_router
 from .personal_portfolio_store_v1 import (
     PortfolioConflict,
     PortfolioNotFound,
@@ -118,7 +119,6 @@ from .portfolio_risk import (
     evaluate_portfolio,
 )
 from .postgres_paper_oms import PostgresPaperOms
-from .rebalance_planner_api_v1 import rebalance_planner_router
 from .research import CostModel, ResearchValidationError, SQLiteExperimentStore, WalkForwardProtocol
 from .research_campaign_summary_read_v1 import ResearchCampaignSummaryPage
 from .research_candidate_comparison_v1 import MAX_STUDIES_V1 as COMPARISON_MAX_STUDIES_V1
@@ -501,9 +501,9 @@ def build_app(
     app.state.personal_portfolio_combined = personal_portfolio_combined
     app.include_router(trade_planner_router)
     app.include_router(valuation_calculator_router)
-    app.include_router(rebalance_planner_router)
     app.include_router(personal_watchlist_router)
     app.include_router(personal_portfolio_combined_router)
+    app.include_router(personal_portfolio_rebalance_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:
