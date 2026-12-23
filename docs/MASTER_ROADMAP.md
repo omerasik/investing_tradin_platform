@@ -38,7 +38,7 @@ Status describes the whole target module, not whether some code exists.
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list | Saved screens, price and technical filters, history |
 | E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration | FX; time-weighted return; verified valuation; risk views |
-| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner | Drawing, multi-chart, journal, replay |
+| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner, trade journal | Drawing, multi-chart, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
@@ -154,9 +154,8 @@ annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
 
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
 storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge simulation;
-portfolio risk on real holdings (correlation, factor exposure); trade journal and
-statistics; macro dashboard from vintage data; economic and earnings calendars where a free source exists;
-multi-chart layouts, drawing and replay; Form 4 and 13F evidence.
+portfolio risk on real holdings (correlation, factor exposure); macro dashboard from vintage data; economic and
+earnings calendars where a free source exists; multi-chart layouts, drawing and replay; Form 4 and 13F evidence.
 
 Done: rebalancing and contribution planning (`personal_portfolio_rebalance_v1`, page Rebalance). The owner types every
 target; the plan uses the recorded holdings and typed prices, is not stored and is not an order. The owner also types
@@ -165,6 +164,11 @@ the trading cost in percent and marks the instruments that trade in whole units 
 Done: a stress test of one portfolio (`personal_portfolio_stress_v1`, page Stress test). The owner types the price change
 of every holding; the page shows the loss or gain, what each holding adds to it and the rise that would bring it back.
 Changes taken from price history, correlation and factor exposure wait for prices (D2).
+
+Done: trade journal and statistics (`personal_trade_journal_v1`, migration `0074`, page Trade journal). The owner types
+trades made elsewhere. A correction is a new version, and a plan changed or a trade entered afterwards is marked.
+Figures are per currency; the win rate comes with its 95 % range, because few trades prove little. One entry and one
+exit price per trade; no link to the instrument master, the trade planner or a broker file yet.
 
 **Gate P2:** every opportunity shows its evidence, risks, invalidation and expiry, and past ones can be
 audited, including those that failed. A prop firm profile cites its source document and date.

@@ -76,7 +76,7 @@ export function StressWorkspace({ view }: { view: PortfolioView }) {
       <form className="min-w-0" aria-label="Price changes" onSubmit={(event) => { event.preventDefault(); void calculate(); }}>
         <Panel title="Your price changes" description={`${view.portfolio.name}, worth ${formatRatio(total)} ${currency} at the prices you entered. Type how much each price changes, in percent: -30 for a fall, 10 for a rise, 0 for no change.`} bodyClassName="p-0">
           {holdings.length > 1 ? (
-            <div className="flex flex-wrap items-end gap-3 px-4 pb-4">
+            <div className="flex flex-wrap items-end gap-3 px-4 py-4">
               <Field label="One change for all, in percent" className="w-44">
                 <input className={INPUT} type="text" inputMode="text" autoComplete="off" maxLength={40} value={all} onChange={(event) => setAll(event.target.value)} data-testid="change-all" />
               </Field>

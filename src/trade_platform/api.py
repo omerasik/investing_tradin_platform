@@ -110,6 +110,10 @@ from .personal_portfolio_store_v1 import (
     TransactionInput,
 )
 from .personal_portfolio_stress_v1 import personal_portfolio_stress_router
+from .personal_trade_journal_v1 import (
+    PostgresPersonalTradeJournalV1,
+    personal_trade_journal_router,
+)
 from .personal_watchlist_v1 import PostgresPersonalWatchlistV1, personal_watchlist_router
 from .pit_evidence_coverage_v1 import FAMILIES_V1 as PIT_COVERAGE_FAMILIES
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage
@@ -455,6 +459,7 @@ def build_app(
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
     personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
     personal_portfolio_combined: PostgresCombinedPortfoliosV1 | None = None,
+    personal_trade_journal: PostgresPersonalTradeJournalV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -500,10 +505,12 @@ def build_app(
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
     app.state.personal_portfolio_combined = personal_portfolio_combined
+    app.state.personal_trade_journal = personal_trade_journal
     app.include_router(trade_planner_router)
     app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)
     app.include_router(personal_portfolio_combined_router)
+    app.include_router(personal_trade_journal_router)
     app.include_router(personal_portfolio_rebalance_router)
     app.include_router(personal_portfolio_stress_router)
 

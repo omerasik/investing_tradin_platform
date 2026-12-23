@@ -7,6 +7,8 @@ import { mkdirSync } from "node:fs";
 const viewToken = "portfolio-e2e-view-token"; // pragma: allowlist secret
 const SHOTS = process.env.PORTFOLIO_SCREENSHOT_DIR ?? "test-results/portfolio-screens";
 
+const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
 async function signIn(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Operator Access Credential").fill(viewToken);
@@ -49,7 +51,6 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
   await page.getByTestId("create-portfolio").click();
   await expect(page.getByTestId("overview")).toBeVisible();
 
-  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
   await record(page, { type: "DEPOSIT", date: day(10), amount: "10000" });
   await record(page, { type: "BUY", date: day(9), instrument: "ZZSTK (Common stock)", qty: "10", price: "150.25", fee: "1.50" });
   await record(page, { type: "BUY", date: day(8), instrument: "ZZSTK (Common stock)", qty: "5", price: "160.10", fee: "1" });
@@ -278,7 +279,8 @@ test("what a fall in prices would cost: every change is asked for and the parts 
   await signIn(page);
   // 10 ZZETF for 520, at the price of 52 entered before: the portfolio is still worth 13,204.501.
   await page.goto("/portfolios");
-  await page.getByRole("button", { name: /Long-term/ }).or(page.getByRole("link", { name: /Long-term/ })).first().click();
+  await page.getByTestId("portfolio-select").selectOption({ label: "Long-term (USD)" });
+  await expect(page.getByTestId("holding-ZZSTK")).toBeVisible();
   await record(page, { type: "BUY", date: day(1), instrument: "ZZETF (ETF)", qty: "10", price: "52", fee: "0" });
   await page.goto("/portfolios/stress");
   await page.getByRole("combobox", { name: "Portfolio" }).selectOption({ label: "Long-term (USD)" });

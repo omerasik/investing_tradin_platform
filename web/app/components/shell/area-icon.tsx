@@ -1,5 +1,5 @@
 import {
-  Activity, BookOpen, Bookmark, Briefcase, Building2, Calculator, ChartCandlestick, ClipboardList, Database, FlaskConical,
+  Activity, BookMarked, BookOpen, Bookmark, Briefcase, Building2, Calculator, ChartCandlestick, ClipboardList, Database, FlaskConical,
   History, House, Newspaper, NotebookPen, Scale, Settings2, ShieldAlert, SlidersHorizontal, type LucideIcon,
 } from "lucide-react";
 import type { AreaId } from "../../lib/navigation";
@@ -15,6 +15,7 @@ export const AREA_ICONS: Record<AreaId, LucideIcon> = {
   portfolios: Briefcase,
   watchlist: Bookmark,
   "trade-planner": Calculator,
+  "trade-journal": BookMarked,
   "strategy-lab": FlaskConical,
   backtests: History,
   paper: ClipboardList,
