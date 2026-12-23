@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .activation_readiness_v1 import ActivationReadiness, read_window_catalogue_v1
 from .agent_research import AgentResearchError, AgentResearchOutput, SQLiteAgentResearchStore
 from .audit import AuditEvent, AuditStore, SQLiteAuditStore
+from .challenge_odds_api_v1 import challenge_odds_router
 from .chart_indicators_v1 import chart_indicator_router_v1
 from .config import PlatformConfig
 from .daily_summary_v1 import DailySummaryView
@@ -507,6 +508,7 @@ def build_app(
     app.state.personal_portfolio_combined = personal_portfolio_combined
     app.state.personal_trade_journal = personal_trade_journal
     app.include_router(trade_planner_router)
+    app.include_router(challenge_odds_router)
     app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)
     app.include_router(personal_portfolio_combined_router)
