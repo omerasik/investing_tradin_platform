@@ -88,8 +88,9 @@ QUALITY_RATIO_INPUTS: tuple[tuple[str, tuple[str, ...]], ...] = (
 # Records written before this marker existed name no instrument and no schema.
 ANALYSIS_SCHEMA_VERSION = "investment-analysis-v3"
 
-# Marks the valuation evidence that names its reason and its cash-flow period.
-VALUATION_EVIDENCE_SCHEMA_VERSION = "annual-cash-flow-valuation-v3"
+# Marks the valuation evidence that names its reason and its cash-flow period, and never
+# divides by a share count older than the cash flow (v3 did not check that).
+VALUATION_EVIDENCE_SCHEMA_VERSION = "annual-cash-flow-valuation-v4"
 
 # Marks the drift evidence that shows, per rule, the period and source compared.
 DRIFT_EVIDENCE_SCHEMA_VERSION = "period-bound-drift-v3"
@@ -989,6 +990,9 @@ class InvestmentResearchOrchestratorV2:
         shares_value = _standardized_value(shares)
         if shares_value <= 0:
             return unavailable("non_positive_shares_outstanding")
+        # A split or an issue between the two dates would make the value per share wrong.
+        if shares.filing.reporting_period_end < period[1]:
+            return unavailable("shares_outstanding_older_than_cash_flow")
         cash_flow = current_fcf
         present_value = Decimal("0")
         for year in range(1, thesis.valuation.forecast_years + 1):
@@ -1246,6 +1250,13 @@ class PostgresInvestmentEngineV2Store:
                 inserted = cursor.fetchone()
                 if inserted is not None and thesis.retired_schema:
                     raise InvestmentEngineV2Error("retired_thesis_schema_accepts_no_new_thesis")
+                # Only listed series are read, so a rule on another one could never be evaluated.
+                # Checked for new theses alone: a stored one must still be readable.
+                if inserted is not None and any(
+                    rule.is_macro and rule.metric.removeprefix("macro:") not in thesis.required_macro_series
+                    for rule in thesis.invalidation_rules
+                ):
+                    raise InvestmentEngineV2Error("macro_rule_series_not_required")
                 if inserted is None:
                     cursor.execute("SELECT content_hash FROM investment_theses WHERE thesis_id=%s", (thesis.thesis_id,))
                     existing = cursor.fetchone()

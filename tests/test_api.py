@@ -209,8 +209,8 @@ class ApiTests(unittest.TestCase):
     def test_backtest_launch_is_authenticated_idempotent_and_research_only(self) -> None:
         strategies = SQLiteStrategyRegistry(); experiments = SQLiteExperimentStore()
         card = StrategyRunCard.create(strategy_version="trend-v1", family="trend_following", hypothesis="Trend persists after costs.", required_datasets=("bars-v1",), feature_versions=("return:v1",), universe_rules="Liquid ETFs", entry_logic="Enter on trend", exit_logic="Exit on reversal", sizing_policy="Volatility target", risk_policy="risk-v1", cost_model_version="cost-v1", capacity_model="capacity-v1", expected_regimes=("BULL",), parameter_schema={"fast_window":"integer", "slow_window":"integer"}, failure_conditions=("whipsaw",), limitations=("no short borrow",)); strategies.append(card)
-        client = TestClient(build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"), InMemoryRateLimiter(max_requests=10), strategy_registry=strategies, experiment_store=experiments))
-        payload = {"strategy_id": str(card.strategy_id), "dataset_version": "fixture-v1", "parameters": {"fast_window": 2, "slow_window": 3}, "closes": ["10", "11", "12", "13"], "percentage_per_turnover": "0.01", "pessimistic_cost_multiplier": "3", "idempotency_key": "backtest-1"}
+        client = TestClient(build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"), InMemoryRateLimiter(max_requests=30), strategy_registry=strategies, experiment_store=experiments))
+        payload = {"strategy_id": str(card.strategy_id), "dataset_version": "fixture-v1", "parameters": {"fast_window": 2, "slow_window": 3}, "closes": ["10", "11", "12", "13"], "fixed_per_turnover": "0", "percentage_per_turnover": "0.01", "spread_fraction_per_turnover": "0", "pessimistic_cost_multiplier": "3", "idempotency_key": "backtest-1"}
         self.assertEqual(client.post("/research/backtests", json=payload).status_code, 401)
         first = client.post("/research/backtests", json=payload, headers=self.headers); replay = client.post("/research/backtests", json=payload, headers=self.headers)
         self.assertEqual((first.status_code, first.json()["experiment_id"], replay.json()["experiment_id"]), (201, replay.json()["experiment_id"], replay.json()["experiment_id"]))
@@ -218,15 +218,21 @@ class ApiTests(unittest.TestCase):
         self.assertLess(Decimal(first.json()["report"]["pessimistic_total_return"]), Decimal(first.json()["report"]["total_return"]))
         self.assertEqual(client.post("/research/backtests", json={**payload, "parameters": {"fast_window": 1, "slow_window": 3}}, headers=self.headers).status_code, 422)
         self.assertEqual(client.post("/research/backtests", json={**payload, "idempotency_key": "backtest-invalid-stress", "pessimistic_cost_multiplier": "0.5"}, headers=self.headers).status_code, 422)
+        # A cost that is left out or unreadable is refused, never taken as zero.
+        for name in ("fixed_per_turnover", "percentage_per_turnover", "spread_fraction_per_turnover", "pessimistic_cost_multiplier"):
+            left_out = {key: value for key, value in payload.items() if key != name}
+            for bad in (left_out, {**payload, name: "free"}, {**payload, name: "NaN"}, {**payload, name: "-1"}):
+                self.assertEqual(client.post("/research/backtests", json={**bad, "idempotency_key": f"backtest-bad-{name}"}, headers=self.headers).status_code, 422)
 
     def test_backtest_launch_requires_complete_non_overlapping_walk_forward_protocol(self) -> None:
         strategies = SQLiteStrategyRegistry(); experiments = SQLiteExperimentStore()
         card = StrategyRunCard.create(strategy_version="momentum-v1", family="momentum", hypothesis="Momentum persists after costs.", required_datasets=("bars-v1",), feature_versions=("return:v1",), universe_rules="Liquid ETFs", entry_logic="Enter on momentum", exit_logic="Exit on reversal", sizing_policy="Volatility target", risk_policy="risk-v1", cost_model_version="cost-v1", capacity_model="capacity-v1", expected_regimes=("BULL",), parameter_schema={"lookback":"integer"}, failure_conditions=("whipsaw",), limitations=("no short borrow",)); strategies.append(card)
         client = TestClient(build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"), InMemoryRateLimiter(max_requests=10), strategy_registry=strategies, experiment_store=experiments))
-        payload = {"strategy_id": str(card.strategy_id), "dataset_version": "fixture-v2", "parameters": {"lookback": 2}, "closes": [str(value) for value in range(100, 145)], "idempotency_key": "backtest-walk-forward", "walk_forward_train_size": 10, "walk_forward_validation_size": 4, "walk_forward_test_size": 5, "walk_forward_step": 5, "walk_forward_purge": 1, "walk_forward_embargo": 1}
+        payload = {"strategy_id": str(card.strategy_id), "dataset_version": "fixture-v2", "parameters": {"lookback": 2}, "closes": [str(value) for value in range(100, 145)], "fixed_per_turnover": "0", "percentage_per_turnover": "0.001", "spread_fraction_per_turnover": "0", "pessimistic_cost_multiplier": "2", "idempotency_key": "backtest-walk-forward", "walk_forward_train_size": 10, "walk_forward_validation_size": 4, "walk_forward_test_size": 5, "walk_forward_step": 5, "walk_forward_purge": 1, "walk_forward_embargo": 1}
         response = client.post("/research/backtests", json=payload, headers=self.headers)
         self.assertEqual((response.status_code, response.json()["report"]["walk_forward_status"], response.json()["report"]["independent_bar_engine_reconciled"]), (201, "EXECUTED", "1"))
-        self.assertEqual(client.post("/research/backtests", json={**payload, "idempotency_key": "partial-walk-forward", "walk_forward_step": None}, headers=self.headers).status_code, 422)
+        for name in ("walk_forward_step", "walk_forward_purge", "walk_forward_embargo"):
+            self.assertEqual(client.post("/research/backtests", json={**payload, "idempotency_key": "partial-walk-forward", name: None}, headers=self.headers).status_code, 422)
         self.assertEqual(client.post("/research/backtests", json={**payload, "idempotency_key": "overlap-walk-forward", "walk_forward_step": 4}, headers=self.headers).status_code, 422)
 
     def test_strategy_creation_is_authenticated_and_idempotent(self) -> None:

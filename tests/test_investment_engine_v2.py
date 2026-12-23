@@ -390,6 +390,24 @@ class InvestmentEngineV2Tests(unittest.TestCase):
         self.assertEqual(mixed.valuation.reason, "mixed_input_currencies")
         self.assertIn("valuation_unavailable", mixed.reasons)
 
+    def test_a_share_count_older_than_the_cash_flow_is_not_used(self) -> None:
+        def shares_from(end: date) -> tuple[AvailableFilingFact, ...]:
+            return tuple(
+                replace(item, filing=replace(item.filing, reporting_period_start=date(end.year, 1, 1), reporting_period_end=end))
+                if item.fact.standardized_metric == "shares_outstanding" else item
+                for item in fixture_facts()
+            )
+
+        older = self.analyze_facts(shares_from(date(2023, 12, 31)))
+        self.assertEqual(older.valuation.reason, "shares_outstanding_older_than_cash_flow")
+        self.assertIsNone(older.valuation.intrinsic_value_per_share)
+        self.assertEqual(older.status, InvestmentReviewStatus.BLOCKED)
+        newer = self.analyze_facts(shares_from(date(2025, 3, 31)))
+        self.assertIsNone(newer.valuation.reason)
+        self.assertEqual(
+            newer.valuation.intrinsic_value_per_share, fixture_analysis().valuation.intrinsic_value_per_share
+        )
+
     @staticmethod
     def in_period(start: date, end: date, *, tag: str = "p") -> tuple[AvailableFilingFact, ...]:
         """The fixture facts restated for another reporting period."""
