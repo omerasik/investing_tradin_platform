@@ -21,6 +21,7 @@ CRITICAL_TABLES = (
     "personal_portfolio_transaction_voids",
     "personal_portfolio_valuations",
     "personal_watchlist_events",
+    "personal_exchange_rates",
     "experiment_benchmark_associations",
     "backtest_trade_ledgers",
     "backtest_trades",
@@ -205,6 +206,7 @@ TABLE_INTRODUCED_AT = {
     "personal_portfolio_transaction_voids": "20261022_0070",
     "personal_portfolio_valuations": "20261022_0070",
     "personal_watchlist_events": "20261023_0071",
+    "personal_exchange_rates": "20261025_0073",
 }
 
 PROFILE_FULL = "full"

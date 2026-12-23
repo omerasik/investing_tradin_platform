@@ -13,6 +13,7 @@ from .config import PlatformConfig
 from .first_party_capture_archive_v1 import default_archive_root
 from .operator_dashboard import PostgresOperatorDashboardQueries
 from .persistence import PersistenceTarget, PostgresDatabase
+from .personal_portfolio_combined_v1 import PostgresCombinedPortfoliosV1
 from .personal_portfolio_store_v1 import PostgresPersonalPortfolioStoreV1
 from .personal_watchlist_v1 import PostgresPersonalWatchlistV1
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
@@ -56,6 +57,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
         terminal_commands=PostgresTerminalCommandLedgerV1(db),
         personal_portfolio=PostgresPersonalPortfolioStoreV1(db),
         personal_watchlist=PostgresPersonalWatchlistV1(db),
+        personal_portfolio_combined=PostgresCombinedPortfoliosV1(db),
         capture_archive_root=Path(capture_root) if capture_root else default_archive_root(),
         universe_capture_archive_root=(
             Path(universe_root) if universe_root else default_archive_root().parent / "capture-universe-r1b"

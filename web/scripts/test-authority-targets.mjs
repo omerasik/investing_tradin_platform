@@ -58,6 +58,7 @@ const requested = [
   "/operator-dashboard/audit-events?limit=20",
   `/operator-dashboard/audit-events/${uuid}`,
   "/operator-dashboard/daily-summary",
+  "/personal-portfolios-combined?currency=TRY",
   "/operator-dashboard/daily-summary?day=2026-12-01",
   "/operator-dashboard/sre-overview",
   "/operator-dashboard/strategy-lab/studies?limit=50",

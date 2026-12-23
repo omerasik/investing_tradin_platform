@@ -18,6 +18,7 @@ export async function POST(request: Request) {
     const { action, portfolio_id: portfolioId, transaction_id: transactionId, ...payload } = body as Record<string, unknown>;
     let route: string;
     if (action === "create_portfolio") route = "/personal-portfolios";
+    else if (action === "record_rate") route = "/personal-exchange-rates";
     else if (typeof portfolioId === "string" && UUID.test(portfolioId) && action === "record_transaction") route = `/personal-portfolios/${portfolioId}/transactions`;
     else if (typeof portfolioId === "string" && UUID.test(portfolioId) && action === "record_valuation") route = `/personal-portfolios/${portfolioId}/valuations`;
     else if (typeof portfolioId === "string" && UUID.test(portfolioId) && action === "void_transaction" && typeof transactionId === "string" && UUID.test(transactionId)) route = `/personal-portfolios/${portfolioId}/transactions/${transactionId}/void`;
