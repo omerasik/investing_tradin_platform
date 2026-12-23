@@ -2,12 +2,14 @@ import React from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getWorkspaceContext } from "../../../lib/data-access";
-import { getScreener, getWatchlist } from "../../../lib/research-screener-data";
+import { getSavedScreens, getScreener, getWatchlist } from "../../../lib/research-screener-data";
 import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, screenerHref, validFilter, watchQuery, type ScreenerQuery } from "../../../lib/research-screener";
+import { screenOf } from "../../../lib/saved-screens";
 import { RATIO_LABELS, GROUP_LABELS } from "../../../lib/fundamentals-workspace";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { StateNotice } from "../../../components/ui/panel";
 import { ScreenerControls } from "../../../components/screener/screener-workspace";
+import { SavedScreensBar } from "../../../components/screener/saved-screens";
 import { ScreenerResults } from "../../../components/screener/screener-results";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +28,10 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // The watch list has its own page; older links to it as a screener view still work.
   if (q.view === "watchlist") redirect(screenerHref(watchQuery(q)));
   const ctx = await getWorkspaceContext();
-  const watchlist = await getWatchlist(ctx, (await cookies()).get(WATCHLIST_COOKIE)?.value);
-
-  const [main, compareResult] = await Promise.all([getScreener(ctx, q), q.compare.length ? getScreener(ctx, compareQuery(q), q.compare) : null]);
+  const cookie = (await cookies()).get(WATCHLIST_COOKIE)?.value;
+  const [watchlist, saved, main, compareResult] = await Promise.all([
+    getWatchlist(ctx, cookie), getSavedScreens(ctx), getScreener(ctx, q), q.compare.length ? getScreener(ctx, compareQuery(q), q.compare) : null,
+  ]);
   const view = main.state === "AVAILABLE" ? main.value : undefined;
   const compareView = compareResult?.state === "AVAILABLE" ? compareResult.value : undefined;
   const metrics = (view ?? compareView)?.metrics ?? [...SCREENER_METRICS].map((id) => ({ metric_id: id, label: RATIO_LABELS[id] ?? id, group: "", group_label: GROUP_LABELS[""] ?? "", display: "multiple" as const }));
@@ -37,6 +40,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     <div className="workspace-container" data-testid="screener-page">
       <WorkspaceToolbar title="Screener" asOf={ctx.evidenceTime}
         subtitle="Find and compare companies by their annual figures. Nothing is scored or ranked, and a missing figure stays missing." />
+      <SavedScreensBar key={JSON.stringify(screenOf(q))} saved={saved} current={screenOf(q)} />
       <ScreenerControls q={q} metrics={metrics} />
       {q.notices.length > 0 ? (
         <StateNotice tone="warning" title="Some options were ignored" role="note" className="mb-4">

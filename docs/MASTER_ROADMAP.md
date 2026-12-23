@@ -36,7 +36,7 @@ Status describes the whole target module, not whether some code exists.
 | A Market data | PARTIALLY COMPLETE, sources BLOCKED | Provenance, sealing, PIT storage, two clocks, quality checks, Bybit path, adapters for Alpha Vantage and SEC | Admitted equity, FX and macro sources; corporate actions feed; incremental daily ingestion |
 | B Market intelligence | NOT STARTED (macro core and regime engine exist, fixtures only) | PIT macro store, regime engine | Overview, macro dashboard, calendars, breadth, sectors |
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
-| D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list | Saved screens, price and technical filters, history |
+| D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list, saved screens | Price and technical filters, history |
 | E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration | FX; time-weighted return; verified valuation; risk views |
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner, trade journal | Drawing, multi-chart, replay |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
@@ -170,6 +170,9 @@ trades made elsewhere. A correction is a new version, and a plan changed or a tr
 Figures are per currency; the win rate comes with its 95 % range, because few trades prove little. One entry and one
 exit price per trade; no link to the instrument master or a broker file yet. A calculated plan of the trade planner
 opens the journal form filled in; the owner corrects it to the real fill and saves.
+
+Done: saved screens (`personal_saved_screens_v1`, migration `0075`, Screener). The owner names a set of screener
+conditions and opens it again with the latest figures. Only the conditions are kept, never the results.
 
 Done: challenge odds (`challenge_odds_v1`, page Challenge odds next to the trade planner). The owner types the rules of a
 challenge and the own results; the page shows how often the target comes before a loss limit, calculated exactly and not

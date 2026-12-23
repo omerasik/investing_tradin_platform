@@ -1,6 +1,7 @@
 import { authorityUrl, type WorkspaceContext } from "./data-access";
 import { readEvidence, type EvidenceResult } from "../operator-contracts";
 import { parseWatchlist, savedWatchlist, screenerBackendQuery, validateScreenerView, type ScreenerQuery, type ScreenerView } from "./research-screener";
+import { readSavedScreens, type SavedScreens } from "./saved-screens";
 
 /** One read of the protected screener target; the response is contract-checked before any value is shown. */
 export async function getScreener(ctx: WorkspaceContext, q: ScreenerQuery, ids: string[] = []): Promise<EvidenceResult<ScreenerView>> {
@@ -32,4 +33,10 @@ export async function getWatchlist(ctx: WorkspaceContext, cookie: string | undef
   const browserIds = parseWatchlist(cookie);
   const ids = await getSavedWatchlist(ctx);
   return { ids: ids ?? browserIds, saved: ids !== null, browserIds };
+}
+
+/** The saved screens, or null when they cannot be read. */
+export async function getSavedScreens(ctx: WorkspaceContext): Promise<SavedScreens | null> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/personal-saved-screens"), ctx.protectedApi, "Your saved screens are unavailable.");
+  return result.state === "AVAILABLE" ? readSavedScreens(result.value) : null;
 }
