@@ -1,6 +1,6 @@
 """Strategy builder: test a rule strategy on the candles of the chart, in the exact engine, while the reader waits.
 
-``RESEARCH_ONLY``. It calculates and stores nothing. The candles come from :func:`read_chart_candles_v1`, so the
+``RESEARCH_ONLY``. It calculates and stores nothing; ``strategy_log_v1`` keeps the tests the reader saves. The candles come from :func:`read_chart_candles_v1`, so the
 catalogue, the hash checks and the claim ceiling are those of the chart. No numpy is needed.
 
 The chart may draw candles of the untouched holdout for some frame kinds. A strategy result on them would open it, so no
@@ -201,7 +201,7 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         "strategy_hash": strategy.content_hash, "variant_hash": variant.variant_hash,
         "words": {slot: describe_rule_v1(strategy.document, strategy.document[slot]) for slot in RULE_SLOTS_V1},
         "data": {
-            "series": view.series.manifest_hash, "label": view.series.label, "timeframe": view.timeframe,
+            "series": view.series.manifest_hash, "market": view.series.instrument or view.series.label, "label": view.series.label, "timeframe": view.timeframe,
             "tier_ceiling": view.series.tier_ceiling, "candles": bars.size, "warm_up": start, "partial_candles": partial,
             "holdout_candles_left_out": left_out, "gaps": len(set(bars.run_start)) - 1, "candles_sha256": hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
             "build_from": bars.open_at[start].isoformat(), "build_to": bars.close_at[cut - 1].isoformat(),
@@ -278,25 +278,19 @@ class StrategyTestRequest(BaseModel):
     chosen: dict[str, str] | None = None
 
 
-def _refusal(reasons: Sequence[PlanReason]) -> HTTPException:
+def strategy_refusal_v1(reasons: Sequence[PlanReason]) -> HTTPException:
     return HTTPException(status_code=422, detail={
         "code": "STRATEGY_TEST_REFUSED", "reasons": [reason.payload() for reason in reasons]})
 
 
-def strategy_builder_router_v1(
-    *, operator: Callable[..., Any], queries: Callable[..., Any], series_ref: Callable[[str, Any], ChartSeriesRefView],
-    research_root: Callable[[], Path | None],
-) -> APIRouter:
-    """The protected routes. The app's own guards and catalogue lookup are passed in, never re-implemented."""
-    router = APIRouter()
-    places = BoundedSemaphore(MAX_AT_ONCE_V1)
+class StrategyTesterV1:
+    """One test from request to answer. The builder and the log of saved tests share one, and with it its few places."""
 
-    @router.get("/strategy-builder/catalogue")
-    def catalogue(_: None = Depends(operator)) -> dict[str, Any]:
-        return strategy_catalogue_v1()
+    def __init__(self, *, series_ref: Callable[[str, Any], ChartSeriesRefView], research_root: Callable[[], Path | None]) -> None:
+        self._series_ref, self._research_root = series_ref, research_root
+        self._places = BoundedSemaphore(MAX_AT_ONCE_V1)
 
-    @router.post("/strategy-builder/test")
-    def test_strategy(request: StrategyTestRequest, _: None = Depends(operator), dashboard: Any = Depends(queries)) -> dict[str, Any]:
+    def __call__(self, request: StrategyTestRequest, dashboard: Any) -> dict[str, Any]:
         reasons: list[PlanReason] = []
         if not request.series:
             reasons.append(PlanReason("missing_input", "series", "Choose the market data to test on."))
@@ -316,32 +310,46 @@ def strategy_builder_router_v1(
         except RuleStrategyRefused as refused:
             reasons += refused.reasons
         if reasons or strategy is None or costs is None or capital is None or check is None or not request.series:
-            raise _refusal(reasons)
-        series, root = series_ref(request.series, dashboard), research_root()
+            raise strategy_refusal_v1(reasons)
+        series, root = self._series_ref(request.series, dashboard), self._research_root()
         if root is None:
             raise HTTPException(status_code=503, detail="Research data plane is not configured.")
-        if not places.acquire(blocking=False):
+        if not self._places.acquire(blocking=False):
             raise HTTPException(status_code=429, detail="Other strategy tests are still running. Try again in a moment.")
         try:
-            return answer(series, root, str(request.timeframe), strategy, costs, capital, check, request.chosen)
+            return _answer(series, root, str(request.timeframe), strategy, costs, capital, check, request.chosen)
         finally:
-            places.release()
+            self._places.release()
 
-    def answer(series: ChartSeriesRefView, root: Path, timeframe: str, strategy: RuleStrategyV1, costs: CostAssumptionsV1,
-               capital: Decimal, check: Decimal, chosen: Mapping[str, str] | None) -> dict[str, Any]:
-        try:
-            view = read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1,
-                                         end=UNTOUCHED_HOLDOUT_BOUNDARY_V1)
-        except ChartTimeframeUnavailable as error:
-            raise HTTPException(status_code=404, detail="Chart timeframe unavailable for this series.") from error
-        except Exception as error:
-            raise HTTPException(status_code=503, detail="Chart candles unavailable.") from error
-        try:
-            return build_strategy_test_v1(view, strategy, costs, capital=capital, check_percent=check, chosen=chosen)
-        except RuleStrategyRefused as refused:
-            raise _refusal(refused.reasons) from refused
-        except RuleStrategyEngineError as error:
-            raise HTTPException(status_code=503, detail="The candles cannot be tested as recorded.") from error
+
+def _answer(series: ChartSeriesRefView, root: Path, timeframe: str, strategy: RuleStrategyV1, costs: CostAssumptionsV1,
+            capital: Decimal, check: Decimal, chosen: Mapping[str, str] | None) -> dict[str, Any]:
+    try:
+        view = read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1,
+                                     end=UNTOUCHED_HOLDOUT_BOUNDARY_V1)
+    except ChartTimeframeUnavailable as error:
+        raise HTTPException(status_code=404, detail="Chart timeframe unavailable for this series.") from error
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="Chart candles unavailable.") from error
+    try:
+        return build_strategy_test_v1(view, strategy, costs, capital=capital, check_percent=check, chosen=chosen)
+    except RuleStrategyRefused as refused:
+        raise strategy_refusal_v1(refused.reasons) from refused
+    except RuleStrategyEngineError as error:
+        raise HTTPException(status_code=503, detail="The candles cannot be tested as recorded.") from error
+
+
+def strategy_builder_router_v1(*, operator: Callable[..., Any], queries: Callable[..., Any], tester: StrategyTesterV1) -> APIRouter:
+    """The protected routes. The app's own guards and catalogue lookup are passed in, never re-implemented."""
+    router = APIRouter()
+
+    @router.get("/strategy-builder/catalogue")
+    def catalogue(_: None = Depends(operator)) -> dict[str, Any]:
+        return strategy_catalogue_v1()
+
+    @router.post("/strategy-builder/test")
+    def test_strategy(request: StrategyTestRequest, _: None = Depends(operator), dashboard: Any = Depends(queries)) -> dict[str, Any]:
+        return tester(request, dashboard)
 
     return router
 
@@ -350,8 +358,11 @@ __all__ = [
     "CONTINUOUS_FRAME_KINDS_V1",
     "MAX_VERSIONS_V1",
     "STRATEGY_BUILDER_VERSION_V1",
+    "StrategyTestRequest",
+    "StrategyTesterV1",
     "bars_from_candles_v1",
     "build_strategy_test_v1",
     "strategy_builder_router_v1",
     "strategy_catalogue_v1",
+    "strategy_refusal_v1",
 ]

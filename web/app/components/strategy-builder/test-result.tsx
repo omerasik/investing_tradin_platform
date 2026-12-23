@@ -25,7 +25,17 @@ const ROWS: readonly [string, string, (value: string | null) => string | null][]
   ["Time in the market", "time_in_market", formatShare],
 ];
 
-function Comparison({ test }: { test: StrategyTest }) {
+/** The rules of one version in words. */
+export function RuleList({ words, chosen }: Pick<StrategyTest, "words" | "chosen">) {
+  const rules = ([["Buy when", "long_entry"], ["Sell when", "long_exit"], ["Sell short when", "short_entry"], ["Buy back when", "short_exit"]] as const).filter(([, slot]) => words[slot] !== "never");
+  return (
+    <dl className="ui m-0 grid gap-1 text-sm">
+      {rules.map(([label, slot]) => <div key={slot} className="flex flex-wrap gap-x-2"><dt className="text-fg-subtle">{label}</dt><dd className="m-0 text-fg">{ruleWords(words[slot], chosen)}</dd></div>)}
+    </dl>
+  );
+}
+
+export function Comparison({ test }: { test: Pick<StrategyTest, "build" | "build_hold" | "check" | "check_hold"> }) {
   const columns: [string, Measures][] = [["Your rules", test.build], ["Buy and hold", test.build_hold]];
   if (test.check && test.check_hold) columns.push(["Your rules", test.check], ["Buy and hold", test.check_hold]);
   return (
@@ -76,14 +86,11 @@ export function TestResult({ test, words, synthetic, busy, onChoose }: {
   test: StrategyTest; words: Record<string, string>; synthetic: boolean; busy: boolean; onChoose: (point: Record<string, string>) => void;
 }) {
   const { data } = test;
-  const rules = ([["Buy when", "long_entry"], ["Sell when", "long_exit"], ["Sell short when", "short_entry"], ["Buy back when", "short_exit"]] as const).filter(([, slot]) => test.words[slot] !== "never");
   return (
     <div data-testid="builder-result">
       <div className="grid gap-3 px-4 py-4">
         {synthetic ? <StateNotice tone="warning" title="Generated prices">These prices are made up. The result shows how the tool works and says nothing about a market.</StateNotice> : null}
-        <dl className="ui m-0 grid gap-1 text-sm">
-          {rules.map(([label, slot]) => <div key={slot} className="flex flex-wrap gap-x-2"><dt className="text-fg-subtle">{label}</dt><dd className="m-0 text-fg">{ruleWords(test.words[slot], test.chosen)}</dd></div>)}
-        </dl>
+        <RuleList words={test.words} chosen={test.chosen} />
         <p className="ui m-0 text-xs text-fg-muted">
           First part: {day(data.build_from)} to {day(data.build_to)}.{data.check_from ? ` Check part: ${day(data.check_from)} to ${day(data.check_to)}.` : " No check part was kept."}
           {data.gaps > 0 ? ` ${data.gaps} ${data.gaps === 1 ? "gap" : "gaps"} in the data: positions are closed before a gap.` : ""}

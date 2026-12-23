@@ -1,6 +1,7 @@
 import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, type PortfolioView } from "./personal-portfolio";
 import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
+import { LOG_PAGE_SIZE, validateSavedTest, validateStrategyLog, type SavedTestHistory, type StrategyLog } from "./strategy-log";
 import { IDEA_PAGE_SIZE, validateIdeaHistory, validateIdeaLog, type IdeaLog, type IdeaRevision } from "./idea-log";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
 import { resolveDashboardWorkspaceReferences, type DiscoveredWorkspaceReferences, type ResolvedDashboardWorkspace } from "../dashboard-workspace";
@@ -1938,6 +1939,22 @@ export async function getIdea(ctx: WorkspaceContext, ideaId: string): Promise<Ev
   if (result.state !== "AVAILABLE") return result as EvidenceResult<IdeaRevision[]>;
   const checked = validateIdeaHistory(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Idea history refused: ${checked.reason}` };
+}
+
+/** The strategy tests the reader saved, one page at a time, the latest first. */
+export async function getStrategyLog(ctx: WorkspaceContext, offset: number): Promise<EvidenceResult<StrategyLog>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/strategy-log?limit=${LOG_PAGE_SIZE}&offset=${offset}`), ctx.protectedApi, "Your saved tests are unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<StrategyLog>;
+  const checked = validateStrategyLog(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Saved tests refused: ${checked.reason}` };
+}
+
+/** One saved test with every version of its decision. */
+export async function getSavedTest(ctx: WorkspaceContext, testId: string): Promise<EvidenceResult<SavedTestHistory>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/strategy-log/${encodeURIComponent(testId)}`), ctx.protectedApi, "Your saved tests are unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<SavedTestHistory>;
+  const checked = validateSavedTest(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Saved test refused: ${checked.reason}` };
 }
 
 /** Every version of one trade, the first one first. */

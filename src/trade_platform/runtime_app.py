@@ -55,6 +55,7 @@ from .postgres_paper_oms import PostgresPaperOms
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
 from .secrets_manager import FileSecretProvider, SecretUnavailableError
 from .security import AuthorizationDecisionSink, InMemoryRateLimiter, OperatorAuthenticator
+from .strategy_log_v1 import PostgresStrategyLogV1
 from .terminal_paper_prices_v1 import terminal_paper_prices_from_environment_v1
 
 __all__ = [
@@ -320,6 +321,7 @@ def compose_protected_postgres_app(
             personal_trade_journal=PostgresPersonalTradeJournalV1(authorities.database),
             personal_saved_screens=PostgresPersonalSavedScreensV1(authorities.database),
             personal_idea_log=PostgresPersonalIdeaLogV1(authorities.database),
+            strategy_log=PostgresStrategyLogV1(authorities.database),
             research_data_root=research_data_root,
             capture_archive_root=capture_archive_root,
             universe_capture_archive_root=universe_capture_archive_root,

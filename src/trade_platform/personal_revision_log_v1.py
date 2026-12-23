@@ -1,6 +1,6 @@
 """Append-only records typed by the operator: one row per version, the last one counts.
 
-The trade journal and the idea log share this storage. Closing, correcting and removing an item each add a version, and
+The trade journal, the idea log and the log of saved strategy tests share this storage. Closing, correcting and removing an item each add a version, and
 no version is changed or deleted. A change names the version it was made from, so two open windows cannot overwrite each
 other. A repeated request is recognized by its idempotency key and answered with what the first one stored.
 
@@ -22,6 +22,7 @@ from typing import Any, ClassVar, Final, Generic, Protocol, TypeVar
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
+from psycopg.types.json import Jsonb
 
 from .persistence import PersistenceError, PostgresDatabase
 from .personal_portfolio_ledger_v1 import USER_PROVIDED_UNVERIFIED
@@ -112,6 +113,10 @@ def _canonical(value: object) -> object:
     return value.isoformat() if isinstance(value, date) else value
 
 
+def _stored(value: object) -> object:
+    return Jsonb(value) if isinstance(value, dict) else value
+
+
 class PostgresRevisionLog(Generic[C]):
     """One table of versions. ``word`` names an item in refusals, and ``{word}_id`` is its column."""
 
@@ -188,7 +193,7 @@ class PostgresRevisionLog(Generic[C]):
         identifier = item_id or uuid4()
         cursor.execute(
             f"INSERT INTO {self._table} ({', '.join(names)}) VALUES ({', '.join(['%s'] * len(names))})",  # nosec B608
-            (uuid4(), identifier, revision, status, *(getattr(content, name) for name in self._columns), void_reason,
+            (uuid4(), identifier, revision, status, *(_stored(getattr(content, name)) for name in self._columns), void_reason,
              USER_PROVIDED_UNVERIFIED, key, content_hash, actor, now))
         return Revision(identifier, revision, status, content, void_reason, now)
 
