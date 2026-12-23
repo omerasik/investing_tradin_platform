@@ -78,15 +78,14 @@ export function TopBar({ environment, theme }: { environment: EnvironmentInfo; t
       <button
         type="button"
         onClick={openSearch}
-        aria-label="Search pages, instruments and market series"
         aria-keyshortcuts="Control+K Meta+K"
         className="ui hidden h-8 w-[min(30vw,340px)] cursor-pointer items-center gap-2 rounded-md border border-line bg-surface-inset px-2.5 text-sm text-fg-subtle hover:border-line-strong hover:text-fg-muted md:flex"
       >
         <Search aria-hidden="true" className="size-4" />
         <span className="flex-1 text-left">Search instruments and pages</span>
-        <Kbd>Ctrl K</Kbd>
+        <span aria-hidden="true"><Kbd>Ctrl K</Kbd></span>
       </button>
-      <button type="button" onClick={openSearch} aria-label="Search pages, instruments and market series" className={`${ICON_BUTTON} md:hidden`}>
+      <button type="button" onClick={openSearch} aria-label="Search instruments and pages" className={`${ICON_BUTTON} md:hidden`}>
         <Search aria-hidden="true" className="size-[18px]" />
       </button>
 

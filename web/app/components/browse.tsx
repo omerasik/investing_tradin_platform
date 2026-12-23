@@ -21,8 +21,6 @@ export type BrowseItem = {
   id: string;
   href: string;
   title: React.ReactNode;
-  /** The link's own name when the title alone does not say what opens. */
-  label?: string;
   note?: React.ReactNode;
   /** Short state or date on the right. */
   aside?: React.ReactNode;
@@ -41,7 +39,7 @@ export function BrowseList({ title, items, selectedId, empty, footer }: {
             const selected = item.id === selectedId;
             return (
               <li key={item.id}>
-                <Link href={item.href} scroll={false} aria-label={item.label} aria-current={selected ? "true" : undefined}
+                <Link href={item.href} scroll={false} aria-current={selected ? "true" : undefined}
                   className={cn("ui flex items-start justify-between gap-3 px-4 py-2.5 text-fg no-underline transition-colors hover:bg-surface-2",
                     selected && "bg-accent-soft hover:bg-accent-soft")}>
                   <span className="min-w-0">

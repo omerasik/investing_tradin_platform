@@ -95,7 +95,7 @@ export function LedgerSection({ experimentId, query, ledger }: { experimentId: s
             <tbody>
               {ledger.trades.map((trade) => (
                 <tr key={trade.trade_index} data-trade-index={trade.trade_index} data-status={trade.status} data-direction={trade.direction}>
-                  <th scope="row" className="num"><Link href={tradeHref(experimentId, trade.trade_index, query)} aria-label={`Open trade ${trade.trade_index}`} className="inline-flex min-h-6 items-center text-accent-fg hover:underline">#{trade.trade_index}</Link></th>
+                  <th scope="row" className="num"><Link href={tradeHref(experimentId, trade.trade_index, query)} aria-label={`Open trade #${trade.trade_index}`} className="inline-flex min-h-6 items-center text-accent-fg hover:underline">#{trade.trade_index}</Link></th>
                   <td>{DIRECTION_WORD[trade.direction] ?? trade.direction}</td>
                   <td title={`Bar ${trade.entry_bar_index}`}><Timestamp value={trade.entry_at} /></td>
                   <td className="r num"><ExactValue exact={trade.entry_price} kind="price" label="opening price" /></td>

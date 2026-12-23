@@ -65,7 +65,6 @@ export default async function InstrumentsPage({ searchParams }: {
             id: item.instrument_id,
             href: hrefWith("/instruments", { ...filters, offset: offset > 0 ? String(offset) : undefined, selected: item.instrument_id }),
             title: item.canonical_symbol,
-            label: `Show ${item.canonical_symbol}`,
             note: `${assetLabel(item.asset_class)}, ${item.venue}`,
             aside: item.ambiguous_mapping ? <span className="badge badge-warning">Ambiguous</span>
               : item.synthetic_demo ? <OriginBadge classification={null} syntheticFlag />

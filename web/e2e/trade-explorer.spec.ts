@@ -162,7 +162,7 @@ test("trade detail keeps filters and page, shows recorded values and honest NOT_
   await signIn(page);
   await page.goto(`${BASE}?direction=SHORT&order=desc&limit=10`);
   const first = (await indexes(page))[0];
-  await page.getByRole("link", { name: `Open trade ${first}` }).click();
+  await page.getByRole("link", { name: `Open trade #${first}` }).click();
   await expect(page).toHaveURL(new RegExp(`/trades/${first}\\?direction=SHORT&order=desc&limit=10$`));
   await expect(page.getByRole("heading", { name: `Trade #${first}`, level: 1 })).toBeVisible();
   await expect(page.getByTestId("not-recorded")).toContainText("it has none of these: stop-loss, take-profit, r-multiple, quantity, fills");

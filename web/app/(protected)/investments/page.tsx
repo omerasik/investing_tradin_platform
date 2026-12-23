@@ -68,7 +68,6 @@ export default async function InvestmentsPage({ searchParams }: {
             id: item.thesis_id,
             href: hrefWith("/investments", { ...filters, thesis_offset: offset > 0 ? String(offset) : undefined, thesis: item.thesis_id }),
             title: item.canonical_symbol ?? item.instrument_id,
-            label: `Show the thesis on ${item.canonical_symbol ?? item.instrument_id}, version ${item.thesis_version}`,
             note: <>Version {item.thesis_version.replace(/^v/i, "")}, <When value={item.as_of} dateOnly /></>,
             aside: <span className="flex flex-col items-end gap-1"><StatusPill status={item.status} className="text-xs" /><OriginBadge classification={item.evidence_classification} syntheticFlag={item.synthetic_demo} /></span>,
           }))}

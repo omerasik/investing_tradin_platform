@@ -58,7 +58,7 @@ function RateCell({ row, target, editing, onEdit }: { row: CombinedRow; target: 
         </span>
       ) : null}
       <button type="button" className={buttonClass({ size: "xs" })} aria-expanded={editing} data-testid={`rate-${row.currency}`}
-        aria-label={`${row.rate ? "Update" : "Enter"} the rate between ${row.currency} and ${target}`} onClick={onEdit}>{row.rate ? "Update" : "Enter rate"}</button>
+        aria-label={`${row.rate ? "Update the" : "Enter"} rate between ${row.currency} and ${target}`} onClick={onEdit}>{row.rate ? "Update" : "Enter rate"}</button>
     </span>
   );
 }

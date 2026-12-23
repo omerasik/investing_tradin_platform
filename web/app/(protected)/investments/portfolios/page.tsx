@@ -54,7 +54,6 @@ export default async function PortfolioReviewsPage({ searchParams }: {
             id: item.portfolio_id,
             href: hrefWith("/investments/portfolios", { ...filters, portfolio_offset: offset > 0 ? String(offset) : undefined, portfolio: item.portfolio_id }),
             title: item.portfolio_id,
-            label: `Show portfolio ${item.portfolio_id}`,
             note: <>{item.holdings_count} {item.holdings_count === 1 ? "holding" : "holdings"}, <When value={item.as_of} dateOnly /></>,
             aside: <span className="flex flex-col items-end gap-1"><StatusPill status={item.review_status} className="text-xs" /><OriginBadge classification={item.evidence_classification} /></span>,
           }))}
