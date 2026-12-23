@@ -66,6 +66,35 @@ class PersonalPortfolioApiTests(unittest.TestCase):
         self.assertEqual(c.get(f"/personal-portfolios/{pid}").json()["snapshot"]["holdings"], [])
         self.assertTrue(any(i["instrument_id"] == self.iid for i in c.get("/personal-portfolios/instruments", params={"query": self.tag}).json()["instruments"]))
 
+    def test_a_rebalance_plan_reads_the_portfolio_and_changes_nothing(self):
+        c = self.client()
+        pid = c.post("/personal-portfolios", json={"name": "Plan", "base_currency": "USD", "idempotency_key": uuid4().hex}).json()["portfolio_id"]
+        for path, body in (("transactions", {"transaction_type": "DEPOSIT", "trade_date": "2026-01-02", "amount": "1000"}),
+                           ("transactions", {"transaction_type": "BUY", "trade_date": "2026-01-03", "instrument_id": self.iid, "quantity": "6", "price": "100", "fee": "0"})):
+            self.assertEqual(c.post(f"/personal-portfolios/{pid}/{path}", json={**body, "idempotency_key": uuid4().hex}).status_code, 201)
+        url, body = f"/personal-portfolios/{pid}/rebalance-plan", {
+            "targets": [{"instrument_id": self.iid, "percent": "80"}], "cash_percent": "20", "contribution": "500", "allow_selling": False, "whole_units": False}
+        refused = c.post(url, json=body)
+        self.assertEqual(refused.status_code, 422)
+        self.assertEqual([r["code"] for r in refused.json()["detail"]["reasons"]], ["missing_price"])
+        self.assertIn("PA" + self.tag, refused.json()["detail"]["reasons"][0]["message"])
+        c.post(f"/personal-portfolios/{pid}/valuations", json={"instrument_id": self.iid, "price": "150", "as_of": "2026-01-04", "idempotency_key": uuid4().hex})
+        before = c.get(f"/personal-portfolios/{pid}").json()
+        # 900 held, 400 cash and 500 added make 1,800; 80% is 1,440, so 540 more: 3.6 units at 150.
+        plan = c.post(url, json=body).json()
+        self.assertEqual((plan["total_after"], plan["total_bought"], plan["total_sold"]), ("1800.00000000", "540.00000000", "0.00000000"))
+        self.assertEqual((plan["rows"][0]["trade_quantity"], plan["rows"][0]["percent_after"], plan["reaches_targets"]), ("3.60000000", "80", True))
+        self.assertEqual((plan["cash"]["after"], plan["newest_price_day"]), ("360.00000000", "2026-01-04"))
+        self.assertEqual(c.get(f"/personal-portfolios/{pid}").json(), before)
+
+        for change in ({"targets": body["targets"] * 2}, {"targets": []}, {"targets": [{"instrument_id": "NOPE", "percent": "80"}]}, {"cash_percent": "19"},
+                       {"cash_percent": 20}, {"contribution": 500.0}, {"allow_selling": None}, {"whole_units": "no"}, {"extra": 1}):
+            with self.subTest(change):
+                self.assertEqual(c.post(url, json=body | change).status_code, 422)
+        self.assertEqual(c.post(url, json={k: v for k, v in body.items() if k != "allow_selling"}).status_code, 422)
+        self.assertEqual(c.post(f"/personal-portfolios/{uuid4()}/rebalance-plan", json=body).status_code, 404)
+        self.assertEqual(self.client(OperatorRole.VIEWER).post(url, json=body).status_code, 403)
+
     def test_validation_and_error_mapping(self):
         c = self.client()
         pid = c.post("/personal-portfolios", json={"name": "V", "base_currency": "USD", "idempotency_key": uuid4().hex}).json()["portfolio_id"]
