@@ -19,7 +19,7 @@ Module 2B-1 transforms four core transitional views (`/markets`, `/instruments`,
 - Environment is dynamically loaded from config or environment variables, wired through `ProtectedLayout`, forwarded to `AppShell`, and displayed in the `TopBar` environment pill badge.
 
 ### Tech Debt 2: Documentation Navigation Clarification
-- Updated `docs/MODULE_2A_FRONTEND_FOUNDATION.md` to accurately document the persistent, fixed domain navigation sidebar with institutional dark glass styling and WCAG AA compliance.
+- Updated `docs/archive/MODULE_2A_FRONTEND_FOUNDATION.md` to accurately document the persistent, fixed domain navigation sidebar with institutional dark glass styling and WCAG AA compliance.
 
 ---
 

@@ -142,7 +142,7 @@ cashflows in realized strategy P&L today.**
   (`tests/test_paper_execution.py`). It is not invoked from
   `run_vectorized_backtest`, `EventDrivenBacktester`, `trend_research_v2.py`,
   or `cross_engine.py`.
-- `docs/MODULE_3I2_CRYPTO_FUNDING_MARK_INDEX_OPEN_INTEREST.md` (lines
+- `docs/archive/MODULE_3I2_CRYPTO_FUNDING_MARK_INDEX_OPEN_INTEREST.md` (lines
   16-19, 110-116) is explicit that funding rates are captured strictly as
   historical market-data/feature evidence — any forward-looking or
   accounting use "belongs to Feature Authority / Model Registry / strategy
@@ -211,8 +211,8 @@ precondition for a future Architecture 2 proposal**, not a blocker for
 - **Sign convention — DEFERRED, not a blocker for 3J.2b.** Grepping the
   entire 3H.2/3I.2/Feature-Authority layer (`crypto_instruments.py`,
   `feature_authority.py`, `crypto_derivatives_features.py`,
-  `docs/MODULE_3H2_CRYPTO_INSTRUMENT_AUTHORITY.md`,
-  `docs/MODULE_3I2_CRYPTO_FUNDING_MARK_INDEX_OPEN_INTEREST.md`) finds **no**
+  `docs/archive/MODULE_3H2_CRYPTO_INSTRUMENT_AUTHORITY.md`,
+  `docs/archive/MODULE_3I2_CRYPTO_FUNDING_MARK_INDEX_OPEN_INTEREST.md`) finds **no**
   documented or code-enforced statement of which side of a perpetual pays
   funding when the rate is positive. The instrument-ingestion parser
   explicitly *declines* to assert one

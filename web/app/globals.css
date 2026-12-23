@@ -16,6 +16,25 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+/* Shown until IBM Plex Sans has loaded: a system font with its line height and width, so no line wraps anew. */
+@font-face {
+  font-family: "Plex Fallback";
+  font-weight: 100 500;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  ascent-override: 102.5%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Plex Fallback";
+  font-weight: 600 700;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  size-adjust: 97.5%;
+  ascent-override: 105.1%;
+  descent-override: 28.2%;
+  line-gap-override: 0%;
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Semantic tokens, each written once as light-dark(<light>, <dark>). With no data-theme the     */
 /* browser follows the operating system before the first paint; data-theme (set server-side from  */
@@ -95,7 +114,7 @@
 
 /* Tailwind names for the semantic tokens: bg-surface, text-fg-muted, border-line, ... */
 @theme inline {
-  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "IBM Plex Sans Variable", "Plex Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   --color-bg: var(--bg);
