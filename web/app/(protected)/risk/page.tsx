@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getRiskDecisions, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
-import { FilterBar } from "../../components/filter-bar";
+import { FILTER_FIELD, FILTER_INPUT, FILTER_LABEL, FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
 import { PaperRiskStrip } from "../../components/paper-risk-strip";
 import { ProvenancePanel } from "../../components/provenance-panel";
@@ -66,9 +66,9 @@ export default async function RiskPage({ searchParams }: {
       ]}>
         <SearchField id="filter-risk-account" name="account_id" defaultValue={filters.account_id ?? ""} placeholder="Exact account ID" label="Account" />
         {filters.policy_version_id ? <input type="hidden" name="policy_version_id" value={filters.policy_version_id} /> : null}
-        <div className="filter-item">
-          <label htmlFor="filter-risk-business-date" className="filter-label">Trading day</label>
-          <input id="filter-risk-business-date" name="business_date" type="date" defaultValue={filters.business_date ?? ""} className="filter-select" />
+        <div className={FILTER_FIELD}>
+          <label htmlFor="filter-risk-business-date" className={FILTER_LABEL}>Trading day</label>
+          <input id="filter-risk-business-date" name="business_date" type="date" defaultValue={filters.business_date ?? ""} className={FILTER_INPUT} />
         </div>
       </FilterBar>
 
