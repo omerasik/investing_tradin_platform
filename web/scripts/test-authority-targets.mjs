@@ -63,6 +63,8 @@ const requested = [
   "/personal-ideas?limit=50&offset=0",
   `/personal-ideas/${uuid}`,
   "/strategy-log?limit=50&offset=0",
+  "/strategy-searches",
+  `/strategy-searches/${"a".repeat(64)}?limit=50&offset=0&reason=OVERFITTED`,
   `/strategy-log/${uuid}`,
   `/personal-trade-journal/${uuid}`,
   "/operator-dashboard/daily-summary?day=2026-12-01",

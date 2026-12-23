@@ -2,6 +2,7 @@ import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, ty
 import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
 import { LOG_PAGE_SIZE, validateSavedTest, validateStrategyLog, type SavedTestHistory, type StrategyLog } from "./strategy-log";
+import { REJECTED_PAGE_SIZE, validateSearch, validateSearches, type SearchDetail, type SearchRow } from "./strategy-searches";
 import { IDEA_PAGE_SIZE, validateIdeaHistory, validateIdeaLog, type IdeaLog, type IdeaRevision } from "./idea-log";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
 import { resolveDashboardWorkspaceReferences, type DiscoveredWorkspaceReferences, type ResolvedDashboardWorkspace } from "../dashboard-workspace";
@@ -1955,6 +1956,23 @@ export async function getSavedTest(ctx: WorkspaceContext, testId: string): Promi
   if (result.state !== "AVAILABLE") return result as EvidenceResult<SavedTestHistory>;
   const checked = validateSavedTest(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Saved test refused: ${checked.reason}` };
+}
+
+/** The stored reports of automated strategy searches, the last added first. */
+export async function getStrategySearches(ctx: WorkspaceContext): Promise<EvidenceResult<SearchRow[]>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/strategy-searches"), ctx.protectedApi, "The searches are unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<SearchRow[]>;
+  const checked = validateSearches(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Searches refused: ${checked.reason}` };
+}
+
+/** One search with its candidates and one page of its rejections. */
+export async function getStrategySearch(ctx: WorkspaceContext, id: string, reason: string | null, offset: number): Promise<EvidenceResult<SearchDetail>> {
+  const query = new URLSearchParams({ limit: String(REJECTED_PAGE_SIZE), offset: String(offset), ...(reason ? { reason } : {}) });
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/strategy-searches/${encodeURIComponent(id)}?${query}`), ctx.protectedApi, "The search is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<SearchDetail>;
+  const checked = validateSearch(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Search refused: ${checked.reason}` };
 }
 
 /** Every version of one trade, the first one first. */

@@ -5,10 +5,10 @@ import { loadDashboardConfig, resolveDashboardOperatorToken } from "../dashboard
 const MAX_BODY_CHARS = 8_192;
 
 /**
- * Server-side boundary to one exact backend calculation. It stores nothing; the token never reaches the browser.
+ * Server-side boundary to one exact backend route. It stores nothing itself; the token never reaches the browser.
  * ``backendPath`` is a constant of the calling route, never part of the request.
  */
-export async function proxyCalculation(request: Request, backendPath: string) {
+export async function proxyCalculation(request: Request, backendPath: string, maxChars = MAX_BODY_CHARS) {
   const origin = request.headers.get("origin"); const host = request.headers.get("host");
   let originHost: string | null = null;
   try { originHost = origin ? new URL(origin).host : null; } catch { originHost = null; }
@@ -17,7 +17,7 @@ export async function proxyCalculation(request: Request, backendPath: string) {
     const config = loadDashboardConfig(); const token = resolveDashboardOperatorToken(config);
     if (!config.apiBaseUrl || !token) return NextResponse.json({ detail: "Server-side calculation configuration is unavailable." }, { status: 503 });
     const text = await request.text();
-    if (text.length > MAX_BODY_CHARS) return NextResponse.json({ detail: "Request too large." }, { status: 413 });
+    if (text.length > maxChars) return NextResponse.json({ detail: "Request too large." }, { status: 413 });
     let body: unknown;
     try { body = JSON.parse(text); } catch { body = null; }
     if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ detail: "Invalid calculation request." }, { status: 400 });

@@ -15,14 +15,14 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 134,000 lines of Python in 267 modules, 50 terminal pages and 77 migrations. The hosted terminal
+The code is about 134,000 lines of Python in 268 modules, 52 terminal pages and 78 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
 result from a real source is available in it.
 
 | Finding | Evidence |
 | :--- | :--- |
 | Data, not features, is the main blocker | Screener, fundamentals, valuation, portfolio valuation and campaigns all work on fixtures and wait for the same few source decisions |
-| The hosted release is behind `main` | Schema pins name `0068`, head is `0077`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
+| The hosted release is behind `main` | Schema pins name `0068`, head is `0078`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
 | Much code has no user path | 24 modules (about 9,000 lines) are reached by no service entry point, script or deployment file, including the prop firm rulebook, opportunity cards and risk contribution |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | No net result on real prices, no opened holdout, no forward observation. The discovery engine was tested on generated markets only. Nothing here may be called profitable |
@@ -224,7 +224,7 @@ Objective: find out which rules survive costs, luck and unseen time, and say so 
 | P3-3 | Strategy builder page | DONE | None | A beginner sees costs, the check part and buy-and-hold next to every result | Medium | Done |
 | P3-4 | First campaign on real BTC/ETH/SOL prices | BLOCKED on D4 | Binance Vision terms, own fee tier | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
 | P3-5a | Saved tests (`strategy_log_v1`, migration `0077`): what was tried, why it was rejected, what to ask next; the builder stops at rules that were rejected before; each check states how often its prices were used | DONE | None | A rejected idea is found before it is tried again, also inside a range of values | Medium | Done |
-| P3-5b | Discovery campaigns in the terminal: results, rejections and used windows | Next, no decision needed | One migration | Opening a campaign needs no script | Medium | 1 to 2 |
+| P3-5b | Search reports in the terminal (`strategy_searches_v1`, migration `0078`): candidates, rejections with reasons, used prices; a report is added as a file and checked for completeness, not for truth | DONE | None | Opening a search needs no script; two searches that did not count each other are named | Medium | Done |
 | P3-6 | Funding as a dated series in the engine | After P3-4 | Funding archive | Paid and received funding match the venue's published rate and time | High | 1 to 2 |
 | P3-7 | Rules over several markets: rotation, relative strength, pairs | No decision needed for the engine | Several real markets for a result | One account, shared capital, no market used before it was listed | High | 3 to 4 |
 | P3-8 | Watching an admitted strategy fade: live results against the range expected from its test | After P3-4 | Paper observation | An alarm rule fixed beforehand, with its measured false-alarm rate | Medium | 1 to 2 |
@@ -240,7 +240,7 @@ earlier results, and an independent review of the money and time logic before me
 | ID | Objective | Starts when | Accepted when |
 | :--- | :--- | :--- | :--- |
 | P4-1 | Scheduled campaigns on new data | P3-4 done, D3 | A run nobody watched has the same report as one started by hand |
-| P4-2 | Research assistant that reads the ledger and proposes hypotheses | P3-5b done, a model budget | It only writes proposals. Text from documents is data, never an instruction. It cannot open a window, change a gate or start a trade |
+| P4-2 | Research assistant that reads the ledger and proposes hypotheses | A model budget | It only writes proposals. Text from documents is data, never an instruction. It cannot open a window, change a gate or start a trade |
 | P4-3 | More machines | A declared campaign takes longer than a night on one | Same report from one machine and from many |
 | P4-4 | Monitoring, scheduled backups, high availability | Hosted release in daily use | Restore drill and alarm drill pass |
 
@@ -261,7 +261,7 @@ terminal: **D3 → P0-6 and D2 → P1-3 → P2-1 → P2-3.** Both start with a d
 
 | Can run in parallel now, without a decision | Must be sequential |
 | :--- | :--- |
-| P3-5b, the engine of P3-7, the generic part of P2-8 | Every migration: one open at a time (P3-5b and P2-8 both need one) |
+| The engine of P3-7, the generic part of P2-8 | Every migration: one open at a time (P2-8 needs one) |
 | P2-7 after the terms are read | `api.py`, `operator_dashboard.py`, `styles.css`: one PR at a time |
 | Documentation and unused-code removal | Schema pin changes and hosted releases |
 
