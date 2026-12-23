@@ -8,12 +8,13 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
 from tests import test_instrument_chart_v1 as chart_fixtures
 from tests.rule_strategy_fixtures import document, random_bars
+from trade_platform import strategy_builder_v1 as builder
 from trade_platform.api import build_app
 from trade_platform.audit import SQLiteAuditStore
 from trade_platform.config import PlatformConfig
@@ -26,7 +27,11 @@ from trade_platform.instrument_chart_v1 import (
 from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
 from trade_platform.rule_strategy_v1 import RuleStrategyRefused, parse_rule_strategy_v1
 from trade_platform.security import InMemoryRateLimiter, OperatorAuthenticator
-from trade_platform.strategy_builder_v1 import build_strategy_test_v1
+from trade_platform.strategy_builder_v1 import (
+    bars_from_candles_v1,
+    build_strategy_test_v1,
+)
+from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
 
 COSTS = {"fee_percent": "0.05", "half_spread_percent": "0.01", "slippage_percent": "0.02", "long_carry_percent_per_year": "0",
          "short_carry_percent_per_year": "0"}
@@ -97,6 +102,32 @@ class AnswerTests(unittest.TestCase):
         many = {"n": {"type": "integer", "values": [str(n) for n in range(2, 60)]}}
         self.assertEqual(code(parameters=many), "too_many_versions")
 
+    def test_the_holdout_is_never_tested(self) -> None:
+        view = candles()
+        shift = UNTOUCHED_HOLDOUT_BOUNDARY_V1 - view.candles[499].close_at
+        for candle in view.candles:
+            candle.open_at, candle.close_at = candle.open_at + shift, candle.close_at + shift
+        body = answer(view)
+        self.assertEqual((body["data"]["candles"], body["data"]["holdout_candles_left_out"]), (500, 100))
+        self.assertEqual(body["data"]["check_to"], UNTOUCHED_HOLDOUT_BOUNDARY_V1.isoformat())
+        self.assertTrue(any("kept closed" in note for note in body["notes"]))
+        late = view.model_copy(update={"candles": view.candles[500:]})
+        for use in (answer, bars_from_candles_v1):
+            with self.assertRaises(RuleStrategyRefused) as caught:
+                use(late)
+            self.assertEqual(caught.exception.reasons[0].code, "holdout_closed")
+
+    def test_incomplete_candles_are_stated(self) -> None:
+        view = candles()
+        for candle in view.candles[:3]:
+            candle.complete = False
+        self.assertTrue(any(note.startswith("3 of 600 candles lack") for note in answer(view)["notes"]))
+
+    def test_work_is_bounded_by_indicator_lines(self) -> None:
+        with patch.object(builder, "MAX_WORK_V1", 600 * 5), self.assertRaises(RuleStrategyRefused) as caught:
+            answer()  # 3 versions and 3 lines
+        self.assertEqual(caught.exception.reasons[0].code, "too_much_work")
+
     @staticmethod
     def _other() -> ChartCandlesView:
         view = candles()
@@ -135,6 +166,22 @@ class RouteTests(unittest.TestCase):
         headers = {"Authorization": "Bearer test-token"}
         self.assertEqual(self.client(False).post("/strategy-builder/test", json=self.body(), headers=headers).status_code, 503)
         self.assertEqual(self.client().post("/strategy-builder/test", json={"live": "yes"}, headers=headers).status_code, 422)
+
+    def test_only_a_few_tests_run_at_once_and_the_places_are_given_back(self) -> None:
+        headers = {"Authorization": "Bearer test-token"}
+        with patch.object(builder, "MAX_AT_ONCE_V1", 0):
+            busy = self.client().post("/strategy-builder/test", json=self.body(), headers=headers)
+        self.assertEqual(busy.status_code, 429)
+        client = self.client()
+        for _ in range(builder.MAX_AT_ONCE_V1 + 1):
+            self.assertEqual(client.post("/strategy-builder/test", json=self.body(chosen={"n": "7"}), headers=headers).status_code, 422)
+        self.assertEqual(client.post("/strategy-builder/test", json=self.body(), headers=headers).status_code, 200)
+
+    def test_malformed_rules_are_refused_not_crashed(self) -> None:
+        headers = {"Authorization": "Bearer test-token"}
+        for broken in ({"features": {"m": {"kind": ["sma"], "length": "3"}}}, {"constraints": [[["a"], "<", "b"]]}):
+            response = self.client().post("/strategy-builder/test", json=self.body(strategy=document(**{**AVERAGE, **broken})), headers=headers)
+            self.assertEqual(response.status_code, 422)
 
     def test_everything_missing_is_named_at_once(self) -> None:
         response = self.client().post("/strategy-builder/test", json={}, headers={"Authorization": "Bearer test-token"})

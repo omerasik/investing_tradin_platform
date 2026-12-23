@@ -18,6 +18,7 @@ from trade_platform.rule_strategy_engine_v1 import (
     CostAssumptionsV1,
     continuous_bars_v1,
 )
+from trade_platform.rule_strategy_v1 import parse_rule_strategy_v1
 
 HAS_ANALYTICS = importlib.util.find_spec("numba") is not None and importlib.util.find_spec("numpy") is not None
 if HAS_ANALYTICS:
@@ -75,7 +76,7 @@ class CampaignTests(unittest.TestCase):
             costs=CostAssumptionsV1(*map(Decimal, ("0.05", "0.01", "0.02", "0", "0"))),
             gates=GatesV1(alpha=0.1, minimum_trades=20, maximum_overfit=0.5, minimum_neighbours=0.5, cost_stress=Decimal(2)),
             search_start=260, search_stop=1_700, validation_start=1_700, validation_stop=2_400, variants_per_hypothesis=200,
-            seed=1, draws=199, folds=3)
+            seed=1, draws=199, folds=3, incomplete_bars=0)
         return dataclasses.replace(base, **changes)
 
     def run_it(self, bars: BarSeriesV1, campaign: CampaignV1, path: Path | None = None, **options: Any) -> dict[str, Any]:
@@ -124,13 +125,54 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(apart["search"]["use_of_this_window"], 1)
         self.assertLess(sum(level_v1(0.1, k) for k in range(1, 5_000)), 0.1)
 
-    def test_what_was_searched_cannot_validate_unnoticed(self) -> None:
-        # The first campaign searches the bars on which the second one validates.
-        self.run_it(self.edge, self.campaign(self.edge, search_start=1_700, search_stop=2_000, validation_start=2_000,
-                                             validation_stop=2_400))
-        report = self.run_it(self.edge, self.campaign(self.edge))
-        self.assertTrue(report["validation"]["opened"])
-        self.assertEqual(report["validation"]["use_of_this_window"], 2)
+    def test_what_was_searched_cannot_validate(self) -> None:
+        # The first campaign searches the bars on which the second one wants to validate.
+        earlier = self.campaign(self.edge, search_start=1_700, search_stop=2_000, validation_start=2_000, validation_stop=2_400)
+        self.run_it(self.edge, earlier)
+        with self.assertRaisesRegex(AlphaDiscoveryError, "searched_by_another"):
+            self.run_it(self.edge, self.campaign(self.edge, market=" synthetic-1"))  # another spelling is the same market
+        # The same when the other campaign comes in between.
+        late, ledger = self.campaign(self.edge), DiscoveryLedgerV1(self.path.with_name("late.sqlite"))
+        self.assertIsNone(run_campaign_v1(self.edge, late, ledger, now=NOW, stop_after_chunks=1))
+        run_campaign_v1(self.edge, earlier, ledger, now=NOW)
+        finished = ledger.open_window(late, "SEARCH", self.edge.open_at[260], self.edge.close_at[1_699], NOW)
+        self.assertEqual((finished.ordinal, finished.campaigns), (1, 1))  # what it was when the window was opened
+        with patch.object(ledger, "use_of_window", side_effect=[dataclasses.replace(finished, searched=False), finished,
+                                                                dataclasses.replace(finished, searched=True)]):
+            report = run_campaign_v1(self.edge, late, ledger, now=NOW)
+        assert report is not None
+        self.assertEqual((report["candidates"], report["validation"]), (0, {"opened": False}))
+        self.assertIn("VALIDATION_WINDOW_WAS_SEARCHED", {reason for result in report["results"] for reason in result["reasons"]})
+
+    def test_a_window_validated_before_validates_again_at_a_lower_level(self) -> None:
+        first = self.run_it(self.edge, self.campaign(self.edge))
+        second = self.run_it(self.edge, self.campaign(self.edge, seed=2))
+        self.assertEqual([r["validation"]["use_of_this_window"] for r in (first, second)], [1, 2])
+        self.assertEqual(second["search"]["campaigns_on_this_market"], 2)
+
+    def test_a_test_too_coarse_for_its_level_does_not_start(self) -> None:
+        with self.assertRaisesRegex(AlphaDiscoveryError, "too_few_draws"):
+            self.run_it(self.bars, self.campaign(self.bars, gates=dataclasses.replace(self.campaign(self.bars).gates, alpha=0.005)))
+        self.assertEqual(DiscoveryLedgerV1(self.path).reports(), [])
+
+    def test_holding_income_is_refused_as_evidence(self) -> None:
+        for income in (("-1", "0"), ("0", "-1")):
+            costs = CostAssumptionsV1(*map(Decimal, ("0.05", "0.01", "0.02", *income)))
+            with self.assertRaisesRegex(AlphaDiscoveryError, "holding_income"):
+                self.run_it(self.bars, self.campaign(self.bars, costs=costs))
+
+    def test_a_gate_that_cannot_be_calculated_is_not_passed(self) -> None:
+        found = self.run_it(self.edge, self.campaign(self.edge))["results"][0]
+        item = next(h for h in self.campaign(self.edge).hypotheses if h.key == found["hypothesis"])
+        document = {**item.strategy.document, "parameters": {
+            name: {**domain, "values": [found["parameters"][name]]} for name, domain in item.strategy.document["parameters"].items()}}
+        single = dataclasses.replace(item, strategy=parse_rule_strategy_v1(document))
+        only = self.campaign(self.edge, hypotheses=(single,))
+        report = self.run_it(self.edge, only, self.path.with_name("one.sqlite"))
+        self.assertLessEqual({"NEIGHBOURS_NOT_TESTABLE", "OVERFITTING_NOT_TESTABLE"}, set(report["results"][0]["reasons"]))
+        gates = dataclasses.replace(only.gates, minimum_neighbours=0, maximum_overfit=1)  # declared as not required
+        report = self.run_it(self.edge, dataclasses.replace(only, gates=gates), self.path.with_name("two.sqlite"))
+        self.assertEqual(report["results"][0]["verdict"], "CANDIDATE")
 
     def test_the_search_does_not_depend_on_later_bars(self) -> None:
         rows = [list(row) for row in zip(self.edge.open_at, self.edge.open, self.edge.high, self.edge.low, self.edge.close,

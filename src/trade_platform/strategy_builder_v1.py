@@ -1,7 +1,10 @@
 """Strategy builder: test a rule strategy on the candles of the chart, in the exact engine, while the reader waits.
 
 ``RESEARCH_ONLY``. It calculates and stores nothing. The candles come from :func:`read_chart_candles_v1`, so the
-catalogue, the holdout cut, the hash checks and the claim ceiling are those of the chart. No numpy is needed.
+catalogue, the hash checks and the claim ceiling are those of the chart. No numpy is needed.
+
+The chart may draw candles of the untouched holdout for some frame kinds. A strategy result on them would open it, so no
+candle that closes after ``UNTOUCHED_HOLDOUT_BOUNDARY_V1`` is ever tested here, whatever its source.
 
 What the answer keeps apart
 ---------------------------
@@ -21,6 +24,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any, Final
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -59,11 +63,13 @@ from .rule_strategy_v1 import (
     describe_rule_v1,
     parse_rule_strategy_v1,
 )
+from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
 from .trade_planner_v1 import PlanReason, read_number
 
 STRATEGY_BUILDER_VERSION_V1: Final = "strategy-builder-v1"
 MAX_VERSIONS_V1: Final = 40
-MAX_WORK_V1: Final = 150_000  # versions x candles; a few seconds of exact arithmetic
+MAX_WORK_V1: Final = 250_000  # (versions + different indicator lines) x candles; a few seconds of exact arithmetic
+MAX_AT_ONCE_V1: Final = 2  # tests that run at the same time; one more is refused, not queued
 MINIMUM_PART_V1: Final = 30
 _PLACES: Final = Decimal("1E-8")
 _CURVE_POINTS: Final = 400
@@ -74,11 +80,27 @@ _FEW_TRADES: Final = 30  # below this the answer adds a note; nothing is decided
 CONTINUOUS_FRAME_KINDS_V1: Final = frozenset({"T2_ARCHIVE_OHLCV_1M", "T4_OHLCV_1M"})
 
 
+def _closed() -> PlanReason:
+    return PlanReason("holdout_closed", "series", (
+        f"Prices after {UNTOUCHED_HOLDOUT_BOUNDARY_V1:%d %B %Y} are kept closed for one final test. No rule can be tried on them."))
+
+
+def _before_the_holdout(view: ChartCandlesView) -> tuple[ChartCandlesView, int]:
+    """The candles that may be tested, and how many were left out."""
+    kept = [candle for candle in view.candles if candle.close_at <= UNTOUCHED_HOLDOUT_BOUNDARY_V1]
+    left_out = len(view.candles) - len(kept)
+    if left_out and not kept:
+        raise RuleStrategyRefused([_closed()])
+    return view.model_copy(update={"candles": kept}), left_out
+
+
 def bars_from_candles_v1(view: ChartCandlesView) -> BarSeriesV1:
     if view.series.frame_kind not in CONTINUOUS_FRAME_KINDS_V1:
         raise RuleStrategyRefused([PlanReason("trading_hours_unknown", "series", (
             "The trading hours of this data are not recorded, so nights would look like missing candles. "
             "Strategies can be tested on markets that never close."))])
+    if any(candle.close_at > UNTOUCHED_HOLDOUT_BOUNDARY_V1 for candle in view.candles):
+        raise RuleStrategyRefused([_closed()])
     rows = [(c.open_at, *(Decimal(v) for v in (c.open, c.high, c.low, c.close, c.volume))) for c in view.candles]
     if len(rows) < 2:
         raise RuleStrategyRefused([PlanReason("too_few_candles", "series", "There are not enough candles to test on.")])
@@ -134,6 +156,7 @@ def _notes(versions: int, build: Mapping[str, Any], build_hold: Mapping[str, Any
 def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
                            check_percent: Decimal, chosen: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Every version on the build part; the chosen one (without a choice: the first) also in detail and on the check part."""
+    view, left_out = _before_the_holdout(view)
     bars = bars_from_candles_v1(view)
     if strategy.cardinality > MAX_VERSIONS_V1 or strategy.cardinality * bars.size > MAX_WORK_V1:
         raise RuleStrategyRefused([PlanReason("too_many_versions", "strategy", (
@@ -144,6 +167,11 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         raise RuleStrategyRefused([PlanReason("no_version_possible", "strategy", "No combination of these values is allowed.")])
     if chosen is not None and all(point != dict(chosen) for point, _ in versions):
         raise RuleStrategyRefused([PlanReason("version_unknown", "chosen", "The chosen version is not one of these.")])
+    drawn = {key for _, variant in versions for key in variant.features()}
+    if (len(versions) + len(drawn)) * bars.size > MAX_WORK_V1:
+        raise RuleStrategyRefused([PlanReason("too_much_work", "strategy", (
+            f"{len(versions)} versions with {len(drawn)} different indicator lines are too much for {bars.size} candles here. "
+            "Use fewer values or longer candles."))])
     # One start for all versions, after the longest warm-up, so that they are compared over the same time.
     start = max([1, *(max(lengths, default=0) + 1 for _, variant in versions for _, lengths in variant.features())])
     cut = bars.size - int((bars.size - start) * check_percent / 100)
@@ -164,6 +192,7 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
     if check_percent:
         check_run = run_rule_strategy_v1(bars, variant, costs, capital=capital, start=cut, lines=lines)
         check, check_hold = _measures(check_run), _measures(buy_and_hold_v1(bars, costs, capital=capital, start=cut))
+    partial = sum(not candle.complete for candle in view.candles)
     payload = [candle.model_dump(mode="json") for candle in view.candles]
     names = ("net_return", "max_drawdown", "sharpe", "trades", "profit_factor", "trading_cost")
     listed = [{"point": p, **{name: _shown(measures_v1(r)[name]) for name in names}} for (p, _), r in zip(versions, runs, strict=True)]
@@ -173,8 +202,8 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         "words": {slot: describe_rule_v1(strategy.document, strategy.document[slot]) for slot in RULE_SLOTS_V1},
         "data": {
             "series": view.series.manifest_hash, "label": view.series.label, "timeframe": view.timeframe,
-            "tier_ceiling": view.series.tier_ceiling, "candles": bars.size, "warm_up": start, "partial_candles": view.partial_candles,
-            "gaps": len(view.gaps), "candles_sha256": hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
+            "tier_ceiling": view.series.tier_ceiling, "candles": bars.size, "warm_up": start, "partial_candles": partial,
+            "holdout_candles_left_out": left_out, "gaps": len(set(bars.run_start)) - 1, "candles_sha256": hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
             "build_from": bars.open_at[start].isoformat(), "build_to": bars.close_at[cut - 1].isoformat(),
             "check_from": bars.open_at[cut].isoformat() if check_percent else None,
             "check_to": bars.close_at[-1].isoformat() if check_percent else None,
@@ -188,7 +217,7 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
             {"direction": "LONG" if t.direction > 0 else "SHORT", "opened_at": t.opened_at.isoformat(), "closed_at": t.closed_at.isoformat(),
              "entry_price": _text(t.entry_price), "exit_price": _text(t.exit_price), "net": _shown(t.net),
              "candles": t.bars_held, "exit_reason": t.exit_reason} for t in run.trades[-_TRADES_SHOWN:]],
-        "notes": _notes(len(versions), build, build_hold, check, run),
+        "notes": [*_notes(len(versions), build, build_hold, check, run), *_data_notes(partial, bars.size, left_out)],
         "limitations": [
             *LIMITATIONS_V1,
             "A result here is an idea to examine. It does not admit a strategy, and nothing is traded.",
@@ -196,6 +225,15 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
             *_ceiling(view.series.tier_ceiling),
         ],
     }
+
+
+def _data_notes(partial: int, candles: int, left_out: int) -> list[str]:
+    out = []
+    if partial:
+        out.append(f"{partial} of {candles} candles lack some of their minutes. Their highest and lowest price may be wrong.")
+    if left_out:
+        out.append(f"{left_out} later candles were left out. They are kept closed for one final test.")
+    return out
 
 
 def _ceiling(tier: str) -> list[str]:
@@ -251,6 +289,7 @@ def strategy_builder_router_v1(
 ) -> APIRouter:
     """The protected routes. The app's own guards and catalogue lookup are passed in, never re-implemented."""
     router = APIRouter()
+    places = BoundedSemaphore(MAX_AT_ONCE_V1)
 
     @router.get("/strategy-builder/catalogue")
     def catalogue(_: None = Depends(operator)) -> dict[str, Any]:
@@ -281,14 +320,24 @@ def strategy_builder_router_v1(
         series, root = series_ref(request.series, dashboard), research_root()
         if root is None:
             raise HTTPException(status_code=503, detail="Research data plane is not configured.")
+        if not places.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="Other strategy tests are still running. Try again in a moment.")
         try:
-            view = read_chart_candles_v1(series, research_root=root, timeframe=str(request.timeframe), limit=MAX_CHART_CANDLES_V1)
+            return answer(series, root, str(request.timeframe), strategy, costs, capital, check, request.chosen)
+        finally:
+            places.release()
+
+    def answer(series: ChartSeriesRefView, root: Path, timeframe: str, strategy: RuleStrategyV1, costs: CostAssumptionsV1,
+               capital: Decimal, check: Decimal, chosen: Mapping[str, str] | None) -> dict[str, Any]:
+        try:
+            view = read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1,
+                                         end=UNTOUCHED_HOLDOUT_BOUNDARY_V1)
         except ChartTimeframeUnavailable as error:
             raise HTTPException(status_code=404, detail="Chart timeframe unavailable for this series.") from error
         except Exception as error:
             raise HTTPException(status_code=503, detail="Chart candles unavailable.") from error
         try:
-            return build_strategy_test_v1(view, strategy, costs, capital=capital, check_percent=check, chosen=request.chosen)
+            return build_strategy_test_v1(view, strategy, costs, capital=capital, check_percent=check, chosen=chosen)
         except RuleStrategyRefused as refused:
             raise _refusal(refused.reasons) from refused
         except RuleStrategyEngineError as error:

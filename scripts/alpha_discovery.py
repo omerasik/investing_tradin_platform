@@ -52,9 +52,11 @@ from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
     measures_v1,
+    parse_costs_v1,
     run_rule_strategy_v1,
 )
 from trade_platform.rule_strategy_kernel_v1 import RuleKernelV1
+from trade_platform.rule_strategy_v1 import RuleStrategyRefused
 from trade_platform.strategy_builder_v1 import bars_from_candles_v1
 from trade_platform.synthetic_markets_v1 import synthetic_market_v1
 
@@ -63,8 +65,8 @@ _TEST_COSTS = CostAssumptionsV1(*map(Decimal, ("0.05", "0.01", "0.02", "0", "0")
 _TEST_GATES = GatesV1(alpha=0.1, minimum_trades=20, maximum_overfit=0.5, minimum_neighbours=0.5, cost_stress=Decimal(2))
 
 
-def read_bars(root: Path, series_hash: str, timeframe: str) -> tuple[BarSeriesV1, str]:
-    """All candles of one catalogued window, and the name of its market."""
+def read_bars(root: Path, series_hash: str, timeframe: str) -> tuple[BarSeriesV1, str, int]:
+    """All candles of one catalogued window, the name of its market, and how many candles lack some of their minutes."""
     series = find_research_window_series_v1(root, series_hash)
     if series is None or series.instrument is None:
         raise SystemExit("This series is not a proven research window of that directory.")
@@ -73,16 +75,18 @@ def read_bars(root: Path, series_hash: str, timeframe: str) -> tuple[BarSeriesV1
     while page.earlier_end is not None:
         page = read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1, end=page.earlier_end)
         candles = [*page.candles, *candles]
-    return bars_from_candles_v1(view.model_copy(update={"candles": candles})), series.instrument
+    bars = bars_from_candles_v1(view.model_copy(update={"candles": candles}))
+    return bars, series.instrument, sum(not candle.complete for candle in candles)
 
 
 def campaign(bars: BarSeriesV1, hypotheses: tuple[HypothesisV1, ...], *, market: str, synthetic: bool, costs: CostAssumptionsV1,
-             gates: GatesV1, validation_percent: Decimal, variants: int, seed: int, draws: int = 999, folds: int = 3) -> CampaignV1:
+             gates: GatesV1, validation_percent: Decimal, variants: int, seed: int, draws: int = 999, folds: int = 3,
+             incomplete_bars: int = 0) -> CampaignV1:
     start = warm_up_v1(hypotheses)
     cut = bars.size - int((bars.size - start) * validation_percent / 100)
     return CampaignV1(market=market, synthetic=synthetic, bars_hash=bars_hash_v1(bars), hypotheses=hypotheses, costs=costs, gates=gates,
                       search_start=start, search_stop=cut, validation_start=cut, validation_stop=bars.size,
-                      variants_per_hypothesis=variants, seed=seed, draws=draws, folds=folds)
+                      variants_per_hypothesis=variants, seed=seed, draws=draws, folds=folds, incomplete_bars=incomplete_bars)
 
 
 # ---------------------------------------------------------------------------
@@ -218,12 +222,13 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         run.add_argument(f"--{name}", required=True)
     run.add_argument("--ledger", type=Path, required=True)
     for name in ("validation-percent", "fee-percent", "half-spread-percent", "slippage-percent", "long-carry", "short-carry", "cost-stress"):
-        run.add_argument(f"--{name}", type=Decimal, required=True)
+        run.add_argument(f"--{name}", type=Decimal if name in ("validation-percent", "cost-stress") else str, required=True)
     for name in ("alpha", "maximum-overfit", "minimum-neighbours"):
         run.add_argument(f"--{name}", type=float, required=True)
     run.add_argument("--minimum-trades", type=int, required=True)
     run.add_argument("--variants", type=int, default=2_000, help="largest number of variants per hypothesis; more ranges are sampled")
     run.add_argument("--seed", type=int, default=1)
+    run.add_argument("--draws", type=int, default=999, help="random draws of the test; a window that was used before needs more")
     run.add_argument("--report", type=Path, help="write the full report here as JSON")
     calibration = commands.add_parser("calibrate")
     calibration.add_argument("--markets", type=int, default=40)
@@ -251,16 +256,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "benchmark":
         print(json.dumps(benchmark([int(s) for s in args.sizes.split(",")], args.bars, args.workers, args.instruments), indent=1))
         return 0
-    bars, market = read_bars(args.research_root, args.series, args.timeframe)
-    costs = CostAssumptionsV1(args.fee_percent, args.half_spread_percent, args.slippage_percent, args.long_carry, args.short_carry)
+    bars, market, incomplete = read_bars(args.research_root, args.series, args.timeframe)
+    try:
+        costs = parse_costs_v1({
+            "fee_percent": args.fee_percent, "half_spread_percent": args.half_spread_percent, "slippage_percent": args.slippage_percent,
+            "long_carry_percent_per_year": args.long_carry, "short_carry_percent_per_year": args.short_carry})
+    except RuleStrategyRefused as refused:
+        raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
     gates = GatesV1(args.alpha, args.minimum_trades, args.maximum_overfit, args.minimum_neighbours, args.cost_stress)
     declared = campaign(bars, library_v1(), market=market, synthetic=False, costs=costs, gates=gates,
-                        validation_percent=args.validation_percent, variants=args.variants, seed=args.seed)
+                        validation_percent=args.validation_percent, variants=args.variants, seed=args.seed, draws=args.draws, incomplete_bars=incomplete)
     report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(args.ledger), now=datetime.now(UTC), workers=args.workers)
     assert report is not None
     if args.report:
         args.report.write_text(json.dumps(report, indent=1), encoding="utf-8")
-    print(json.dumps({**{key: report[key] for key in ("market", "data", "authority", "search", "validation", "candidates", "content_hash")},
+    print(json.dumps({**{key: report[key] for key in ("market", "data", "authority", "bars", "incomplete_bars", "search", "validation", "candidates", "content_hash")},
                       "best": report["results"][:5]}, indent=1))
     return 0
 

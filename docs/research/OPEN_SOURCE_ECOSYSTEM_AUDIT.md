@@ -242,6 +242,38 @@ vintage macro data, SEC `data.sec.gov` bulk "Financial Statement Data Sets", `se
 filing parsers, `FinanceBench`/`FinQA` style evaluation corpora, `sentence-transformers` +
 `sqlite-vec`/`pgvector` for retrieval. No claim is made about them.
 
+## Second pass, 2026-12-23: search, simulation and optimisation
+
+Read from the official package registries (PyPI, npm) on 2026-12-23: version, upload date, licence field and direct
+dependencies. Source code was not read again. "Learn from" means ideas only, no code. The last column is the decision for
+this platform, not a judgement of the project.
+
+| Project | Version, date | Licence | Decision | Reason |
+|---|---|---|---|---|
+| numba | 0.68.1, 2026-10-27 | BSD | **ADOPT** (ADR-UP-010) | Compiles the search kernel; only in the research extra, never in the hosted image |
+| duckdb, pyarrow | 2.0.1, 2026-11-20; 27.0.0, 2026-12-21 | MIT; Apache-2.0 | ADOPTED before | Research frames and candle reads |
+| lightweight-charts | 5.4.0, 2026-12-09 | Apache-2.0 | ADOPTED before | All price and account charts; attribution is shown |
+| skfolio | 1.18.0, 2026-12-22 | BSD-3-Clause | ADAPTER, later | First choice for portfolio construction (P2-6): scikit-learn interface, purged and combinatorial cross-validation. Needs price history first |
+| optuna | 5.1.0, 2026-11-16 | MIT | DEFER | Adaptive search makes "how many were tried" unclear, which the statistics need. Complete evaluation is cheap enough at the measured speed |
+| ray | 2.61.0, 2026-12-05 | Apache-2.0 | DEFER | One machine is not the limit yet; see the benchmark ladder |
+| polars | 2.2.0, 2026-11-24 | MIT, as published by the project | DEFER | DuckDB covers the same reads |
+| ccxt | 4.5.98, 2026-12-17 | MIT | REJECT for now | Includes order placement. Public archives need no exchange client |
+| yfinance | 1.9.0, 2026-12-17 | Apache-2.0 | REJECT | The licence covers the code, not the data: automated collection is barred by the source |
+| gplearn; PySR | 0.4.3, 2026-01-07; 2.7.3, 2026-11-23 | BSD-3-Clause; Apache-2.0 | DEFER | Formula search multiplies trials without a reason for each. Reconsider when a campaign on real data shows that the declared hypotheses are too narrow |
+| DEAP | 1.4.4, 2026-04-17 | LGPL | REJECT | Same reason, and adaptive |
+| arch; statsmodels | 9.0.0, 2026-11-11; 0.15.0, 2026-08-27 | NCSA; BSD-3-Clause | VALIDATION REFERENCE | Bootstrap and reality-check functions to compare ours with, in a throwaway environment |
+| nautilus_trader | 1.231.0, 2026-08-02 | LGPL-3.0-or-later | DEFER (ADR-UP-007) | Best candidate for order-book simulation once recorded depth exists |
+| backtesting | 0.6.6, 2026-07-22 | AGPL-3.0 | VALIDATION REFERENCE, owner approval needed (ADR-UP-009) | See PoC 3 in `QUANT_LIBRARY_BENCHMARKS.md` |
+| backtrader | 1.9.78.123, 2023-04-19 | GPLv3+ | REJECT | No release for three years |
+| freqtrade | 2026.11, 2026-11-30 | GPL-3.0-only | LEARN FROM | Its look-ahead and recursive-indicator checks are the idea behind our "change later bars, compare earlier results" tests |
+| hummingbot | 20261118 | Apache-2.0 | REJECT | Live market making is outside this platform |
+| jesse | 3.7.7, 2026-12-18 | MIT | LEARN FROM | 40 direct dependencies and a live-trading path |
+| tensortrade; FinRL | 1.0.4, 2026-02-06; see above | Apache-2.0; MIT | REJECT | Reinforcement learning needs far more independent data than one market offers |
+| TradingAgents; ai-hedge-fund | GitHub only | Not confirmed; MIT by its README | LEARN FROM | Useful split into analyst, opponent and risk roles. Search results describe an opt-in live mode in newer versions of ai-hedge-fund. A language model never decides or calculates here |
+| awesome-quant and similar lists | GitHub | Not confirmed | LEARN FROM | Used to find projects, never as evidence of quality |
+
+Lean, vectorbt, qlib, OpenBB, PyPortfolioOpt, Riskfolio-Lib, quantstats and TA-Lib keep their decisions from the first pass.
+
 ## Security notes
 
 * Untrusted-content exposure: `client-python/README.md` carries agent-directed install steps;

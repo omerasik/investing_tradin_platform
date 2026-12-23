@@ -20,7 +20,8 @@ Fee, half spread and slippage are percentages of the traded value, charged on bo
 percentage per year of the entry value; a perpetual contract's real funding changes every few hours, so this is a
 scenario, not funding history. All five are required: a cost of zero is a statement, never a default.
 A position is sized so that its value *and* its entry cost fit into the chosen part of the equity: nothing is borrowed.
-Units are not rounded to a lot size. Equity is marked at every close, before the cost of leaving.
+Units are not rounded to a lot size. Equity is marked at every close, before the cost of leaving. If the worst price of a
+bar leaves nothing of the account and no stop was reached first, the account is lost there, even if the price came back.
 
 Comparing numbers
 -----------------
@@ -33,6 +34,7 @@ same size.
 from __future__ import annotations
 
 import itertools
+from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -152,6 +154,12 @@ class CostAssumptionsV1:
     long_carry_percent_per_year: Decimal
     short_carry_percent_per_year: Decimal
 
+    def __post_init__(self) -> None:
+        for name, _, kind in _COSTS:
+            value = getattr(self, name)
+            if not isinstance(value, Decimal) or not value.is_finite() or (kind == "percent" and value < 0):
+                raise RuleStrategyEngineError(f"cost_out_of_range:{name}")
+
     @property
     def per_side(self) -> Decimal:
         """Fee, half spread and slippage as one fraction of the traded value."""
@@ -197,6 +205,37 @@ def _windows(values: Sequence[Decimal], length: int) -> Iterable[tuple[int, Deci
             yield index, total, squares
 
 
+def _extremes(values: Sequence[Decimal], length: int, sign: int) -> list[Decimal]:
+    """Largest (``sign`` 1) or smallest (-1) value of every full window, in one pass."""
+    waiting: deque[int] = deque()
+    out = []
+    for index, value in enumerate(values):
+        while waiting and sign * (value - values[waiting[-1]]) >= 0:
+            waiting.pop()
+        waiting.append(index)
+        if waiting[0] <= index - length:
+            waiting.popleft()
+        if index >= length - 1:
+            out.append(values[waiting[0]])
+    return out
+
+
+def _autocorrelation(returns: Sequence[Decimal], length: int) -> Iterable[tuple[int, Decimal]]:
+    """``(index of the last return, value)`` of every window that moves, from running sums of squares and neighbours."""
+    pairs = _ZERO
+    for index, total, squares in _windows(returns, length):
+        first = index - length + 1
+        if first == 0:
+            pairs = sum((a * b for a, b in itertools.pairwise(returns[:length])), _ZERO)
+        else:
+            pairs += returns[index - 1] * returns[index] - returns[first - 1] * returns[first]
+        average = total / length
+        spread = squares - total * average
+        if spread > _STILL:
+            ends = returns[first] + returns[index]
+            yield index, (pairs - average * (2 * total - ends) + (length - 1) * average * average) / spread
+
+
 def _returns(close: Sequence[Decimal]) -> list[Decimal]:
     return [after / before - 1 for before, after in itertools.pairwise(close)]
 
@@ -230,14 +269,11 @@ def _run_feature(kind: str, lengths: tuple[int, ...], bars: BarSeriesV1, start: 
             if path > 0:
                 out[index + 1] = 100 * abs(close[index + 1] - close[index + 1 - n]) / path
     elif kind == "highest":
-        for i in range(n, size):
-            out[i] = max(high[i - n:i])
+        out[n:] = _extremes(high[:-1], n, 1)
     elif kind == "lowest":
-        for i in range(n, size):
-            out[i] = min(low[i - n:i])
+        out[n:] = _extremes(low[:-1], n, -1)
     elif kind == "channel_percent":
-        for i in range(n - 1, size):
-            top, bottom = max(high[i - n + 1:i + 1]), min(low[i - n + 1:i + 1])
+        for i, (top, bottom) in enumerate(zip(_extremes(high, n, 1), _extremes(low, n, -1), strict=True), start=n - 1):
             if top > bottom:
                 out[i] = 100 * (close[i] - bottom) / (top - bottom)
     elif kind == "zscore":
@@ -253,14 +289,8 @@ def _run_feature(kind: str, lengths: tuple[int, ...], bars: BarSeriesV1, start: 
             if gain is not None and loss is not None and gain + loss > 0:
                 out[i + 1] = 100 * gain / (gain + loss)
     elif kind == "autocorrelation":
-        returns = _returns(close)
-        for i in range(n - 1, len(returns)):
-            part = returns[i - n + 1:i + 1]
-            average = sum(part, _ZERO) / n
-            centred = [value - average for value in part]
-            spread = sum((value * value for value in centred), _ZERO)
-            if spread > _STILL:
-                out[i + 1] = sum((a * b for a, b in itertools.pairwise(centred)), _ZERO) / spread
+        for index, coefficient in _autocorrelation(_returns(close), n):
+            out[index + 1] = coefficient
     elif kind == "volatility_percent":
         out = _volatility(close, n)
     elif kind == "volatility_ratio":
@@ -391,6 +421,7 @@ class RuleRunV1:
     ruined: bool
     turnover: Decimal
     bars_per_year: Decimal
+    started_at: datetime  # the open of the first bar of the window
 
 
 def run_rule_strategy_v1(
@@ -470,6 +501,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
                 cash -= entry_cost
                 turnover += notional
         in_market = side
+        lost = False
         if side:
             stop, stop_reason = None, EXIT_STOP
             if plan.stop_loss is not None:
@@ -489,12 +521,16 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             elif stopped and stop is not None:
                 ambiguous += reached
                 close_position(stop, i, bars.close_at[i], stop_reason)
+            elif cash + side * quantity * (worst - entry_price) - held_cost(bars.close_at[i]) <= 0:
+                lost = True
             elif reached and target_price is not None:
                 close_position(target_price, i, bars.close_at[i], EXIT_TARGET)
             else:
                 best = max(best, high) if side > 0 else min(best, low)
         last = i + 1 == end
-        if side and (last or bars.run_start[i + 1] == i + 1):
+        if lost:
+            ruined = True
+        elif side and (last or bars.run_start[i + 1] == i + 1):
             close_position(close, i, bars.close_at[i], EXIT_END if last else EXIT_GAP)
         elif not last and bars.run_start[i + 1] != i + 1:
             wants_long, wants_short = true(long_entry, i), true(short_entry, i)
@@ -523,7 +559,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
     return RuleRunV1(
         variant_hash=plan.variant_hash, capital=capital, times=bars.close_at[start:start + count], equity=tuple(equity),
         held=tuple(held), trades=tuple(trades), ambiguous_bars=ambiguous, conflicting_entries=conflicts, ruined=ruined,
-        turnover=turnover.quantize(_MONEY), bars_per_year=bars.bars_per_year)
+        turnover=turnover.quantize(_MONEY), bars_per_year=bars.bars_per_year, started_at=bars.open_at[start])
 
 
 def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Decimal, start: int = 0,
@@ -550,7 +586,7 @@ def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Dec
                         (gross - entry_cost - exit_cost - carry(end - 1)).quantize(_MONEY), end - start, EXIT_END)
         return RuleRunV1("buy-and-hold", capital, bars.close_at[start:end], tuple(v.quantize(_MONEY) for v in equity),
                          (1,) * (end - start), (trade,), 0, 0, False,
-                         (notional + quantity * final).quantize(_MONEY), bars.bars_per_year)
+                         (notional + quantity * final).quantize(_MONEY), bars.bars_per_year, bars.open_at[start])
 
 
 # ---------------------------------------------------------------------------
@@ -581,7 +617,7 @@ def measures_v1(run: RuleRunV1) -> dict[str, Decimal | int | None]:
     """Net results. ``None`` means that the number is not defined, never that it is zero.
 
     Ratios use a risk-free rate of 0 and the population deviation of bar returns, scaled by the bars in a year. The
-    yearly return is not extrapolated from less than a year.
+    yearly return uses the time that passed, holes included, and is not extrapolated from less than a year.
     """
     with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
         returns, count = bar_returns_v1(run), len(run.equity)
@@ -591,7 +627,7 @@ def measures_v1(run: RuleRunV1) -> dict[str, Decimal | int | None]:
         deviation = (sum(((r - average) ** 2 for r in returns), _ZERO) / count).sqrt()
         downside = (sum((min(r, _ZERO) ** 2 for r in returns), _ZERO) / count).sqrt()
         scale = run.bars_per_year.sqrt()
-        years = count / run.bars_per_year
+        years = Decimal((run.times[-1] - run.started_at) // _SECOND) / (DAYS_PER_YEAR_V1 * 86_400)
         cagr = None if years < 1 or final <= 0 else ((1 + total).ln() / years).exp() - 1
         worst = max(drawdowns_v1(run))
         nets = [trade.net for trade in run.trades]

@@ -408,7 +408,7 @@ class _Parser:
                             "A feature name uses small letters, digits and underscores, and is not a bar field.")
                 continue
             kind = item.get("kind") if isinstance(item, Mapping) else None
-            if kind in NEEDS_OTHER_DATA_V1:
+            if isinstance(kind, str) and kind in NEEDS_OTHER_DATA_V1:
                 self.refuse("feature_needs_other_data", where,
                             f"{kind} needs {NEEDS_OTHER_DATA_V1[kind]}. It cannot be calculated from bars.")
                 continue
@@ -515,7 +515,7 @@ class _Parser:
             return ()
         out = []
         for item in raw:
-            if (not isinstance(item, list) or len(item) != 3 or item[1] not in ("<", "<=", ">", ">=")
+            if (not isinstance(item, list) or len(item) != 3 or not all(isinstance(part, str) for part in item) or item[1] not in ("<", "<=", ">", ">=")
                     or item[0] not in self.domains or item[2] not in self.domains or item[0] == item[2]):
                 self.refuse("constraint_invalid", "constraints", "A constraint compares two different declared parameters.")
                 continue

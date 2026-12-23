@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import unittest
 from decimal import Decimal
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from tests.rule_strategy_fixtures import DAY, START, bar, costs, document, flat_bars, random_bars
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
+    CostAssumptionsV1,
     RuleRunV1,
     RuleStrategyEngineError,
     buy_and_hold_v1,
@@ -139,6 +141,25 @@ class HandWorkedTests(unittest.TestCase):
         self.assertEqual((result.equity[-1], len(result.equity)), (D(0), 3))
         self.assertEqual(measures_v1(result)["net_return"], D(-1))
 
+    def test_a_short_that_loses_everything_within_a_bar_is_lost(self) -> None:
+        rows = (("100", "100", "100", "100"), ("100", "210", "100", "101"), ("101", "101", "101", "101"))
+        short = {"long_entry": None, "long_exit": None, "short_entry": ALWAYS, "short_exit": NEVER}
+        result = run(series(*rows), **short)
+        self.assertEqual((result.ruined, result.equity[-1], len(result.equity)), (True, D(0), 2))
+        self.assertFalse(run(series(*rows), **short, exits={"stop_loss_percent": "5"}).ruined)  # the stop came first
+        self.assertFalse(run(series(*rows), **short, sizing={"kind": "fraction", "fraction": "0.5"}).ruined)
+
+    def test_the_yearly_return_counts_the_time_of_a_hole(self) -> None:
+        rows = [bar(i, "101", "101", "101", "101") for i in range(200)] + [bar(i, "202", "202", "202", "202") for i in range(530, 730)]
+        held = measures_v1(buy_and_hold_v1(continuous_bars_v1(rows, step_seconds=DAY), costs(), capital=D(1)))
+        self.assertAlmostEqual(held["yearly_return"], D(2).sqrt() - 1, 9)  # doubled in two years
+
+    def test_a_cost_below_zero_is_refused(self) -> None:
+        for values in (("-0.1", "0", "0"), ("0", "-1", "0"), ("0", "0", "NaN")):
+            with self.assertRaises(RuleStrategyEngineError):
+                CostAssumptionsV1(*map(D, (*values, "0", "0")))
+        self.assertEqual(CostAssumptionsV1(*map(D, ("0", "0", "0", "-5", "0"))).carry(1), D("-0.05"))
+
     def test_buy_and_hold(self) -> None:
         result = buy_and_hold_v1(STORY, costs("1"), capital=D(1000))
         self.assertAlmostEqual(result.equity[-1], D(1000) / D("1.01") * 97 / 99 * D("0.99"), 9)
@@ -160,6 +181,20 @@ class TruthTests(unittest.TestCase):
         for kind in ("zscore", "rsi", "efficiency_percent", "channel_percent", "autocorrelation"):
             self.assertEqual(set(feature_line_v1(bars, (kind, (5,)))), {None}, kind)
         self.assertEqual(feature_line_v1(bars, ("volatility_percent", (5,)))[-1], 0)
+
+    def test_running_windows_equal_the_definition(self) -> None:
+        bars = random_bars(160, 11, decimals=1)
+        returns = [b / a - 1 for a, b in zip(bars.close, bars.close[1:], strict=False)]
+        for n in (3, 8, 40):
+            lines = {kind: feature_line_v1(bars, (kind, (n,))) for kind in ("autocorrelation", "highest", "lowest", "channel_percent")}
+            for i in range(n, bars.size):
+                part = returns[i - n:i]
+                centred = [value - sum(part) / n for value in part]
+                expected = sum(a * b for a, b in itertools.pairwise(centred)) / sum(value * value for value in centred)
+                self.assertAlmostEqual(lines["autocorrelation"][i], expected, 20)
+                self.assertEqual((lines["highest"][i], lines["lowest"][i]), (max(bars.high[i - n:i]), min(bars.low[i - n:i])))
+                top, bottom = max(bars.high[i - n + 1:i + 1]), min(bars.low[i - n + 1:i + 1])
+                self.assertAlmostEqual(lines["channel_percent"][i], 100 * (bars.close[i] - bottom) / (top - bottom), 20)
 
     def test_equal_averages_do_not_cross(self) -> None:
         bars = flat_bars(["100.1"] * 20)

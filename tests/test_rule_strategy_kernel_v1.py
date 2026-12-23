@@ -8,12 +8,13 @@ import unittest
 from decimal import Decimal
 from typing import Any
 
-from tests.rule_strategy_fixtures import costs, document, flat_bars, random_bars
+from tests.rule_strategy_fixtures import DAY, bar, costs, document, flat_bars, random_bars
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
     RuleStrategyEngineError,
     bar_returns_v1,
+    continuous_bars_v1,
     feature_line_v1,
     measures_v1,
     run_rule_strategy_v1,
@@ -49,7 +50,8 @@ class KernelParityTests(unittest.TestCase):
                 if expected is None:
                     self.assertTrue(np.isnan(value), name)
                 elif not run.ruined or name in ("net_return", "trades"):
-                    self.assertAlmostEqual(value, float(expected), 9, f"{name} of {variant}")
+                    # The exact engine rounds the account to 12 places, which a very large ratio shows.
+                    self.assertAlmostEqual(value, float(expected), delta=5e-10 * max(1.0, abs(float(expected))), msg=f"{name} of {variant}")
             self.assertEqual(bool(result.ruined[at]), run.ruined)
             self.assertEqual(int(result.wins[at]), sum(1 for t in run.trades if t.net > 0))
             self.assertEqual(int(result.bars_in_market[at]), sum(1 for h in run.held if h))
@@ -144,6 +146,28 @@ class KernelParityTests(unittest.TestCase):
         result = RuleKernelV1(bars).evaluate_variants([variant], costs(), start=0, stop=6, blocks=2)
         self.compare(bars, [variant], result, costs(), 0, 6)
         self.assertTrue(result.ruined[0])
+
+    def test_ruin_within_a_bar(self) -> None:
+        bars = continuous_bars_v1([bar(0, "100", "100", "100", "100"), bar(1, "100", "210", "100", "101"), bar(2, "101", "101", "101", "101")],
+                                  step_seconds=DAY)
+        variants = [parse_rule_strategy_v1(document(
+            long_entry=None, long_exit=None, short_entry={"left": "close", "op": ">", "right": "0"}, exits={"max_holding_bars": "9", **more},
+        )).resolve({}) for more in ({}, {"stop_loss_percent": "5"}, {"take_profit_percent": "0.5"})]
+        result = RuleKernelV1(bars).evaluate_variants(variants, costs(), start=0, stop=3, blocks=2)
+        self.compare(bars, variants, result, costs(), 0, 3)
+        self.assertEqual(result.ruined.tolist(), [True, False, True])
+
+    def test_exact_ties_at_a_high_price_with_small_steps(self) -> None:
+        # Two closes are always one deviation apart, and few small steps give round path efficiencies.
+        for start_price, decimals, volatility in ((110_000.0, 1, 3e-6), (150.0, 4, 2e-6), (0.00001234, 11, 1e-5)):
+            bars = random_bars(400, 5, start_price=start_price, decimals=decimals, volatility=volatility)
+            variants = [parse_rule_strategy_v1(document(
+                features={"f": {"kind": kind, "length": length}}, long_entry={"left": "f", "op": op, "right": right},
+                long_exit={"left": "f", "op": "<", "right": right})).resolve({})
+                for kind, length, right in (("zscore", "2", "1"), ("efficiency_percent", "10", "20"), ("channel_percent", "5", "50"),
+                                            ("rsi", "3", "50"), ("return_percent", "4", "0")) for op in (">", ">=")]
+            result = RuleKernelV1(bars).evaluate_variants(variants, COSTS, start=30, stop=400, blocks=4)
+            self.assertGreater(self.compare(bars, variants, result, COSTS, 30, 400), 200)
 
     def test_refusals(self) -> None:
         kernel = RuleKernelV1(random_bars(50, 1))

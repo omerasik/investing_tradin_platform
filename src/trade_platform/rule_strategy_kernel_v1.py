@@ -86,9 +86,13 @@ def _seeded(values: Array, length: int, weight: float) -> Array:
     return out
 
 
+def _returns(close: Array) -> Array:
+    return (close[1:] - close[:-1]) / close[:-1]  # the difference first: whole price steps lose nothing there
+
+
 def _volatility(close: Array, n: int) -> Array:
     out = np.full(close.size, np.nan)
-    returns = close[1:] / close[:-1] - 1.0
+    returns = _returns(close)
     if returns.size >= n:
         variance = _windowed(returns, n, lambda w: np.var(w, axis=1, ddof=1))
         out[n:] = np.where(variance > _STILL, 100.0 * np.sqrt(variance), 0.0)
@@ -105,7 +109,7 @@ def _run_feature(kind: str, lengths: tuple[int, ...], opened: Array, high: Array
     elif kind == "ema":
         out = _seeded(close, n, 2.0 / (n + 1))
     elif kind == "return_percent" and size > n:
-        out[n:] = 100.0 * (close[n:] / close[:-n] - 1.0)
+        out[n:] = 100.0 * (close[n:] - close[:-n]) / close[:-n]
     elif kind == "efficiency_percent" and size > n:
         path = _windowed(np.abs(np.diff(close)), n, lambda w: w.sum(axis=1))
         out[n:] = np.where(path > 0, 100.0 * np.abs(close[n:] - close[:-n]) / np.where(path > 0, path, 1.0), np.nan)
@@ -119,10 +123,15 @@ def _run_feature(kind: str, lengths: tuple[int, ...], opened: Array, high: Array
         spread = top - bottom
         out[n - 1:] = np.where(spread > 0, 100.0 * (close[n - 1:] - bottom) / np.where(spread > 0, spread, 1.0), np.nan)
     elif kind == "zscore" and size >= n:
-        average = _windowed(close, n, lambda w: w.mean(axis=1))
-        deviation = _windowed(close, n, lambda w: w.std(axis=1))
-        moved = deviation > 1e-13 * average
-        out[n - 1:] = np.where(moved, (close[n - 1:] - average) / np.where(moved, deviation, 1.0), np.nan)
+        # Distances to the last close, so that small moves at a high price keep their digits.
+        def score(w: Array) -> Array:
+            far = w - w[:, -1:]
+            total = far.sum(axis=1)
+            spread = n * np.sum(far * far, axis=1) - total * total
+            moved = spread > (1e-13 * n * w[:, -1]) ** 2
+            return np.where(moved, -total / np.sqrt(np.where(moved, spread, 1.0)), np.nan)
+
+        out[n - 1:] = _windowed(close, n, score)
     elif kind == "rsi" and size > n:
         change = np.diff(close)
         gain, loss = _seeded(np.maximum(change, 0.0), n, 1.0 / n), _seeded(np.maximum(-change, 0.0), n, 1.0 / n)
@@ -135,7 +144,7 @@ def _run_feature(kind: str, lengths: tuple[int, ...], opened: Array, high: Array
             moved = spread > _STILL
             return np.where(moved, np.sum(centred[:, 1:] * centred[:, :-1], axis=1) / np.where(moved, spread, 1.0), np.nan)
 
-        out[n:] = _windowed(close[1:] / close[:-1] - 1.0, n, reduce)
+        out[n:] = _windowed(_returns(close), n, reduce)
     elif kind == "volatility_percent":
         out = _volatility(close, n)
     elif kind == "volatility_ratio":
@@ -149,6 +158,23 @@ def _run_feature(kind: str, lengths: tuple[int, ...], opened: Array, high: Array
         average = _windowed(volume[:-1], n, lambda w: w.mean(axis=1))
         out[n:] = np.where(average > 0, volume[n:] / np.where(average > 0, average, 1.0), np.nan)
     return out
+
+
+def _in_steps(columns: Sequence[Sequence[Decimal]]) -> list[Array]:
+    """Prices counted in their smallest common decimal step: whole numbers, which float64 adds and subtracts exactly."""
+    exponent = 0
+    for column in columns:
+        for value in column:
+            power = value.normalize().as_tuple().exponent
+            assert isinstance(power, int)  # nosec B101 - bars hold finite numbers only
+            exponent = min(exponent, power)
+    if max(max(column) for column in columns).scaleb(-exponent) >= 2 ** 53:
+        exponent = 0  # more digits than float64 has: the rounded prices do as well
+    return [np.array([float(value.scaleb(-exponent)) for value in column]) for column in columns]
+
+
+#: Kinds that compare a price with a price. The others do not change with the unit of the price.
+_PRICED: Final = frozenset({"sma", "ema", "highest", "lowest"})
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +204,7 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
         acts, turn = False, 0
         previous = peak = 1.0
         for i in range(start, end):
-            leave, at_price, at_day = False, 0.0, 0.0
+            leave, at_price, at_day, lost = False, 0.0, 0.0, False
             block = (i - start) * blocks // bars
             if acts:
                 acts = False
@@ -196,6 +222,9 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
                         leave, at_price = True, opened[i]
                     elif has_stop and side * (worst - level) <= _TOL * level:
                         leave, at_price = True, level
+                    elif cash + units * (worst - entry) - day_cost * (close_day[i] - entry_day) <= 0.0:
+                        lost = True
+                        break
                     elif has_goal and side * (goal - good) <= _TOL * abs(goal):
                         leave, at_price = True, goal
                     else:
@@ -240,7 +269,7 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
                     if side != 0:
                         whole[2, v] += 1
                         block_exposure[block, v] += side * fractions[v]
-            if i + 1 != end and not first[i + 1]:
+            if not lost and i + 1 != end and not first[i + 1]:
                 want_long, want_short = enter_long[i], enter_short[i]
                 if want_long and want_short:
                     want_long = want_short = False
@@ -254,7 +283,7 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
             equity = cash
             if side != 0:
                 equity += units * (close[i] - entry) - day_cost * (close_day[i] - entry_day)
-            if equity <= 0.0:
+            if lost or equity <= 0.0:
                 whole[3, v] = 1
                 equity = 0.0
             change = equity / previous - 1.0
@@ -322,6 +351,8 @@ class RuleKernelV1:
         self.fields: dict[str, Array] = {
             "open": floats(bars.open), "high": floats(bars.high), "low": floats(bars.low), "close": floats(bars.close),
             "volume": floats(bars.volume)}
+        steps = _in_steps((bars.open, bars.high, bars.low, bars.close))
+        self._steps = dict(zip(("open", "high", "low", "close"), steps, strict=True), volume=self.fields["volume"])
         self.run_start = np.array(bars.run_start)
         self.first = self.run_start == np.arange(bars.size)
         epoch = bars.open_at[0]
@@ -340,7 +371,7 @@ class RuleKernelV1:
                         "day_of_month_utc": lambda at: at.day}[kind]
                 line = np.array([float(part(at)) for at in self.bars.close_at])
             else:
-                f = self.fields
+                f = self.fields if kind in _PRICED else self._steps
                 line = np.concatenate([
                     _run_feature(kind, lengths, *(f[name][a:b] for name in ("open", "high", "low", "close", "volume")))
                     for a, b in runs_v1(self.bars)])

@@ -37,7 +37,8 @@ class ScriptTests(unittest.TestCase):
 
     def test_all_pages_are_read_once_and_in_order(self) -> None:
         with patch.object(alpha_discovery, "MAX_CHART_CANDLES_V1", 70):
-            bars, market = alpha_discovery.read_bars(self.root, self.series, "1m")
+            bars, market, incomplete = alpha_discovery.read_bars(self.root, self.series, "1m")
+        self.assertEqual(incomplete, 0)
         self.assertEqual((bars.size, market, bars.open_at[0]), (900, "BTCUSDT", chart_fixtures.START))
         self.assertEqual(bars.open[:3], (Decimal(100), Decimal(107), Decimal(103)))
 
@@ -48,6 +49,12 @@ class ScriptTests(unittest.TestCase):
                                   str(self.root / "l.sqlite"), "--variants", "2", "--workers", "1", *ASSUMPTIONS])
         report = json.loads(output.getvalue())
         self.assertEqual((report["data"], report["authority"], report["market"]), ("RECORDED", "RESEARCH_ONLY", "BTCUSDT"))
+
+    def test_a_negative_fee_is_refused(self) -> None:
+        wrong = [{"0.05": "-0.05"}.get(value, value) for value in ASSUMPTIONS]
+        with self.assertRaisesRegex(SystemExit, "Fee must not be negative"):
+            alpha_discovery.main(["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m",
+                                  "--ledger", str(self.root / "l.sqlite"), *wrong])
 
     def test_costs_and_gates_are_required(self) -> None:
         for name in ("--fee-percent", "--alpha", "--cost-stress"):
