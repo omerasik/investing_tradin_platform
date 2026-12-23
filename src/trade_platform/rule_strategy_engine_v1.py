@@ -385,6 +385,12 @@ def _truth(rule: ResolvedRuleV1, bars: BarSeriesV1, lines: Mapping[FeatureKeyV1,
     return [None if value is None else value in accept for value in side]
 
 
+def rule_line_v1(bars: BarSeriesV1, rule: ResolvedRuleV1, lines: dict[FeatureKeyV1, LineV1]) -> TruthV1:
+    """What ``rule`` says at the close of every bar. ``lines`` must hold the rule's features on the same series."""
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        return _truth(rule, bars, lines)
+
+
 # ---------------------------------------------------------------------------
 # The run
 # ---------------------------------------------------------------------------
@@ -690,6 +696,7 @@ __all__ = [
     "has_absolute_floor_v1",
     "measures_v1",
     "parse_costs_v1",
+    "rule_line_v1",
     "run_rule_strategy_v1",
     "runs_v1",
     "yearly_returns_v1",
