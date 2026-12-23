@@ -2,30 +2,33 @@
 
 import React, { useState } from "react";
 import {
-  formatEquityMultiple, formatExposure, formatPercent, formatPrice, signOf,
+  formatEquityMultiple, formatPercent, formatPrice, formatShare, signOf,
 } from "../../lib/format-decimal";
+import { Missing } from "../browse";
 
-export type ExactKind = "percent" | "price" | "equity" | "exposure";
+/** ``percent`` is a change and shows its plus sign; ``share`` and ``cost`` are levels and do not. */
+export type ExactKind = "percent" | "share" | "cost" | "price" | "equity";
 
 const FORMAT: Record<ExactKind, (value: string) => string | null> = {
   percent: (value) => formatPercent(value),
   price: formatPrice,
   equity: formatEquityMultiple,
-  exposure: formatExposure,
+  share: (value) => formatShare(value),
+  cost: (value) => formatShare(value, 3),
 };
 
 /**
  * A readable number whose exact canonical decimal string stays one hover/focus/tap away.
  * The canonical string is never altered: it is the tooltip, the `data-exact` attribute and the copy payload.
- * Sign is shown with a glyph as well as colour. A missing or malformed value reads UNAVAILABLE, never zero.
+ * Sign is shown with a glyph as well as colour. A missing or malformed value reads Unavailable, never zero.
  */
 export function ExactValue({ exact, kind, label, signed = false }: {
   exact: string | null | undefined; kind: ExactKind; label: string; signed?: boolean;
 }) {
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
-  if (exact === null || exact === undefined || exact === "") return <span className="xv-missing">UNAVAILABLE</span>;
+  if (exact === null || exact === undefined || exact === "") return <Missing>Unavailable</Missing>;
   const display = FORMAT[kind](exact);
-  if (display === null) return <span className="xv-missing" title={`Not a plain decimal: ${exact}`}>UNAVAILABLE</span>;
+  if (display === null) return <span className="text-fg-muted" title={`Not a plain decimal: ${exact}`}>Unavailable</span>;
   const sign = signed ? signOf(exact) : null;
 
   async function copy() {
@@ -55,25 +58,20 @@ export function ExactValue({ exact, kind, label, signed = false }: {
   );
 }
 
-/** The exact canonical strings, expandable, each with its copy button. */
-export function ExactValuesDetails({ summary = "Exact canonical values", items }: {
-  summary?: string; items: { key: string; label: string; exact: string | null | undefined }[];
-}) {
+/** The recorded values digit for digit, each with its copy button. A value that was never recorded says so. */
+export function ExactValues({ items }: { items: { label: string; exact: string | null | undefined }[] }) {
   return (
-    <details className="xv-details">
-      <summary>{summary}</summary>
-      <dl className="xv-details-list">
-        {items.map((item) => (
-          <div key={item.key}>
-            <dt>{item.label}</dt>
-            <dd className="num">
-              {item.exact ?? "UNAVAILABLE"}
-              {item.exact ? <CopyExact exact={item.exact} label={item.label} /> : null}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </details>
+    <dl className="ui m-0 grid gap-x-6 gap-y-2 sm:grid-cols-2" data-testid="exact-values">
+      {items.map((item) => (
+        <div key={item.label} className="min-w-0">
+          <dt className="ui text-xs text-fg-muted">{item.label}</dt>
+          <dd className="ui num m-0 flex items-baseline gap-2 text-sm text-fg [overflow-wrap:anywhere]">
+            {item.exact ?? <Missing />}
+            {item.exact ? <CopyExact exact={item.exact} label={item.label} /> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

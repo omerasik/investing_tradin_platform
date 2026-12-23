@@ -29,6 +29,8 @@ export type MarketChartMarker = {
   /** ``open_at`` of the containing candle -- the only coordinate the chart needs. */
   candle_open_at: string;
   kind: "ENTRY" | "EXIT";
+  /** Whether the recorded action buys or sells: a short is opened by selling and closed by buying. */
+  side: "BUY" | "SELL";
   /** Legend text: the recorded price exactly as the ledger states it. */
   text: string;
 };
@@ -194,7 +196,7 @@ export function MarketChart({
       }
       for (const annotation of annotations) {
         const time = seconds(annotation.candle_open_at);
-        markers.push(annotation.kind === "ENTRY"
+        markers.push(annotation.side === "BUY"
           ? { time, position: "belowBar", shape: "arrowUp", color: colors.up, text: annotation.text }
           : { time, position: "aboveBar", shape: "arrowDown", color: colors.down, text: annotation.text });
       }

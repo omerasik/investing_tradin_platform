@@ -1,90 +1,63 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { IChartApi, UTCTimestamp } from "lightweight-charts";
-import { Metric, StateNotice } from "../../ui/panel";
+import React, { useMemo, useState } from "react";
+import type { UTCTimestamp } from "lightweight-charts";
+import { Facts, Missing } from "../../browse";
+import { DataTable } from "../../data-table";
+import { StateNotice } from "../../ui/panel";
 import { formatRatio } from "../../../lib/format-decimal";
 import {
   BENCHMARK_RELATIVE, BENCHMARK_TOTALS, plotNumber, reasonText, type BenchmarkPoint, type BenchmarkSection,
 } from "../../../lib/performance-analytics";
+import { codeWords } from "../../../lib/status-language";
+import { themeColor } from "../../../lib/theme-colors";
+import { CHART_CANVAS, ChartFrame, LegendItem, useThemedChart, type ChartSetup } from "../chart-frame";
 import { ExactValue } from "../exact-value";
-import { onThemeChange, themeColor, themeFont } from "../../../lib/theme-colors";
+import { Timestamp } from "../timestamp";
+
+const palette = () => ({ strategy: themeColor("--accent", "#3b82f6"), benchmark: themeColor("--fg-muted", "#94a3b8") });
 
 /** Growth of 1 for the strategy and the verified benchmark; every figure is the server's text, drawn without arithmetic. */
 function EquityVersusBenchmarkChart({ points, label }: { points: BenchmarkPoint[]; label: string }) {
-  const container = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(points.length - 1);
-  const [ready, setReady] = useState(false);
-  const drawable = useMemo(() => points.map((point) => ({
-    time: Date.parse(point.time) / 1000, strategy: plotNumber(point.strategy), benchmark: plotNumber(point.benchmark),
-  })), [points]);
-  const shown = points[Math.min(selected, points.length - 1)];
-
-  useEffect(() => {
-    const element = container.current;
-    if (!element) return;
-    let disposed = false;
-    let cleanup: (() => void) | undefined;
-    import("lightweight-charts").then(({ LineSeries, createChart }) => {
-      if (disposed) return;
-      const colors = () => ({
-        strategy: themeColor("--accent", "#3b82f6"), benchmark: themeColor("--fg-muted", "#94a3b8"), text: themeColor("--fg-subtle", "#8394a8"),
-        grid: themeColor("--line-subtle", "#1c2733"), border: themeColor("--line", "#263342"),
-      });
-      const c = colors();
-      const chart: IChartApi = createChart(element, {
-        autoSize: true,
-        layout: { background: { color: "transparent" }, textColor: c.text, fontFamily: themeFont(), fontSize: 11, attributionLogo: false },
-        grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-        timeScale: { borderColor: c.border, rightOffset: 2 }, rightPriceScale: { borderColor: c.border },
-      });
-      const strategy = chart.addSeries(LineSeries, { color: c.strategy, lineWidth: 2, title: "Strategy", priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
-      const benchmark = chart.addSeries(LineSeries, { color: c.benchmark, lineWidth: 2, lineStyle: 2, title: "Benchmark", priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
-      strategy.setData(drawable.map((p) => ({ time: p.time as UTCTimestamp, value: p.strategy as number })));
-      benchmark.setData(drawable.map((p) => ({ time: p.time as UTCTimestamp, value: p.benchmark as number })));
-      chart.timeScale().fitContent();
-      chart.subscribeCrosshairMove((param) => {
-        if (param.time === undefined) return;
-        const at = drawable.findIndex((p) => p.time === (param.time as number));
-        if (at >= 0) setSelected(at);
-      });
-      const retheme = () => {
-        const n = colors();
-        chart.applyOptions({ layout: { textColor: n.text }, grid: { vertLines: { color: n.grid }, horzLines: { color: n.grid } },
-          timeScale: { borderColor: n.border }, rightPriceScale: { borderColor: n.border } });
-        strategy.applyOptions({ color: n.strategy });
-        benchmark.applyOptions({ color: n.benchmark });
-      };
-      const stopTheme = onThemeChange(retheme);
-      setReady(true);
-      cleanup = () => { stopTheme(); chart.remove(); };
+  const index = Math.min(selected, points.length - 1);
+  const shown = points[index];
+  const setup = useMemo<ChartSetup>(() => (chart, { LineSeries }) => {
+    const drawable = points.map((point) => ({
+      time: (Date.parse(point.time) / 1000) as UTCTimestamp, strategy: plotNumber(point.strategy) as number, benchmark: plotNumber(point.benchmark) as number,
+    }));
+    const colors = palette();
+    const priceFormat = { type: "price", precision: 4, minMove: 0.0001 } as const;
+    const strategy = chart.addSeries(LineSeries, { color: colors.strategy, lineWidth: 2, priceFormat });
+    const benchmark = chart.addSeries(LineSeries, { color: colors.benchmark, lineWidth: 2, lineStyle: 2, priceFormat, priceLineVisible: false });
+    strategy.setData(drawable.map((p) => ({ time: p.time, value: p.strategy })));
+    benchmark.setData(drawable.map((p) => ({ time: p.time, value: p.benchmark })));
+    chart.subscribeCrosshairMove((param) => {
+      if (param.time === undefined) return;
+      const at = drawable.findIndex((p) => p.time === param.time);
+      if (at >= 0) setSelected(at);
     });
-    return () => { disposed = true; cleanup?.(); };
-  }, [drawable]);
+    return () => {
+      const next = palette();
+      strategy.applyOptions({ color: next.strategy });
+      benchmark.applyOptions({ color: next.benchmark });
+    };
+  }, [points]);
+  const { container, ready } = useThemedChart(setup);
 
   return (
-    <figure className="rolling-chart ui m-0 flex min-w-0 flex-col rounded-md border border-line-subtle bg-surface-inset" data-testid="benchmark-chart">
-      <div className="num flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line-subtle px-3 py-2 text-xs text-fg-muted" data-testid="benchmark-legend" aria-live="polite">
-        <span>bar <strong className="text-fg">{shown.bar_index}</strong> · {shown.time}</span>
-        <span>Strategy <strong className="text-fg" title={`Exact: ${shown.strategy}`}>{formatRatio(shown.strategy, 4)}</strong></span>
-        <span>Benchmark <strong className="text-fg" title={`Exact: ${shown.benchmark}`}>{formatRatio(shown.benchmark, 4)}</strong></span>
-      </div>
-      <div ref={container} className="relative h-[clamp(240px,40vh,380px)] w-full overflow-visible" role="img" aria-busy={!ready}
-        aria-label={`Growth of 1 at the first bar: strategy (solid) versus ${label} (dashed), ${points.length} bars.`} />
-      <div className="flex flex-wrap items-center gap-3 border-t border-line-subtle px-3 py-2 text-2xs text-fg-subtle">
-        <label htmlFor="benchmark-bar-slider" className="font-medium text-fg-muted">Inspect bar</label>
-        <input id="benchmark-bar-slider" type="range" min={0} max={points.length - 1} step={1} value={Math.min(selected, points.length - 1)}
-          onChange={(event) => setSelected(Number(event.target.value))} className="min-w-40 flex-1"
-          aria-valuetext={`Bar ${shown.bar_index}: strategy ${shown.strategy}, benchmark ${shown.benchmark}`} />
-      </div>
-      <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-subtle px-3 py-1.5 text-2xs text-fg-subtle">
-        <span>Both series start at 1 on the first bar and are compounded from exactly aligned returns; no value is filled or interpolated.</span>
-        <span>
-          TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.{" "}
-          <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">https://www.tradingview.com/</a>
-        </span>
-      </figcaption>
-    </figure>
+    <ChartFrame testId="benchmark-chart"
+      legend={<>
+        <span>Bar <strong className="font-medium text-fg">{shown.bar_index}</strong>, <Timestamp value={shown.time} /></span>
+        <LegendItem label="Strategy" line="accent" value={formatRatio(shown.strategy, 4)} exact={shown.strategy} />
+        <LegendItem label="Benchmark" line="dashed" value={formatRatio(shown.benchmark, 4)} exact={shown.benchmark} />
+      </>}
+      slider={{ id: "benchmark-bar-slider", label: "Inspect bar", count: points.length, value: index, onChange: setSelected,
+        valueText: `Bar ${shown.bar_index}: strategy ${shown.strategy}, benchmark ${shown.benchmark}` }}
+      notes={<span>Both lines start at 1 on the first bar. Only bars with the same time are compared, and no value is filled in.</span>}>
+      <div ref={container} className={CHART_CANVAS} role="img" aria-busy={!ready}
+        aria-label={`Growth of 1 at the first bar: strategy (solid) against ${label} (dashed), ${points.length} bars.`} />
+    </ChartFrame>
   );
 }
 
@@ -93,65 +66,58 @@ export function BenchmarkSectionView({ benchmark }: { benchmark: BenchmarkSectio
   if (benchmark.state !== "AVAILABLE" || !benchmark.metrics || !benchmark.chart || !benchmark.association || !benchmark.verification) {
     const association = benchmark.association;
     return (
-      <StateNotice tone="neutral" title={association ? "Benchmark could not be verified" : "Not available"} role="note" className="pa-unavailable">
-        <span data-testid="benchmark-reason">
+      <StateNotice title={association ? "The benchmark could not be verified" : "No benchmark"} role="note">
+        <span data-testid="benchmark-reason" title={benchmark.reason ?? undefined}>
           {reasonText(benchmark.reason)}.{" "}
-          {association ? `Declared benchmark: ${association.benchmark_label} (${association.benchmark_instrument_id}). No relative metric is computed and nothing is filled or aligned by assumption.`
-            : "Alpha, beta, tracking error and capture ratios are not computed without a declared, verified benchmark."}
+          {association ? `The declared benchmark is ${association.benchmark_label} (${association.benchmark_instrument_id}). Nothing is compared, and no gap is filled by assumption.`
+            : "Alpha, beta, tracking error and capture ratios need a declared benchmark that passed its check."}
         </span>
       </StateNotice>
     );
   }
   const { association, verification, metrics, relative } = benchmark;
-  const metric = (name: string) => metrics[name];
   return (
-    <div className="grid gap-3" data-testid="benchmark-available">
-      <p className="m-0 text-xs text-fg-muted" data-testid="benchmark-identity">
-        Benchmark <strong className="text-fg">{association.benchmark_label}</strong> · {association.benchmark_instrument_id} · {association.currency} ·{" "}
-        {association.return_convention.replaceAll("_", " ").toLowerCase()} · {association.valuation_frequency.toLowerCase()} ·{" "}
-        {verification.aligned_periods} periods aligned by exact timestamp ({String(verification.adjustment_status).toLowerCase().replaceAll("_", " ")} prices).
-        Association declared by the operator, verified against the sealed data.
+    <div className="flex min-w-0 flex-col gap-4" data-testid="benchmark-available">
+      <p className="ui m-0 max-w-[80ch] text-sm text-fg-muted" data-testid="benchmark-identity"
+        title={[association.return_convention, association.valuation_frequency, verification.adjustment_status].join(", ")}>
+        <strong className="font-medium text-fg">{association.benchmark_label}</strong> ({association.benchmark_instrument_id}, {association.currency}),{" "}
+        {verification.aligned_periods} periods matched by exact timestamp. Returns: {codeWords(association.return_convention).toLowerCase()}. Prices: {codeWords(String(verification.adjustment_status)).toLowerCase()}.
+        The operator declared this benchmark and it was checked against the sealed data.
       </p>
-      <EquityVersusBenchmarkChart points={benchmark.chart.points} label={association.benchmark_label} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="benchmark-totals">
-        {BENCHMARK_TOTALS.map((item) => (
-          <div key={item.name} data-testid={`benchmark-metric-${item.name}`}>
-            <Metric label={item.label} value={<ExactValue exact={metric(item.name)?.value ?? null} kind="percent" label={item.label.toLowerCase()} signed />} />
-          </div>
-        ))}
+      <div data-testid="benchmark-totals">
+        <Facts items={BENCHMARK_TOTALS.map((item) => ({ label: item.label, value: (
+          <span data-testid={`benchmark-metric-${item.name}`}><ExactValue exact={metrics[item.name]?.value ?? null} kind="percent" label={item.label.toLowerCase()} signed /></span>
+        ) }))} />
       </div>
+      <EquityVersusBenchmarkChart points={benchmark.chart.points} label={association.benchmark_label} />
       {relative?.state === "AVAILABLE" ? (
-        <div className="overflow-x-auto">
-          <table className="data-table pa-table" data-testid="benchmark-relative-table">
-            <caption className="sr-only">Benchmark-relative statistics, annualized with {relative.periods_per_year} periods per year (declared, not verified)</caption>
-            <thead><tr><th scope="col">Statistic</th><th scope="col" className="text-right">Value</th><th scope="col">Note</th></tr></thead>
+        <div>
+          <DataTable caption="Strategy against the benchmark" captionHidden ariaLabel="Strategy against the benchmark" testId="benchmark-relative-table" className="mb-0">
+            <thead><tr><th scope="col">Figure</th><th scope="col" className="r">Value</th><th scope="col">Note</th></tr></thead>
             <tbody>
               {BENCHMARK_RELATIVE.map((item) => {
-                const entry = metric(item.name);
+                const entry = metrics[item.name];
                 const value = entry?.value ?? null;
                 return (
                   <tr key={item.name} data-testid={`benchmark-metric-${item.name}`}>
                     <th scope="row">{item.label}</th>
-                    <td className="num text-right">
-                      {value === null ? "UNAVAILABLE" : item.kind === "percent"
-                        ? <ExactValue exact={value} kind="percent" label={item.label.toLowerCase()} signed={item.name !== "tracking_error"} />
-                        : <span title={`Exact: ${value}`}>{formatRatio(value)}</span>}
+                    <td className="r num">
+                      {value === null ? <Missing>Unavailable</Missing> : item.kind === "ratio" ? <span title={`Exact: ${value}`}>{formatRatio(value)}</span>
+                        : <ExactValue exact={value} kind={item.name === "tracking_error" ? "share" : "percent"} label={item.label.toLowerCase()} signed={item.name !== "tracking_error"} />}
                     </td>
-                    <td className="text-2xs text-fg-subtle">{entry?.reason ? reasonText(entry.reason) : ""}</td>
+                    <td className="text-fg-muted">{entry?.reason ? <span title={entry.reason}>{reasonText(entry.reason)}</span> : null}</td>
                   </tr>
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
+          <p className="ui m-0 mt-2 text-xs text-fg-muted">Uses the {relative.periods_per_year} periods per year you chose and a risk-free rate of zero.</p>
         </div>
       ) : (
-        <StateNotice tone="neutral" title="Relative statistics not computed" role="note" className="pa-unavailable">
-          <span data-testid="benchmark-relative-reason">{reasonText(relative?.reason)}</span>
+        <StateNotice title="No comparison per year yet" role="note">
+          <span data-testid="benchmark-relative-reason" title={relative?.reason}>{reasonText(relative?.reason)}</span>
         </StateNotice>
       )}
-      <p className="m-0 text-2xs text-fg-subtle">
-        Relative statistics use {relative?.periods_per_year ?? "?"} periods per year (declared by the reader, not a property of the dataset), population estimators and a zero risk-free rate.
-      </p>
     </div>
   );
 }
