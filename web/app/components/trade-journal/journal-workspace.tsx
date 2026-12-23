@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { formatPrice, trimDecimal } from "../../lib/format-decimal";
-import { hindsightNotes, type Journal } from "../../lib/trade-journal";
+import { hindsightNotes, type Journal, type PlannedTrade } from "../../lib/trade-journal";
 import { DataTable } from "../data-table";
 import { Button, buttonClass } from "../ui/button";
 import { Panel } from "../ui/panel";
@@ -52,15 +52,21 @@ function Trades({ journal }: { journal: Journal }) {
   );
 }
 
-export function JournalWorkspace({ journal, today }: { journal: Journal; today: string }) {
+export function JournalWorkspace({ journal, today, planned = null }: { journal: Journal; today: string; planned?: PlannedTrade | null }) {
   const router = useRouter();
   const empty = journal.total === 0;
-  const [writing, setWriting] = useState(false); const [saved, setSaved] = useState(false);
+  const [plan, setPlan] = useState(planned);
+  const [writing, setWriting] = useState(planned !== null); const [saved, setSaved] = useState(false);
   const setups = [...new Set([...journal.trades.map((trade) => trade.setup), ...journal.statistics.flatMap((block) => block.by_setup.map((group) => group.name))])].filter((name): name is string => name !== null).sort();
+  // The plan leaves the address with the form, so a reload does not offer a trade that is already saved.
+  const close = () => { setWriting(false); if (plan) { setPlan(null); router.replace("/trade-journal", { scroll: false }); } };
   return (
     <div className="flex flex-col gap-5">
       {writing ? (
-        <Panel title="Record a trade"><JournalFormView setups={setups} today={today} onCancel={() => setWriting(false)} onDone={() => { setWriting(false); setSaved(true); router.refresh(); }} /></Panel>
+        <Panel title="Record a trade">
+          {plan ? <p className="ui m-0 mb-4 max-w-[75ch] text-sm text-fg-muted" data-testid="journal-from-plan">Filled in from your plan. Nothing is saved yet: put in the quantity and price you really got, and add the rest. Your targets are not carried over; write them into your reason if you want to keep them.</p> : null}
+          <JournalFormView planned={plan} setups={setups} today={today} onCancel={close} onDone={() => { close(); setSaved(true); router.refresh(); }} />
+        </Panel>
       ) : empty ? (
         <Panel title="Your first trade">
           <p className="ui m-0 mb-3 max-w-[70ch] text-sm text-fg-muted">Write down a trade when you enter it: what, how much, where your stop is and why. Add the exit when it is over. After some trades you see which of your ideas make money and which only feel good.</p>

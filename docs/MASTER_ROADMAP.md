@@ -168,7 +168,8 @@ Changes taken from price history, correlation and factor exposure wait for price
 Done: trade journal and statistics (`personal_trade_journal_v1`, migration `0074`, page Trade journal). The owner types
 trades made elsewhere. A correction is a new version, and a plan changed or a trade entered afterwards is marked.
 Figures are per currency; the win rate comes with its 95 % range, because few trades prove little. One entry and one
-exit price per trade; no link to the instrument master, the trade planner or a broker file yet.
+exit price per trade; no link to the instrument master or a broker file yet. A calculated plan of the trade planner
+opens the journal form filled in; the owner corrects it to the real fill and saves.
 
 Done: challenge odds (`challenge_odds_v1`, page Challenge odds next to the trade planner). The owner types the rules of a
 challenge and the own results; the page shows how often the target comes before a loss limit, calculated exactly and not

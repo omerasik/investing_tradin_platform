@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "../../lib/cn";
-import { buildTrade, EMPTY_JOURNAL_FORM, formOf, journalRefusal, type JournalField, type JournalForm, type JournalRevision } from "../../lib/trade-journal";
+import { buildTrade, EMPTY_JOURNAL_FORM, formOf, journalRefusal, type JournalField, type JournalForm, type JournalRevision, type PlannedTrade } from "../../lib/trade-journal";
 import { Button } from "../ui/button";
 import { Choice } from "../ui/choice";
 import { inputClass, NumberField } from "../ui/number-field";
@@ -48,10 +48,10 @@ function TextArea({ id, label, hint, value, problem, onChange }: { id: string; l
 const GRID = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
 
 /** Records a new trade, or adds the next version of ``trade``. It writes down what happened and places no order. */
-export function JournalFormView({ trade, setups, today, startClosed = false, onDone, onCancel }: {
-  trade?: JournalRevision; setups: readonly string[]; today: string; startClosed?: boolean; onDone: (tradeId: string) => void; onCancel: () => void;
+export function JournalFormView({ trade, planned, setups, today, startClosed = false, onDone, onCancel }: {
+  trade?: JournalRevision; planned?: PlannedTrade | null; setups: readonly string[]; today: string; startClosed?: boolean; onDone: (tradeId: string) => void; onCancel: () => void;
 }) {
-  const [form, setForm] = useState<JournalForm>(() => (trade ? { ...formOf(trade), ...(startClosed ? { state: "CLOSED" } : {}) } : EMPTY_JOURNAL_FORM));
+  const [form, setForm] = useState<JournalForm>(() => (trade ? { ...formOf(trade), ...(startClosed ? { state: "CLOSED" } : {}) } : { ...EMPTY_JOURNAL_FORM, ...planned }));
   const [problems, setProblems] = useState<Partial<Record<JournalField, string>>>({});
   const [failure, setFailure] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(() => globalThis.crypto.randomUUID());

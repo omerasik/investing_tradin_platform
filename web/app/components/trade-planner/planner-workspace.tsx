@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { cn } from "../../lib/cn";
 import { formatExposure, formatPrice, signOf } from "../../lib/format-decimal";
 import {
   buildPlanRequest, EMPTY_FORM, FIELD_LABELS, MAX_TARGETS, missingInputs, readPlanAnswer, reasonControl,
   type PlanAnswer, type PlanCosts, type PlanForm, type PlanReason, type PlanTextField, type RiskMode, type TradePlan,
 } from "../../lib/trade-planner";
+import { journalLinkOf } from "../../lib/trade-journal";
 import { Button, buttonClass } from "../ui/button";
 import { Choice } from "../ui/choice";
 import { NumberField } from "../ui/number-field";
@@ -217,7 +219,13 @@ export function TradePlannerWorkspace() {
           ) : answer === null ? (
             <StateNotice title="Calculating" />
           ) : answer.kind === "PLAN" ? (
-            <PlanResult plan={answer.plan} />
+            <>
+              <PlanResult plan={answer.plan} />
+              <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line-subtle pt-3">
+                <Link href={journalLinkOf(answer.plan, form)} className={buttonClass()} data-testid="plan-to-journal">Write it in the journal</Link>
+                <span className="ui min-w-0 flex-1 basis-48 text-xs text-fg-muted">Once you have made this trade with your broker. No order is placed from here.</span>
+              </div>
+            </>
           ) : answer.kind === "REFUSED" ? (
             <StateNotice tone="negative" title="No plan for these numbers">
               <ul className="ui m-0 grid list-disc gap-1 pl-4" data-testid="plan-refused">
