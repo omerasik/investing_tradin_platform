@@ -109,6 +109,7 @@ from .personal_portfolio_store_v1 import (
     PostgresPersonalPortfolioStoreV1,
     TransactionInput,
 )
+from .personal_portfolio_stress_v1 import personal_portfolio_stress_router
 from .personal_watchlist_v1 import PostgresPersonalWatchlistV1, personal_watchlist_router
 from .pit_evidence_coverage_v1 import FAMILIES_V1 as PIT_COVERAGE_FAMILIES
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage
@@ -504,6 +505,7 @@ def build_app(
     app.include_router(personal_watchlist_router)
     app.include_router(personal_portfolio_combined_router)
     app.include_router(personal_portfolio_rebalance_router)
+    app.include_router(personal_portfolio_stress_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:

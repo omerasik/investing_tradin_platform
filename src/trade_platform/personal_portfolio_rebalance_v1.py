@@ -34,12 +34,17 @@ from math import ceil, floor
 from typing import Final
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from .persistence import PersistenceError
-from .personal_portfolio_ledger_v1 import HoldingViewV1, LedgerError, PortfolioSnapshotV1, canonical
-from .personal_portfolio_store_v1 import PortfolioNotFound, PostgresPersonalPortfolioStoreV1
+from .personal_portfolio_calculation_v1 import (
+    CalculationRefused,
+    calculation_errors,
+    missing_prices,
+    portfolio_store,
+)
+from .personal_portfolio_ledger_v1 import HoldingViewV1, PortfolioSnapshotV1, canonical
+from .personal_portfolio_store_v1 import PostgresPersonalPortfolioStoreV1
 from .security import data_steward_operator
 from .trade_planner_v1 import PlanReason, read_number
 
@@ -55,10 +60,8 @@ LIMITATIONS: Final = (
 )
 
 
-class RebalanceRefused(ValueError):
-    def __init__(self, reasons: list[PlanReason]) -> None:
-        self.reasons = tuple(reasons)
-        super().__init__(",".join(reason.code for reason in reasons))
+class RebalanceRefused(CalculationRefused):
+    """No plan for these inputs."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,17 +141,14 @@ def _trade(change: Fraction, held: HoldingViewV1 | None, *, whole_units: bool) -
 
 
 def rebalance_plan_v1(
-    snapshot: PortfolioSnapshotV1, symbols: Mapping[str, str], *, targets: Mapping[str, str | None], cash_percent: str | None,
+    snapshot: PortfolioSnapshotV1, symbols: dict[str, str], *, targets: Mapping[str, str | None], cash_percent: str | None,
     contribution: str | None, cost_percent: str | None, allow_selling: bool, whole_units: Collection[str],
 ) -> RebalancePlanV1:
     """``contribution`` may be absent, which means no money is added. Every held instrument and cash need a target.
 
     ``cost_percent`` is always asked for; "0" says that trading is free. ``whole_units`` names the instruments that trade in
     whole units only."""
-    reasons: list[PlanReason] = []
-    if snapshot.unvalued_instruments:
-        names = ", ".join(symbols.get(i, i) for i in snapshot.unvalued_instruments)
-        reasons.append(PlanReason("missing_price", None, f"Enter a current price for {names} first."))
+    reasons = missing_prices(snapshot, symbols)
     holdings = {h.instrument_id: h for h in snapshot.holdings}
     order = [*holdings, *(i for i in targets if i not in holdings)]
     shares = {i: read_number(targets.get(i), f"targets.{i}", f"The target for {symbols.get(i, i)}", "non_negative", reasons)
@@ -247,24 +247,15 @@ def _view(plan: RebalancePlanV1) -> dict[str, object]:
 
 
 personal_portfolio_rebalance_router = APIRouter()
-_UNAVAILABLE: Final = "Personal portfolio authority unavailable."
-
-
-def _store(request: Request) -> PostgresPersonalPortfolioStoreV1:
-    store = request.app.state.personal_portfolio
-    if store is None:
-        raise HTTPException(status_code=503, detail=_UNAVAILABLE)
-    return store
-
 
 @personal_portfolio_rebalance_router.post("/personal-portfolios/{portfolio_id}/rebalance-plan")
 def calculate_rebalance_plan(
     portfolio_id: UUID, request: RebalanceRequest, _: str = Depends(data_steward_operator),
-    store: PostgresPersonalPortfolioStoreV1 = Depends(_store),
+    store: PostgresPersonalPortfolioStoreV1 = Depends(portfolio_store),
 ) -> dict[str, object]:
     """Reads the portfolio and calculates; it writes nothing."""
     targets = {target.instrument_id: target.percent for target in request.targets}
-    try:
+    with calculation_errors("REBALANCE_PLAN_REFUSED"):
         if len(targets) != len(request.targets):
             raise RebalanceRefused([PlanReason("duplicate_target", "targets", "One instrument has two targets.")])
         snapshot, symbols = store.snapshot_with(portfolio_id, list(targets))
@@ -272,12 +263,3 @@ def calculate_rebalance_plan(
             snapshot, symbols, targets=targets, cash_percent=request.cash_percent, contribution=request.contribution,
             cost_percent=request.cost_percent, allow_selling=request.allow_selling,
             whole_units={target.instrument_id for target in request.targets if target.whole_units}))
-    except RebalanceRefused as refused:
-        raise HTTPException(status_code=422, detail={
-            "code": "REBALANCE_PLAN_REFUSED", "reasons": [reason.payload() for reason in refused.reasons]}) from refused
-    except PortfolioNotFound as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except LedgerError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    except PersistenceError as error:
-        raise HTTPException(status_code=503, detail=_UNAVAILABLE) from error

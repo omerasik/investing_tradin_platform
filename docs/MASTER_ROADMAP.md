@@ -154,13 +154,17 @@ annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
 
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
 storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge simulation;
-portfolio risk on real holdings (contribution, correlation, stress, factor exposure); trade journal and
+portfolio risk on real holdings (correlation, factor exposure); trade journal and
 statistics; macro dashboard from vintage data; economic and earnings calendars where a free source exists;
 multi-chart layouts, drawing and replay; Form 4 and 13F evidence.
 
 Done: rebalancing and contribution planning (`personal_portfolio_rebalance_v1`, page Rebalance). The owner types every
 target; the plan uses the recorded holdings and typed prices, is not stored and is not an order. The owner also types
 the trading cost in percent and marks the instruments that trade in whole units only; fixed fees and taxes are not included.
+
+Done: a stress test of one portfolio (`personal_portfolio_stress_v1`, page Stress test). The owner types the price change
+of every holding; the page shows the loss or gain, what each holding adds to it and the rise that would bring it back.
+Changes taken from price history, correlation and factor exposure wait for prices (D2).
 
 **Gate P2:** every opportunity shows its evidence, risks, invalidation and expiry, and past ones can be
 audited, including those that failed. A prop firm profile cites its source document and date.

@@ -13,16 +13,16 @@ import { Choice } from "../ui/choice";
 import { Panel, StateNotice } from "../ui/panel";
 import { Field, INPUT, type Instrument } from "./portfolio-forms";
 
-const day = (value: string) => readableTimestamp(`${value}T00:00:00Z`)?.text ?? value;
+export const day = (value: string) => readableTimestamp(`${value}T00:00:00Z`)?.text ?? value;
 const money = (value: string) => formatRatio(value.replace("-", "")) ?? value;
 const percent = (value: string) => `${formatRatio(value)}%`;
 
-function PercentInput({ id, label, value, onChange, reasons }: { id: string; label: string; value: string; onChange: (value: string) => void; reasons: RebalanceReason[] }) {
+export function PercentInput({ id, label, value, onChange, reasons, signed = false }: { id: string; label: string; value: string; onChange: (value: string) => void; reasons: RebalanceReason[]; /** A decimal keypad on a phone has no minus sign. */ signed?: boolean }) {
   const problem = reasons.filter((reason) => reason.field === id).map((reason) => reason.message).join(" ");
   return (
     <>
       <span className="inline-flex items-center gap-1.5">
-        <input type="text" inputMode="decimal" autoComplete="off" maxLength={40} className={cn(INPUT, "num w-16 text-right sm:w-20", problem && "border-negative")} aria-label={label}
+        <input type="text" inputMode={signed ? "text" : "decimal"} autoComplete="off" maxLength={40} className={cn(INPUT, "num w-16 text-right sm:w-20", problem && "border-negative")} aria-label={label}
           aria-invalid={Boolean(problem)} aria-describedby={problem ? `${id}-problem` : undefined} value={value} onChange={(event) => onChange(event.target.value)} data-testid={id} />
         <span aria-hidden="true" className="text-fg-muted">%</span>
       </span>
