@@ -96,3 +96,20 @@
   permitted.
 - Review: only after explicit isolated SCA/security/legal approval. This does
   not authorize a backtesting.py POC or trading execution.
+
+Note of 2026-12-23: contrary to this record, version 0.6.6 from PyPI was run once in a throwaway environment outside the
+repository, on generated prices, to compare its trades with our own rule engine (PoC 3 in
+`docs/research/QUANT_LIBRARY_BENCHMARKS.md`). The review named above had not taken place. No code, script or dependency
+was kept. The decision stands until the owner changes it.
+
+## ADR-UP-010
+
+- Source: `numba` 0.68.1 and `llvmlite` 0.50.0 from PyPI (BSD), hash-locked in `requirements-ci.txt`
+- Decision: ADOPT in the `analytics` extra only
+- Reason: the search kernel (`rule_strategy_kernel_v1`) decides bar by bar, which numpy cannot express without a loop over
+  bars. Measured on one core with 1,870 bars and stops, a batch of 8,192 variants ran at 22,677 a second compiled and
+  8,312 in numpy; a batch of 512 at 12,726.
+- Boundary: results of the kernel are never authoritative. Every survivor is run again in the exact Decimal engine, and a
+  difference rejects it. The API and the hosted image import neither package.
+- Rollback: delete the kernel's decorator; the same function then runs as plain Python, slowly, with the same results.
+- Review: with each Python upgrade, because numba supports new versions late.

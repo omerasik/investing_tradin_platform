@@ -3,7 +3,10 @@
 Requires an already-migrated disposable PostgreSQL (POSTGRES_DSN). Fictional symbols only; no provider data.
 """
 import os
+import tempfile
+from pathlib import Path
 
+import research_window
 import uvicorn
 
 from trade_platform.dev_app import create_dev_app
@@ -21,4 +24,7 @@ with db.transaction() as c, c.cursor() as cur:
             "market_session_type,representation_kind,registered_at) VALUES (%s,'EQUITY',%s,'TEST','TEST',%s,'2000-01-01',"
             "'USD','USD','USD',1,1,0.01,1,2,0,'UTC','US_EQUITY','DIRECT','2000-01-01T00:00:00Z') ON CONFLICT DO NOTHING",
             (iid, itype, sym))
-uvicorn.run(create_dev_app(database=db), host="127.0.0.1", port=int(os.environ.get("API_PORT", "8792")), log_level="warning")
+with tempfile.TemporaryDirectory() as research:
+    research_window.write(Path(research))
+    os.environ["TRADE_PLATFORM_RESEARCH_DATA_ROOT"] = research
+    uvicorn.run(create_dev_app(database=db), host="127.0.0.1", port=int(os.environ.get("API_PORT", "8792")), log_level="warning")

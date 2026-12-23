@@ -1,0 +1,279 @@
+"""Discovery campaigns from the command line: run one on recorded prices, measure how often it is wrong, and how fast it is.
+
+    python scripts/alpha_discovery.py markets --research-root DIR
+    python scripts/alpha_discovery.py run --research-root DIR --series HASH --timeframe 1h --ledger discovery.sqlite \\
+        --validation-percent P --fee-percent P --half-spread-percent P --slippage-percent P --long-carry P --short-carry P \\
+        --alpha A --minimum-trades N --maximum-overfit P --minimum-neighbours P --cost-stress X
+    python scripts/alpha_discovery.py calibrate --markets 40 --edges 0,0.1,0.2
+    python scripts/alpha_discovery.py benchmark --sizes 1000,10000,100000
+
+``run`` reads the catalogued research windows only, so holdout cut, hash checks and claim ceiling are those of the chart.
+Costs and gates are required: this script knows none. The ledger remembers how often a market was searched, so keep one
+ledger per research effort. The report is RESEARCH_ONLY and admits nothing.
+
+``calibrate`` and ``benchmark`` use generated markets and say so in their output. ``calibrate`` runs whole campaigns on
+markets without an edge (every candidate is a false one) and with a planted one. ``benchmark`` measures complete campaigns,
+statistics and ledger included, never the bare kernel.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor
+from datetime import UTC, datetime
+from decimal import Decimal
+from multiprocessing import get_context
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from trade_platform.alpha_discovery_v1 import (
+    CampaignV1,
+    DiscoveryLedgerV1,
+    GatesV1,
+    bars_hash_v1,
+    run_campaign_v1,
+    variant_indices_v1,
+    warm_up_v1,
+)
+from trade_platform.alpha_hypotheses_v1 import HypothesisV1, library_v1
+from trade_platform.instrument_chart_v1 import (
+    MAX_CHART_CANDLES_V1,
+    find_research_window_series_v1,
+    list_research_window_series_v1,
+    read_chart_candles_v1,
+)
+from trade_platform.rule_strategy_engine_v1 import (
+    BarSeriesV1,
+    CostAssumptionsV1,
+    measures_v1,
+    parse_costs_v1,
+    run_rule_strategy_v1,
+)
+from trade_platform.rule_strategy_kernel_v1 import RuleKernelV1
+from trade_platform.rule_strategy_v1 import RuleStrategyRefused
+from trade_platform.strategy_builder_v1 import bars_from_candles_v1
+from trade_platform.synthetic_markets_v1 import synthetic_market_v1
+
+# Used on generated markets only, to exercise the machinery. They are not recommendations and ``run`` never sees them.
+_TEST_COSTS = CostAssumptionsV1(*map(Decimal, ("0.05", "0.01", "0.02", "0", "0")))
+_TEST_GATES = GatesV1(alpha=0.1, minimum_trades=20, maximum_overfit=0.5, minimum_neighbours=0.5, cost_stress=Decimal(2))
+
+
+def read_bars(root: Path, series_hash: str, timeframe: str) -> tuple[BarSeriesV1, str, int]:
+    """All candles of one catalogued window, the name of its market, and how many candles lack some of their minutes."""
+    series = find_research_window_series_v1(root, series_hash)
+    if series is None or series.instrument is None:
+        raise SystemExit("This series is not a proven research window of that directory.")
+    view = read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1)
+    candles, page = list(view.candles), view
+    while page.earlier_end is not None:
+        page = read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1, end=page.earlier_end)
+        candles = [*page.candles, *candles]
+    bars = bars_from_candles_v1(view.model_copy(update={"candles": candles}))
+    return bars, series.instrument, sum(not candle.complete for candle in candles)
+
+
+def campaign(bars: BarSeriesV1, hypotheses: tuple[HypothesisV1, ...], *, market: str, synthetic: bool, costs: CostAssumptionsV1,
+             gates: GatesV1, validation_percent: Decimal, variants: int, seed: int, draws: int = 999, folds: int = 3,
+             incomplete_bars: int = 0) -> CampaignV1:
+    start = warm_up_v1(hypotheses)
+    cut = bars.size - int((bars.size - start) * validation_percent / 100)
+    return CampaignV1(market=market, synthetic=synthetic, bars_hash=bars_hash_v1(bars), hypotheses=hypotheses, costs=costs, gates=gates,
+                      search_start=start, search_stop=cut, validation_start=cut, validation_stop=bars.size,
+                      variants_per_hypothesis=variants, seed=seed, draws=draws, folds=folds, incomplete_bars=incomplete_bars)
+
+
+# ---------------------------------------------------------------------------
+# Calibration
+# ---------------------------------------------------------------------------
+
+
+def _calibration_market(task: tuple[int, float, int, int]) -> tuple[float, int, int, int]:
+    seed, edge, size, variants = task
+    bars = synthetic_market_v1(seed=seed, bars=size, persistence=edge)
+    hypotheses = library_v1(conditions=("always",))
+    declared = campaign(bars, hypotheses, market="generated", synthetic=True, costs=_TEST_COSTS, gates=_TEST_GATES,
+                        validation_percent=Decimal(30), variants=variants, seed=seed)
+    with tempfile.TemporaryDirectory() as folder:
+        report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(Path(folder) / "l.sqlite"), now=datetime.now(UTC))
+    assert report is not None
+    passed = sum(1 for result in report["results"] if result.get("p_search", 1.0) <= report["search"]["level"])
+    return edge, report["candidates"], passed, int(report["validation"]["opened"])
+
+
+def calibrate(markets: int, edges: list[float], size: int, variants: int, workers: int) -> dict[str, Any]:
+    tasks = [(1_000 + seed, edge, size, variants) for edge in edges for seed in range(markets)]
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
+        rows = list(pool.map(_calibration_market, tasks))
+    out = []
+    for edge in edges:
+        mine = [row for row in rows if row[0] == edge]
+        out.append({"planted_persistence": edge, "markets": len(mine), "search_passed": sum(1 for r in mine if r[2]),
+                    "validation_opened": sum(r[3] for r in mine), "campaigns_with_a_candidate": sum(1 for r in mine if r[1])})
+    return {"data": "SYNTHETIC", "hypotheses": len(library_v1(conditions=("always",))), "bars": size, "variants_per_hypothesis": variants,
+            "gates": _TEST_GATES.payload(), "costs": _TEST_COSTS.payload(), "results": out}
+
+
+# ---------------------------------------------------------------------------
+# Benchmark
+# ---------------------------------------------------------------------------
+
+
+def _budget(bars: BarSeriesV1, hypotheses: tuple[HypothesisV1, ...], total: int) -> int:
+    """The number of variants per hypothesis that comes closest to ``total`` before inadmissible ones are left out."""
+    sizes = [item.strategy.cardinality for item in hypotheses]
+    low, high = 1, max(sizes)
+    while low < high:
+        middle = (low + high) // 2
+        if sum(min(size, middle) for size in sizes) < total:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _parity(bars: BarSeriesV1, declared: CampaignV1, sample: int) -> dict[str, Any]:
+    """Random variants of the campaign in the fast kernel and in the exact engine."""
+    rng, kernel, lines = np.random.default_rng(declared.seed), RuleKernelV1(bars), {}
+    worst, trades = 0.0, 0
+    for at in rng.choice(len(declared.hypotheses), min(sample, len(declared.hypotheses)), replace=False):
+        item = declared.hypotheses[int(at)]
+        index = variant_indices_v1(declared, item)[:1]
+        fast = kernel.evaluate_points(item.strategy, index, declared.costs, start=declared.search_start, stop=declared.search_stop, blocks=32)
+        run = run_rule_strategy_v1(bars, item.strategy.resolve(item.strategy.point_at(int(index[0]))), declared.costs, capital=Decimal(1),
+                                   start=declared.search_start, stop=declared.search_stop, lines=lines)
+        exact = measures_v1(run)
+        worst = max(worst, *(abs(float(exact[name] or 0) - float(getattr(fast, name)[0])) for name in ("net_return", "max_drawdown", "trades")))
+        trades += len(run.trades)
+    return {"variants": min(sample, len(declared.hypotheses)), "trades": trades, "largest_difference": worst}
+
+
+def benchmark(sizes: list[int], bars_count: int, workers: int, instruments: int = 1) -> dict[str, Any]:
+    hypotheses, rows = library_v1(), []
+    markets = [synthetic_market_v1(seed=5 + number, bars=bars_count) for number in range(instruments)]
+    declare = lambda bars, budget: campaign(bars, hypotheses, market="generated", synthetic=True, costs=_TEST_COSTS, gates=_TEST_GATES,
+                                            validation_percent=Decimal(30), variants=budget, seed=1)
+    run_campaign_v1(markets[0], declare(markets[0], 1), DiscoveryLedgerV1(Path(tempfile.mkdtemp()) / "warm.sqlite"), now=datetime.now(UTC))
+    for size in sizes:
+        budget = _budget(markets[0], hypotheses, size)
+        with tempfile.TemporaryDirectory() as folder:
+            before, started = _cpu(), time.perf_counter()
+            tried, stored = 0, 0
+            for number, bars in enumerate(markets):
+                path = Path(folder) / f"{number}.sqlite"
+                report = run_campaign_v1(bars, declare(bars, budget), DiscoveryLedgerV1(path), now=datetime.now(UTC), workers=workers)
+                assert report is not None
+                tried, stored = tried + report["search"]["variants_tried"], stored + path.stat().st_size
+            seconds = time.perf_counter() - started
+            declared = declare(markets[0], budget)
+            rows.append({
+                "variants": tried, "instruments": instruments, "bars_searched": declared.search_stop - declared.search_start,
+                "seconds": round(seconds, 2), "variants_per_second": round(tried / seconds), "cpu_seconds": round(_cpu() - before, 1),
+                "peak_memory_mb_per_process": _peak(), "ledger_mb": round(stored / 1e6, 2)})
+        print(json.dumps(rows[-1]), file=sys.stderr, flush=True)
+    declared = declare(markets[0], _budget(markets[0], hypotheses, sizes[0]))
+    return {"data": "SYNTHETIC", "hypotheses": len(hypotheses), "workers": workers, "bars": bars_count, "rows": rows,
+            "parity": _parity(markets[0], declared, 60), "resumed_equals_uninterrupted": _resumes(markets[0], declared)}
+
+
+def _resumes(bars: BarSeriesV1, declared: CampaignV1) -> bool:
+    now, hashes = datetime.now(UTC), []
+    with tempfile.TemporaryDirectory() as folder:
+        for name, stops in (("whole", ()), ("stopped", (40, 100))):
+            for stop in stops:  # a new ledger object each time, as after a crash
+                assert run_campaign_v1(bars, declared, DiscoveryLedgerV1(Path(folder) / name), now=now, stop_after_chunks=stop) is None
+            report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(Path(folder) / name), now=now)
+            assert report is not None
+            hashes.append(report["content_hash"])
+    return hashes[0] == hashes[1]
+
+
+def _usage() -> list[Any]:
+    import resource  # not on Windows, where only the benchmark is unavailable
+
+    return [resource.getrusage(who) for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)]
+
+
+def _cpu() -> float:
+    return sum(use.ru_utime + use.ru_stime for use in _usage())
+
+
+def _peak() -> int:
+    return max(use.ru_maxrss for use in _usage()) // 1_024
+
+
+# ---------------------------------------------------------------------------
+
+
+def _arguments(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    markets = commands.add_parser("markets")
+    markets.add_argument("--research-root", type=Path, required=True)
+    run = commands.add_parser("run")
+    run.add_argument("--research-root", type=Path, required=True)
+    for name in ("series", "timeframe"):
+        run.add_argument(f"--{name}", required=True)
+    run.add_argument("--ledger", type=Path, required=True)
+    for name in ("validation-percent", "fee-percent", "half-spread-percent", "slippage-percent", "long-carry", "short-carry", "cost-stress"):
+        run.add_argument(f"--{name}", type=Decimal if name in ("validation-percent", "cost-stress") else str, required=True)
+    for name in ("alpha", "maximum-overfit", "minimum-neighbours"):
+        run.add_argument(f"--{name}", type=float, required=True)
+    run.add_argument("--minimum-trades", type=int, required=True)
+    run.add_argument("--variants", type=int, default=2_000, help="largest number of variants per hypothesis; more ranges are sampled")
+    run.add_argument("--seed", type=int, default=1)
+    run.add_argument("--draws", type=int, default=999, help="random draws of the test; a window that was used before needs more")
+    run.add_argument("--report", type=Path, help="write the full report here as JSON")
+    calibration = commands.add_parser("calibrate")
+    calibration.add_argument("--markets", type=int, default=40)
+    calibration.add_argument("--edges", default="0,0.1,0.2")
+    calibration.add_argument("--variants", type=int, default=80)
+    ladder = commands.add_parser("benchmark")
+    ladder.add_argument("--sizes", default="1000,10000,100000")
+    ladder.add_argument("--instruments", type=int, default=1)
+    for command in (calibration, ladder):
+        command.add_argument("--bars", type=int, default=3_700)
+    for command in (run, calibration, ladder):
+        command.add_argument("--workers", type=int, default=4)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _arguments(argv)
+    if args.command == "markets":
+        for item in list_research_window_series_v1(args.research_root):
+            print(item.manifest_hash, item.label, sep="  ")
+        return 0
+    if args.command == "calibrate":
+        print(json.dumps(calibrate(args.markets, [float(e) for e in args.edges.split(",")], args.bars, args.variants, args.workers), indent=1))
+        return 0
+    if args.command == "benchmark":
+        print(json.dumps(benchmark([int(s) for s in args.sizes.split(",")], args.bars, args.workers, args.instruments), indent=1))
+        return 0
+    bars, market, incomplete = read_bars(args.research_root, args.series, args.timeframe)
+    try:
+        costs = parse_costs_v1({
+            "fee_percent": args.fee_percent, "half_spread_percent": args.half_spread_percent, "slippage_percent": args.slippage_percent,
+            "long_carry_percent_per_year": args.long_carry, "short_carry_percent_per_year": args.short_carry})
+    except RuleStrategyRefused as refused:
+        raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
+    gates = GatesV1(args.alpha, args.minimum_trades, args.maximum_overfit, args.minimum_neighbours, args.cost_stress)
+    declared = campaign(bars, library_v1(), market=market, synthetic=False, costs=costs, gates=gates,
+                        validation_percent=args.validation_percent, variants=args.variants, seed=args.seed, draws=args.draws, incomplete_bars=incomplete)
+    report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(args.ledger), now=datetime.now(UTC), workers=args.workers)
+    assert report is not None
+    if args.report:
+        args.report.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    print(json.dumps({**{key: report[key] for key in ("market", "data", "authority", "bars", "incomplete_bars", "search", "validation", "candidates", "content_hash")},
+                      "best": report["results"][:5]}, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

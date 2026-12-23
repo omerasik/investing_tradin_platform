@@ -91,15 +91,15 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: P1-P2-OWNER-DECISIONS
+  id: P3-RESEARCH-ENGINE
   goal: >-
-    The slices of MASTER_ROADMAP.md sections 3 and 4 that need no owner decision are built: P0-1 to P0-5, the
-    redesign UX-A to UX-E, P1-1, P1-2 (local), P1-4, P1-6 to P1-8, the daily summary of P1-9, and from P2 the valuation
-    calculator, rebalancing, stress test, trade journal, challenge odds, liquidation price, idea log, chart replay,
-    drawn lines and charts side by side. Next is whatever an owner decision unblocks: D2 (prices), D3 (hosted
-    release; checklist in DEPLOYMENT_RUNBOOK.md), D4 (campaign), D5 and D6 (risk limits, prop firm).
+    Rows P3-1 to P3-3 of MASTER_ROADMAP.md are built: strategies as data (rule_strategy_v1, exact engine, compiled kernel),
+    discovery campaigns (alpha_discovery_v1, scripts/alpha_discovery.py) and the builder page. Tested on generated prices
+    only. Next without an owner decision: P3-5 (saved strategies and campaigns, needs migration 0077), then the engine
+    of P3-7 (several markets) and the generic part of P2-8 (prop firm rules).
+    Everything else waits for D2 (prices), D3 (hosted release), D4 (campaign), D5 and D6.
   scope: >-
-    Set with the decision. Fixes for the open findings in section 3 of MASTER_ROADMAP.md stay in scope.
+    The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.
   in_flight_elsewhere: none.
 
 # Roadmap P3 input. Blocked on owner decision D4.

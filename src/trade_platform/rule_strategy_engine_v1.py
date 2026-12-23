@@ -1,0 +1,696 @@
+"""Exact engine for rule strategies: every decision, fill, cost and equity value in ``Decimal``.
+
+``RESEARCH_ONLY``. Pure: no I/O, no clock, no numpy. This is the reference: ``rule_strategy_kernel_v1`` searches fast in
+binary floating point and must reproduce what this module decides (``tests/test_rule_strategy_kernel_v1``).
+
+Timing
+------
+* A rule is read at the close of bar ``i`` and uses bars up to ``i``. What it decides happens at the *open of bar i+1*.
+* Stops and targets rest in the market: they are checked against the range of every bar of the position, the entry bar
+  included. A bar that opens beyond a level fills at its open. If one bar reaches both the stop and the target, the stop
+  is assumed to have come first and the bar is counted as ambiguous, because a bar does not say which came first.
+* A trailing stop follows the best price of *earlier* bars only: within one bar the order of high and low is unknown.
+* A missing bar ends a *run*. Features start again from nothing, and an open position is closed at the last close before
+  the hole. Nobody could have known that the hole was coming, so these exits are counted and shown.
+* The window ends the same way: a position still open is closed at the last close.
+
+Money
+-----
+Fee, half spread and slippage are percentages of the traded value, charged on both sides. Holding costs are a flat
+percentage per year of the entry value; a perpetual contract's real funding changes every few hours, so this is a
+scenario, not funding history. All five are required: a cost of zero is a statement, never a default.
+A position is sized so that its value *and* its entry cost fit into the chosen part of the equity: nothing is borrowed.
+Units are not rounded to a lot size. Equity is marked at every close, before the cost of leaving. If the worst price of a
+bar leaves nothing of the account and no stop was reached first, the account is lost there, even if the price came back.
+
+Comparing numbers
+-----------------
+Two values that differ by less than one part in 10^10 count as equal, also when a price reaches a stop or a target. Both
+engines use this rule, so a tie that is exact here (two averages of the same prices) cannot flip on the last bit of a
+float there. A value without a price scale, such as a z-score or a percentage, is compared with an absolute floor of the
+same size.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections import deque
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from typing import Any, Final
+
+from .rule_strategy_v1 import (
+    FEATURES_V1,
+    FeatureKeyV1,
+    OperandV1,
+    ResolvedRuleV1,
+    ResolvedStrategyV1,
+    RuleStrategyRefused,
+)
+from .technical_indicators_v1 import ema_line, wilder_line
+from .trade_planner_v1 import PlanReason, read_number
+
+ENGINE_VERSION_V1: Final = "rule-strategy-engine-v1"
+TIE_TOLERANCE_V1: Final = Decimal("1E-10")
+DAYS_PER_YEAR_V1: Final = 365
+_PRECISION: Final = 50
+_MONEY: Final = Decimal("1E-12")  # NUMERIC(30, 12)
+_ZERO, _ONE, _HUNDRED = Decimal(0), Decimal(1), Decimal(100)
+_SECOND: Final = timedelta(seconds=1)
+_STILL: Final = Decimal("1E-24")  # a variance of returns below this is rounding, not movement
+
+EXIT_SIGNAL: Final = "SIGNAL"
+EXIT_STOP: Final = "STOP_LOSS"
+EXIT_TRAIL: Final = "TRAILING_STOP"
+EXIT_TARGET: Final = "TAKE_PROFIT"
+EXIT_TIME: Final = "HOLDING_TIME"
+EXIT_GAP: Final = "DATA_GAP"
+EXIT_END: Final = "WINDOW_END"
+
+LIMITATIONS_V1: Final[tuple[str, ...]] = (
+    "Past prices only. A good past result can be luck, above all after several versions were tried.",
+    "Orders are assumed to fill completely at the open, the stop or the target. Market impact is not modelled.",
+    "The holding cost is one flat rate. Real funding or borrowing cost changes over time.",
+    "Positions are not rounded to a lot size, and leverage is not possible here.",
+)
+
+
+class RuleStrategyEngineError(ValueError):
+    """The bars or the window cannot be evaluated honestly."""
+
+
+# ---------------------------------------------------------------------------
+# Inputs
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class BarSeriesV1:
+    """Bars in time order, cut into unbroken runs. ``run_start[i]`` is the index at which bar ``i``'s run begins."""
+
+    open_at: tuple[datetime, ...]
+    close_at: tuple[datetime, ...]
+    open: tuple[Decimal, ...]
+    high: tuple[Decimal, ...]
+    low: tuple[Decimal, ...]
+    close: tuple[Decimal, ...]
+    volume: tuple[Decimal, ...]
+    run_start: tuple[int, ...] = field(repr=False)
+    bars_per_year: Decimal
+
+    @property
+    def size(self) -> int:
+        return len(self.close)
+
+
+def continuous_bars_v1(rows: Iterable[Sequence[Any]], *, step_seconds: int) -> BarSeriesV1:
+    """Rows of ``(open_at, open, high, low, close, volume)`` from a market that never closes.
+
+    Every pause longer than one step is a hole in the data. This is wrong for exchange-traded shares: their nights and
+    weekends are not holes, and they need a session calendar that this version does not have.
+    """
+    if isinstance(step_seconds, bool) or not isinstance(step_seconds, int) or step_seconds <= 0:
+        raise RuleStrategyEngineError("step_seconds_must_be_a_positive_int")
+    items = [tuple(row) for row in rows]
+    if len(items) < 2:
+        raise RuleStrategyEngineError("too_few_bars")
+    step = timedelta(seconds=step_seconds)
+    starts: list[int] = []
+    for index, (at, *numbers) in enumerate(items):
+        if not isinstance(at, datetime) or at.tzinfo is None:
+            raise RuleStrategyEngineError("bar_time_must_be_timezone_aware")
+        if any(not isinstance(value, Decimal) or not value.is_finite() for value in numbers) or len(numbers) != 5:
+            raise RuleStrategyEngineError("bar_values_must_be_finite_decimals")
+        opened, high, low, close, volume = numbers
+        if low <= 0 or not low <= min(opened, close) or not high >= max(opened, close) or volume < 0:
+            raise RuleStrategyEngineError("bar_values_contradict_each_other")
+        if index and at - items[index - 1][0] < step:
+            raise RuleStrategyEngineError("bars_overlap_or_are_out_of_order")
+        starts.append(index if index == 0 or at - items[index - 1][0] != step else starts[-1])
+    columns = list(zip(*items, strict=True))
+    opens = tuple(at.astimezone(UTC) for at in columns[0])
+    return BarSeriesV1(
+        open_at=opens, close_at=tuple(at + step for at in opens), open=columns[1], high=columns[2], low=columns[3],
+        close=columns[4], volume=columns[5], run_start=tuple(starts),
+        bars_per_year=Decimal(DAYS_PER_YEAR_V1 * 86_400) / step_seconds,
+    )
+
+
+_COSTS: Final = (("fee_percent", "Fee", "percent"), ("half_spread_percent", "Half spread", "percent"),
+                 ("slippage_percent", "Slippage", "percent"),
+                 ("long_carry_percent_per_year", "Holding cost of a long position", "signed"),
+                 ("short_carry_percent_per_year", "Holding cost of a short position", "signed"))
+
+
+@dataclass(frozen=True, slots=True)
+class CostAssumptionsV1:
+    """Costs in percent; the first three per side of a trade. A negative holding cost is income."""
+
+    fee_percent: Decimal
+    half_spread_percent: Decimal
+    slippage_percent: Decimal
+    long_carry_percent_per_year: Decimal
+    short_carry_percent_per_year: Decimal
+
+    def __post_init__(self) -> None:
+        for name, _, kind in _COSTS:
+            value = getattr(self, name)
+            if not isinstance(value, Decimal) or not value.is_finite() or (kind == "percent" and value < 0):
+                raise RuleStrategyEngineError(f"cost_out_of_range:{name}")
+
+    @property
+    def per_side(self) -> Decimal:
+        """Fee, half spread and slippage as one fraction of the traded value."""
+        return (self.fee_percent + self.half_spread_percent + self.slippage_percent) / 100
+
+    def carry(self, direction: int) -> Decimal:
+        rate = self.long_carry_percent_per_year if direction > 0 else self.short_carry_percent_per_year
+        return rate / 100
+
+    def payload(self) -> dict[str, str]:
+        return {name: format(getattr(self, name).normalize(), "f") for name, _, _ in _COSTS}
+
+
+def parse_costs_v1(raw: Mapping[str, Any]) -> CostAssumptionsV1:
+    reasons: list[PlanReason] = []
+    values = {name: read_number(raw.get(name), name, label, kind, reasons) for name, label, kind in _COSTS}
+    for name, value in values.items():
+        if value is not None and abs(value) >= 100:
+            reasons.append(PlanReason("percent_out_of_range", name, "A cost must be below 100 percent."))
+    if reasons:
+        raise RuleStrategyRefused(reasons)
+    return CostAssumptionsV1(**{name: value for name, value in values.items() if value is not None})
+
+
+# ---------------------------------------------------------------------------
+# Features
+# ---------------------------------------------------------------------------
+
+LineV1 = list[Decimal | None]
+
+
+def _windows(values: Sequence[Decimal], length: int) -> Iterable[tuple[int, Decimal, Decimal]]:
+    """``(index of the last value, sum, sum of squares)`` of every full window."""
+    total = squares = _ZERO
+    for index, value in enumerate(values):
+        total += value
+        squares += value * value
+        if index >= length:
+            old = values[index - length]
+            total -= old
+            squares -= old * old
+        if index >= length - 1:
+            yield index, total, squares
+
+
+def _extremes(values: Sequence[Decimal], length: int, sign: int) -> list[Decimal]:
+    """Largest (``sign`` 1) or smallest (-1) value of every full window, in one pass."""
+    waiting: deque[int] = deque()
+    out = []
+    for index, value in enumerate(values):
+        while waiting and sign * (value - values[waiting[-1]]) >= 0:
+            waiting.pop()
+        waiting.append(index)
+        if waiting[0] <= index - length:
+            waiting.popleft()
+        if index >= length - 1:
+            out.append(values[waiting[0]])
+    return out
+
+
+def _autocorrelation(returns: Sequence[Decimal], length: int) -> Iterable[tuple[int, Decimal]]:
+    """``(index of the last return, value)`` of every window that moves, from running sums of squares and neighbours."""
+    pairs = _ZERO
+    for index, total, squares in _windows(returns, length):
+        first = index - length + 1
+        if first == 0:
+            pairs = sum((a * b for a, b in itertools.pairwise(returns[:length])), _ZERO)
+        else:
+            pairs += returns[index - 1] * returns[index] - returns[first - 1] * returns[first]
+        average = total / length
+        spread = squares - total * average
+        if spread > _STILL:
+            ends = returns[first] + returns[index]
+            yield index, (pairs - average * (2 * total - ends) + (length - 1) * average * average) / spread
+
+
+def _returns(close: Sequence[Decimal]) -> list[Decimal]:
+    return [after / before - 1 for before, after in itertools.pairwise(close)]
+
+
+def _volatility(close: Sequence[Decimal], length: int) -> LineV1:
+    """Sample deviation of one-bar returns, in percent; less than 10^-10 percent counts as no movement at all."""
+    out: LineV1 = [None] * len(close)
+    for index, total, squares in _windows(_returns(close), length):
+        variance = (length * squares - total * total) / (length * (length - 1))
+        out[index + 1] = 100 * variance.sqrt() if variance > _STILL else _ZERO
+    return out
+
+
+def _run_feature(kind: str, lengths: tuple[int, ...], bars: BarSeriesV1, start: int, stop: int) -> LineV1:
+    """One feature over the unbroken run ``[start, stop)``; ``None`` where it has no value."""
+    close, high, low = bars.close[start:stop], bars.high[start:stop], bars.low[start:stop]
+    volume, size = bars.volume[start:stop], stop - start
+    out: LineV1 = [None] * size
+    n = lengths[0] if lengths else 0
+    if kind == "sma":
+        for index, total, _ in _windows(close, n):
+            out[index] = total / n
+    elif kind == "ema":
+        out = ema_line(close, n)
+    elif kind == "return_percent":
+        for i in range(n, size):
+            out[i] = 100 * (close[i] / close[i - n] - 1)
+    elif kind == "efficiency_percent":
+        moves = [abs(after - before) for before, after in itertools.pairwise(close)]
+        for index, path, _ in _windows(moves, n):
+            if path > 0:
+                out[index + 1] = 100 * abs(close[index + 1] - close[index + 1 - n]) / path
+    elif kind == "highest":
+        out[n:] = _extremes(high[:-1], n, 1)
+    elif kind == "lowest":
+        out[n:] = _extremes(low[:-1], n, -1)
+    elif kind == "channel_percent":
+        for i, (top, bottom) in enumerate(zip(_extremes(high, n, 1), _extremes(low, n, -1), strict=True), start=n - 1):
+            if top > bottom:
+                out[i] = 100 * (close[i] - bottom) / (top - bottom)
+    elif kind == "zscore":
+        for index, total, squares in _windows(close, n):
+            spread = n * squares - total * total
+            if spread > 0:
+                out[index] = (n * close[index] - total) / spread.sqrt()
+    elif kind == "rsi":
+        changes = [after - before for before, after in itertools.pairwise(close)]
+        gains = wilder_line([max(change, _ZERO) for change in changes], n)
+        losses = wilder_line([max(-change, _ZERO) for change in changes], n)
+        for i, (gain, loss) in enumerate(zip(gains, losses, strict=True)):
+            if gain is not None and loss is not None and gain + loss > 0:
+                out[i + 1] = 100 * gain / (gain + loss)
+    elif kind == "autocorrelation":
+        for index, coefficient in _autocorrelation(_returns(close), n):
+            out[index + 1] = coefficient
+    elif kind == "volatility_percent":
+        out = _volatility(close, n)
+    elif kind == "volatility_ratio":
+        out = [None if a is None or not b else a / b
+               for a, b in zip(_volatility(close, n), _volatility(close, lengths[1]), strict=True)]
+    elif kind == "atr_percent":
+        ranges = [max(high[i] - low[i], abs(high[i] - close[i - 1]), abs(low[i] - close[i - 1])) for i in range(1, size)]
+        for i, value in enumerate(wilder_line(ranges, n)):
+            out[i + 1] = None if value is None else 100 * value / close[i + 1]
+    elif kind == "volume_ratio":
+        for index, total, _ in _windows(volume, n):
+            if index + 1 < size and total > 0:
+                out[index + 1] = volume[index + 1] * n / total
+    elif kind == "hour_utc":
+        out = [Decimal(at.hour) for at in bars.close_at[start:stop]]
+    elif kind == "weekday_utc":
+        out = [Decimal(at.weekday()) for at in bars.close_at[start:stop]]
+    elif kind == "day_of_month_utc":
+        out = [Decimal(at.day) for at in bars.close_at[start:stop]]
+    else:
+        raise RuleStrategyEngineError(f"feature_not_implemented:{kind}")
+    return out
+
+
+def runs_v1(bars: BarSeriesV1) -> list[tuple[int, int]]:
+    starts = sorted(set(bars.run_start))
+    return list(zip(starts, [*starts[1:], bars.size], strict=True))
+
+
+def feature_line_v1(bars: BarSeriesV1, feature: FeatureKeyV1) -> LineV1:
+    """One feature over the whole series, started again after every hole."""
+    out: LineV1 = []
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        for start, stop in runs_v1(bars):
+            out += _run_feature(feature[0], feature[1], bars, start, stop)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Rules: True, False, or None for unknown
+# ---------------------------------------------------------------------------
+
+TruthV1 = list[bool | None]
+
+
+def has_absolute_floor_v1(left: OperandV1, right: OperandV1) -> bool:
+    return any(item.feature is not None and FEATURES_V1[item.feature[0]].unit != "price" for item in (left, right))
+
+
+def _above(left: LineV1, right: LineV1, floor: Decimal) -> list[int | None]:
+    """1 above, 0 equal within the tolerance, -1 below, ``None`` unknown."""
+    out: list[int | None] = []
+    for a, b in zip(left, right, strict=True):
+        if a is None or b is None:
+            out.append(None)
+        else:
+            gap = a - b
+            equal = abs(gap) <= TIE_TOLERANCE_V1 * max(abs(a), abs(b), floor)
+            out.append(0 if equal else 1 if gap > 0 else -1)
+    return out
+
+
+def _truth(rule: ResolvedRuleV1, bars: BarSeriesV1, lines: Mapping[FeatureKeyV1, LineV1]) -> TruthV1:
+    kind = rule[0]
+    if kind == "not":
+        return [None if value is None else not value for value in _truth(rule[1], bars, lines)]
+    if kind in ("all", "any"):
+        decided = kind == "any"  # the value that settles the whole rule
+        out: TruthV1 = [not decided] * bars.size
+        for part in rule[1]:
+            out = [decided if a is decided or b is decided else None if a is None or b is None else a
+                   for a, b in zip(out, _truth(part, bars, lines), strict=True)]
+        return out
+    _, op, left, right = rule
+
+    def line(item: OperandV1) -> LineV1:
+        if item.source == "value":
+            return [item.times] * bars.size
+        base: Sequence[Decimal | None] = (lines[item.feature] if item.feature is not None
+                                          else getattr(bars, str(item.bar_field)))
+        return [None if value is None else value * item.times for value in base]
+
+    side = _above(line(left), line(right), _ONE if has_absolute_floor_v1(left, right) else _ZERO)
+    if op in ("crosses_above", "crosses_below"):
+        want = 1 if op == "crosses_above" else -1
+        result: TruthV1 = []
+        for i, now in enumerate(side):
+            before = side[i - 1] if i > bars.run_start[i] else None
+            result.append(None if now is None or before is None else now == want and before != want)
+        return result
+    accept = {">": (1,), ">=": (1, 0), "<": (-1,), "<=": (-1, 0)}[op]
+    return [None if value is None else value in accept for value in side]
+
+
+# ---------------------------------------------------------------------------
+# The run
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class TradeV1:
+    direction: int
+    opened_at: datetime
+    closed_at: datetime
+    entry_price: Decimal
+    exit_price: Decimal
+    quantity: Decimal
+    gross: Decimal
+    trading_cost: Decimal
+    carry: Decimal
+    net: Decimal
+    bars_held: int
+    exit_reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class RuleRunV1:
+    """One variant over one window. ``equity[i]`` belongs to ``times[i]``, the close of a bar."""
+
+    variant_hash: str
+    capital: Decimal
+    times: tuple[datetime, ...]
+    equity: tuple[Decimal, ...]
+    held: tuple[int, ...]
+    trades: tuple[TradeV1, ...]
+    ambiguous_bars: int
+    conflicting_entries: int
+    ruined: bool
+    turnover: Decimal
+    bars_per_year: Decimal
+    started_at: datetime  # the open of the first bar of the window
+
+
+def run_rule_strategy_v1(
+    bars: BarSeriesV1, strategy: ResolvedStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
+    start: int = 0, stop: int | None = None, lines: dict[FeatureKeyV1, LineV1] | None = None,
+) -> RuleRunV1:
+    """Trade ``strategy`` over the bars ``[start, stop)``, flat at the beginning.
+
+    Features use the bars before ``start`` as warm-up, and no result depends on a bar at or after ``stop``. ``lines``
+    keeps feature lines between calls on the *same* series.
+    """
+    end = bars.size if stop is None else stop
+    if not 0 <= start < end <= bars.size or end - start < 2:
+        raise RuleStrategyEngineError("window_outside_the_bars")
+    if not isinstance(capital, Decimal) or not capital.is_finite() or capital <= 0:
+        raise RuleStrategyEngineError("capital_must_be_a_positive_decimal")
+    cache: dict[FeatureKeyV1, LineV1] = {} if lines is None else lines
+    for key in strategy.features():
+        if key not in cache:
+            cache[key] = feature_line_v1(bars, key)
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        rules = [None if rule is None else _truth(rule, bars, cache) for rule in (
+            strategy.long_entry, strategy.long_exit, strategy.short_entry, strategy.short_exit)]
+        return _simulate(bars, strategy, costs, capital, start, end, rules)
+
+
+def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumptionsV1, capital: Decimal,
+              start: int, end: int, rules: Sequence[TruthV1 | None]) -> RuleRunV1:
+    long_entry, long_exit, short_entry, short_exit = rules
+    rate = costs.per_side
+    cash = capital
+    side = 0
+    entry_price = quantity = notional = entry_cost = best = _ZERO
+    entry_index = 0
+    last_exit: int | None = None
+    pending: tuple[int, str] | None = None  # (new side, reason for leaving the old one)
+    trades: list[TradeV1] = []
+    equity: list[Decimal] = []
+    held: list[int] = []
+    turnover = _ZERO
+    ambiguous = conflicts = 0
+    ruined = False
+
+    def true(line: TruthV1 | None, i: int) -> bool:
+        return line is not None and line[i] is True
+
+    def held_cost(until: datetime) -> Decimal:
+        days = Decimal((until - bars.open_at[entry_index]) // _SECOND) / 86_400
+        return notional * costs.carry(side) * days / DAYS_PER_YEAR_V1
+
+    def close_position(price: Decimal, i: int, at: datetime, reason: str) -> None:
+        nonlocal cash, side, turnover, last_exit
+        gross = side * quantity * (price - entry_price)
+        exit_cost, carry = quantity * price * rate, held_cost(at)
+        cash += gross - exit_cost - carry
+        turnover += quantity * price
+        trades.append(TradeV1(
+            direction=side, opened_at=bars.open_at[entry_index], closed_at=at, entry_price=entry_price, exit_price=price,
+            quantity=quantity.quantize(_MONEY), gross=gross.quantize(_MONEY),
+            trading_cost=(entry_cost + exit_cost).quantize(_MONEY), carry=carry.quantize(_MONEY),
+            net=(gross - entry_cost - exit_cost - carry).quantize(_MONEY), bars_held=i - entry_index + 1, exit_reason=reason))
+        side, last_exit = 0, i
+
+    for i in range(start, end):
+        opened, high, low, close = bars.open[i], bars.high[i], bars.low[i], bars.close[i]
+        if pending is not None:
+            target, reason = pending
+            pending = None
+            if side:
+                close_position(opened, i, bars.open_at[i], reason)
+                if cash <= 0:
+                    ruined = True
+            if target and not ruined:
+                side, entry_index, entry_price, best = target, i, opened, opened
+                notional = plan.fraction * cash / (1 + rate)
+                quantity, entry_cost = notional / opened, notional * rate
+                cash -= entry_cost
+                turnover += notional
+        in_market = side
+        lost = False
+        if side:
+            stop, stop_reason = None, EXIT_STOP
+            if plan.stop_loss is not None:
+                stop = entry_price * (1 - side * plan.stop_loss)
+            if plan.trailing_stop is not None:
+                trail = best * (1 - side * plan.trailing_stop)
+                if stop is None or side * trail > side * stop:
+                    stop, stop_reason = trail, EXIT_TRAIL
+            target_price = None if plan.take_profit is None else entry_price * (1 + side * plan.take_profit)
+            worst, favourable = (low, high) if side > 0 else (high, low)
+            stopped = stop is not None and side * (worst - stop) <= TIE_TOLERANCE_V1 * stop
+            reached = target_price is not None and side * (target_price - favourable) <= TIE_TOLERANCE_V1 * target_price
+            if stop is not None and side * (opened - stop) <= TIE_TOLERANCE_V1 * stop:
+                close_position(opened, i, bars.close_at[i], stop_reason)
+            elif target_price is not None and side * (target_price - opened) <= TIE_TOLERANCE_V1 * target_price:
+                close_position(opened, i, bars.close_at[i], EXIT_TARGET)
+            elif stopped and stop is not None:
+                ambiguous += reached
+                close_position(stop, i, bars.close_at[i], stop_reason)
+            elif cash + side * quantity * (worst - entry_price) - held_cost(bars.close_at[i]) <= 0:
+                lost = True
+            elif reached and target_price is not None:
+                close_position(target_price, i, bars.close_at[i], EXIT_TARGET)
+            else:
+                best = max(best, high) if side > 0 else min(best, low)
+        last = i + 1 == end
+        if lost:
+            ruined = True
+        elif side and (last or bars.run_start[i + 1] == i + 1):
+            close_position(close, i, bars.close_at[i], EXIT_END if last else EXIT_GAP)
+        elif not last and bars.run_start[i + 1] != i + 1:
+            wants_long, wants_short = true(long_entry, i), true(short_entry, i)
+            if wants_long and wants_short:
+                conflicts += 1
+                wants_long = wants_short = False
+            if side:
+                opposite = wants_short if side > 0 else wants_long
+                leave = true(long_exit if side > 0 else short_exit, i)
+                expired = plan.max_holding_bars is not None and i - entry_index + 1 >= plan.max_holding_bars
+                if opposite or leave or expired:
+                    turn = -side if opposite and plan.cooldown_bars == 0 else 0
+                    pending = (turn, EXIT_SIGNAL if opposite or leave else EXIT_TIME)
+            elif (wants_long or wants_short) and (last_exit is None or i - last_exit >= plan.cooldown_bars):
+                pending = (1 if wants_long else -1, EXIT_SIGNAL)
+        marked = cash
+        if side:
+            marked += side * quantity * (close - entry_price) - held_cost(bars.close_at[i])
+        if marked <= 0:
+            ruined = True
+        equity.append(_ZERO if ruined else marked.quantize(_MONEY))
+        held.append(in_market)
+        if ruined:
+            break
+    count = len(equity)
+    return RuleRunV1(
+        variant_hash=plan.variant_hash, capital=capital, times=bars.close_at[start:start + count], equity=tuple(equity),
+        held=tuple(held), trades=tuple(trades), ambiguous_bars=ambiguous, conflicting_entries=conflicts, ruined=ruined,
+        turnover=turnover.quantize(_MONEY), bars_per_year=bars.bars_per_year, started_at=bars.open_at[start])
+
+
+def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Decimal, start: int = 0,
+                    stop: int | None = None) -> RuleRunV1:
+    """The simple alternative over the same window and costs: buy at the first open, sell at the last close."""
+    end = bars.size if stop is None else stop
+    if not 0 <= start < end <= bars.size or end - start < 2:
+        raise RuleStrategyEngineError("window_outside_the_bars")
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        rate, price = costs.per_side, bars.open[start]
+        notional = capital / (1 + rate)
+        quantity, entry_cost = notional / price, notional * rate
+
+        def carry(i: int) -> Decimal:
+            days = Decimal((bars.close_at[i] - bars.open_at[start]) // _SECOND) / 86_400
+            return notional * costs.carry(1) * days / DAYS_PER_YEAR_V1
+
+        equity = [capital - entry_cost + quantity * (bars.close[i] - price) - carry(i) for i in range(start, end)]
+        final, exit_cost = bars.close[end - 1], quantity * bars.close[end - 1] * rate
+        equity[-1] -= exit_cost
+        gross = quantity * (final - price)
+        trade = TradeV1(1, bars.open_at[start], bars.close_at[end - 1], price, final, quantity.quantize(_MONEY),
+                        gross.quantize(_MONEY), (entry_cost + exit_cost).quantize(_MONEY), carry(end - 1).quantize(_MONEY),
+                        (gross - entry_cost - exit_cost - carry(end - 1)).quantize(_MONEY), end - start, EXIT_END)
+        return RuleRunV1("buy-and-hold", capital, bars.close_at[start:end], tuple(v.quantize(_MONEY) for v in equity),
+                         (1,) * (end - start), (trade,), 0, 0, False,
+                         (notional + quantity * final).quantize(_MONEY), bars.bars_per_year, bars.open_at[start])
+
+
+# ---------------------------------------------------------------------------
+# Measures
+# ---------------------------------------------------------------------------
+
+
+def bar_returns_v1(run: RuleRunV1) -> list[Decimal]:
+    """Net return of every bar of the window, bars without a position included."""
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        previous, out = run.capital, []
+        for value in run.equity:
+            out.append(value / previous - 1)
+            previous = value
+        return out
+
+
+def drawdowns_v1(run: RuleRunV1) -> list[Decimal]:
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        peak, out = run.capital, []
+        for value in run.equity:
+            peak = max(peak, value)
+            out.append(1 - value / peak)
+        return out
+
+
+def measures_v1(run: RuleRunV1) -> dict[str, Decimal | int | None]:
+    """Net results. ``None`` means that the number is not defined, never that it is zero.
+
+    Ratios use a risk-free rate of 0 and the population deviation of bar returns, scaled by the bars in a year. The
+    yearly return uses the time that passed, holes included, and is not extrapolated from less than a year.
+    """
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        returns, count = bar_returns_v1(run), len(run.equity)
+        final = run.equity[-1]
+        total = final / run.capital - 1
+        average = sum(returns, _ZERO) / count
+        deviation = (sum(((r - average) ** 2 for r in returns), _ZERO) / count).sqrt()
+        downside = (sum((min(r, _ZERO) ** 2 for r in returns), _ZERO) / count).sqrt()
+        scale = run.bars_per_year.sqrt()
+        years = Decimal((run.times[-1] - run.started_at) // _SECOND) / (DAYS_PER_YEAR_V1 * 86_400)
+        cagr = None if years < 1 or final <= 0 else ((1 + total).ln() / years).exp() - 1
+        worst = max(drawdowns_v1(run))
+        nets = [trade.net for trade in run.trades]
+        gains, losses = sum((n for n in nets if n > 0), _ZERO), -sum((n for n in nets if n < 0), _ZERO)
+        wins = sum(1 for n in nets if n > 0)
+        out: dict[str, Decimal | int | None] = {
+            "net_return": total,
+            "yearly_return": cagr,
+            "max_drawdown": worst,
+            "sharpe": average / deviation * scale if deviation > 0 else None,
+            "sortino": average / downside * scale if downside > 0 else None,
+            "calmar": cagr / worst if cagr is not None and worst > 0 else None,
+            "trades": len(nets),
+            "win_rate": Decimal(wins) / len(nets) if nets else None,
+            "profit_factor": gains / losses if losses > 0 else None,
+            "average_trade": sum(nets, _ZERO) / len(nets) if nets else None,
+            "gross_profit": sum((trade.gross for trade in run.trades), _ZERO),
+            "trading_cost": sum((trade.trading_cost for trade in run.trades), _ZERO),
+            "carry": sum((trade.carry for trade in run.trades), _ZERO),
+            "net_profit": final - run.capital,
+            "long_net": sum((trade.net for trade in run.trades if trade.direction > 0), _ZERO),
+            "short_net": sum((trade.net for trade in run.trades if trade.direction < 0), _ZERO),
+            "time_in_market": Decimal(sum(1 for h in run.held if h)) / count,
+            "turnover": run.turnover / run.capital,
+            "bars": count,
+        }
+        return {key: value.quantize(_MONEY) if isinstance(value, Decimal) else value for key, value in out.items()}
+
+
+def yearly_returns_v1(run: RuleRunV1) -> list[tuple[int, Decimal]]:
+    """Net return per calendar year (UTC); a bar that closes at midnight on 1 January belongs to the old year."""
+    with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
+        out: list[tuple[int, Decimal]] = []
+        base = last = run.capital
+        year: int | None = None
+        for at, value in zip(run.times, run.equity, strict=True):
+            current = (at - timedelta(microseconds=1)).year
+            if year is not None and current != year:
+                out.append((year, (last / base - 1).quantize(_MONEY)))
+                base = last
+            year, last = current, value
+        if year is not None and base > 0:
+            out.append((year, (last / base - 1).quantize(_MONEY)))
+        return out
+
+
+__all__ = [
+    "ENGINE_VERSION_V1",
+    "LIMITATIONS_V1",
+    "BarSeriesV1",
+    "CostAssumptionsV1",
+    "RuleRunV1",
+    "RuleStrategyEngineError",
+    "TradeV1",
+    "bar_returns_v1",
+    "buy_and_hold_v1",
+    "continuous_bars_v1",
+    "drawdowns_v1",
+    "feature_line_v1",
+    "has_absolute_floor_v1",
+    "measures_v1",
+    "parse_costs_v1",
+    "run_rule_strategy_v1",
+    "runs_v1",
+    "yearly_returns_v1",
+]

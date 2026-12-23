@@ -83,6 +83,50 @@ install because `six` is imported but not declared (`mplfinance/_utils.py:22` vs
 Conclusion: offline/CI report generation only, with pinned `six`, a bundled font, and a
 downsampling policy (e.g. ≤ 2,500 bars per static report).
 
+## PoC 3 — our rule engine against backtesting.py
+
+`backtesting` 0.6.6 (AGPL-3.0) from PyPI ran once, on 2026-12-23, in a throwaway environment outside the repository, on
+generated prices. Neither the package nor the comparison script was kept; see the note under ADR-UP-009. The same long
+and short rules, stops and targets were given to both engines.
+
+| Runs | Trades | Exits compared | Bars that reached stop and target | Runs with other trades | Largest relative price difference |
+|---:|---:|---:|---:|---:|---:|
+| 108 | 5,775 | 5,737 | 31 | 0 | 2.2e-16 |
+
+The exits not compared are the forced ones at the end of the data: backtesting.py uses the last open, ours the last close.
+Costs, trailing stops and holding costs were not part of it; those are checked by hand-worked tests and by an independent
+simulator written during the review of the change (400 strategies, 13,067 trades, largest account difference 5e-13).
+
+## Discovery engine: speed and error rates
+
+`scripts/alpha_discovery.py benchmark` and `calibrate`, generated markets only, 4 CPU cores, 4 worker processes, Python 3.13,
+2026-12-23. A campaign here is complete: 324 hypotheses, every variant with costs over 2,415 bars, search statistics,
+walk-forward and ledger. Warm-up of the compiled kernel is excluded, start of the worker processes is included. Single runs.
+
+| Variants | Markets | Time | Variants a second | CPU time | Memory per process | Ledger |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,296 | 1 | 4.3 s | 301 | 7.7 s | 183 MB | 4 MB |
+| 10,044 | 1 | 6.3 s | 1,585 | 18 s | 184 MB | 7 MB |
+| 99,151 | 1 | 17 s | 5,927 | 56 s | 213 MB | 25 MB |
+| 763,420 | 1 | 32 s | 23,845 | 116 s | 262 MB | 42 MB |
+| 9,924,460 | 13 | 374 s | 26,509 | 1368 s | 561 MB | 536 MB |
+
+Fast and exact engine: 60 random variants, 4,003 trades, largest difference 9.4e-13. A campaign stopped twice ended with the
+same report as an uninterrupted one. Small campaigns are slow per variant because starting processes and the statistics cost
+the same for any size. Time grows with bars: one-minute data over a year has about 200 times as many bars as this test.
+
+Error rates: 3 strengths of a planted trend (0 means none), 54 hypotheses, up to 80 variants each, 3,700 bars, declared
+chance of a false discovery 10 %, costs 0.08 % a side.
+
+| Planted edge | Markets | Search passed | Validation opened | Campaigns with a candidate |
+|---:|---:|---:|---:|---:|
+| 0 | 60 | 0 | 0 | 0 |
+| 0.1 | 60 | 3 | 3 | 0 |
+| 0.2 | 60 | 53 | 52 | 33 |
+
+Without an edge the engine stayed silent. The price of that is that a weak edge is missed: at this length of data only a strong
+one is found. More markets and more years help; more variants do not.
+
 ## Design comparison (source-read; no execution)
 
 | Concern | This platform (read) | pysystemtrade (GPL-3.0, ideas only) | fastquant | ta4j |
