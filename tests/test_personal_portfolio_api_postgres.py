@@ -88,6 +88,17 @@ class PersonalPortfolioApiTests(unittest.TestCase):
         self.assertEqual((plan["cash"]["after"], plan["newest_price_day"]), ("360.00000000", "2026-01-04"))
         self.assertEqual(c.get(f"/personal-portfolios/{pid}").json(), before)
 
+        # A fall of 50% takes 450 of 1,300. It reads and changes nothing either.
+        stress, fall = f"/personal-portfolios/{pid}/stress-test", {"changes": [{"instrument_id": self.iid, "percent": "-50"}]}
+        result = c.post(stress, json=fall).json()
+        self.assertEqual((result["value_before"], result["value_after"], result["change_percent"]), ("1300.00000000", "850.00000000", "-34.6154"))
+        self.assertEqual((result["rows"][0]["symbol"], result["recovery_percent"]), ("PA" + self.tag, "52.9412"))
+        for bad in ({"changes": []}, {"changes": fall["changes"] * 2}, {"changes": [{"instrument_id": self.iid, "percent": -50}]}, fall | {"extra": 1}):
+            self.assertEqual(c.post(stress, json=bad).status_code, 422)
+        self.assertEqual(c.post(f"/personal-portfolios/{uuid4()}/stress-test", json=fall).status_code, 404)
+        self.assertEqual(self.client(OperatorRole.VIEWER).post(stress, json=fall).status_code, 403)
+        self.assertEqual(c.get(f"/personal-portfolios/{pid}").json(), before)
+
         for change in ({"targets": body["targets"] * 2}, {"targets": []}, {"targets": [{"instrument_id": "NOPE", "percent": "80", "whole_units": False}]},
                        {"targets": [{"instrument_id": self.iid, "percent": "80"}]}, {"cash_percent": "19"}, {"cost_percent": None}, {"cost_percent": 1},
                        {"cash_percent": 20}, {"contribution": 500.0}, {"allow_selling": None}, {"whole_units": True}, {"extra": 1}):

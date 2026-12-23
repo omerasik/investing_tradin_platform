@@ -109,6 +109,7 @@ from .personal_portfolio_store_v1 import (
     PostgresPersonalPortfolioStoreV1,
     TransactionInput,
 )
+from .personal_portfolio_stress_v1 import personal_portfolio_stress_router
 from .personal_trade_journal_v1 import (
     PostgresPersonalTradeJournalV1,
     personal_trade_journal_router,
@@ -511,6 +512,7 @@ def build_app(
     app.include_router(personal_portfolio_combined_router)
     app.include_router(personal_trade_journal_router)
     app.include_router(personal_portfolio_rebalance_router)
+    app.include_router(personal_portfolio_stress_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:

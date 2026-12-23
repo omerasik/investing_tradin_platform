@@ -91,6 +91,7 @@ export const SECTIONS: readonly NavSection[] = [
         pages: [
           { href: "/portfolios", label: "Portfolios", description: "Your holdings, transactions and profit or loss", keywords: ["holdings", "transactions", "my portfolio", "tracking", "allocation"] },
           { href: "/portfolios/rebalance", label: "Rebalance", description: "What to buy or sell to reach the split you want", keywords: ["target", "contribution", "add money", "allocation", "plan"] },
+          { href: "/portfolios/stress", label: "Stress test", description: "What you would lose or gain if prices changed", keywords: ["what if", "crash", "fall", "scenario", "loss", "risk"] },
           { href: "/portfolios/total", label: "All portfolios", description: "What your portfolios are worth together, in one currency", keywords: ["currency", "exchange rate", "fx", "net worth", "total", "combined"] },
         ],
       },

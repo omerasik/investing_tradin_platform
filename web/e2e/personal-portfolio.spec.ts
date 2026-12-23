@@ -7,6 +7,8 @@ import { mkdirSync } from "node:fs";
 const viewToken = "portfolio-e2e-view-token"; // pragma: allowlist secret
 const SHOTS = process.env.PORTFOLIO_SCREENSHOT_DIR ?? "test-results/portfolio-screens";
 
+const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
 async function signIn(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Operator Access Credential").fill(viewToken);
@@ -49,7 +51,6 @@ test("create portfolio, record purchases and a sale, reload, reconcile, value, v
   await page.getByTestId("create-portfolio").click();
   await expect(page.getByTestId("overview")).toBeVisible();
 
-  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
   await record(page, { type: "DEPOSIT", date: day(10), amount: "10000" });
   await record(page, { type: "BUY", date: day(9), instrument: "ZZSTK (Common stock)", qty: "10", price: "150.25", fee: "1.50" });
   await record(page, { type: "BUY", date: day(8), instrument: "ZZSTK (Common stock)", qty: "5", price: "160.10", fee: "1" });
@@ -272,4 +273,54 @@ test("plan the shares of a portfolio: every target is asked for, a plan adds up 
   await page.getByTestId("history-table").first().waitFor();
   await page.goBack();
   await expect(page.getByTestId("target-table")).toContainText("32.72%");
+});
+
+test("what a fall in prices would cost: every change is asked for and the parts add up", async ({ page }) => {
+  await signIn(page);
+  // 10 ZZETF for 520, at the price of 52 entered before: the portfolio is still worth 13,204.501.
+  await page.goto("/portfolios");
+  await page.getByTestId("portfolio-select").selectOption({ label: "Long-term (USD)" });
+  await expect(page.getByTestId("holding-ZZSTK")).toBeVisible();
+  await record(page, { type: "BUY", date: day(1), instrument: "ZZETF (ETF)", qty: "10", price: "52", fee: "0" });
+  await page.goto("/portfolios/stress");
+  await page.getByRole("combobox", { name: "Portfolio" }).selectOption({ label: "Long-term (USD)" });
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await page.waitForURL(/selected=/);
+  const change = page.getByLabel("Price change of ZZSTK in percent");
+  await page.getByTestId("calculate-stress").click();
+  await expect(page.getByTestId("stress-refused")).toContainText("The price change of ZZSTK is missing.");
+  await expect(change).toHaveAttribute("aria-invalid", "true");
+
+  // Half of 4,320 is 2,160: 16.36% of 13,204.501, and 2,160 / 11,044.501 is the way back.
+  await page.getByLabel("Price change of ZZETF in percent").fill("0");
+  await change.fill("-50");
+  await page.getByTestId("calculate-stress").click();
+  const result = page.getByTestId("stress-result");
+  await expect(result).toContainText("You would lose2,160.00");
+  await expect(result).toContainText("11,044.50");
+  await expect(result).toContainText("a rise of 19.56%");
+  await expect(page.getByTestId("stress-ZZSTK")).toContainText("16.36%");
+  await change.fill("10");
+  await expect(result).toHaveCount(0);
+  await page.getByTestId("calculate-stress").click();
+  await expect(result).toContainText("You would gain432.00");
+  // Half of both is 2,420.
+  await page.getByTestId("change-all").fill("-50");
+  await page.getByTestId("fill-all").click();
+  await page.getByTestId("calculate-stress").click();
+  await expect(result).toContainText("You would lose2,420.00");
+  await expect(page.getByTestId("stress-ZZETF")).toContainText("260.00");
+  await expect(page.getByTestId("stress-table").getByRole("row").nth(1)).toContainText("ZZSTK");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `${SHOTS}/stress-${theme}-${width}.png`, fullPage: true });
+    }
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(results.violations).toEqual([]);
+  }
 });

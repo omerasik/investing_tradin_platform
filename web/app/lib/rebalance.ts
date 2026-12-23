@@ -26,11 +26,11 @@ export type RebalanceForm = {
 
 const DECIMAL = /^-?\d+(\.\d{1,8})?$/;
 const TYPED = /^\d{1,15}(\.\d{1,8})?$/;
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const dec = (v: unknown): v is string => typeof v === "string" && DECIMAL.test(v);
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const dec = (v: unknown): v is string => typeof v === "string" && DECIMAL.test(v);
 
 /** Exact value in units of 1e-8. The caller has checked the text. */
-function units(text: string): bigint {
+export function units(text: string): bigint {
   const [whole, fraction = ""] = text.replace("-", "").split(".");
   const value = BigInt(whole + fraction.padEnd(8, "0"));
   return text.startsWith("-") ? -value : value;
@@ -66,10 +66,13 @@ export function validateRebalance(body: unknown, allowSelling: boolean): { ok: t
   return after === units(String(body.total_after)) && after + cost === before ? { ok: true, value: body as unknown as RebalancePlan } : { ok: false, reason: "PLAN_DOES_NOT_ADD_UP" };
 }
 
-export function readRebalanceAnswer(status: number, body: unknown, allowSelling: boolean): RebalanceAnswer {
+export type CalculationAnswer<T> = { kind: "RESULT"; value: T } | { kind: "REFUSED"; reasons: RebalanceReason[] } | { kind: "FAILED"; message: string };
+
+/** The answer of any calculation on a portfolio. `check` decides whether a body may be shown. */
+export function readCalculationAnswer<T>(status: number, body: unknown, check: (body: unknown) => { ok: true; value: T } | { ok: false; reason: string }): CalculationAnswer<T> {
   if (status === 200) {
-    const checked = validateRebalance(body, allowSelling);
-    return checked.ok ? { kind: "PLAN", plan: checked.value } : { kind: "FAILED", message: `The answer was not readable (${checked.reason}). No plan is shown.` };
+    const checked = check(body);
+    return checked.ok ? { kind: "RESULT", value: checked.value } : { kind: "FAILED", message: `The answer was not readable (${checked.reason}). No result is shown.` };
   }
   const detail = isObj(body) ? body.detail : undefined;
   if (status === 422 && isObj(detail) && Array.isArray(detail.reasons) && detail.reasons.length
@@ -77,8 +80,13 @@ export function readRebalanceAnswer(status: number, body: unknown, allowSelling:
   if (status === 401 || status === 403) return { kind: "FAILED", message: "You are not signed in, or your role may not read this portfolio." };
   if (status === 404) return { kind: "FAILED", message: "This portfolio no longer exists. Reload the page." };
   if (status === 429) return { kind: "FAILED", message: "Too many requests in one minute. Wait a moment, then calculate again." };
-  if (status === 422) return { kind: "FAILED", message: "The request was not accepted. Reload the page and enter the targets again." };
+  if (status === 422) return { kind: "FAILED", message: "The request was not accepted. Reload the page and enter the numbers again." };
   return { kind: "FAILED", message: "The portfolio service did not answer." };
+}
+
+export function readRebalanceAnswer(status: number, body: unknown, allowSelling: boolean): RebalanceAnswer {
+  const answer = readCalculationAnswer(status, body, (value) => validateRebalance(value, allowSelling));
+  return answer.kind === "RESULT" ? { kind: "PLAN", plan: answer.value } : answer;
 }
 
 /** The typed text as the request body. An empty field is left out, so the server asks for it by name. */
