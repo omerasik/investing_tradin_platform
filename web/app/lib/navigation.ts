@@ -122,6 +122,7 @@ export const SECTIONS: readonly NavSection[] = [
         id: "strategy-lab", label: "Strategy lab", summary: "Define, search and compare trading strategies",
         pages: [
           { href: "/strategy-lab", label: "Studies", description: "Parameter searches, trials, heatmaps and robustness", keywords: ["strategy lab", "explorer", "trials", "heatmap"] },
+          { href: "/strategy-lab/builder", label: "Builder", description: "Put rules together and test them on recorded prices", keywords: ["strategy builder", "backtest", "test a strategy", "rules", "create strategy"] },
           { href: "/terminal", label: "Candidate review", description: "One candidate from evidence to paper readiness", keywords: ["research terminal", "workflow", "compare", "validation", "readiness"] },
           { href: "/strategies", label: "Strategies", description: "Strategy definitions and versions", keywords: ["strategy laboratory"] },
           { href: "/scorecards", label: "Scorecards", description: "Each strategy's measured, assumed and missing metrics", keywords: ["scorecard v2"] },

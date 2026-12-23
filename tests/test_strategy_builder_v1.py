@@ -76,6 +76,7 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(answer(view)["build"], body["build"])
         self.assertNotEqual(answer(view)["check"], body["check"])
         self.assertIsNone(answer(check="0")["check"])
+        self.assertEqual(body["limitations"][-1], "These prices are generated. They say nothing about a market.")
 
     def test_curve_and_trades(self) -> None:
         body = answer()

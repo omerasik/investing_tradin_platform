@@ -19,7 +19,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import Any, Final
 
@@ -65,6 +65,7 @@ STRATEGY_BUILDER_VERSION_V1: Final = "strategy-builder-v1"
 MAX_VERSIONS_V1: Final = 40
 MAX_WORK_V1: Final = 150_000  # versions x candles; a few seconds of exact arithmetic
 MINIMUM_PART_V1: Final = 30
+_PLACES: Final = Decimal("1E-8")
 _CURVE_POINTS: Final = 400
 _TRADES_SHOWN: Final = 100
 _FEW_TRADES: Final = 30  # below this the answer adds a note; nothing is decided by it
@@ -88,8 +89,13 @@ def _text(value: Decimal | int | None) -> str | int | None:
     return format(value.normalize(), "f") if isinstance(value, Decimal) else value
 
 
+def _shown(value: Decimal | int | None) -> str | int | None:
+    """A result to eight places, which is what the terminal reads. The engine keeps twelve."""
+    return _text(value.quantize(_PLACES, rounding=ROUND_HALF_EVEN) if isinstance(value, Decimal) else value)
+
+
 def _measures(run: RuleRunV1) -> dict[str, Any]:
-    return {name: _text(value) for name, value in measures_v1(run).items()}
+    return {name: _shown(value) for name, value in measures_v1(run).items()}
 
 
 def _versions(strategy: RuleStrategyV1) -> list[tuple[dict[str, str], ResolvedStrategyV1]]:
@@ -160,7 +166,7 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         check, check_hold = _measures(check_run), _measures(buy_and_hold_v1(bars, costs, capital=capital, start=cut))
     payload = [candle.model_dump(mode="json") for candle in view.candles]
     names = ("net_return", "max_drawdown", "sharpe", "trades", "profit_factor", "trading_cost")
-    listed = [{"point": p, **{name: _text(measures_v1(r)[name]) for name in names}} for (p, _), r in zip(versions, runs, strict=True)]
+    listed = [{"point": p, **{name: _shown(measures_v1(r)[name]) for name in names}} for (p, _), r in zip(versions, runs, strict=True)]
     return {
         "version": STRATEGY_BUILDER_VERSION_V1, "engine": ENGINE_VERSION_V1, "authority": "RESEARCH_ONLY",
         "strategy_hash": strategy.content_hash, "variant_hash": variant.variant_hash,
@@ -175,21 +181,30 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         },
         "costs": costs.payload(), "capital": _text(capital), "chosen": point, "versions": listed,
         "build": build, "build_hold": build_hold, "check": check, "check_hold": check_hold,
-        "years": [[year, _text(value)] for year, value in yearly_returns_v1(run)],
+        "years": [[year, _shown(value)] for year, value in yearly_returns_v1(run)],
         "exits": dict(sorted(Counter(trade.exit_reason for trade in run.trades).items())),
         "curve": _curve(run, hold),
         "trades": [
             {"direction": "LONG" if t.direction > 0 else "SHORT", "opened_at": t.opened_at.isoformat(), "closed_at": t.closed_at.isoformat(),
-             "entry_price": _text(t.entry_price), "exit_price": _text(t.exit_price), "net": _text(t.net),
+             "entry_price": _text(t.entry_price), "exit_price": _text(t.exit_price), "net": _shown(t.net),
              "candles": t.bars_held, "exit_reason": t.exit_reason} for t in run.trades[-_TRADES_SHOWN:]],
         "notes": _notes(len(versions), build, build_hold, check, run),
         "limitations": [
             *LIMITATIONS_V1,
             "A result here is an idea to examine. It does not admit a strategy, and nothing is traded.",
             "The check part counts once. If you change the rules after seeing it, it is no longer a check.",
-            *view.limitations[:1],
+            *_ceiling(view.series.tier_ceiling),
         ],
     }
+
+
+def _ceiling(tier: str) -> list[str]:
+    """What the prices themselves can support, in words. An unknown tier supports nothing."""
+    if tier == "T4_FIRST_PARTY_CAPTURE":
+        return []
+    if tier == "T0_SYNTHETIC":
+        return ["These prices are generated. They say nothing about a market."]
+    return ["It is not recorded when these prices became known. They describe the past and cannot prove what was possible then."]
 
 
 def _curve(run: RuleRunV1, hold: RuleRunV1) -> list[dict[str, Any]]:
