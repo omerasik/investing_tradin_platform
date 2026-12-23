@@ -9,9 +9,8 @@ from collections import Counter
 
 BASELINE = {
     "agent_research.py": 13,
-    "api.py": 4,
     "corporate_actions.py": 6,
-    "cross_engine.py": 3,
+    "cross_engine.py": 2,
     "event_backtest.py": 4,
     "fundamentals.py": 1,
     "investments.py": 7,
@@ -19,7 +18,7 @@ BASELINE = {
     "policy_registry.py": 4,
     "postgres_runtime.py": 5,
     "pretrade_assessment.py": 3,
-    "quant_validation.py": 46,
+    "quant_validation.py": 2,
     "research.py": 9,
     "return_history.py": 1,
 }

@@ -109,7 +109,7 @@ class StrategyScorecardV2PostgresTests(unittest.TestCase):
             "scorecard-v2", strategy_id, strategy_version, uuid4(), dataset_version,
             ("return:1.0.0",), "cost-v1", now, now, ScorecardStatus.REVIEW_REQUIRED,
             ("Synthetic engineering fixture only; no investment conclusion.",),
-            performance_metrics((Decimal("0.01"), Decimal("-0.02"), Decimal("0.03"))),
+            performance_metrics((Decimal("0.01"), Decimal("-0.02"), Decimal("0.03")), periods_per_year=252),
             (ScoreComponentV2("performance_component", "component-v1", Decimal("50"), "Transparent and non-authoritative."),),
             "HEALTHY", (health_assessment_id,), {"research_run": "a" * 64},
         )

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -134,7 +135,6 @@ class BacktestResult:
     equity_curve: tuple[Decimal, ...]
     total_return: Decimal
     max_drawdown: Decimal
-    sharpe: Decimal | None
     turnover: Decimal
 
 
@@ -157,19 +157,40 @@ class WalkForwardProtocol:
             raise ResearchValidationError("walk_forward_step_overlaps_held_out_periods")
 
 
-def performance_report(result: BacktestResult, periods_per_year: int = 252) -> dict[str, Decimal | int | None]:
+def rounded_statistic(value: float) -> Decimal:
+    """A statistic calculated in binary floating point, to 12 decimals.
+
+    Its last digits depend on the machine's mathematics library, so evidence that hashed them would not reproduce.
+    """
+    return Decimal(f"{value:.12f}")
+
+
+def sharpe_ratio(period_returns: Sequence[Decimal], *, periods_per_year: int) -> Decimal | None:
+    """Annualized Sharpe ratio (risk-free rate 0, population deviation); None without variation.
+
+    The caller states how many of its periods make a year: 365 daily bars for a market that never closes,
+    252 for equity sessions. A bar series does not say which, so there is no default.
+    """
+    if periods_per_year < 1:
+        raise ResearchValidationError("periods_per_year_must_be_positive")
+    values = [float(value) for value in period_returns]
+    volatility = pstdev(values) if len(values) > 1 else 0.0
+    return None if volatility == 0 else rounded_statistic(mean(values) / volatility * sqrt(periods_per_year))
+
+
+def performance_report(result: BacktestResult, *, periods_per_year: int) -> dict[str, Decimal | int | None]:
     if periods_per_year < 1:
         raise ResearchValidationError("periods_per_year_must_be_positive")
     periods = len(result.period_returns)
     annualized_return = None if periods == 0 else (Decimal("1") + result.total_return) ** (Decimal(periods_per_year) / Decimal(periods)) - Decimal("1")
     volatility = None
     if len(result.period_returns) > 1:
-        volatility = Decimal(str(pstdev([float(value) for value in result.period_returns]) * sqrt(periods_per_year)))
+        volatility = rounded_statistic(pstdev([float(value) for value in result.period_returns]) * sqrt(periods_per_year))
     positive = [value for value in result.period_returns if value > 0]
     negative = [value for value in result.period_returns if value < 0]
     profit_factor = None if not negative else sum(positive, Decimal("0")) / abs(sum(negative, Decimal("0")))
-    return {"periods": periods, "total_return": result.total_return, "annualized_return": annualized_return,
-            "annualized_volatility": volatility, "sharpe": result.sharpe, "max_drawdown": result.max_drawdown,
+    return {"periods": periods, "periods_per_year": periods_per_year, "total_return": result.total_return, "annualized_return": annualized_return,
+            "annualized_volatility": volatility, "sharpe": sharpe_ratio(result.period_returns, periods_per_year=periods_per_year), "max_drawdown": result.max_drawdown,
             "hit_rate": Decimal(len(positive)) / Decimal(periods) if periods else None,
             "profit_factor": profit_factor, "turnover": result.turnover}
 
@@ -219,7 +240,7 @@ class SQLiteExperimentStore:
             raise KeyError(str(experiment_id))
         return ResearchExperiment(UUID(row[0]), row[1], row[2], tuple(json.loads(row[3])), row[4], json.loads(row[5]), datetime.fromisoformat(row[6]), json.loads(row[7]))
 
-    def launch(self, *, strategy_version: str, family: str, dataset_version: str, feature_versions: tuple[str, ...], cost_model_version: str, parameters: dict[str, object], closes: tuple[Decimal, ...], costs: CostModel, idempotency_key: str, actor: str, pessimistic_cost_multiplier: Decimal = Decimal("2"), walk_forward_protocol: WalkForwardProtocol | None = None) -> ResearchExperiment:
+    def launch(self, *, strategy_version: str, family: str, dataset_version: str, feature_versions: tuple[str, ...], cost_model_version: str, parameters: dict[str, object], closes: tuple[Decimal, ...], costs: CostModel, periods_per_year: int, idempotency_key: str, actor: str, pessimistic_cost_multiplier: Decimal = Decimal("2"), walk_forward_protocol: WalkForwardProtocol | None = None) -> ResearchExperiment:
         if not idempotency_key.strip() or not actor.strip() or not feature_versions:
             raise ResearchValidationError("invalid_backtest_launch")
         cost_inputs = (costs.fixed_per_turnover, costs.percentage_per_turnover, costs.spread_fraction_per_turnover)
@@ -232,7 +253,7 @@ class SQLiteExperimentStore:
             "test_size": walk_forward_protocol.test_size, "step": walk_forward_protocol.step,
             "purge": walk_forward_protocol.purge, "embargo": walk_forward_protocol.embargo,
         }
-        payload = {"strategy_version": strategy_version, "family": family, "dataset_version": dataset_version, "feature_versions": feature_versions, "cost_model_version": cost_model_version, "parameters": parameters, "closes": [str(item) for item in closes], "costs": [str(value) for value in cost_inputs], "pessimistic_cost_multiplier": str(pessimistic_cost_multiplier), "walk_forward_protocol": protocol_payload}
+        payload = {"strategy_version": strategy_version, "family": family, "dataset_version": dataset_version, "feature_versions": feature_versions, "cost_model_version": cost_model_version, "parameters": parameters, "closes": [str(item) for item in closes], "costs": [str(value) for value in cost_inputs], "periods_per_year": periods_per_year, "pessimistic_cost_multiplier": str(pessimistic_cost_multiplier), "walk_forward_protocol": protocol_payload}
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         existing = self._connection.execute("SELECT payload_digest, experiment_id FROM research_experiment_launches WHERE idempotency_key = ?", (idempotency_key,)).fetchone()
         if existing is not None:
@@ -240,7 +261,7 @@ class SQLiteExperimentStore:
             return self.get(UUID(existing[1]))
         signals = baseline_signals(family, strategy_version, parameters, list(closes))
         result = run_vectorized_backtest(list(closes), signals, costs)
-        report = performance_report(result)
+        report = performance_report(result, periods_per_year=periods_per_year)
         # Import at call time: validation engines depend on the immutable result
         # type but do not depend on this persistent experiment store.
         from .cross_engine import reconcile_independent_bar_engine
@@ -257,7 +278,7 @@ class SQLiteExperimentStore:
             "independent_bar_engine_turnover": cross_engine.independent_turnover,
         })
         pessimistic_costs = CostModel(*(value * pessimistic_cost_multiplier for value in cost_inputs))
-        pessimistic_report = performance_report(run_vectorized_backtest(list(closes), signals, pessimistic_costs))
+        pessimistic_report = performance_report(run_vectorized_backtest(list(closes), signals, pessimistic_costs), periods_per_year=periods_per_year)
         report.update({
             "pessimistic_cost_multiplier": pessimistic_cost_multiplier,
             "pessimistic_total_return": pessimistic_report["total_return"],
@@ -374,7 +395,4 @@ def run_vectorized_backtest(closes: list[Decimal], signals: list[Decimal], costs
         running_peak = max(running_peak, value)
         ratio = value / running_peak - Decimal("1")
         max_drawdown = min(max_drawdown, ratio)
-    values = [float(value) for value in returns]
-    volatility = pstdev(values) if len(values) > 1 else 0.0
-    sharpe = None if volatility == 0 else Decimal(str(mean(values) / volatility * sqrt(252)))
-    return BacktestResult(tuple(returns), tuple(curve), equity - Decimal("1"), max_drawdown, sharpe, turnover)
+    return BacktestResult(tuple(returns), tuple(curve), equity - Decimal("1"), max_drawdown, turnover)

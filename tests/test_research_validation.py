@@ -30,8 +30,8 @@ class ResearchValidationTests(unittest.TestCase):
     def test_bootstrap_multiple_testing_and_sharpe_confidence_are_deterministic(self) -> None:
         returns = (Decimal("0.1"), Decimal("-0.05"), Decimal("0.02"))
         self.assertEqual(bootstrap_total_returns(returns, simulations=5, seed=7), bootstrap_total_returns(returns, simulations=5, seed=7))
-        result = benjamini_hochberg({"trend": Decimal("0.01"), "noise": Decimal("0.8"), "value": Decimal("0.03")})
+        result = benjamini_hochberg({"trend": Decimal("0.01"), "noise": Decimal("0.8"), "value": Decimal("0.03")}, alpha=Decimal("0.05"))
         self.assertEqual((result.discoveries, result.threshold), (("trend", "value"), Decimal("0.03")))
         self.assertGreater(probabilistic_sharpe_exceeds(Decimal("1"), Decimal("0"), observations=20), Decimal("0.99"))
         with self.assertRaisesRegex(ResearchValidationError, "invalid_multiple"):
-            benjamini_hochberg({"bad": Decimal("1.1")})
+            benjamini_hochberg({"bad": Decimal("1.1")}, alpha=Decimal("0.05"))

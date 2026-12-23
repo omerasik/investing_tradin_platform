@@ -70,7 +70,7 @@ class MultipleTestingResult:
     threshold: Decimal | None
 
 
-def benjamini_hochberg(p_values: dict[str, Decimal], *, alpha: Decimal = Decimal("0.05")) -> MultipleTestingResult:
+def benjamini_hochberg(p_values: dict[str, Decimal], *, alpha: Decimal) -> MultipleTestingResult:
     """False-discovery control; callers must retain all attempted hypotheses, not only winners."""
     if not p_values or not Decimal("0") < alpha < Decimal("1") or any(not Decimal("0") <= value <= Decimal("1") for value in p_values.values()):
         raise ResearchValidationError("invalid_multiple_testing_inputs")

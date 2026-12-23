@@ -92,7 +92,7 @@ export default async function BacktestsPage({ searchParams }: {
                     { label: "Periods with a gain", value: formatShare(recorded("hit_rate")) },
                     { label: "Turnover", value: formatRatio(recorded("turnover")) },
                   ]} />
-                  <p className="ui m-0 mt-2 text-xs text-fg-muted">Return per year and Sharpe count 252 trading periods as one year.</p>
+                  <p className="ui m-0 mt-2 text-xs text-fg-muted">Return per year and Sharpe count {recorded("periods_per_year") ?? "252"} periods as one year.</p>
                 </RecordSection>
 
                 <RecordSection title="Can it be trusted?">

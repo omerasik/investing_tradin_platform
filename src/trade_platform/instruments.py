@@ -154,6 +154,8 @@ class SQLiteInstrumentStore:
         self._connection.close()
 
     def register(self, instrument: Instrument) -> None:
+        if not instrument.priced_per_unit:
+            raise ValueError("contract_multiplier_needs_the_instrument_master")
         try:
             self._connection.execute(
                 "INSERT INTO instruments VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

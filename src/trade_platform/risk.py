@@ -75,6 +75,7 @@ class PreTradeExecutionContext:
     broker_state_certain: bool
     strategy_enabled: bool
     model_approved: bool
+    priced_per_unit: bool
 
     def validate(self) -> None:
         if (
@@ -141,7 +142,11 @@ def evaluate_per_trade_risk(
     signal: Signal,
     policy: RiskPolicy,
 ) -> tuple[PerTradeRiskEvidence | None, tuple[str, ...]]:
-    """Calculate configured stop and gap losses without granting execution authority."""
+    """Calculate configured stop and gap losses without granting execution authority.
+
+    The loss is that of the price alone, before fees, and holds for an instrument priced per unit;
+    ``RiskEngine.assess`` refuses one with a contract multiplier.
+    """
 
     configured = (
         policy.maximum_per_trade_loss,
@@ -856,6 +861,9 @@ class RiskEngine:
                 reasons.append("strategy_disabled")
             if not execution.model_approved:
                 reasons.append("model_not_approved")
+            if not execution.priced_per_unit:
+                # Every limit here values an order as quantity times price.
+                reasons.append("contract_multiplier_not_supported")
         if (
             not reasons
             and self._postgres_store is None

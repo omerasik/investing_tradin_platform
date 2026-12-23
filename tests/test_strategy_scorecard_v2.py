@@ -33,7 +33,7 @@ class StrategyScorecardV2Tests(unittest.TestCase):
             now,
             ScorecardStatus.REVIEW_REQUIRED,
             ("Synthetic fixture; no investment conclusion.",),
-            performance_metrics((Decimal("0.01"), Decimal("-0.02"))),
+            performance_metrics((Decimal("0.01"), Decimal("-0.02")), periods_per_year=252),
             (),
             health,
             (),
@@ -41,7 +41,7 @@ class StrategyScorecardV2Tests(unittest.TestCase):
         )
 
     def test_performance_metrics_are_explicit_about_unavailable_annualization_and_zero_volatility(self) -> None:
-        metrics = performance_metrics((Decimal("0.01"), Decimal("0.01")))
+        metrics = performance_metrics((Decimal("0.01"), Decimal("0.01")), periods_per_year=252)
         by_name = {item.name: item for item in metrics}
         self.assertEqual(by_name["cagr"].state, EvidenceState.UNAVAILABLE)
         self.assertEqual(by_name["sharpe"].state, EvidenceState.UNAVAILABLE)
@@ -57,7 +57,7 @@ class StrategyScorecardV2Tests(unittest.TestCase):
         self.assertIsNotNone(by_name["sortino"].value)
         self.assertIsNotNone(by_name["sharpe"].value)
         self.assertIsNotNone(by_name["calmar"].value)
-        no_trade = {item.name: item for item in performance_metrics(())}
+        no_trade = {item.name: item for item in performance_metrics((), periods_per_year=252)}
         self.assertEqual(no_trade["number_of_trades"].value, Decimal("0"))
         self.assertEqual(no_trade["sharpe"].state, EvidenceState.UNAVAILABLE)
 
@@ -113,7 +113,7 @@ class StrategyScorecardV2Tests(unittest.TestCase):
                 datetime(2025, 1, 1, tzinfo=UTC),
                 ScorecardStatus.REVIEW_REQUIRED,
                 ("Synthetic fixture; no investment conclusion.",),
-                performance_metrics((Decimal("0.01"),)),
+                performance_metrics((Decimal("0.01"),), periods_per_year=252),
                 (),
                 "HEALTHY",
                 (),
