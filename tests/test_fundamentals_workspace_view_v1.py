@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, timedelta
+from decimal import Decimal
 
 from tests.test_fundamentals_ratio_engine_v1 import (
     AVAIL24,
@@ -64,6 +65,8 @@ class FundamentalsWorkspaceViewTests(unittest.TestCase):
             self.assertEqual(shown["state"], result.status.value)
             self.assertEqual(shown["result_hash"], result.result_hash)
             self.assertEqual(shown["value"], None if result.value is None else format(result.value, "f"))
+        diluted = next(i for i in period["line_items"] if i["line_item"] == "WEIGHTED_SHARES_DILUTED")
+        self.assertEqual((diluted["state"], Decimal(diluted["value"]), diluted["unit"]), ("AVAILABLE", Decimal(125), "shares"))
         revenue = next(i for i in period["line_items"] if i["line_item"] == "REVENUE")
         growth = next(r for r in period["ratios"] if r["ratio_id"] == "revenue_growth_yoy")
         self.assertEqual((revenue["state"], revenue["value"]), ("AVAILABLE", "2000"))

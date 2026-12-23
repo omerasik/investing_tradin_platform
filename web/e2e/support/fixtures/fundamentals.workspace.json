@@ -2,11 +2,11 @@
  "before-restatement": {
   "as_of": "2025-08-01T00:00:00+00:00",
   "asset_class": "EQUITY",
-  "calculation_version": "sec-fundamentals-ratios-v1",
-  "concept_map_version": "us-gaap-concept-map-v1",
-  "content_hash": "b848c463158f1195b790d442c46a108695e9d56722a5fde6a4a74a8d04845cb7",
+  "calculation_version": "sec-fundamentals-ratios-v2",
+  "concept_map_version": "us-gaap-concept-map-v3",
+  "content_hash": "ee898dc260436b37b5cfb0bd47349523976f5ca845936aa615762216543a0af0",
   "coverage": {
-   "fact_count": 49,
+   "fact_count": 51,
    "filing_count": 3,
    "first_period_end": "2023-12-31",
    "forms": {
@@ -223,7 +223,7 @@
     "accepted_at": "2025-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2025-02-20T13:30:00+00:00",
     "filing_id": "FICT-2024",
     "fiscal_period": "FY",
@@ -244,7 +244,7 @@
     "accepted_at": "2024-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2024-02-20T13:30:00+00:00",
     "filing_id": "FICT-2023",
     "fiscal_period": "FY",
@@ -314,6 +314,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "2000"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -541,6 +548,13 @@
        "value": "120"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2025-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -589,6 +603,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -739,6 +778,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "600"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -911,7 +964,7 @@
        "origin": "CALCULATED",
        "ratio_id": "revenue_growth_yoy",
        "reasons": [],
-       "result_hash": "2464315db851c75fc9598547984ed2a777cb73ea2159860d822bb4e91981399c",
+       "result_hash": "2c1cced7594124a13dc482b324dbbe5ab73a3b5833a7b7912ca9d0a3fdcd1834",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.00000000"
@@ -933,7 +986,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_growth_yoy",
        "reasons": [],
-       "result_hash": "eb7c92d360fc0c93705233b60b33c92aee97c8cf55496c8a1e7fd80c6273a45d",
+       "result_hash": "c243a28921e64202cc9c8707f5dfbd87524d70b04d2dba4ade33cbd64e58c0eb",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.00000000"
@@ -953,7 +1006,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "134e26f64bbb9da361a8d17ab73ae73adc3f08314b3e332179ca5110b23c3e3d",
+       "result_hash": "c1ef39a593d817d313a58035581d3f7bac3631e0b5096ec4e370b2340ebf859b",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.40000000"
@@ -973,7 +1026,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "232a2ee03bf8ba29b0b820ba842e22e3df6e95bc0feddf4430109f77254604d5",
+       "result_hash": "3c4bcfdae0053071a88d483955e5815d7e647180db7c423441b52d8522e3e53f",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -993,7 +1046,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "e7440ba9d0273d7e23dffbf5d8e34cc9195b636b4ef19b7bd45000d3c165c4cc",
+       "result_hash": "f34bb7f0280b16f76801bc09c6ee5326991e4032ef55791256a6b842a3198b58",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.12000000"
@@ -1014,7 +1067,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "5046ce10347fa62c724261d5c03e8c0db936c418ee9bc4d4e980adc7eb2b3900",
+       "result_hash": "49c5bd7b7399f0ea4f5a1360224e25071dcd00000404b1a6e4dc938fe402e82a",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -1041,7 +1094,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "3be32d0f165b953fdeb7c00825dd4be13eb159382aebb54c38ca26191e31fed6",
+       "result_hash": "0bf237591dbe66a0f027cdf296e4b8023f8b2b398d12b0f23f5c8695b8d96f0c",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -1061,7 +1114,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "2d8e5ae1c28fc4ea79bb07b82bc56e874aaafd5eb08251f0e27ee0b1b85f8579",
+       "result_hash": "75e9a017961121f846baf1e3f60c776ffb8892aad800ff73986a1dd32d456d77",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "360.00000000"
@@ -1081,7 +1134,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "bdca3bfc2f4c4cc73b0d895005162d7ab6f8c256bdbdd6419174110916a1f001",
+       "result_hash": "66bb0c704aa3778425f73fc54a4c8ed26d87ae288c87bdd38d115c3fc7100b74",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "240.00000000"
@@ -1101,7 +1154,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "4d00de36e24c8c73e62ec353c08c14687da9934592de04d6b1cdc1b674235990",
+       "result_hash": "8fb1fdef548b434024a97af71622a337b5a057b76177a2bdf16e19fb5a09db1e",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -1121,7 +1174,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "7404bd4db005f23b4b5a88fe925a225eec709411dcd3163992ebf7726840d016",
+       "result_hash": "f151fff4c6c8f769c34a99cbe93571a98088b478db02141f896deda87408a956",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -1142,7 +1195,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "c47b09a43c8ae9ca2e20f3e3cb4b59e581f46725646871cdd28beef46d09e171",
+       "result_hash": "649c0696c97de383c9443bd21ac3b541144c3be8cb0d3e1e07b91b1ad305d262",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -1162,7 +1215,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "50aa9597a681178c981c3c17c9e77c34171093fe8ca4016a1cd423a4b3a89b3a",
+       "result_hash": "7d3001be304f949101a1a9be6dc2f2f4e6221fea09d9ae266f3bd6b5d1b1db12",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -1182,7 +1235,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "2d2b4295a1c6fbc1f7e2d540d6fb5e5f112ce6abe6d13c0f55b2e6591a0ea4ad",
+       "result_hash": "eb874b9202bb1432257d2ea209c9acd3efaea44bddea5768e7f10c49931b0f25",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -1204,7 +1257,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "9ada6c009d81b2b8d3bca80e001892d735f6889f9783d5b656272ac051a4bb9a",
+       "result_hash": "ced3736ca69829106ec70001ba441bed09970a99d59749cf7316443c72dc9f08",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "2.40000000"
@@ -1229,7 +1282,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "b45ebfc6311f345229cd93ba1fee50f26628c75aaafa2b56c9433741f87bddb7",
+       "result_hash": "b93b3602987de8abff2709732aac4952e7621d501f9c48df5be4d0ffa615b5e9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -1254,7 +1307,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "18b5b50fd6838c89b9b932abbda80b2bc1ce34fe45ebf4289990e17eb584a872",
+       "result_hash": "4d877a4a67e8c1d234a7220d76629562102447fce7e11b675d116a76211dcc5d",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -1279,7 +1332,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "aabbfb29420898ed70dec5ba5f8fc2448426fab0e17ac5596d381e6e84a8de6b",
+       "result_hash": "dd8127f02f9084b4cd23a3c8de0d82b195ae30f3af7e5a19f16d3c9d9b80a989",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -1310,14 +1363,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "5df57a6b224afe7802f399ba65ca4046351eeeed089c7959890e16fb3e0508f3",
+       "result_hash": "adec9ea57fca1d5fc53315bf3a3b3b1135838a43fbb6fd30b6ae2eb5a075d9c9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "38df7cf8cb750721f9da4fdd67636c4f67e65b8628d06f41cbfe6440f2bbaaa3",
+     "set_hash": "5679e1fecaece3df4a245a87b7037a70c5cda5c39a20d10c72f68f550bb25074",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -1365,6 +1418,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "1000"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -1592,6 +1652,13 @@
        "value": "60"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2024-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -1640,6 +1707,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -1790,6 +1882,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "300"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -1962,7 +2068,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "84e3ecd8c498061c5b4ddf5064edc678c33e38736cb87e43033934ce9c931ca7",
+       "result_hash": "67cc882f4b21055eb951baa528948ae1c60cc750389f721052ce4f1eb5419765",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -1984,7 +2090,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "4dda908b58d8227f3ded3ab53281350847db8ebbdb88e15c84a1d86dd4736c1d",
+       "result_hash": "9288d92963ddc3ed53d51757f97b440585dbfebbf7f84a3884d54facf1fb51b2",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2004,7 +2110,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "cae4e15def7fa89147f5e38f64bea79d38284b12cb0a5804845a1b6b31a3a2af",
+       "result_hash": "c69253805568811e080f8991bb9d7dac92be1a471a1ea8426a6d9941878102cf",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.40000000"
@@ -2024,7 +2130,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "fb98fbf75daa66d9e1e6414d698853721ba1da7e088425cd8dbcdbb41ba043ab",
+       "result_hash": "0dd61c2997238b74521a61b941cce2d8984da578273eac6111cdd706abea43aa",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -2044,7 +2150,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "84ad91003a6e3e310bf7553c17d861540b0781b1da362ddef46a9533210c0cfa",
+       "result_hash": "7380a5101c8b102f7faa6e4efce743e4af0f33dace5a792cf18de8c8cdf7c3f6",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.12000000"
@@ -2065,7 +2171,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "cf3f5f4ae900e3cd76beedd947edd5a7906a6229b7a05397f5a0dea0eaa4c13f",
+       "result_hash": "5667b9378b0f4141459c21198273022cbfdc2c63749d71f9d3c5210525031f3d",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -2092,7 +2198,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "b50d8719837c6b273985ef200c7e2e5a1febc131031e09180290a9759fe8c78e",
+       "result_hash": "55761fdfaa6cfab04644d707a9b79ed6dce40b1553506a5d29d70bb8aa5a8498",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -2112,7 +2218,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "ba018cd43f1cd840fad9ed228a12cc887e2b4854f58227bf9b57bbdc6b09d1ec",
+       "result_hash": "3d293582a52c7ff9e2aa682a7bb3b78698f849a4a83737fee95c7dfcb2212a02",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "180.00000000"
@@ -2132,7 +2238,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "891072d6768bd106d9a6bd05bf527b4f6b3142e6c8ede8ed96641cd45b1e2ee9",
+       "result_hash": "4b38c07fa905faada40d2c561b4992e07ad173802052eb05930467c45abf28a4",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "120.00000000"
@@ -2152,7 +2258,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "e660a2b1bf4e3f888f59fb2cab8767c25e79b73760e665e6bb15fb70d49acf80",
+       "result_hash": "5ae70402172700b4ac9a56a55a11b891d1b1a1ffd6c103cc082b48a096d9f088",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -2172,7 +2278,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "6796b58286ead31b64539d8ca8fe3e12f06a175633755b65a71faa61bc689668",
+       "result_hash": "faa4b17039afa95e0600a174bdb2550ded8cb9b2b88220b920f88b653394a387",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -2193,7 +2299,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "b870b699326ef09a984616d386231d11bcd64cae6ce99467ebbb5c1b7f4e5c54",
+       "result_hash": "1469555bfa8f1caaa7f6d9035aa92e27a8ac80c3033955e2375d0c94d3ba5b28",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -2213,7 +2319,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "7f030e97632d95327843614a4182f077c1fa0c80df2cd418a6b2c275c4a981b3",
+       "result_hash": "17a0e4f166723d779b3b85ccd948392b28cfcd170dd9181b9feb8dfa777dd923",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -2233,7 +2339,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "0486d1ff1ef9b467a99b67ad437f1f69f930ba7695e1107275c491fb3cf66ab9",
+       "result_hash": "36fbd69236da270d877a2b5cf563de8cdb2d9379166b291bb0beaa1cfe0deeb3",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -2255,7 +2361,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "636456a6de88dc810be200ad6d755cc24b9fa29b358b97acc1325d9e319cf213",
+       "result_hash": "fe358ad8906123dfac600fbee4c057e5a4d567c6400b33640ca1b6121e2425cb",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -2280,7 +2386,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "dfad2474b223b74c49a3d74b644c7667e85e0dac6480beb7258b065ace3e1c57",
+       "result_hash": "7657485d8f3ae5b9b276f02d0383ccd72670345cfb62c24778aca21075445763",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2305,7 +2411,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "3aea9baa1899a5042f910aa6914b34025b72021f52f1f04197576096204a843b",
+       "result_hash": "f37191ae79459ae1e63e4c4e0798db29c72669c3d56e4305e7614ceaf9271e5a",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2330,7 +2436,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "23f9c8a56983e2a076ae7dd21be895d0a13b526d4f23b8d64b67de0a68e6c2ad",
+       "result_hash": "7968b6716d3af00d6555130d7ab6db9a84bd6bee7855860528653ba4d0f3d7b9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2361,14 +2467,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "07cc56bc2e9fd0300313ccb78a86c6329d3f54e0b6211647ffb81a71dfc2454a",
+       "result_hash": "9f10894f11d1618a8711b08975a8edf25321455c94d96c02a24754f643ad8faf",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "6b7167c01d4fd8a8447b70357d74bb79da08ac6bd282cc2e18407e5342b52ece",
+     "set_hash": "cdca33cd981f11c0a120e115633102f2afeea1b1497e113133dfceddbbfcb0f1",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -2418,6 +2524,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "700"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "flow": true,
@@ -2484,6 +2597,13 @@
       },
       {
        "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
+       "flow": true,
        "line_item": "EPS_DILUTED",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
@@ -2492,6 +2612,13 @@
       {
        "flow": true,
        "line_item": "WEIGHTED_SHARES_BASIC",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "WEIGHTED_SHARES_DILUTED",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
        "statement": "INCOME_STATEMENT"
@@ -2534,6 +2661,20 @@
       {
        "flow": false,
        "line_item": "LONG_TERM_DEBT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
        "statement": "BALANCE_SHEET"
@@ -2601,7 +2742,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "8a46b768056674a764b3a919859783ae7bd3fd5d03b0185bb1e196bc5f31db1d",
+       "result_hash": "52bf201592ca44a05e6511139efc7c71dc4acef2cb42428cced92ce2e66d9f0f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2621,7 +2762,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "c6eea8acb7b8fd1fa30c98ad3c1488a9225464976dbf7aec67fcd7fc8d1b272d",
+       "result_hash": "107aa2b80fd04bdacb1df9b5f857e360c18ae89a226507a571edfcca8efbe07f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2643,7 +2784,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "5ebb5bff409b72e5d7a3c39f7595803090758b453f6201729207831dc694db4b",
+       "result_hash": "edd2172bf3ab53ade1a9052172d3d080f9535b436bea164d69526b47788e33c0",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2665,7 +2806,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f4715fdd2b04624d8846317867d064f7c4aac03afb7d411fb298556c2cb38c54",
+       "result_hash": "ddd8bf31295740ad30d6ba9b37f05052caf193a55d51c92f8de64a4994f2d5a0",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2687,7 +2828,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "e24e93ce6431105c693fc7d721118d842d9671ff7d9c962cdd055735c7a5343a",
+       "result_hash": "5e2a1105e29fc4c9616e7177e8a7963c37ac795cc56ad0ade90987d2a5e7c014",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2708,7 +2849,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "cac53b68f9867fd4084d78437a304c9a68b115cfd9a2235ffc1bc331ccdf6cd2",
+       "result_hash": "9cdde128dcb17d831542a0cb155353f9a56a5dc35c87fef8ea21b98a19df6c19",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2735,7 +2876,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "888d56e07238ac597d225d724dd46dcbd38a5aa5804fe6a1e893411e27ce41b1",
+       "result_hash": "106f93757b92c4fc7f2b8ad0aa5b446e4bb64fcc8d548057b079caed536de60d",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2755,7 +2896,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f6639da9ee1c27348cdce168079dad8b1ae94d7d337e355cdf06bdd710e8da36",
+       "result_hash": "abec178686055ba8c2d7a6aac3fc36fe831525726aa9da11c18fedf0d4fff761",
        "state": "UNAVAILABLE",
        "unit": "currency",
        "value": null
@@ -2775,7 +2916,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "fab56bc2a602474945f3a9245cdc93b1baf5a3714fbca2448f834f5d7e2906bd",
+       "result_hash": "e0004e1dcb3e855f40e3fdd5c7af07f110eccca237ce93009a63bd2e1fb672c6",
        "state": "UNAVAILABLE",
        "unit": "currency",
        "value": null
@@ -2795,7 +2936,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "69755d5e64252e9c3d2e15d2c8638f6f0c512e481be517d9063232ab1624e7aa",
+       "result_hash": "d7700aa9bcb812efc66ff234eabd414a7cb697a569b231a1826c27033aa72a98",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2815,7 +2956,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "b0242b408d9ea9c4fe2f9e46e9d153b946c6c716b48b17bbe4b9d23e2ad07cb6",
+       "result_hash": "0f1a805b45784aceb6d25eb3b13925e6c7449aa0cd912bbfde994fdcfada695f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2836,7 +2977,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "04a1be8f0a6863e57b44eb7f51d2a3d06e2a6cec4f7402a7091dae8b48ac2a2c",
+       "result_hash": "6d8d63c33833393a2dfab33632c2ca92992ffe99e022952060163d2a471d4f6e",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2856,7 +2997,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "42c7b575528d3e593ee6f03425ae8b9c8a68b173aea5a282dd824864e250082f",
+       "result_hash": "2ce62c3ead688018c0590315903f91306c2fd6922dd867e2e36221d17cac9b15",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2876,7 +3017,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "4ab01f39a371022c4435016b4768dc92a257fb49d334af08f18564001eafaabd",
+       "result_hash": "5ba15bdd439f00e4662f81968ff3edd9c48d77bb5812bffd5c69c347eb1b429f",
        "state": "UNAVAILABLE",
        "unit": "currency_per_share",
        "value": null
@@ -2898,7 +3039,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f7ad14c288f0ce113b4c059637e0c5088db3a9e3be5e400bf6402f746b9d78ab",
+       "result_hash": "9f544b6917259485c11b578cc1168068be61f41b563f814ec71811197005b637",
        "state": "UNAVAILABLE",
        "unit": "currency_per_share",
        "value": null
@@ -2921,7 +3062,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "9cde9438331db430a703a28030492bc1cd20939d158ae1c37557bb7abd9a0bf7",
+       "result_hash": "51ea65008832b74dfbdf070791451f59952c16b2882e6640e58fdd3f48d81f8b",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2944,7 +3085,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "fcb0e146cb9b7bed70ccb1754d9fe433084e4c96634c2595e0fb3594a72aa41e",
+       "result_hash": "c1a77bf22b2181a2b49248a2e069513bc6bf9e09d9c9352c7317d04c85c37488",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2967,7 +3108,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "e41253ad2e1a778cbd25279f58026dfccbbef1229c8244b98079475bde8f10f4",
+       "result_hash": "2c0ace04108491442e816b922cf3dd143087c5b83b00965d9b736bdd809fb439",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2996,14 +3137,14 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "d84bffb2984163672d45d34e0b0c65b1a0fb640f07c24c5feea0b5285ccb0ad5",
+       "result_hash": "ff85ddd86b722c0956ab3d73d1b48266ed6fda9c86f4481e9c537fcf0c8dddaa",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "1bf0d50d8aec15079bbbbc62d167dc80c530e721d04c336a3e39164a1b6b859f",
+     "set_hash": "2a005b62853ec4a69a93248d4501077474b6803c55bd2f37200b81429a9ff000",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -3065,11 +3206,11 @@
  "current": {
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "EQUITY",
-  "calculation_version": "sec-fundamentals-ratios-v1",
-  "concept_map_version": "us-gaap-concept-map-v1",
-  "content_hash": "f834138259bab9a28e2fd4f3eec3806b59e1f014b57efe071d1d840ab59abdd9",
+  "calculation_version": "sec-fundamentals-ratios-v2",
+  "concept_map_version": "us-gaap-concept-map-v3",
+  "content_hash": "fa291a7e197dbe1155afcccb8e5adca31f7081bc7320e6ecb50e4ae317ba1962",
   "coverage": {
-   "fact_count": 74,
+   "fact_count": 77,
    "filing_count": 5,
    "first_period_end": "2023-12-31",
    "forms": {
@@ -3266,7 +3407,7 @@
     "accepted_at": "2026-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2026-02-20T13:30:00+00:00",
     "filing_id": "FICT-2025",
     "fiscal_period": "FY",
@@ -3329,7 +3470,7 @@
     "accepted_at": "2025-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2025-02-20T13:30:00+00:00",
     "filing_id": "FICT-2024",
     "fiscal_period": "FY",
@@ -3350,7 +3491,7 @@
     "accepted_at": "2024-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2024-02-20T13:30:00+00:00",
     "filing_id": "FICT-2023",
     "fiscal_period": "FY",
@@ -3420,6 +3561,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "3000"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
@@ -3647,6 +3795,13 @@
        "value": "180"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2026-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -3695,6 +3850,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
@@ -3845,6 +4025,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "900"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
@@ -4018,7 +4212,7 @@
        "origin": "CALCULATED",
        "ratio_id": "revenue_growth_yoy",
        "reasons": [],
-       "result_hash": "cb7779c3ba2887f35195804d260905166eab8a08511baab4f911d796b8e5a8b8",
+       "result_hash": "4c86b9c775b58db343577eff2a1fec702310364c1f17d7f6fb5beceae734e3b2",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.42857143"
@@ -4040,7 +4234,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_growth_yoy",
        "reasons": [],
-       "result_hash": "00ddefb3bba1bdd74cef9b07c883dea45d15d2802b3fd42b64beab5e4454f834",
+       "result_hash": "69cee64b337373cfb518b9fc5cad84568b4bdda5590a43fd6dc1d08e26adb807",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -4060,7 +4254,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "f453d72bbe3e28c2d0a157ce7936c41b38ad240d4b17995cb573b07d2c11fd41",
+       "result_hash": "7749205fe1d1ac31ebcbd8268a07fd286dc4f843def6da692419937354257879",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.40000000"
@@ -4080,7 +4274,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "f438553333b3d7ff076d5c432ef56759198f7fb2130464132672e8f52fcf1fd3",
+       "result_hash": "398d2f44b7d530a6606172483a95763b8ea952ad8375fbc53e1a8aeac284a037",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -4100,7 +4294,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "6ea523f37a3dcfe381f04b02a677e7e11fde2b4022bb03ce01ac596cdbf508b3",
+       "result_hash": "c203efd187c868da6b4804abf4068b68f504a74164e274d8288a95372a51b9e4",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.12000000"
@@ -4121,7 +4315,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "0c24b727272a6835b4bac060a64b08a693c20ba6f055d6ec0d8ae7b7fa5fa28f",
+       "result_hash": "831687a57a106388cb0abad5368fc64c14c465440f1bff16e36872fbd4b931cf",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -4148,7 +4342,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "6f744946853dda49e9671f0d1e8e00635ef5c7f59785fee0e5adbb75b072a317",
+       "result_hash": "c7cd013e268ae97fc9381142a4448db19709d64127d23d26b1f3b735574d52ec",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -4168,7 +4362,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "3879c056bc2c0b5abc0cfb361617709da1fd57ccea431fd30d16d045b53bb962",
+       "result_hash": "38464d56a27e3fa847d9fa9528b8765630ab62aec10c9cda9c85101739812bdb",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "540.00000000"
@@ -4188,7 +4382,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "0f0a6987119f5ee289d70ea03ff7de286e0893036137cc75e909be14bd26eec3",
+       "result_hash": "adbd2a8a3657db4b325ace66c02a9572a4439175324f7e1cae694403f8ea1913",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "360.00000000"
@@ -4208,7 +4402,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "1920730b5f11c751cc1fff76e9a2d99a419ae02961195ea29163de4a8d5d4749",
+       "result_hash": "4f645b6af91126d4dcce9026110528a9bae1aeaa28c5abe93e90e3ebcedbc777",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -4228,7 +4422,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "9de181703db270fe129f6bb726e66557e2b93a61419db924abb0e2c64cdc84bb",
+       "result_hash": "55b09afd013366bc09527e66747c20c1b737f236aa62e29218b1201f477ca013",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -4249,7 +4443,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "21384d0e4b0fefbc942d94ea82d270fd89c7ef9fc982bd578e260a51a27bf048",
+       "result_hash": "a9f7cc3bd454bcb1ff9621550245d93e2fb9a7117a9532dcd507bff67e2bc5f5",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -4269,7 +4463,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "0f9ad0ebbf6756b8b912b5f0d6a854cdba3055d768d67b32389b2c7c9f8c8076",
+       "result_hash": "c8feeb714c948d52e6556084d24334c863e29229d0d70ea67fe1f3a754cf4e0a",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -4289,7 +4483,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "64d21074da8071992b017639dad505b162647760be4f7719df9a8e7de0c5aa26",
+       "result_hash": "e75e2c39c27d37a7c6c698183865b11f48f71d7aca018d6d6d290d8b5c2f8d42",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -4311,7 +4505,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "caff0f80a55c44afab5ef87630407b02fd6d19bdf33649e1b8bfdd9aa071e3ec",
+       "result_hash": "e733033ddef2f398125d3b12a7a24ef46d06dc4e2077bff49484e63e2e4ea72c",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "3.60000000"
@@ -4336,7 +4530,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7e7d1042a8b75240eadc131cb68bae1d280b388fd9bc8fe749113490053d1629",
+       "result_hash": "5678ef08cf3f1d6910608fa8b06c40dde965c379f2fbf2fa6fd2198b43bc6baa",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -4361,7 +4555,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "65ad1c087dadce671a3bae66bd3e858fb1abd6dfb9c5ff29532eac4490c59cd8",
+       "result_hash": "592ad8657215364069b36d1320f1b02a7410546e765ef03c89f323488946a4fa",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -4386,7 +4580,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "fc9b3414c355e1adfc4e009e42954d4425d071bd50421de38a1f0945c7219aaf",
+       "result_hash": "1b57c999a2192e08a6a5f0813f0d874f5227d772fc0cac80e1b7602db9b4ccaf",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -4417,14 +4611,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "07b1dadbea5f9263eec94fb681ecbcad4b7f0505c2d54e986a66f73b5ab25c4c",
+       "result_hash": "408914ff780ccb6ebcfc4aae2b29e2c6df40604433fb17c15a1e18ff00759e52",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "dba4109fd164b2d36a540b5573c3d13141f0884eaa86e432be257168284a09dc",
+     "set_hash": "900bf756fd794c8041dffe045ef90e347a5a66b15a1a4f6226b8bb0a29ef30d8",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -4472,6 +4666,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "2100"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -4699,6 +4900,13 @@
        "value": "120"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2025-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -4747,6 +4955,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -4897,6 +5130,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "600"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -5070,7 +5317,7 @@
        "origin": "CALCULATED",
        "ratio_id": "revenue_growth_yoy",
        "reasons": [],
-       "result_hash": "f9132968b8bb877b764ce900dcd84c78954a13baddcf607bef99657cb4cef87b",
+       "result_hash": "93390665f06ea8b248ae36ec8ab47811470243813b193e848d8edee5fb94e3b4",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.10000000"
@@ -5092,7 +5339,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_growth_yoy",
        "reasons": [],
-       "result_hash": "eb7c92d360fc0c93705233b60b33c92aee97c8cf55496c8a1e7fd80c6273a45d",
+       "result_hash": "c243a28921e64202cc9c8707f5dfbd87524d70b04d2dba4ade33cbd64e58c0eb",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.00000000"
@@ -5115,7 +5362,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "8e2ff28691417455e9edc8e7723f5660710d2df846bc3681e6272b1262b2160e",
+       "result_hash": "9f2fdfbfc013b7f870d843229e549babe04c6d0fd1f283ef9a22bd928653347f",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.38095238"
@@ -5138,7 +5385,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "a625bad6990bc17d8b4d3e241dddd9d9ef0c0e9a20786d13f97276ed128a688d",
+       "result_hash": "5f3bb5e5931c61a7d1e4db3f0052f376a88de4b2e9b33aaae92d5fbc2b524b2d",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.19047619"
@@ -5161,7 +5408,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "34b78ff95ec0978cfbee15820599c3b91494a60e9c407f885c9d337ef68b6633",
+       "result_hash": "bbcbd0947e883a236ad0f52430075e16e5949b124aa2cc007538e4a0df8cbd33",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.11428571"
@@ -5182,7 +5429,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "5046ce10347fa62c724261d5c03e8c0db936c418ee9bc4d4e980adc7eb2b3900",
+       "result_hash": "49c5bd7b7399f0ea4f5a1360224e25071dcd00000404b1a6e4dc938fe402e82a",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -5209,7 +5456,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "3be32d0f165b953fdeb7c00825dd4be13eb159382aebb54c38ca26191e31fed6",
+       "result_hash": "0bf237591dbe66a0f027cdf296e4b8023f8b2b398d12b0f23f5c8695b8d96f0c",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -5229,7 +5476,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "2d8e5ae1c28fc4ea79bb07b82bc56e874aaafd5eb08251f0e27ee0b1b85f8579",
+       "result_hash": "75e9a017961121f846baf1e3f60c776ffb8892aad800ff73986a1dd32d456d77",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "360.00000000"
@@ -5249,7 +5496,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "bdca3bfc2f4c4cc73b0d895005162d7ab6f8c256bdbdd6419174110916a1f001",
+       "result_hash": "66bb0c704aa3778425f73fc54a4c8ed26d87ae288c87bdd38d115c3fc7100b74",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "240.00000000"
@@ -5269,7 +5516,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "4d00de36e24c8c73e62ec353c08c14687da9934592de04d6b1cdc1b674235990",
+       "result_hash": "8fb1fdef548b434024a97af71622a337b5a057b76177a2bdf16e19fb5a09db1e",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -5289,7 +5536,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "7404bd4db005f23b4b5a88fe925a225eec709411dcd3163992ebf7726840d016",
+       "result_hash": "f151fff4c6c8f769c34a99cbe93571a98088b478db02141f896deda87408a956",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -5310,7 +5557,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "c47b09a43c8ae9ca2e20f3e3cb4b59e581f46725646871cdd28beef46d09e171",
+       "result_hash": "649c0696c97de383c9443bd21ac3b541144c3be8cb0d3e1e07b91b1ad305d262",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -5330,7 +5577,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "50aa9597a681178c981c3c17c9e77c34171093fe8ca4016a1cd423a4b3a89b3a",
+       "result_hash": "7d3001be304f949101a1a9be6dc2f2f4e6221fea09d9ae266f3bd6b5d1b1db12",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -5350,7 +5597,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "2d2b4295a1c6fbc1f7e2d540d6fb5e5f112ce6abe6d13c0f55b2e6591a0ea4ad",
+       "result_hash": "eb874b9202bb1432257d2ea209c9acd3efaea44bddea5768e7f10c49931b0f25",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -5372,7 +5619,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "9ada6c009d81b2b8d3bca80e001892d735f6889f9783d5b656272ac051a4bb9a",
+       "result_hash": "ced3736ca69829106ec70001ba441bed09970a99d59749cf7316443c72dc9f08",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "2.40000000"
@@ -5397,7 +5644,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "b45ebfc6311f345229cd93ba1fee50f26628c75aaafa2b56c9433741f87bddb7",
+       "result_hash": "b93b3602987de8abff2709732aac4952e7621d501f9c48df5be4d0ffa615b5e9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -5425,7 +5672,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "d7ae2ef61f0f7b6c1446edd58006633b244058dc97bace1fc6afd46fac1af1ce",
+       "result_hash": "7a52843b9e43424170643886f89c8eee22990cb844b51a906ab854adb881e1a6",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -5450,7 +5697,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "aabbfb29420898ed70dec5ba5f8fc2448426fab0e17ac5596d381e6e84a8de6b",
+       "result_hash": "dd8127f02f9084b4cd23a3c8de0d82b195ae30f3af7e5a19f16d3c9d9b80a989",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -5481,14 +5728,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "5df57a6b224afe7802f399ba65ca4046351eeeed089c7959890e16fb3e0508f3",
+       "result_hash": "adec9ea57fca1d5fc53315bf3a3b3b1135838a43fbb6fd30b6ae2eb5a075d9c9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": true,
-     "set_hash": "5fbee08e0128aabb533a041c55fd18a3c9ec1c466ff033fd221d81eec8ea510c",
+     "set_hash": "df3642ebc54a9b3178e2c5f68c4da91b838e3019eded7647fe021852c3272d97",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -5542,6 +5789,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "1000"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -5769,6 +6023,13 @@
        "value": "60"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2024-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -5817,6 +6078,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -5967,6 +6253,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "300"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -6139,7 +6439,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "84e3ecd8c498061c5b4ddf5064edc678c33e38736cb87e43033934ce9c931ca7",
+       "result_hash": "67cc882f4b21055eb951baa528948ae1c60cc750389f721052ce4f1eb5419765",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6161,7 +6461,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "4dda908b58d8227f3ded3ab53281350847db8ebbdb88e15c84a1d86dd4736c1d",
+       "result_hash": "9288d92963ddc3ed53d51757f97b440585dbfebbf7f84a3884d54facf1fb51b2",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6181,7 +6481,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "cae4e15def7fa89147f5e38f64bea79d38284b12cb0a5804845a1b6b31a3a2af",
+       "result_hash": "c69253805568811e080f8991bb9d7dac92be1a471a1ea8426a6d9941878102cf",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.40000000"
@@ -6201,7 +6501,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "fb98fbf75daa66d9e1e6414d698853721ba1da7e088425cd8dbcdbb41ba043ab",
+       "result_hash": "0dd61c2997238b74521a61b941cce2d8984da578273eac6111cdd706abea43aa",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -6221,7 +6521,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "84ad91003a6e3e310bf7553c17d861540b0781b1da362ddef46a9533210c0cfa",
+       "result_hash": "7380a5101c8b102f7faa6e4efce743e4af0f33dace5a792cf18de8c8cdf7c3f6",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.12000000"
@@ -6242,7 +6542,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "cf3f5f4ae900e3cd76beedd947edd5a7906a6229b7a05397f5a0dea0eaa4c13f",
+       "result_hash": "5667b9378b0f4141459c21198273022cbfdc2c63749d71f9d3c5210525031f3d",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -6269,7 +6569,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "b50d8719837c6b273985ef200c7e2e5a1febc131031e09180290a9759fe8c78e",
+       "result_hash": "55761fdfaa6cfab04644d707a9b79ed6dce40b1553506a5d29d70bb8aa5a8498",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -6289,7 +6589,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "ba018cd43f1cd840fad9ed228a12cc887e2b4854f58227bf9b57bbdc6b09d1ec",
+       "result_hash": "3d293582a52c7ff9e2aa682a7bb3b78698f849a4a83737fee95c7dfcb2212a02",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "180.00000000"
@@ -6309,7 +6609,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "891072d6768bd106d9a6bd05bf527b4f6b3142e6c8ede8ed96641cd45b1e2ee9",
+       "result_hash": "4b38c07fa905faada40d2c561b4992e07ad173802052eb05930467c45abf28a4",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "120.00000000"
@@ -6329,7 +6629,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "e660a2b1bf4e3f888f59fb2cab8767c25e79b73760e665e6bb15fb70d49acf80",
+       "result_hash": "5ae70402172700b4ac9a56a55a11b891d1b1a1ffd6c103cc082b48a096d9f088",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -6349,7 +6649,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "6796b58286ead31b64539d8ca8fe3e12f06a175633755b65a71faa61bc689668",
+       "result_hash": "faa4b17039afa95e0600a174bdb2550ded8cb9b2b88220b920f88b653394a387",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -6370,7 +6670,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "b870b699326ef09a984616d386231d11bcd64cae6ce99467ebbb5c1b7f4e5c54",
+       "result_hash": "1469555bfa8f1caaa7f6d9035aa92e27a8ac80c3033955e2375d0c94d3ba5b28",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -6390,7 +6690,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "7f030e97632d95327843614a4182f077c1fa0c80df2cd418a6b2c275c4a981b3",
+       "result_hash": "17a0e4f166723d779b3b85ccd948392b28cfcd170dd9181b9feb8dfa777dd923",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -6410,7 +6710,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "0486d1ff1ef9b467a99b67ad437f1f69f930ba7695e1107275c491fb3cf66ab9",
+       "result_hash": "36fbd69236da270d877a2b5cf563de8cdb2d9379166b291bb0beaa1cfe0deeb3",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -6432,7 +6732,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "636456a6de88dc810be200ad6d755cc24b9fa29b358b97acc1325d9e319cf213",
+       "result_hash": "fe358ad8906123dfac600fbee4c057e5a4d567c6400b33640ca1b6121e2425cb",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -6457,7 +6757,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "dfad2474b223b74c49a3d74b644c7667e85e0dac6480beb7258b065ace3e1c57",
+       "result_hash": "7657485d8f3ae5b9b276f02d0383ccd72670345cfb62c24778aca21075445763",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6482,7 +6782,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "3aea9baa1899a5042f910aa6914b34025b72021f52f1f04197576096204a843b",
+       "result_hash": "f37191ae79459ae1e63e4c4e0798db29c72669c3d56e4305e7614ceaf9271e5a",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6507,7 +6807,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "23f9c8a56983e2a076ae7dd21be895d0a13b526d4f23b8d64b67de0a68e6c2ad",
+       "result_hash": "7968b6716d3af00d6555130d7ab6db9a84bd6bee7855860528653ba4d0f3d7b9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6538,14 +6838,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "07cc56bc2e9fd0300313ccb78a86c6329d3f54e0b6211647ffb81a71dfc2454a",
+       "result_hash": "9f10894f11d1618a8711b08975a8edf25321455c94d96c02a24754f643ad8faf",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "8ceba1c8f2da7a80326a5dde68bdcb596ba3d91107cd443fdd25bb3d0c83cdde",
+     "set_hash": "b395d41adf73894da54e6028d4773cda858770071a402ae3c1308634093bff4b",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -6595,6 +6895,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "700"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "flow": true,
@@ -6661,6 +6968,13 @@
       },
       {
        "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
+       "flow": true,
        "line_item": "EPS_DILUTED",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
@@ -6669,6 +6983,13 @@
       {
        "flow": true,
        "line_item": "WEIGHTED_SHARES_BASIC",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "WEIGHTED_SHARES_DILUTED",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
        "statement": "INCOME_STATEMENT"
@@ -6711,6 +7032,20 @@
       {
        "flow": false,
        "line_item": "LONG_TERM_DEBT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
        "statement": "BALANCE_SHEET"
@@ -6778,7 +7113,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "8a46b768056674a764b3a919859783ae7bd3fd5d03b0185bb1e196bc5f31db1d",
+       "result_hash": "52bf201592ca44a05e6511139efc7c71dc4acef2cb42428cced92ce2e66d9f0f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6798,7 +7133,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "c6eea8acb7b8fd1fa30c98ad3c1488a9225464976dbf7aec67fcd7fc8d1b272d",
+       "result_hash": "107aa2b80fd04bdacb1df9b5f857e360c18ae89a226507a571edfcca8efbe07f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6820,7 +7155,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "5ebb5bff409b72e5d7a3c39f7595803090758b453f6201729207831dc694db4b",
+       "result_hash": "edd2172bf3ab53ade1a9052172d3d080f9535b436bea164d69526b47788e33c0",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6842,7 +7177,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f4715fdd2b04624d8846317867d064f7c4aac03afb7d411fb298556c2cb38c54",
+       "result_hash": "ddd8bf31295740ad30d6ba9b37f05052caf193a55d51c92f8de64a4994f2d5a0",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6864,7 +7199,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "e24e93ce6431105c693fc7d721118d842d9671ff7d9c962cdd055735c7a5343a",
+       "result_hash": "5e2a1105e29fc4c9616e7177e8a7963c37ac795cc56ad0ade90987d2a5e7c014",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6885,7 +7220,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "cac53b68f9867fd4084d78437a304c9a68b115cfd9a2235ffc1bc331ccdf6cd2",
+       "result_hash": "9cdde128dcb17d831542a0cb155353f9a56a5dc35c87fef8ea21b98a19df6c19",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6912,7 +7247,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "888d56e07238ac597d225d724dd46dcbd38a5aa5804fe6a1e893411e27ce41b1",
+       "result_hash": "106f93757b92c4fc7f2b8ad0aa5b446e4bb64fcc8d548057b079caed536de60d",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6932,7 +7267,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f6639da9ee1c27348cdce168079dad8b1ae94d7d337e355cdf06bdd710e8da36",
+       "result_hash": "abec178686055ba8c2d7a6aac3fc36fe831525726aa9da11c18fedf0d4fff761",
        "state": "UNAVAILABLE",
        "unit": "currency",
        "value": null
@@ -6952,7 +7287,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "fab56bc2a602474945f3a9245cdc93b1baf5a3714fbca2448f834f5d7e2906bd",
+       "result_hash": "e0004e1dcb3e855f40e3fdd5c7af07f110eccca237ce93009a63bd2e1fb672c6",
        "state": "UNAVAILABLE",
        "unit": "currency",
        "value": null
@@ -6972,7 +7307,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "69755d5e64252e9c3d2e15d2c8638f6f0c512e481be517d9063232ab1624e7aa",
+       "result_hash": "d7700aa9bcb812efc66ff234eabd414a7cb697a569b231a1826c27033aa72a98",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6992,7 +7327,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "b0242b408d9ea9c4fe2f9e46e9d153b946c6c716b48b17bbe4b9d23e2ad07cb6",
+       "result_hash": "0f1a805b45784aceb6d25eb3b13925e6c7449aa0cd912bbfde994fdcfada695f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7013,7 +7348,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "04a1be8f0a6863e57b44eb7f51d2a3d06e2a6cec4f7402a7091dae8b48ac2a2c",
+       "result_hash": "6d8d63c33833393a2dfab33632c2ca92992ffe99e022952060163d2a471d4f6e",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7033,7 +7368,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "42c7b575528d3e593ee6f03425ae8b9c8a68b173aea5a282dd824864e250082f",
+       "result_hash": "2ce62c3ead688018c0590315903f91306c2fd6922dd867e2e36221d17cac9b15",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7053,7 +7388,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "4ab01f39a371022c4435016b4768dc92a257fb49d334af08f18564001eafaabd",
+       "result_hash": "5ba15bdd439f00e4662f81968ff3edd9c48d77bb5812bffd5c69c347eb1b429f",
        "state": "UNAVAILABLE",
        "unit": "currency_per_share",
        "value": null
@@ -7075,7 +7410,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f7ad14c288f0ce113b4c059637e0c5088db3a9e3be5e400bf6402f746b9d78ab",
+       "result_hash": "9f544b6917259485c11b578cc1168068be61f41b563f814ec71811197005b637",
        "state": "UNAVAILABLE",
        "unit": "currency_per_share",
        "value": null
@@ -7098,7 +7433,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "9cde9438331db430a703a28030492bc1cd20939d158ae1c37557bb7abd9a0bf7",
+       "result_hash": "51ea65008832b74dfbdf070791451f59952c16b2882e6640e58fdd3f48d81f8b",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7121,7 +7456,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "fcb0e146cb9b7bed70ccb1754d9fe433084e4c96634c2595e0fb3594a72aa41e",
+       "result_hash": "c1a77bf22b2181a2b49248a2e069513bc6bf9e09d9c9352c7317d04c85c37488",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7144,7 +7479,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "e41253ad2e1a778cbd25279f58026dfccbbef1229c8244b98079475bde8f10f4",
+       "result_hash": "2c0ace04108491442e816b922cf3dd143087c5b83b00965d9b736bdd809fb439",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7173,14 +7508,14 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "d84bffb2984163672d45d34e0b0c65b1a0fb640f07c24c5feea0b5285ccb0ad5",
+       "result_hash": "ff85ddd86b722c0956ab3d73d1b48266ed6fda9c86f4481e9c537fcf0c8dddaa",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "1086ba82ccae69ae40d80596ab661f40c87d93ed1cf06d274f0c9252e4c60dcc",
+     "set_hash": "f5ab78934b73b5e07f12c38a48100c66fbe8c8fb9a53457732e2a0a99c6fea4f",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -7242,9 +7577,9 @@
  "no-filings": {
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "EQUITY",
-  "calculation_version": "sec-fundamentals-ratios-v1",
-  "concept_map_version": "us-gaap-concept-map-v1",
-  "content_hash": "34fa71270e0cac6e22420f4dab2b8e1ad7a663fba1fd5e71f24141ef392c442a",
+  "calculation_version": "sec-fundamentals-ratios-v2",
+  "concept_map_version": "us-gaap-concept-map-v3",
+  "content_hash": "58d32ec3d22424e85e5adf3a63fec2e365dc1e3a7a2ab7c2fa846c91a59aea1a",
   "coverage": {},
   "definitions": {
    "current_ratio": {
@@ -7486,9 +7821,9 @@
  "not-applicable": {
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "CRYPTO",
-  "calculation_version": "sec-fundamentals-ratios-v1",
-  "concept_map_version": "us-gaap-concept-map-v1",
-  "content_hash": "3f7d808c50d0d994f5bbd2e0086f82a97513f58ad755920e457d6aaa2d704fcd",
+  "calculation_version": "sec-fundamentals-ratios-v2",
+  "concept_map_version": "us-gaap-concept-map-v3",
+  "content_hash": "2f9fa499cabe440a1775d9e96970d2e5c57c3cfbf319be1c2e4e474139ef7dad",
   "coverage": {},
   "definitions": {
    "current_ratio": {
@@ -7730,11 +8065,11 @@
  "priced": {
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "EQUITY",
-  "calculation_version": "sec-fundamentals-ratios-v1",
-  "concept_map_version": "us-gaap-concept-map-v1",
-  "content_hash": "119c061db8e60d265f3cdbd1d5ffc9972480ce2b6d5933ea69fef5847dd67ef9",
+  "calculation_version": "sec-fundamentals-ratios-v2",
+  "concept_map_version": "us-gaap-concept-map-v3",
+  "content_hash": "381111ec36126b369388ba6f9163697f7efde4ebe5cc20fe1eb4e515d63d5e7d",
   "coverage": {
-   "fact_count": 74,
+   "fact_count": 77,
    "filing_count": 5,
    "first_period_end": "2023-12-31",
    "forms": {
@@ -7931,7 +8266,7 @@
     "accepted_at": "2026-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2026-02-20T13:30:00+00:00",
     "filing_id": "FICT-2025",
     "fiscal_period": "FY",
@@ -7994,7 +8329,7 @@
     "accepted_at": "2025-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2025-02-20T13:30:00+00:00",
     "filing_id": "FICT-2024",
     "fiscal_period": "FY",
@@ -8015,7 +8350,7 @@
     "accepted_at": "2024-02-20T14:00:00+00:00",
     "authorization_reference": "auth://fixture",
     "availability_policy_version": "fixture-policy-v1",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_at": "2024-02-20T13:30:00+00:00",
     "filing_id": "FICT-2023",
     "fiscal_period": "FY",
@@ -8115,6 +8450,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "3000"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
@@ -8342,6 +8684,13 @@
        "value": "180"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2026-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -8390,6 +8739,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2026-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2025",
+       "fiscal_period": "FY",
+       "fiscal_year": 2025,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2026-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2025-12-31",
+       "period_start": "2025-01-01",
+       "reason": null,
+       "research_available_at": "2026-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
@@ -8540,6 +8914,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "900"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
@@ -8713,7 +9101,7 @@
        "origin": "CALCULATED",
        "ratio_id": "revenue_growth_yoy",
        "reasons": [],
-       "result_hash": "cb7779c3ba2887f35195804d260905166eab8a08511baab4f911d796b8e5a8b8",
+       "result_hash": "4c86b9c775b58db343577eff2a1fec702310364c1f17d7f6fb5beceae734e3b2",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.42857143"
@@ -8735,7 +9123,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_growth_yoy",
        "reasons": [],
-       "result_hash": "00ddefb3bba1bdd74cef9b07c883dea45d15d2802b3fd42b64beab5e4454f834",
+       "result_hash": "69cee64b337373cfb518b9fc5cad84568b4bdda5590a43fd6dc1d08e26adb807",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -8755,7 +9143,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "f453d72bbe3e28c2d0a157ce7936c41b38ad240d4b17995cb573b07d2c11fd41",
+       "result_hash": "7749205fe1d1ac31ebcbd8268a07fd286dc4f843def6da692419937354257879",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.40000000"
@@ -8775,7 +9163,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "f438553333b3d7ff076d5c432ef56759198f7fb2130464132672e8f52fcf1fd3",
+       "result_hash": "398d2f44b7d530a6606172483a95763b8ea952ad8375fbc53e1a8aeac284a037",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -8795,7 +9183,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "6ea523f37a3dcfe381f04b02a677e7e11fde2b4022bb03ce01ac596cdbf508b3",
+       "result_hash": "c203efd187c868da6b4804abf4068b68f504a74164e274d8288a95372a51b9e4",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.12000000"
@@ -8816,7 +9204,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "0c24b727272a6835b4bac060a64b08a693c20ba6f055d6ec0d8ae7b7fa5fa28f",
+       "result_hash": "831687a57a106388cb0abad5368fc64c14c465440f1bff16e36872fbd4b931cf",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -8843,7 +9231,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "6f744946853dda49e9671f0d1e8e00635ef5c7f59785fee0e5adbb75b072a317",
+       "result_hash": "c7cd013e268ae97fc9381142a4448db19709d64127d23d26b1f3b735574d52ec",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -8863,7 +9251,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "3879c056bc2c0b5abc0cfb361617709da1fd57ccea431fd30d16d045b53bb962",
+       "result_hash": "38464d56a27e3fa847d9fa9528b8765630ab62aec10c9cda9c85101739812bdb",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "540.00000000"
@@ -8883,7 +9271,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "0f0a6987119f5ee289d70ea03ff7de286e0893036137cc75e909be14bd26eec3",
+       "result_hash": "adbd2a8a3657db4b325ace66c02a9572a4439175324f7e1cae694403f8ea1913",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "360.00000000"
@@ -8903,7 +9291,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "1920730b5f11c751cc1fff76e9a2d99a419ae02961195ea29163de4a8d5d4749",
+       "result_hash": "4f645b6af91126d4dcce9026110528a9bae1aeaa28c5abe93e90e3ebcedbc777",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -8923,7 +9311,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "9de181703db270fe129f6bb726e66557e2b93a61419db924abb0e2c64cdc84bb",
+       "result_hash": "55b09afd013366bc09527e66747c20c1b737f236aa62e29218b1201f477ca013",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -8944,7 +9332,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "21384d0e4b0fefbc942d94ea82d270fd89c7ef9fc982bd578e260a51a27bf048",
+       "result_hash": "a9f7cc3bd454bcb1ff9621550245d93e2fb9a7117a9532dcd507bff67e2bc5f5",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -8964,7 +9352,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "0f9ad0ebbf6756b8b912b5f0d6a854cdba3055d768d67b32389b2c7c9f8c8076",
+       "result_hash": "c8feeb714c948d52e6556084d24334c863e29229d0d70ea67fe1f3a754cf4e0a",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -8984,7 +9372,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "64d21074da8071992b017639dad505b162647760be4f7719df9a8e7de0c5aa26",
+       "result_hash": "e75e2c39c27d37a7c6c698183865b11f48f71d7aca018d6d6d290d8b5c2f8d42",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -9006,7 +9394,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "caff0f80a55c44afab5ef87630407b02fd6d19bdf33649e1b8bfdd9aa071e3ec",
+       "result_hash": "e733033ddef2f398125d3b12a7a24ef46d06dc4e2077bff49484e63e2e4ea72c",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "3.60000000"
@@ -9030,7 +9418,7 @@
        "origin": "CALCULATED",
        "ratio_id": "pe_annual",
        "reasons": [],
-       "result_hash": "0f6f6666894bfd833dfd6d12411cd12cb10850b3733f05a6dd01d1dcc3240060",
+       "result_hash": "3bef50a79e7bd51dd5cdd1628155aae1f23fd5fd34654e26ca1c4de8d3044bf0",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "21.25000000"
@@ -9054,7 +9442,7 @@
        "origin": "CALCULATED",
        "ratio_id": "ps_annual",
        "reasons": [],
-       "result_hash": "8ed78a837122375c910c4d6e3cbd1b35dba5abbb0d82d04e0182e11ae39596ef",
+       "result_hash": "4a18529a7d1ff18dbd66980e6991eb8f7a1348806f6cf8b02db71565db672d8d",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.85000000"
@@ -9078,7 +9466,7 @@
        "origin": "CALCULATED",
        "ratio_id": "pb_annual",
        "reasons": [],
-       "result_hash": "e11098d8c4ff30efe153c27db83dd6af536d7d8b83c35d5be9cc7c0cfd41c0ad",
+       "result_hash": "e7de0bf52afeed29bb7a40b73809b8b79d71f2ddc6dcfe49875822e9e45eb3cc",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.41666667"
@@ -9108,14 +9496,14 @@
        "origin": "CALCULATED",
        "ratio_id": "ev_ebitda_annual",
        "reasons": [],
-       "result_hash": "c2b39b99941348cf2ba2bb04bdd13b53dfe5356210d73eed468788a101a2abcc",
+       "result_hash": "3cba6ac859c22c021317a41679f14fca559ba46b492c7d103100495b846bf910",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "4.32000000"
       }
      ],
      "restated": false,
-     "set_hash": "7a9a25f188dda23101732b5ade70e931eae03e75e3ddf3d7cecfcc5e7bdae460",
+     "set_hash": "e0299c78eb8168e762bbaefae245b3027591f62f7d251f7350f5b825f9e4eca3",
      "valuation_binding": {
       "reason": null,
       "state": "BOUND"
@@ -9163,6 +9551,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "2100"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -9390,6 +9785,13 @@
        "value": "120"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2025-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -9438,6 +9840,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2025-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2024",
+       "fiscal_period": "FY",
+       "fiscal_year": 2024,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2025-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2024-12-31",
+       "period_start": "2024-01-01",
+       "reason": null,
+       "research_available_at": "2025-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -9588,6 +10015,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "600"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
@@ -9761,7 +10202,7 @@
        "origin": "CALCULATED",
        "ratio_id": "revenue_growth_yoy",
        "reasons": [],
-       "result_hash": "f9132968b8bb877b764ce900dcd84c78954a13baddcf607bef99657cb4cef87b",
+       "result_hash": "93390665f06ea8b248ae36ec8ab47811470243813b193e848d8edee5fb94e3b4",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.10000000"
@@ -9783,7 +10224,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_growth_yoy",
        "reasons": [],
-       "result_hash": "eb7c92d360fc0c93705233b60b33c92aee97c8cf55496c8a1e7fd80c6273a45d",
+       "result_hash": "c243a28921e64202cc9c8707f5dfbd87524d70b04d2dba4ade33cbd64e58c0eb",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.00000000"
@@ -9806,7 +10247,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "8e2ff28691417455e9edc8e7723f5660710d2df846bc3681e6272b1262b2160e",
+       "result_hash": "9f2fdfbfc013b7f870d843229e549babe04c6d0fd1f283ef9a22bd928653347f",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.38095238"
@@ -9829,7 +10270,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "a625bad6990bc17d8b4d3e241dddd9d9ef0c0e9a20786d13f97276ed128a688d",
+       "result_hash": "5f3bb5e5931c61a7d1e4db3f0052f376a88de4b2e9b33aaae92d5fbc2b524b2d",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.19047619"
@@ -9852,7 +10293,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "34b78ff95ec0978cfbee15820599c3b91494a60e9c407f885c9d337ef68b6633",
+       "result_hash": "bbcbd0947e883a236ad0f52430075e16e5949b124aa2cc007538e4a0df8cbd33",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.11428571"
@@ -9873,7 +10314,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "5046ce10347fa62c724261d5c03e8c0db936c418ee9bc4d4e980adc7eb2b3900",
+       "result_hash": "49c5bd7b7399f0ea4f5a1360224e25071dcd00000404b1a6e4dc938fe402e82a",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -9900,7 +10341,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "3be32d0f165b953fdeb7c00825dd4be13eb159382aebb54c38ca26191e31fed6",
+       "result_hash": "0bf237591dbe66a0f027cdf296e4b8023f8b2b398d12b0f23f5c8695b8d96f0c",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -9920,7 +10361,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "2d8e5ae1c28fc4ea79bb07b82bc56e874aaafd5eb08251f0e27ee0b1b85f8579",
+       "result_hash": "75e9a017961121f846baf1e3f60c776ffb8892aad800ff73986a1dd32d456d77",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "360.00000000"
@@ -9940,7 +10381,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "bdca3bfc2f4c4cc73b0d895005162d7ab6f8c256bdbdd6419174110916a1f001",
+       "result_hash": "66bb0c704aa3778425f73fc54a4c8ed26d87ae288c87bdd38d115c3fc7100b74",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "240.00000000"
@@ -9960,7 +10401,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "4d00de36e24c8c73e62ec353c08c14687da9934592de04d6b1cdc1b674235990",
+       "result_hash": "8fb1fdef548b434024a97af71622a337b5a057b76177a2bdf16e19fb5a09db1e",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -9980,7 +10421,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "7404bd4db005f23b4b5a88fe925a225eec709411dcd3163992ebf7726840d016",
+       "result_hash": "f151fff4c6c8f769c34a99cbe93571a98088b478db02141f896deda87408a956",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -10001,7 +10442,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "c47b09a43c8ae9ca2e20f3e3cb4b59e581f46725646871cdd28beef46d09e171",
+       "result_hash": "649c0696c97de383c9443bd21ac3b541144c3be8cb0d3e1e07b91b1ad305d262",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -10021,7 +10462,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "50aa9597a681178c981c3c17c9e77c34171093fe8ca4016a1cd423a4b3a89b3a",
+       "result_hash": "7d3001be304f949101a1a9be6dc2f2f4e6221fea09d9ae266f3bd6b5d1b1db12",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -10041,7 +10482,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "2d2b4295a1c6fbc1f7e2d540d6fb5e5f112ce6abe6d13c0f55b2e6591a0ea4ad",
+       "result_hash": "eb874b9202bb1432257d2ea209c9acd3efaea44bddea5768e7f10c49931b0f25",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -10063,7 +10504,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "9ada6c009d81b2b8d3bca80e001892d735f6889f9783d5b656272ac051a4bb9a",
+       "result_hash": "ced3736ca69829106ec70001ba441bed09970a99d59749cf7316443c72dc9f08",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "2.40000000"
@@ -10088,7 +10529,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "b45ebfc6311f345229cd93ba1fee50f26628c75aaafa2b56c9433741f87bddb7",
+       "result_hash": "b93b3602987de8abff2709732aac4952e7621d501f9c48df5be4d0ffa615b5e9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10116,7 +10557,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "d7ae2ef61f0f7b6c1446edd58006633b244058dc97bace1fc6afd46fac1af1ce",
+       "result_hash": "7a52843b9e43424170643886f89c8eee22990cb844b51a906ab854adb881e1a6",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10141,7 +10582,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "aabbfb29420898ed70dec5ba5f8fc2448426fab0e17ac5596d381e6e84a8de6b",
+       "result_hash": "dd8127f02f9084b4cd23a3c8de0d82b195ae30f3af7e5a19f16d3c9d9b80a989",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10172,14 +10613,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "5df57a6b224afe7802f399ba65ca4046351eeeed089c7959890e16fb3e0508f3",
+       "result_hash": "adec9ea57fca1d5fc53315bf3a3b3b1135838a43fbb6fd30b6ae2eb5a075d9c9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": true,
-     "set_hash": "5fbee08e0128aabb533a041c55fd18a3c9ec1c466ff033fd221d81eec8ea510c",
+     "set_hash": "df3642ebc54a9b3178e2c5f68c4da91b838e3019eded7647fe021852c3272d97",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -10233,6 +10674,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "1000"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -10460,6 +10908,13 @@
        "value": "60"
       },
       {
+       "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
        "accepted_at": "2024-02-20T14:00:00+00:00",
        "agreeing_concepts": [
         "EarningsPerShareDiluted"
@@ -10508,6 +10963,31 @@
        "statement": "INCOME_STATEMENT",
        "unit": "shares",
        "value": "100"
+      },
+      {
+       "accepted_at": "2024-02-20T14:00:00+00:00",
+       "agreeing_concepts": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding"
+       ],
+       "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+       "currency": null,
+       "fact_count": 1,
+       "filing_id": "FICT-2023",
+       "fiscal_period": "FY",
+       "fiscal_year": 2023,
+       "flow": true,
+       "form_type": "10-K",
+       "ingested_at": "2024-02-20T15:30:00+00:00",
+       "line_item": "WEIGHTED_SHARES_DILUTED",
+       "period_end": "2023-12-31",
+       "period_start": "2023-01-01",
+       "reason": null,
+       "research_available_at": "2024-02-20T14:30:00+00:00",
+       "revision": 0,
+       "state": "AVAILABLE",
+       "statement": "INCOME_STATEMENT",
+       "unit": "shares",
+       "value": "125"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -10658,6 +11138,20 @@
        "statement": "BALANCE_SHEET",
        "unit": "USD",
        "value": "300"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
       },
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
@@ -10830,7 +11324,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "84e3ecd8c498061c5b4ddf5064edc678c33e38736cb87e43033934ce9c931ca7",
+       "result_hash": "67cc882f4b21055eb951baa528948ae1c60cc750389f721052ce4f1eb5419765",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10852,7 +11346,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "4dda908b58d8227f3ded3ab53281350847db8ebbdb88e15c84a1d86dd4736c1d",
+       "result_hash": "9288d92963ddc3ed53d51757f97b440585dbfebbf7f84a3884d54facf1fb51b2",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10872,7 +11366,7 @@
        "origin": "CALCULATED",
        "ratio_id": "gross_margin",
        "reasons": [],
-       "result_hash": "cae4e15def7fa89147f5e38f64bea79d38284b12cb0a5804845a1b6b31a3a2af",
+       "result_hash": "c69253805568811e080f8991bb9d7dac92be1a471a1ea8426a6d9941878102cf",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.40000000"
@@ -10892,7 +11386,7 @@
        "origin": "CALCULATED",
        "ratio_id": "operating_margin",
        "reasons": [],
-       "result_hash": "fb98fbf75daa66d9e1e6414d698853721ba1da7e088425cd8dbcdbb41ba043ab",
+       "result_hash": "0dd61c2997238b74521a61b941cce2d8984da578273eac6111cdd706abea43aa",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -10912,7 +11406,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_margin",
        "reasons": [],
-       "result_hash": "84ad91003a6e3e310bf7553c17d861540b0781b1da362ddef46a9533210c0cfa",
+       "result_hash": "7380a5101c8b102f7faa6e4efce743e4af0f33dace5a792cf18de8c8cdf7c3f6",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.12000000"
@@ -10933,7 +11427,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roe_annual_ending_equity",
        "reasons": [],
-       "result_hash": "cf3f5f4ae900e3cd76beedd947edd5a7906a6229b7a05397f5a0dea0eaa4c13f",
+       "result_hash": "5667b9378b0f4141459c21198273022cbfdc2c63749d71f9d3c5210525031f3d",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.20000000"
@@ -10960,7 +11454,7 @@
        "origin": "CALCULATED",
        "ratio_id": "roic_annual_ending_capital",
        "reasons": [],
-       "result_hash": "b50d8719837c6b273985ef200c7e2e5a1febc131031e09180290a9759fe8c78e",
+       "result_hash": "55761fdfaa6cfab04644d707a9b79ed6dce40b1553506a5d29d70bb8aa5a8498",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.18072289"
@@ -10980,7 +11474,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "operating_cash_flow",
        "reasons": [],
-       "result_hash": "ba018cd43f1cd840fad9ed228a12cc887e2b4854f58227bf9b57bbdc6b09d1ec",
+       "result_hash": "3d293582a52c7ff9e2aa682a7bb3b78698f849a4a83737fee95c7dfcb2212a02",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "180.00000000"
@@ -11000,7 +11494,7 @@
        "origin": "CALCULATED",
        "ratio_id": "free_cash_flow",
        "reasons": [],
-       "result_hash": "891072d6768bd106d9a6bd05bf527b4f6b3142e6c8ede8ed96641cd45b1e2ee9",
+       "result_hash": "4b38c07fa905faada40d2c561b4992e07ad173802052eb05930467c45abf28a4",
        "state": "AVAILABLE",
        "unit": "currency",
        "value": "120.00000000"
@@ -11020,7 +11514,7 @@
        "origin": "CALCULATED",
        "ratio_id": "current_ratio",
        "reasons": [],
-       "result_hash": "e660a2b1bf4e3f888f59fb2cab8767c25e79b73760e665e6bb15fb70d49acf80",
+       "result_hash": "5ae70402172700b4ac9a56a55a11b891d1b1a1ffd6c103cc082b48a096d9f088",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "2.00000000"
@@ -11040,7 +11534,7 @@
        "origin": "CALCULATED",
        "ratio_id": "quick_ratio",
        "reasons": [],
-       "result_hash": "6796b58286ead31b64539d8ca8fe3e12f06a175633755b65a71faa61bc689668",
+       "result_hash": "faa4b17039afa95e0600a174bdb2550ded8cb9b2b88220b920f88b653394a387",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.90000000"
@@ -11061,7 +11555,7 @@
        "origin": "CALCULATED",
        "ratio_id": "long_term_debt_to_equity",
        "reasons": [],
-       "result_hash": "b870b699326ef09a984616d386231d11bcd64cae6ce99467ebbb5c1b7f4e5c54",
+       "result_hash": "1469555bfa8f1caaa7f6d9035aa92e27a8ac80c3033955e2375d0c94d3ba5b28",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.50000000"
@@ -11081,7 +11575,7 @@
        "origin": "CALCULATED",
        "ratio_id": "interest_coverage",
        "reasons": [],
-       "result_hash": "7f030e97632d95327843614a4182f077c1fa0c80df2cd418a6b2c275c4a981b3",
+       "result_hash": "17a0e4f166723d779b3b85ccd948392b28cfcd170dd9181b9feb8dfa777dd923",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "10.00000000"
@@ -11101,7 +11595,7 @@
        "origin": "PUBLISHED",
        "ratio_id": "eps_diluted_reported",
        "reasons": [],
-       "result_hash": "0486d1ff1ef9b467a99b67ad437f1f69f930ba7695e1107275c491fb3cf66ab9",
+       "result_hash": "36fbd69236da270d877a2b5cf563de8cdb2d9379166b291bb0beaa1cfe0deeb3",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -11123,7 +11617,7 @@
        "origin": "CALCULATED",
        "ratio_id": "net_income_per_basic_share_calculated",
        "reasons": [],
-       "result_hash": "636456a6de88dc810be200ad6d755cc24b9fa29b358b97acc1325d9e319cf213",
+       "result_hash": "fe358ad8906123dfac600fbee4c057e5a4d567c6400b33640ca1b6121e2425cb",
        "state": "AVAILABLE",
        "unit": "currency_per_share",
        "value": "1.20000000"
@@ -11148,7 +11642,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "dfad2474b223b74c49a3d74b644c7667e85e0dac6480beb7258b065ace3e1c57",
+       "result_hash": "7657485d8f3ae5b9b276f02d0383ccd72670345cfb62c24778aca21075445763",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11173,7 +11667,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "3aea9baa1899a5042f910aa6914b34025b72021f52f1f04197576096204a843b",
+       "result_hash": "f37191ae79459ae1e63e4c4e0798db29c72669c3d56e4305e7614ceaf9271e5a",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11198,7 +11692,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "23f9c8a56983e2a076ae7dd21be895d0a13b526d4f23b8d64b67de0a68e6c2ad",
+       "result_hash": "7968b6716d3af00d6555130d7ab6db9a84bd6bee7855860528653ba4d0f3d7b9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11229,14 +11723,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "07cc56bc2e9fd0300313ccb78a86c6329d3f54e0b6211647ffb81a71dfc2454a",
+       "result_hash": "9f10894f11d1618a8711b08975a8edf25321455c94d96c02a24754f643ad8faf",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "8ceba1c8f2da7a80326a5dde68bdcb596ba3d91107cd443fdd25bb3d0c83cdde",
+     "set_hash": "b395d41adf73894da54e6028d4773cda858770071a402ae3c1308634093bff4b",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -11286,6 +11780,13 @@
        "statement": "INCOME_STATEMENT",
        "unit": "USD",
        "value": "700"
+      },
+      {
+       "flow": true,
+       "line_item": "COST_OF_REVENUE",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
       },
       {
        "flow": true,
@@ -11352,6 +11853,13 @@
       },
       {
        "flow": true,
+       "line_item": "PRODUCTIVE_ASSET_PURCHASES",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "CASH_FLOW"
+      },
+      {
+       "flow": true,
        "line_item": "EPS_DILUTED",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
@@ -11360,6 +11868,13 @@
       {
        "flow": true,
        "line_item": "WEIGHTED_SHARES_BASIC",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "INCOME_STATEMENT"
+      },
+      {
+       "flow": true,
+       "line_item": "WEIGHTED_SHARES_DILUTED",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
        "statement": "INCOME_STATEMENT"
@@ -11402,6 +11917,20 @@
       {
        "flow": false,
        "line_item": "LONG_TERM_DEBT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_NONCURRENT",
+       "reason": "INPUT_MISSING",
+       "state": "UNAVAILABLE",
+       "statement": "BALANCE_SHEET"
+      },
+      {
+       "flow": false,
+       "line_item": "LONG_TERM_DEBT_CURRENT",
        "reason": "INPUT_MISSING",
        "state": "UNAVAILABLE",
        "statement": "BALANCE_SHEET"
@@ -11469,7 +11998,7 @@
        "reasons": [
         "PRIOR_PERIOD_MISSING"
        ],
-       "result_hash": "8a46b768056674a764b3a919859783ae7bd3fd5d03b0185bb1e196bc5f31db1d",
+       "result_hash": "52bf201592ca44a05e6511139efc7c71dc4acef2cb42428cced92ce2e66d9f0f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11489,7 +12018,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "c6eea8acb7b8fd1fa30c98ad3c1488a9225464976dbf7aec67fcd7fc8d1b272d",
+       "result_hash": "107aa2b80fd04bdacb1df9b5f857e360c18ae89a226507a571edfcca8efbe07f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11511,7 +12040,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "5ebb5bff409b72e5d7a3c39f7595803090758b453f6201729207831dc694db4b",
+       "result_hash": "edd2172bf3ab53ade1a9052172d3d080f9535b436bea164d69526b47788e33c0",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11533,7 +12062,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f4715fdd2b04624d8846317867d064f7c4aac03afb7d411fb298556c2cb38c54",
+       "result_hash": "ddd8bf31295740ad30d6ba9b37f05052caf193a55d51c92f8de64a4994f2d5a0",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11555,7 +12084,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "e24e93ce6431105c693fc7d721118d842d9671ff7d9c962cdd055735c7a5343a",
+       "result_hash": "5e2a1105e29fc4c9616e7177e8a7963c37ac795cc56ad0ade90987d2a5e7c014",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11576,7 +12105,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "cac53b68f9867fd4084d78437a304c9a68b115cfd9a2235ffc1bc331ccdf6cd2",
+       "result_hash": "9cdde128dcb17d831542a0cb155353f9a56a5dc35c87fef8ea21b98a19df6c19",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11603,7 +12132,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "888d56e07238ac597d225d724dd46dcbd38a5aa5804fe6a1e893411e27ce41b1",
+       "result_hash": "106f93757b92c4fc7f2b8ad0aa5b446e4bb64fcc8d548057b079caed536de60d",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11623,7 +12152,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f6639da9ee1c27348cdce168079dad8b1ae94d7d337e355cdf06bdd710e8da36",
+       "result_hash": "abec178686055ba8c2d7a6aac3fc36fe831525726aa9da11c18fedf0d4fff761",
        "state": "UNAVAILABLE",
        "unit": "currency",
        "value": null
@@ -11643,7 +12172,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "fab56bc2a602474945f3a9245cdc93b1baf5a3714fbca2448f834f5d7e2906bd",
+       "result_hash": "e0004e1dcb3e855f40e3fdd5c7af07f110eccca237ce93009a63bd2e1fb672c6",
        "state": "UNAVAILABLE",
        "unit": "currency",
        "value": null
@@ -11663,7 +12192,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "69755d5e64252e9c3d2e15d2c8638f6f0c512e481be517d9063232ab1624e7aa",
+       "result_hash": "d7700aa9bcb812efc66ff234eabd414a7cb697a569b231a1826c27033aa72a98",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11683,7 +12212,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "b0242b408d9ea9c4fe2f9e46e9d153b946c6c716b48b17bbe4b9d23e2ad07cb6",
+       "result_hash": "0f1a805b45784aceb6d25eb3b13925e6c7449aa0cd912bbfde994fdcfada695f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11704,7 +12233,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "04a1be8f0a6863e57b44eb7f51d2a3d06e2a6cec4f7402a7091dae8b48ac2a2c",
+       "result_hash": "6d8d63c33833393a2dfab33632c2ca92992ffe99e022952060163d2a471d4f6e",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11724,7 +12253,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "42c7b575528d3e593ee6f03425ae8b9c8a68b173aea5a282dd824864e250082f",
+       "result_hash": "2ce62c3ead688018c0590315903f91306c2fd6922dd867e2e36221d17cac9b15",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11744,7 +12273,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "4ab01f39a371022c4435016b4768dc92a257fb49d334af08f18564001eafaabd",
+       "result_hash": "5ba15bdd439f00e4662f81968ff3edd9c48d77bb5812bffd5c69c347eb1b429f",
        "state": "UNAVAILABLE",
        "unit": "currency_per_share",
        "value": null
@@ -11766,7 +12295,7 @@
        "reasons": [
         "INPUT_MISSING"
        ],
-       "result_hash": "f7ad14c288f0ce113b4c059637e0c5088db3a9e3be5e400bf6402f746b9d78ab",
+       "result_hash": "9f544b6917259485c11b578cc1168068be61f41b563f814ec71811197005b637",
        "state": "UNAVAILABLE",
        "unit": "currency_per_share",
        "value": null
@@ -11789,7 +12318,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "9cde9438331db430a703a28030492bc1cd20939d158ae1c37557bb7abd9a0bf7",
+       "result_hash": "51ea65008832b74dfbdf070791451f59952c16b2882e6640e58fdd3f48d81f8b",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11812,7 +12341,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "fcb0e146cb9b7bed70ccb1754d9fe433084e4c96634c2595e0fb3594a72aa41e",
+       "result_hash": "c1a77bf22b2181a2b49248a2e069513bc6bf9e09d9c9352c7317d04c85c37488",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11835,7 +12364,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "e41253ad2e1a778cbd25279f58026dfccbbef1229c8244b98079475bde8f10f4",
+       "result_hash": "2c0ace04108491442e816b922cf3dd143087c5b83b00965d9b736bdd809fb439",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11864,14 +12393,14 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "d84bffb2984163672d45d34e0b0c65b1a0fb640f07c24c5feea0b5285ccb0ad5",
+       "result_hash": "ff85ddd86b722c0956ab3d73d1b48266ed6fda9c86f4481e9c537fcf0c8dddaa",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "1086ba82ccae69ae40d80596ab661f40c87d93ed1cf06d274f0c9252e4c60dcc",
+     "set_hash": "f5ab78934b73b5e07f12c38a48100c66fbe8c8fb9a53457732e2a0a99c6fea4f",
      "valuation_binding": {
       "reason": null,
       "state": "BOUND"

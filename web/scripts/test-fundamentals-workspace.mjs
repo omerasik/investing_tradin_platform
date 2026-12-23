@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
+  LINE_ITEM_LABELS, SUBSTITUTE_TEXT, substitutesIn,
   asOfInstant, distinctReasons, fundamentalsBackendQuery, fundamentalsHref, parseFundamentalsQuery, reasonText, validateFundamentalsView,
 } from "../app/lib/fundamentals-workspace.ts";
 
@@ -48,6 +50,13 @@ assert.equal(validateFundamentalsView(base({ market: verified, periods: priced }
 assert.equal(validateFundamentalsView(base({ market: verified, periods: { annual: [period({ ratios: [{ ratio_id: "pe_annual", state: "AVAILABLE", value: "12.5" }] })], quarterly: [] } })).ok, true);
 
 assert.equal(reasonText("ANNUAL_PERIOD_REQUIRED"), "Annual periods only");
+assert.deepEqual(substitutesIn(["OTHER_CODE", "CAPEX_INCLUDES_SOFTWARE_AND_OTHER_INTANGIBLE_ASSETS"]), ["CAPEX_INCLUDES_SOFTWARE_AND_OTHER_INTANGIBLE_ASSETS"]);
+assert.deepEqual(substitutesIn(undefined), []);
+// every substitute and line item of the engine has its words here
+const engine = readFileSync(new URL("../../src/trade_platform/fundamentals_ratio_engine_v1.py", import.meta.url), "utf8");
+const block = (from, to) => engine.slice(engine.indexOf(from), engine.indexOf(to, engine.indexOf(from)));
+assert.deepEqual([...block("SUBSTITUTES: Mapping", "\n}\n").matchAll(/^ +"([A-Z_]+)"\),$/gm)].map((m) => m[1]).sort(), Object.keys(SUBSTITUTE_TEXT).sort());
+assert.deepEqual([...block("class LineItemV1", "\n\n\n").matchAll(/= "([A-Z_]+)"/g)].map((m) => m[1]).sort(), Object.keys(LINE_ITEM_LABELS).sort());
 assert.equal(reasonText(null), "Unavailable");
 assert.equal(reasonText("SOMETHING_NEW"), "something new");
 const reasons = distinctReasons([

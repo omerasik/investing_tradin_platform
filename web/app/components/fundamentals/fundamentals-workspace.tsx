@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { SubstituteMark, SubstituteNotes } from "./substitute-note";
 import { Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 import { buttonClass } from "../ui/button";
 import { Term } from "../ui/tip";
@@ -37,7 +38,7 @@ function RatioCell({ ratio, period }: { ratio: FundRatio | undefined; period: Fu
   const shown = ratioText(ratio);
   if (shown === null) return <td className="num text-right">{NA("VALUE_NOT_FINITE")}</td>;
   const money = ratio.display === "currency" || ratio.display === "currency_per_share";
-  return <td className="num whitespace-nowrap text-right" data-exact={ratio.value ?? undefined} title={`Exact: ${ratio.value}${money ? ` ${ratio.currency ?? ""}` : ""}`}>{shown}{money ? unitText(ratio.currency, period) : ""}</td>;
+  return <td className="num whitespace-nowrap text-right" data-exact={ratio.value ?? undefined} title={`Exact: ${ratio.value}${money ? ` ${ratio.currency ?? ""}` : ""}`}>{shown}{money ? unitText(ratio.currency, period) : ""}<SubstituteMark codes={ratio.limitations} /></td>;
 }
 
 function LineCell({ item, period }: { item: FundLineItem | undefined; period: FundPeriod }) {
@@ -157,6 +158,7 @@ export function FundamentalsWorkspace({ view, basis, asOfDay }: { view: Fundamen
   const ratioOf = (id: string) => (period: FundPeriod) => period.ratios.find((r) => r.ratio_id === id);
   const reasonsFor = (ids: string[]) => distinctReasons(periods.flatMap((p) => p.ratios.filter((r) => ids.includes(r.ratio_id))));
   const hasFilings = view.filings.length > 0;
+  const codesOf = (ids: string[]) => periods.flatMap((p) => p.ratios.filter((r) => r.state === "AVAILABLE" && ids.includes(r.ratio_id)).flatMap((r) => r.limitations));
 
   return (
     <div data-testid="fundamentals-workspace">
@@ -206,6 +208,7 @@ export function FundamentalsWorkspace({ view, basis, asOfDay }: { view: Fundamen
                   </tr>
                 ))}
               </Matrix>
+              <SubstituteNotes codes={codesOf(GLANCE)} />
             </Panel>
 
             <Panel id="statements" title="Financial statements" description="As reported. Point at a figure to see its exact value and the filing it comes from.">
@@ -242,6 +245,7 @@ export function FundamentalsWorkspace({ view, basis, asOfDay }: { view: Fundamen
                   </div>
                 ))}
               </div>
+              <SubstituteNotes codes={codesOf([...view.ratio_groups.growth, ...view.ratio_groups.profitability, ...view.ratio_groups.per_share])} />
               <WhyUnavailable reasons={reasonsFor([...view.ratio_groups.growth, ...view.ratio_groups.profitability, ...view.ratio_groups.per_share])} />
             </Panel>
 
@@ -252,16 +256,19 @@ export function FundamentalsWorkspace({ view, basis, asOfDay }: { view: Fundamen
                 </div>
               )}
               <RatioMatrix view={view} periods={periods} group="valuation" ratioOf={ratioOf} />
+              <SubstituteNotes codes={codesOf(view.ratio_groups.valuation)} />
               <WhyUnavailable reasons={reasonsFor(view.ratio_groups.valuation)} />
             </Panel>
 
             <Panel id="balance" title="Debt and liquidity" description="Whether the company can pay what it owes.">
               <RatioMatrix view={view} periods={periods} group="balance_sheet" ratioOf={ratioOf} />
+              <SubstituteNotes codes={codesOf(view.ratio_groups.balance_sheet)} />
               <WhyUnavailable reasons={reasonsFor(view.ratio_groups.balance_sheet)} />
             </Panel>
 
             <Panel id="cashflow" title="Cash flow" description="Free cash flow is operating cash flow minus capital expenditure.">
               <RatioMatrix view={view} periods={periods} group="cash_flow" ratioOf={ratioOf} />
+              <SubstituteNotes codes={codesOf(view.ratio_groups.cash_flow)} />
               <WhyUnavailable reasons={reasonsFor(view.ratio_groups.cash_flow)} />
             </Panel>
           </div>

@@ -251,14 +251,15 @@ export const GROUP_LABELS: Record<string, string> = {
 };
 
 export const LINE_ITEM_LABELS: Record<string, string> = {
-  REVENUE: "Revenue", GROSS_PROFIT: "Gross profit", OPERATING_INCOME: "Operating income", PRETAX_INCOME: "Pre-tax income",
+  REVENUE: "Revenue", COST_OF_REVENUE: "Cost of revenue", GROSS_PROFIT: "Gross profit", OPERATING_INCOME: "Operating income", PRETAX_INCOME: "Pre-tax income",
   INCOME_TAX_EXPENSE: "Income tax expense", INTEREST_EXPENSE: "Interest expense", NET_INCOME: "Net income",
-  EPS_DILUTED: "Diluted EPS", WEIGHTED_SHARES_BASIC: "Weighted basic shares",
+  EPS_DILUTED: "Diluted EPS", WEIGHTED_SHARES_BASIC: "Weighted basic shares", WEIGHTED_SHARES_DILUTED: "Weighted diluted shares",
   CURRENT_ASSETS: "Current assets", CASH: "Cash and equivalents", SHORT_TERM_INVESTMENTS: "Short-term investments",
   RECEIVABLES: "Receivables", CURRENT_LIABILITIES: "Current liabilities", LONG_TERM_DEBT: "Long-term debt (incl. current)",
+  LONG_TERM_DEBT_NONCURRENT: "Long-term debt, due after a year", LONG_TERM_DEBT_CURRENT: "Long-term debt, due within a year",
   SHORT_TERM_BORROWINGS: "Short-term borrowings", FINANCE_LEASE_LIABILITY: "Finance lease liability",
   MINORITY_INTEREST: "Minority interest", PREFERRED_EQUITY: "Preferred equity", EQUITY: "Stockholders' equity",
-  OPERATING_CASH_FLOW: "Operating cash flow", CAPEX: "Capital expenditure", DEPRECIATION_AMORTIZATION: "Depreciation and amortisation",
+  OPERATING_CASH_FLOW: "Operating cash flow", CAPEX: "Capital expenditure", PRODUCTIVE_ASSET_PURCHASES: "Capital expenditure incl. software and intangibles", DEPRECIATION_AMORTIZATION: "Depreciation and amortisation",
   SHARES_OUTSTANDING: "Shares outstanding (cover page)",
 };
 
@@ -266,6 +267,16 @@ export const STATEMENT_LABELS: Record<string, string> = {
   INCOME_STATEMENT: "Income statement", BALANCE_SHEET: "Balance sheet", CASH_FLOW: "Cash flow statement", OTHER: "Other reported items",
 };
 export const STATEMENT_ORDER = ["INCOME_STATEMENT", "BALANCE_SHEET", "CASH_FLOW", "OTHER"] as const;
+
+/** How the engine calculated a line the company did not report itself. Keys are the engine's limitation codes. */
+export const SUBSTITUTE_TEXT: Record<string, string> = {
+  GROSS_PROFIT_CALCULATED_AS_REVENUE_MINUS_COST_OF_REVENUE: "Gross profit is revenue minus cost of revenue.",
+  LONG_TERM_DEBT_CALCULATED_AS_NONCURRENT_PLUS_CURRENT_PORTION: "Long-term debt is the part due after a year plus the part due within a year.",
+  CAPEX_INCLUDES_SOFTWARE_AND_OTHER_INTANGIBLE_ASSETS: "Capital expenditure also includes software and other intangible assets.",
+};
+export function substitutesIn(codes: string[] | undefined): string[] {
+  return Object.keys(SUBSTITUTE_TEXT).filter((code) => codes?.includes(code));
+}
 
 const REASON_TEXT: Record<string, string> = {
   INPUT_MISSING: "Not reported in the filings on record",

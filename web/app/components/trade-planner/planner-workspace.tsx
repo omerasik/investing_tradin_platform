@@ -8,37 +8,19 @@ import {
   type PlanAnswer, type PlanCosts, type PlanForm, type PlanReason, type PlanTextField, type RiskMode, type TradePlan,
 } from "../../lib/trade-planner";
 import { Button, buttonClass } from "../ui/button";
+import { NumberField } from "../ui/number-field";
 import { Metric, Panel, StateNotice } from "../ui/panel";
 
 const DEBOUNCE_MS = 350;
-const inputClass = "ui h-9 max-lg:scroll-mb-20 w-full min-w-0 rounded-md border bg-surface-inset px-2 text-sm text-fg num placeholder:text-fg-subtle";
 // Headers wrap and cells tighten on a phone, so no column is cut off.
 const tableClass = "wt [&_th]:whitespace-normal [&_th]:break-normal max-sm:[&_td]:px-2 max-sm:[&_th]:px-2";
 const quantity = (v: string) => v.replace(/\.?0+$/, "");
 const money = (v: string) => formatPrice(v) ?? "Unavailable";
 const percent = (v: string) => `${formatExposure(v) ?? "Unavailable"}%`;
 
-/** Text in, text out: the control keeps exactly what was typed. */
-function NumberField({ id, label, unit, hint, placeholder, value, onChange, reasons }: {
-  id: string; label: string; unit?: string; hint?: string; placeholder?: string; value: string;
-  onChange: (value: string) => void; reasons: PlanReason[];
-}) {
-  const problem = reasons.filter((reason) => reasonControl(reason.field) === id);
-  const described = [hint ? `${id}-hint` : null, problem.length ? `${id}-problem` : null].filter(Boolean).join(" ");
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-xs font-medium text-fg-muted">
-        {label}{unit ? <span className="text-fg-subtle"> ({unit})</span> : null}
-      </label>
-      <input
-        id={id} data-testid={id} type="text" inputMode="decimal" autoComplete="off" spellCheck={false} maxLength={40}
-        className={cn(inputClass, problem.length ? "border-negative" : "border-line")} value={value} placeholder={placeholder}
-        aria-invalid={problem.length > 0} aria-describedby={described || undefined} onChange={(event) => onChange(event.target.value)}
-      />
-      {hint ? <p id={`${id}-hint`} className="ui m-0 mt-1 text-2xs text-fg-subtle">{hint}</p> : null}
-      {problem.length ? <p id={`${id}-problem`} className="ui m-0 mt-1 text-xs text-negative-fg">{problem.map((r) => r.message).join(" ")}</p> : null}
-    </div>
-  );
+/** The shared field with the server's reasons for this input. */
+function PlanField({ reasons, ...field }: Omit<React.ComponentProps<typeof NumberField>, "problems"> & { reasons: PlanReason[] }) {
+  return <NumberField {...field} problems={reasons.filter((reason) => reasonControl(reason.field) === field.id).map((reason) => reason.message)} />;
 }
 
 function Choice<T extends string>({ name, legend, options, value, onChange }: {
@@ -172,7 +154,7 @@ export function TradePlannerWorkspace() {
   const setTarget = (index: number, key: "price" | "close_percent", value: string) => setForm((current) => ({
     ...current, targets: current.targets.map((target, i) => (i === index ? { ...target, [key]: value } : target)) }));
   const text = (name: PlanTextField, more: { unit?: string; hint?: string; placeholder?: string } = {}) => (
-    <NumberField id={name} label={FIELD_LABELS[name]} value={form[name]} onChange={set(name)} reasons={reasons} {...more} />
+    <PlanField id={name} label={FIELD_LABELS[name]} value={form[name]} onChange={set(name)} reasons={reasons} {...more} />
   );
   const targetsReason = reasons.filter((reason) => reason.field === "targets");
   const limits = answer?.kind === "PLAN" ? answer.plan.limitations : LIMITS_BEFORE_A_PLAN;
@@ -196,11 +178,11 @@ export function TradePlannerWorkspace() {
             <div className="grid gap-3">
               {form.targets.map((target, index) => (
                 <div key={index} className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-                  <NumberField id={`targets.${index}.price`} label={`Target ${index + 1} price`} placeholder="e.g. 105.00" value={target.price}
+                  <PlanField id={`targets.${index}.price`} label={`Target ${index + 1} price`} placeholder="e.g. 105.00" value={target.price}
                     onChange={(value) => setTarget(index, "price", value)} reasons={reasons} />
                   <div className="flex min-w-0 items-start gap-2">
                     <div className="min-w-0 flex-1">
-                      <NumberField id={`targets.${index}.close_percent`} label={`Target ${index + 1} share`} unit="%" value={target.close_percent}
+                      <PlanField id={`targets.${index}.close_percent`} label={`Target ${index + 1} share`} unit="%" value={target.close_percent}
                         onChange={(value) => setTarget(index, "close_percent", value)} reasons={reasons} />
                     </div>
                     {form.targets.length > 1 ? (
@@ -226,7 +208,7 @@ export function TradePlannerWorkspace() {
             {text("leverage", { unit: "optional", hint: "Leave empty for none. It changes the margin, never the size." })}
             <Choice name="risk-mode" legend="Risk per trade as" options={[["percent", "Percent"], ["amount", "Amount"]] as const} value={form.risk_mode}
               onChange={(risk_mode: RiskMode) => setForm((current) => (current.risk_mode === risk_mode ? current : { ...current, risk_mode, risk: "" }))} />
-            <NumberField id="risk" label="Risk per trade" unit={form.risk_mode === "percent" ? "% of equity" : "amount"}
+            <PlanField id="risk" label="Risk per trade" unit={form.risk_mode === "percent" ? "% of equity" : "amount"}
               hint="Your own limit. The planner does not suggest one." value={form.risk} onChange={(risk) => setForm((current) => ({ ...current, risk }))} reasons={reasons} />
           </div>
         </Panel>

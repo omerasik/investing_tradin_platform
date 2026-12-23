@@ -92,7 +92,9 @@ RESEARCH_AVAILABILITY_POLICY_VERSION = "sec-research-availability-v1"
 AMENDMENT_LINEAGE_POLICY_VERSION = "sec-amendment-lineage-v1"
 #: v2: statement typing is derived from the ratio engine's own ``CONCEPT_MAP`` (so the two
 #: cannot drift) and is unit-aware. v1 typed six concepts and left everything else OTHER.
-CONCEPT_STANDARDIZATION_VERSION = "sec-us-gaap-standardization-v2"
+#: v3 and v4: the names added by ``us-gaap-concept-map-v2`` and ``-v3``. Stored facts keep the typing they were stored
+#: with, so a database filled under an older version must be filled again from the archived responses to show the added items.
+CONCEPT_STANDARDIZATION_VERSION = "sec-us-gaap-standardization-v4"
 #: Fact-to-filing period alignment: a fact is admitted to a filing only if it belongs to that
 #: filing's own reporting period (see ``select_filing_period_facts``).
 FACT_PERIOD_POLICY_VERSION = "sec-fact-period-alignment-v1"

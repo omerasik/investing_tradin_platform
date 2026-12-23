@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
+from .fundamentals_ratio_engine_v1 import SUBSTITUTES
 from .fundamentals_workspace_view_v1 import RATIO_GROUPS
 from .strategy_lab_study_v1 import identity_hash_v1
 
@@ -152,6 +153,10 @@ def _iso(value: datetime) -> str:
     return value.astimezone(UTC).isoformat()
 
 
+#: Codes of the lines the engine calculated because the filer does not report them: shown next to the figure.
+_SUBSTITUTE_CODES = frozenset(s.limitation for s in SUBSTITUTES.values())
+
+
 def _metric_cell(ratio: Mapping[str, Any]) -> dict[str, Any]:
     available = ratio.get("state") == "AVAILABLE" and ratio.get("value") is not None
     return {
@@ -160,6 +165,7 @@ def _metric_cell(ratio: Mapping[str, Any]) -> dict[str, Any]:
         "unit": ratio.get("unit"), "currency": ratio.get("currency"),
         "reasons": [] if available else list(ratio.get("reasons") or [ratio.get("state") or "UNAVAILABLE"]),
         "origin": ratio.get("origin"), "result_hash": ratio.get("result_hash"),
+        "substitutes": sorted(_SUBSTITUTE_CODES & set(ratio.get("limitations") or ())) if available else [],
     }
 
 
@@ -171,7 +177,7 @@ def _unavailable_row(
         "instrument_id": instrument_id, "symbol": symbol, "asset_class": asset_class,
         "synthetic_demo": synthetic_demo, "state": state, "reason": reason, "period": None,
         "metrics": {m: {"state": "UNAVAILABLE", "value": None, "unit": None, "currency": None,
-                        "reasons": [reason], "origin": None, "result_hash": None} for m in sorted(_METRIC_IDS)},
+                        "reasons": [reason], "origin": None, "result_hash": None, "substitutes": []} for m in sorted(_METRIC_IDS)},
         "available_metric_count": 0, "metric_count": len(_METRIC_IDS),
         "coverage": None, "freshness": None, "market": None, "workspace_content_hash": None,
     }
@@ -208,7 +214,7 @@ def screener_row_v1(view: Mapping[str, Any], *, as_of: datetime) -> dict[str, An
     cells = {r["ratio_id"]: _metric_cell(r) for r in period["ratios"]}
     for metric in _METRIC_IDS - cells.keys():  # a metric the engine did not return is unavailable, not absent
         cells[metric] = {"state": "UNAVAILABLE", "value": None, "unit": None, "currency": None,
-                         "reasons": ["METRIC_NOT_RETURNED_BY_ENGINE"], "origin": None, "result_hash": None}
+                         "reasons": ["METRIC_NOT_RETURNED_BY_ENGINE"], "origin": None, "result_hash": None, "substitutes": []}
     cells = {k: cells[k] for k in sorted(cells) if k in _METRIC_IDS}
     coverage = view.get("coverage") or {}
     period_end = datetime.fromisoformat(period["period_end"]).date()

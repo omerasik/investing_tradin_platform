@@ -115,7 +115,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | :--- | :--- | :--- |
 | P1-1 | Screener V1, its navigation entry and a saved watch list | DONE. Watch list survives a new browser (`personal_watchlist_v1`, migration `0071`). Stars of an earlier browser can be saved with one click |
 | P1-2 | SEC filings for a bounded company list | DONE locally (`sec_fundamentals_refresh_v1`, `scripts/sec_fundamentals.py`): 20 companies, 555 filings since 2020; a replay from the archived responses gives the same rows. The hosted database waits for D3: these filings take about 65 MB of its 0.5 GB |
-| P1-2b | More line items from real filings | Of the 20 companies, 12 lack a gross margin, 17 interest coverage, 19 ROIC and 5 free cash flow, because each reports the item under another name or not at all. A new version of the concept map adds a name only where it means the same |
+| P1-2b | More line items from real filings | DONE (`us-gaap-concept-map-v2`): of the 20 companies, a gross margin is now missing for 5 instead of 12, interest coverage for 4 instead of 17, free cash flow for 2 instead of 5. Figures calculated from other reported lines are marked. ROIC stays missing for 19: most filers do not state short-term borrowings, and a missing line is not read as zero |
 | P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | DONE. Hand-computed ledgers reconcile to the last decimal (`tests/test_personal_portfolio_income_v1.py`, migration `0072`). Tax withheld is not modelled: a dividend is the amount credited |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Money-weighted DONE (`personal_portfolio_return_v1`): matches an independent calculation, refuses when no solution is proven to be the only one. Time-weighted waits for D2 |
@@ -146,6 +146,11 @@ pages finds no WCAG A or AA violation in either theme and no sideways page scrol
 page and check a chart on real data, with no manual database step, and a restore drill passes.
 
 ### P2: advanced investing and trading
+
+Started before the P1 gate, because it needs neither an owner decision nor a price source: a valuation calculator
+(`valuation_calculator_v1`, page Valuation). It covers DCF, up to five scenarios and the growth a price assumes. Every
+assumption is typed by the owner. A company page hands over the free cash flow and the diluted share count of its latest
+annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
 
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
 storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge simulation;
