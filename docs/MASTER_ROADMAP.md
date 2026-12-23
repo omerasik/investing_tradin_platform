@@ -49,7 +49,7 @@ Status describes the whole target module, not whether some code exists.
 | N Opportunities | PARTIALLY COMPLETE | Review queue, card contract with thesis, invalidation, expiry | Card storage and page, real evidence, outcome tracking |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
 | P Alerts and automation | NOT STARTED for the user | Outbox, scheduler, inert rule plans | In-app inbox, price and freshness alerts, daily report |
-| Q UI and UX | PARTIALLY COMPLETE, redesign running (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | The pages inside the areas (UX-B to UX-E), saved workspaces |
+| Q UI and UX | PARTIALLY COMPLETE, all pages redesigned (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | Saved workspaces |
 | R Infrastructure | PARTIALLY COMPLETE | CI (8 to 14 min), keyless deploy, supply-chain checks, restore drill | A release that matches `main`, scheduled backups, monitoring |
 
 **Production-ready today:** no user-facing module. The parts that meet that bar as engineering are the audit
@@ -89,7 +89,7 @@ None of these blocks P1. Each is fixed when its module is next changed, or befor
 | Some `quant_validation` evidence hashes contain float-derived or unrounded values | First campaign (P3) |
 | Investment analyses: no maximum age in the policy, no stored schema version, share-count period and threshold currency not checked, macro rules accept unlisted series | Company pages on real filings (P1-2) |
 | No backtest can be started from the interface. The old forms worked only in the test fixture and sent no fee or spread, so they were removed (UX-D). `POST /research/backtests` still treats missing costs as zero, and the `/api/research` proxy now has no caller | Starting research from the interface |
-| The state of the paper emergency stop on Operations is a service check named "kill-switch". No job writes that check, and the page never reads `kill_switch_events`, so it says "No check recorded" even while a stop is active | Paper observation (P3) |
+| Home, Operations, Risk, Construction and System status now read the paper emergency stop from `kill_switch_events`. No command or page switches it: only Python code that calls `PostgresKillSwitchRegistry` can. A command changes a safety control, so it needs owner approval | Paper observation (P3) |
 | About 210 positional INSERTs remain in 28 test files | When the table gains a column |
 
 ## 4. Phases
@@ -135,7 +135,7 @@ Runs inside P1. It replaces the earlier UX-1 to UX-4 split. Each row is one PR t
 | UX-B | Research pages | Screener, instruments, fundamentals, news, theses, portfolio reviews (own page) and review queue. The chart page came with UX-C | DONE (PR #399) |
 | UX-C | Portfolio pages | Portfolios with prices entered in place, own watch list page, trade planner (PR #396); the chart page with one control row and one list of series | DONE (PR #401) |
 | UX-D | Strategy pages, four parts | Part 1: strategies with their recorded rules, scorecards, signals, regimes, campaigns, backtests, paper, risk, construction (PR #402). Part 2: strategy lab with one study in four parts (overview, variants, settings, cost limit), PR #404. Part 3: candidate review in five parts (next steps, compare, candidates, paper, commands), with a real command form in place of raw JSON (PR #405). Part 4: the trade list, one trade and the results over time, with charts drawn one way (PR #407) | DONE |
-| UX-E | Data and system pages | Sources, recordings, quality, coverage, features; one status page, operations and audit log. The old style layer is deleted: one stylesheet remains | In review |
+| UX-E | Data and system pages | Sources, recordings, quality, coverage, features; one status page, operations and audit log. The old style layer is deleted: one stylesheet remains | DONE (PR #409) |
 
 Rules for every slice: a reader without finance training can tell what the page answers; internal codes and
 hashes stay available but are not the first thing shown; meaning never depends on colour alone; a value the

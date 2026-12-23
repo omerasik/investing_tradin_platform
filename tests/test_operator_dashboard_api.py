@@ -10,11 +10,13 @@ from trade_platform.api import build_app
 from trade_platform.audit import SQLiteAuditStore
 from trade_platform.config import PlatformConfig
 from trade_platform.operator_dashboard import (
+    ActiveStopView,
     CovarianceEvidenceView,
     DashboardQueryError,
     DataHealthAssessmentPage,
     DataHealthAssessmentView,
     DependencyHealthView,
+    EmergencyStopView,
     FeatureDefinitionPage,
     FeatureDefinitionView,
     FeatureMaterializationPage,
@@ -190,7 +192,7 @@ class OperatorDashboardApiTests(unittest.TestCase):
             deployment_status="EVIDENCE_ONLY", postgres_state="HEALTHY", provider_state="UNAVAILABLE",
             ingestion_checkpoint_freshness="STALE", dataset_freshness="STALE", feature_freshness="STALE",
             research_job_health="HEALTHY", signal_freshness="UNAVAILABLE", risk_status="HEALTHY",
-            reconciliation_status="HEALTHY", backup_restore_status="PASSED", kill_switch_state="HEALTHY",
+            reconciliation_status="HEALTHY", backup_restore_status="PASSED",
             dependencies=[DependencyHealthView(dependency="postgresql", status="HEALTHY", checked_at=now, latency_ms="1", reason=None)],
             slos=[SloEvidenceView(
                 slo_policy_version_id=uuid4(), name="availability", indicator="good/total", target="0.99",
@@ -247,6 +249,7 @@ class OperatorDashboardApiTests(unittest.TestCase):
             content_hash="b" * 64, summary={}, findings=[], synthetic_demo=False,
         )
         self.queries.command_summaries.return_value = []
+        self.queries.emergency_stop.return_value = EmergencyStopView(active=[], last_changed_at=None)
         self.client = TestClient(build_app(
             PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator("test-token"),
             InMemoryRateLimiter(max_requests=100), operator_dashboard_queries=self.queries,
@@ -293,6 +296,21 @@ class OperatorDashboardApiTests(unittest.TestCase):
                 self.assertNotIn("password", serialized)
                 self.assertNotIn("test-token", serialized)
                 self.assertEqual(self.client.post(path.split("?")[0], headers=self.headers).status_code, 405)
+
+    def test_an_active_emergency_stop_is_reported_and_an_unreadable_log_is_never_not_active(self) -> None:
+        def state() -> dict[str, object]:
+            payload = self.client.get("/operator-dashboard/command-center", headers=self.headers).json()
+            (entry,) = [item for item in payload["states"] if item["id"] == "kill-switch"]
+            return entry
+
+        self.assertEqual((state()["status"], state()["details"]["active"]), ("AVAILABLE", []))
+        at = datetime(2026, 12, 1, tzinfo=UTC)
+        self.queries.emergency_stop.return_value = EmergencyStopView(
+            active=[ActiveStopView(scope="GLOBAL", switched_on_at=at, actor="operator")], last_changed_at=at)
+        self.assertEqual(state()["status"], "BLOCKED")
+        self.assertEqual(state()["details"]["active"], [{"scope": "GLOBAL", "switched_on_at": "2026-12-01T00:00:00Z", "actor": "operator"}])
+        self.queries.emergency_stop.side_effect = DashboardQueryError("operator_dashboard_query_failed")
+        self.assertEqual((state()["status"], state()["details"]), ("ERROR", {}))
 
     def test_query_validation_fails_closed_without_calling_authority(self) -> None:
         identity = self.queries.feature_definition.return_value.feature_definition_id

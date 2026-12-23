@@ -39,7 +39,7 @@ const GROUPS: { title: string; parts: Part[] }[] = [
     { id: "database-authority", name: "Database", covers: "The chosen database. This is a setting, not a connection test" },
     { id: "operations", ok: "The newest is solved", blocked: "One is open", name: "Incidents", covers: "Whether the newest incident is still open", href: "/operations", link: "Operations" },
     { id: "critical-alerts", ok: "Watched", name: "Alerts", covers: "Serious problems that need a person", href: "/audit#alerts", link: "Alerts" },
-    { id: "kill-switch", name: "Emergency stop", covers: "The switch that stops all paper trading", href: "/operations", link: "Operations" },
+    { id: "kill-switch", ok: "Off", blocked: "On", name: "Emergency stop", covers: "The switch that stops new paper orders", href: "/operations#stop", link: "Emergency stop" },
     { id: "recovery-reconciliation", name: "Reconciliation", covers: "Whether orders and records agree after a restart" },
     { id: "backup-restore", name: "Backup", covers: "Tests that bring back a backup", href: "/operations", link: "Operations" },
     { id: "ci-build", name: "Build checks", covers: "The automatic checks of this version" },
