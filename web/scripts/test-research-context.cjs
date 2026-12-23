@@ -23,7 +23,7 @@ const summary = () => ({study_id:id(1),instrument:market,instrument_source:'RESE
   datasets:original.filter(item=>item.instrument===market).map(item=>({role:'bars',dataset_version_id:item.dataset_version_id,
     content_hash:item.window.content_hash,resolution:'RESEARCH_WINDOW_CATALOGUE',symbol:market,evidence_tier:'T2_EVENT_TIME',
     first_utc_day:'2026-06-01',last_utc_day:'2026-06-01',not_published_days:[],rejected_days:[]}))});
-const data = new Proxy({utc:value=>value,stateText:r=>r.detail??r.state,CHART_TIMEFRAMES:['1m','1d'],
+const data = new Proxy({utc:value=>value,unreadText:r=>r.detail??r.state,CHART_TIMEFRAMES:['1m','1d'],
   getWorkspaceContext:async()=>({evidenceTime:'2026-10-01T00:00:00Z'}),
   getChartSeriesCatalog:async()=>catalogue ? {state:'AVAILABLE',value:{state:'AVAILABLE',items:catalogue}} : absent,
   getChartCandles:async(_ctx,query)=>{calls.push(query);return absent;},

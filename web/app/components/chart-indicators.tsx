@@ -1,6 +1,6 @@
 import React from "react";
 import { TriangleAlert } from "lucide-react";
-import { stateText, utc } from "../lib/data-access";
+import { unreadText, utc } from "../lib/data-access";
 import {
   INDICATOR_OPTIONS, INDICATOR_QUERY_KEYS, MAX_MULTIPLIER, MAX_PERIOD, MIN_PERIOD, indicatorReason, indicatorTitle,
   type ChartIndicators, type IndicatorSelection,
@@ -57,7 +57,7 @@ export function IndicatorForm({ href, selection }: { href: string; selection: In
 }
 
 export function IndicatorNotices({ notices, result }: { notices: string[]; result: EvidenceResult<ChartIndicators> | undefined }) {
-  const messages = [...notices, ...(result && result.state !== "AVAILABLE" ? [`Indicators not shown. ${stateText(result)}`] : [])];
+  const messages = [...notices, ...(result && result.state !== "AVAILABLE" ? [`Indicators not shown. ${unreadText(result)}`] : [])];
   if (messages.length === 0) return null;
   return (
     <ul role="status" data-testid="indicator-notices" className="ui m-3 flex list-none flex-col gap-1 rounded-md bg-warning-soft px-3 py-2 text-sm text-fg-muted">

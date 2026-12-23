@@ -2,7 +2,7 @@ import React from "react";
 import { Facts, RecordSection } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
-import { stateText, type StrategyLabBreakEvenDistribution } from "../../lib/data-access";
+import { unreadText, type StrategyLabBreakEvenDistribution } from "../../lib/data-access";
 import type { EvidenceResult } from "../../operator-contracts";
 import { evidenceMismatch, type StudyOnScreen } from "./evidence-consistency";
 import { metricText } from "./metric-value";
@@ -24,7 +24,7 @@ export function CostLimitView({ study, result }: { study: StudyOnScreen; result:
   const mismatch = distribution ? evidenceMismatch(distribution.evidence, study) : null;
   return (
     <RecordSection title="Cost limit" description="The most that each buy or sell may cost before the result is gone, in basis points (1 bps is 0.01% of the amount traded). It is not an estimate of real costs. No verified fees exist here to compare it with.">
-      {!distribution ? <StateNotice title="The cost limits could not be read" tone="warning">{result ? stateText(result) : null}</StateNotice>
+      {!distribution ? <StateNotice title="The cost limits could not be read" tone="warning">{result ? unreadText(result) : null}</StateNotice>
         : mismatch ? <div data-evidence="MISMATCH"><StateNotice tone="warning" title="Not shown: it belongs to other data">{mismatch.charAt(0).toUpperCase()}{mismatch.slice(1)}.</StateNotice></div>
           : distribution.state !== "AVAILABLE" ? <StateNotice title="No cost limit is available"><Reasons codes={distribution.reasons} /></StateNotice>
             : <Distribution distribution={distribution} />}

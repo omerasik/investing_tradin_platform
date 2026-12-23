@@ -3276,6 +3276,8 @@ class PostgresOperatorDashboardQueries:
             def status(*names: str) -> str:
                 found = next((item.status for name in names for key, item in by_name.items() if name in key), None)
                 return found or "UNAVAILABLE"
+            # Only a drill that brought back a backup says something about backups. Drills are newest first.
+            restore = next((drill for drill in drills if any(word in drill.scenario.casefold() for word in ("restore", "backup"))), None)
             overall: Availability = "BLOCKED" if any(item.status == "UNAVAILABLE" for item in dependencies) else "AVAILABLE"
             return SreOverviewView(
                 state=overall, service_version_id=row[0], subsystem=str(row[2]), version=str(row[3]),
@@ -3284,7 +3286,7 @@ class PostgresOperatorDashboardQueries:
                 dataset_freshness=status("dataset"), feature_freshness=status("feature"),
                 research_job_health=status("research", "strategy"), signal_freshness=status("signal"),
                 risk_status=status("risk"), reconciliation_status=status("reconciliation"),
-                backup_restore_status=("PASSED" if drills and drills[0].passed else "UNAVAILABLE"),
+                backup_restore_status=("UNAVAILABLE" if restore is None else "PASSED" if restore.passed else "FAILED"),
                 kill_switch_state=status("kill-switch", "kill switch"), dependencies=dependencies,
                 slos=slos, incidents=incidents, failure_drills=drills,
             )

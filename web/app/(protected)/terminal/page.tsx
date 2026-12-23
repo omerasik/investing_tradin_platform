@@ -3,7 +3,7 @@ import {
   getCaptureAvailability, getChartSeriesCatalog, getStrategyLabStudies, getStrategyLabStudy, getTerminalAccounts, getTerminalActivation,
   getTerminalCandidates, getTerminalCommands, getTerminalComparison, getTerminalIncubation, getTerminalOverview, getTerminalPaperAccount,
   getTerminalPaperEvidence, getTerminalReruns, getTerminalSignals, getTerminalValidation, getTerminalWalkForward, getWorkspaceContext,
-  stateText, type WorkspaceContext,
+  unreadText, type WorkspaceContext,
 } from "../../lib/data-access";
 import type { EvidenceResult } from "../../operator-contracts";
 import { RecordSection, RecordTabs } from "../../components/browse";
@@ -29,7 +29,7 @@ function valueOf<T>(result: EvidenceResult<T>): T | undefined {
 
 async function stepsView(ctx: WorkspaceContext) {
   const [activation, overview] = await Promise.all([getTerminalActivation(ctx), getTerminalOverview(ctx)]);
-  return <NextStepsView readiness={valueOf(activation)} readinessUnavailable={stateText(activation)} overview={valueOf(overview)} overviewUnavailable={stateText(overview)} />;
+  return <NextStepsView readiness={valueOf(activation)} readinessUnavailable={unreadText(activation)} overview={valueOf(overview)} overviewUnavailable={unreadText(overview)} />;
 }
 
 async function compareView(ctx: WorkspaceContext, selection: CompareSelection, badOffset: boolean) {
@@ -60,14 +60,14 @@ async function compareView(ctx: WorkspaceContext, selection: CompareSelection, b
           {badOffset ? <StateNotice title="That study page does not exist" tone="warning">The first page is shown. Pages start at most at study {MAX_STUDY_OFFSET}.</StateNotice> : null}
           {excluded.length ? <StateNotice title={`${excluded.length} chosen ${excluded.length === 1 ? "study was" : "studies were"} left out`} tone="warning">Their recorded instrument is not {symbol}, or could not be read. Choose all instruments to compare them.</StateNotice> : null}
           <CompareForm studies={studies?.items ?? []} page={studies?.page} selection={kept} metrics={resultKeys(compared?.comparison.rows ?? [], kept.metric)}
-            empty={!studies ? <StateNotice title="The studies could not be read" tone="warning">{studiesResult.state === "AVAILABLE" ? "The strategy lab is unavailable." : stateText(studiesResult)}</StateNotice>
+            empty={!studies ? <StateNotice title="The studies could not be read" tone="warning">{studiesResult.state === "AVAILABLE" ? "The strategy lab is unavailable." : unreadText(studiesResult)}</StateNotice>
               : studies.page.offset ? <StateNotice title="This page is past the last study">Go back to an earlier page. Your choices are kept.</StateNotice>
                 : <StateNotice title={symbol ? `No study for ${symbol}` : "No study is recorded yet"}>{symbol ? "Choose another instrument." : "A study appears here once a strategy has been tested with many settings."}</StateNotice>} />
-          <ComparisonResult comparison={compared} unavailable={comparison ? stateText(comparison) : undefined} selection={kept} studies={studies?.items} />
+          <ComparisonResult comparison={compared} unavailable={comparison ? unreadText(comparison) : undefined} selection={kept} studies={studies?.items} />
         </div>
       </RecordSection>
-      <RerunSection reruns={valueOf(reruns)} unavailable={stateText(reruns)} selection={kept} />
-      <RetestSection reports={valueOf(walkForward)} unavailable={stateText(walkForward)} />
+      <RerunSection reruns={valueOf(reruns)} unavailable={unreadText(reruns)} selection={kept} />
+      <RetestSection reports={valueOf(walkForward)} unavailable={unreadText(walkForward)} />
     </>
   );
 }
@@ -76,7 +76,7 @@ async function candidatesView(ctx: WorkspaceContext, selection: CompareSelection
   const { paperStudy: studyId, paperTrial: trialId, symbol } = selection;
   if (!studyId || !trialId) {
     const [candidates, validation] = await Promise.all([getTerminalCandidates(ctx), getTerminalValidation(ctx)]);
-    return <CandidateList candidates={valueOf(candidates)} unavailable={stateText(candidates)} validation={valueOf(validation)} validationUnavailable={stateText(validation)} selection={selection} />;
+    return <CandidateList candidates={valueOf(candidates)} unavailable={unreadText(candidates)} validation={valueOf(validation)} validationUnavailable={unreadText(validation)} selection={selection} />;
   }
   const [candidates, evidence] = await Promise.all([getTerminalCandidates(ctx), getTerminalPaperEvidence(ctx, studyId, trialId)]);
   const item = valueOf(evidence);
@@ -88,7 +88,7 @@ async function candidatesView(ctx: WorkspaceContext, selection: CompareSelection
     );
   }
   const candidate = valueOf(candidates)?.find((entry) => entry.links.study_id === studyId && entry.links.trial_id === trialId);
-  return <CandidateDetail item={item} unavailable={evidence.state === "AVAILABLE" ? undefined : stateText(evidence)} candidate={candidate} candidatesUnavailable={candidates.state === "AVAILABLE" ? undefined : stateText(candidates)} studyId={studyId} trialId={trialId} selection={selection} />;
+  return <CandidateDetail item={item} unavailable={evidence.state === "AVAILABLE" ? undefined : unreadText(evidence)} candidate={candidate} candidatesUnavailable={candidates.state === "AVAILABLE" ? undefined : unreadText(candidates)} studyId={studyId} trialId={trialId} selection={selection} />;
 }
 
 async function paperView(ctx: WorkspaceContext, selection: CompareSelection) {
@@ -98,8 +98,8 @@ async function paperView(ctx: WorkspaceContext, selection: CompareSelection) {
   // Every registered account: the read restates how its rules resolve and the risk check of each recorded signal.
   const reads = await Promise.all((valueOf(accounts) ?? []).map((account) => getTerminalPaperAccount(ctx, account.account_id)));
   return (
-    <PaperView overview={valueOf(overview)} overviewUnavailable={stateText(overview)} capture={capture} signals={valueOf(signals)} signalsUnavailable={stateText(signals)}
-      incubation={valueOf(incubation)} incubationUnavailable={stateText(incubation)} accounts={valueOf(accounts)} accountsUnavailable={stateText(accounts)}
+    <PaperView overview={valueOf(overview)} overviewUnavailable={unreadText(overview)} capture={capture} signals={valueOf(signals)} signalsUnavailable={unreadText(signals)}
+      incubation={valueOf(incubation)} incubationUnavailable={unreadText(incubation)} accounts={valueOf(accounts)} accountsUnavailable={unreadText(accounts)}
       reads={reads} symbol={selection.symbol} selection={selection} />
   );
 }
@@ -109,7 +109,7 @@ async function commandsView(ctx: WorkspaceContext) {
   const [activation, commands, studies] = await Promise.all([
     getTerminalActivation(ctx), getTerminalCommands(ctx), readOnly ? undefined : getStrategyLabStudies(ctx, { limit: STUDY_PAGE_LIMIT, offset: 0 }),
   ]);
-  return <CommandsView readOnly={readOnly} readiness={valueOf(activation)} commands={valueOf(commands)} commandsUnavailable={stateText(commands)} studies={(studies && valueOf(studies)?.items) ?? []} />;
+  return <CommandsView readOnly={readOnly} readiness={valueOf(activation)} commands={valueOf(commands)} commandsUnavailable={unreadText(commands)} studies={(studies && valueOf(studies)?.items) ?? []} />;
 }
 
 /**

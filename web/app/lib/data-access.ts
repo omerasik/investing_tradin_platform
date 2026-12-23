@@ -67,49 +67,7 @@ export type Cadence = {
   approved_by: string;
 };
 
-export type StrategyCard = {
-  strategy_id: string;
-  strategy_version: string;
-  family: string;
-  hypothesis: string;
-  required_datasets: string[];
-  feature_versions: string[];
-  universe_rules: string;
-  entry_logic: string;
-  exit_logic: string;
-  sizing_policy: string;
-  risk_policy: string;
-  cost_model_version: string;
-  capacity_model: string;
-  parameter_schema: Record<string, unknown>;
-  limitations: string[];
-  expected_regimes: string[];
-  failure_conditions: string[];
-  created_at: string;
-  evidence_classification: string;
-};
-
-export type Experiment = {
-  experiment_id: string;
-  strategy_version: string;
-  dataset_version: string;
-  feature_versions: string[];
-  cost_model_version: string;
-  parameters: Record<string, unknown>;
-  created_at: string;
-  report: Record<string, string | number | null>;
-  evidence_classification: string;
-};
-
 const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-
-export type Promotion = {
-  status: string;
-  reasons: string[];
-  held_out_periods: number;
-  held_out_total_return: string | null;
-  decided_at: string;
-};
 
 export type Thesis = {
   as_of: string;
@@ -476,8 +434,9 @@ export function utc(value: string | null | undefined): string {
   return Number.isNaN(instant.valueOf()) ? "UNAVAILABLE" : instant.toISOString().replace(".000Z", "Z");
 }
 
-export function stateText<T>(result: EvidenceResult<T>): string {
-  return result.state === "AVAILABLE" ? "AVAILABLE" : `${result.state}: ${result.detail}`;
+/** Why something could not be read, for a notice that already says that it was not. */
+export function unreadText<T>(result: EvidenceResult<T>): string {
+  return result.state === "AVAILABLE" ? "The answer did not have the expected form, so it is not shown." : result.detail;
 }
 
 export function authorityUrl(origin: string, target: string): string {
@@ -1566,22 +1525,6 @@ export async function getRiskDecisions(
   );
 }
 
-export async function getRiskEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<RiskDecisionPage>> {
-  return getRiskDecisions(ctx, { limit: 20, offset: 0 });
-}
-
-export async function getStrategyCard(
-  ctx: WorkspaceContext,
-  params?: { strategyId?: string },
-): Promise<EvidenceResult<StrategyCard>> {
-  const strategyId = params?.strategyId ?? ctx.workspace.strategyId ?? "";
-  return readEvidence<StrategyCard>(
-    `${ctx.origin}/api/research?target=/research/strategies/${encodeURIComponent(strategyId)}`,
-    Boolean(strategyId && ctx.protectedApi),
-    "Strategy research reference is unavailable.",
-  );
-}
-
 export async function getStrategyDiscovery(
   ctx: WorkspaceContext,
   params?: { family?: string; limit?: number; offset?: number },
@@ -1596,16 +1539,6 @@ export async function getStrategyDiscovery(
     ctx.protectedApi,
     "Strategy discovery is unavailable.",
   );
-}
-
-export async function getExperimentEvidence(
-  ctx: WorkspaceContext,
-  params?: { experimentId?: string },
-): Promise<EvidenceResult<Experiment>> {
-  // The PostgreSQL-backed read: the legacy /research/experiments route needs a SQLite experiment store the
-  // hosted runtime never wires, which answered 503 for every experiment.
-  const experimentId = params?.experimentId ?? ctx.workspace.experimentId ?? "";
-  return getExperimentDetail(ctx, { experimentId });
 }
 
 export async function getExperimentDetail(
@@ -1696,14 +1629,6 @@ export async function getExperimentDiscovery(
   );
 }
 
-export async function getPromotionEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<Promotion>> {
-  return readEvidence<Promotion>(
-    `${ctx.origin}/api/research?target=/research/promotions/${encodeURIComponent(ctx.config.promotionDecisionId ?? "")}`,
-    Boolean(ctx.config.promotionDecisionId && ctx.protectedApi),
-    "Promotion decision reference is not configured.",
-  );
-}
-
 export async function getScorecardEvidence(
   ctx: WorkspaceContext,
   params?: { scorecardId?: string },
@@ -1757,10 +1682,6 @@ export async function getRegimeRun(ctx: WorkspaceContext, params: { runId: strin
   );
 }
 
-export async function getRegimeEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<RegimeRun>> {
-  return getRegimeRun(ctx, { runId: ctx.workspace.regimeRunId ?? "" });
-}
-
 export async function getPortfolioConstructionRunDiscovery(
   ctx: WorkspaceContext,
   params?: { status?: string; policy_version_id?: string; regime_run_id?: string; limit?: number; offset?: number },
@@ -1784,14 +1705,6 @@ export async function getPortfolioConstructionRun(
     Boolean(params.runId && ctx.protectedApi),
     "Portfolio construction run reference is unavailable.",
   );
-}
-
-export async function getPortfolioConstructionEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<PortfolioConstruction>> {
-  return getPortfolioConstructionRun(ctx, { runId: ctx.workspace.portfolioConstructionRunId ?? "" });
-}
-
-export async function getInvestmentThesisEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<Thesis>> {
-  return getInvestmentThesis(ctx, { thesisId: ctx.workspace.investmentThesisId ?? "" });
 }
 
 export async function getInvestmentThesis(ctx: WorkspaceContext, params: { thesisId: string }): Promise<EvidenceResult<Thesis>> {
@@ -1818,10 +1731,6 @@ export async function getInvestmentThesisDiscovery(
   );
 }
 
-export async function getInvestmentPortfolioEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<InvestmentPortfolio>> {
-  return getInvestmentPortfolio(ctx, { portfolioId: ctx.workspace.investmentPortfolioId ?? "" });
-}
-
 export async function getInvestmentPortfolio(ctx: WorkspaceContext, params: { portfolioId: string }): Promise<EvidenceResult<InvestmentPortfolio>> {
   return readEvidence<InvestmentPortfolio>(
     `${ctx.origin}/api/investments?target=/investments/portfolios/${encodeURIComponent(params.portfolioId)}`,
@@ -1844,17 +1753,6 @@ export async function getInvestmentPortfolioDiscovery(
   );
 }
 
-export async function getNewsEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<NewsEventPage>> {
-  return readEvidence<NewsEventPage>(
-    authorityUrl(
-      ctx.origin,
-      `/operator-dashboard/news-events?limit=20&offset=0${ctx.workspace.newsInstrument ? `&instrument=${encodeURIComponent(ctx.workspace.newsInstrument)}` : ""}`,
-    ),
-    ctx.protectedApi,
-    "News/event authority is not configured.",
-  );
-}
-
 export async function getNewsEventDiscovery(
   ctx: WorkspaceContext,
   params?: {
@@ -1874,10 +1772,6 @@ export async function getNewsEventDiscovery(
     ctx.protectedApi,
     "News/event authority is not configured.",
   );
-}
-
-export async function getPaperOrderEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<PaperOrder>> {
-  return getPaperOrderDetail(ctx, ctx.workspace.paperOrderIntentId ?? "");
 }
 
 export async function getPaperOrderDetail(ctx: WorkspaceContext, intentId: string): Promise<EvidenceResult<PaperOrder>> {
@@ -1910,10 +1804,6 @@ export async function getPaperOrderDiscovery(
     ctx.protectedApi,
     "Paper OMS discovery is unavailable.",
   );
-}
-
-export async function getPaperReconciliationEvidence(ctx: WorkspaceContext): Promise<EvidenceResult<Reconciliation>> {
-  return getPaperReconciliationDetail(ctx, ctx.workspace.paperAccountId ?? "");
 }
 
 export async function getPaperReconciliationDetail(ctx: WorkspaceContext, accountId: string): Promise<EvidenceResult<Reconciliation>> {
@@ -1976,128 +1866,6 @@ export async function getSreEvidence(ctx: WorkspaceContext): Promise<EvidenceRes
   );
 }
 
-export type AllDashboardEvidence = {
-  ctx: WorkspaceContext;
-  command: EvidenceResult<CommandCenterEvidence>;
-  dataHealth: EvidenceResult<DataHealth>;
-  cadence: EvidenceResult<Cadence[]>;
-  strategy: EvidenceResult<StrategyCard>;
-  experiment: EvidenceResult<Experiment>;
-  promotion: EvidenceResult<Promotion>;
-  thesis: EvidenceResult<Thesis>;
-  portfolio: EvidenceResult<InvestmentPortfolio>;
-  alerts: EvidenceResult<OperationalAlert[]>;
-  paperOrder: EvidenceResult<PaperOrder>;
-  reconciliation: EvidenceResult<Reconciliation>;
-  feature: EvidenceResult<FeatureDefinition>;
-  featureMaterializations: EvidenceResult<FeatureMaterializationPage>;
-  signals: EvidenceResult<SignalPage>;
-  risk: EvidenceResult<RiskDecisionPage>;
-  scorecard: EvidenceResult<StrategyScorecard>;
-  regime: EvidenceResult<RegimeRun>;
-  construction: EvidenceResult<PortfolioConstruction>;
-  news: EvidenceResult<NewsEventPage>;
-  sre: EvidenceResult<SreOverview>;
-  auditEvents: EvidenceResult<AuditEventDiscovery>;
-  instruments: EvidenceResult<DiscoveryPage<InstrumentDiscovery>>;
-  strategies: EvidenceResult<DiscoveryPage<StrategyDiscovery>>;
-  experiments: EvidenceResult<DiscoveryPage<ExperimentDiscovery>>;
-  investmentTheses: EvidenceResult<DiscoveryPage<InvestmentThesisDiscovery>>;
-  investmentPortfolios: EvidenceResult<DiscoveryPage<InvestmentPortfolioDiscovery>>;
-  paperOrders: EvidenceResult<DiscoveryPage<PaperOrderDiscovery>>;
-};
-
-export async function getAllDashboardEvidence(): Promise<AllDashboardEvidence> {
-  const ctx = await getWorkspaceContext();
-  const [
-    command,
-    dataHealth,
-    cadence,
-    strategy,
-    experiment,
-    promotion,
-    thesis,
-    portfolio,
-    alerts,
-    paperOrder,
-    reconciliation,
-    instruments,
-    strategies,
-    experiments,
-    investmentTheses,
-    investmentPortfolios,
-    paperOrders,
-    feature,
-    featureMaterializations,
-    signals,
-    risk,
-    scorecard,
-    regime,
-    construction,
-    news,
-    sre,
-    auditEvents,
-  ] = await Promise.all([
-    getCommandCenterEvidence(ctx),
-    getDataHealthEvidence(ctx),
-    getCadenceEvidence(ctx),
-    getStrategyCard(ctx),
-    getExperimentEvidence(ctx),
-    getPromotionEvidence(ctx),
-    getInvestmentThesisEvidence(ctx),
-    getInvestmentPortfolioEvidence(ctx),
-    getAlertsEvidence(ctx),
-    getPaperOrderEvidence(ctx),
-    getPaperReconciliationEvidence(ctx),
-    getInstrumentDiscovery(ctx),
-    getStrategyDiscovery(ctx),
-    getExperimentDiscovery(ctx),
-    getInvestmentThesisDiscovery(ctx),
-    getInvestmentPortfolioDiscovery(ctx),
-    getPaperOrderDiscovery(ctx),
-    getFeatureDefinition(ctx),
-    getFeatureMaterializations(ctx),
-    getSignalDiscovery(ctx),
-    getRiskEvidence(ctx),
-    getScorecardEvidence(ctx),
-    getRegimeEvidence(ctx),
-    getPortfolioConstructionEvidence(ctx),
-    getNewsEvidence(ctx),
-    getSreEvidence(ctx),
-    getAuditEventDiscovery(ctx, { limit: 1, offset: 0 }),
-  ]);
-
-  return {
-    ctx,
-    command,
-    dataHealth,
-    cadence,
-    strategy,
-    experiment,
-    promotion,
-    thesis,
-    portfolio,
-    alerts,
-    paperOrder,
-    reconciliation,
-    instruments,
-    strategies,
-    experiments,
-    investmentTheses,
-    investmentPortfolios,
-    paperOrders,
-    feature,
-    featureMaterializations,
-    signals,
-    risk,
-    scorecard,
-    regime,
-    construction,
-    news,
-    sre,
-    auditEvents,
-  };
-}
 
 /** Read-only company fundamentals of one instrument; a body that breaks the contract is refused, never partially shown. */
 export async function getFundamentalsWorkspace(

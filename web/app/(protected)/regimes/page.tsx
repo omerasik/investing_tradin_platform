@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getRegimeRun, getRegimeRunDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getRegimeRun, getRegimeRunDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, ShareBar, When, chosen, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
@@ -64,7 +64,7 @@ export default async function RegimesPage({ searchParams }: {
             note: <>{item.dimension_summary.map((part) => `${codeWords(part.dimension)}: ${part.hard_label ? codeWords(part.hard_label).toLowerCase() : "not recorded"}`).join(", ") || "No result recorded"}, <When value={item.as_of_timestamp} dateOnly /></>,
             aside: <StatusPill status={item.status} className="text-xs" />,
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No run matches these filters." : "No regime run is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No run matches these filters." : "No regime run is on record.") : unreadText(discovery)}
           footer={page && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/regimes"
@@ -130,7 +130,7 @@ export default async function RegimesPage({ searchParams }: {
           </RecordView>
         ) : (
           <StateNotice title={result ? "This run could not be read" : "Nothing to show"}>
-            {result ? stateText(result) : filtered ? "Change or reset the filters." : "Regime runs appear here once a model has been run."}
+            {result ? unreadText(result) : filtered ? "Change or reset the filters." : "Regime runs appear here once a model has been run."}
           </StateNotice>
         )}
       </BrowseLayout>

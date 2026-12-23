@@ -1,5 +1,8 @@
 import React from "react";
 import Link from "next/link";
+import { buttonClass } from "./ui/button";
+
+const STEP = buttonClass({ size: "sm" });
 
 export function Pagination({
   limit,
@@ -42,35 +45,35 @@ export function Pagination({
   }
 
   return (
-    <nav className="pagination-container" aria-label="Table Pagination">
-      <div className="pagination-info">
+    <nav className="ui flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs text-fg-muted" aria-label="Table Pagination">
+      <div className="num">
         {returned > 0 ? (
           <span>
-            Showing <strong className="tabular-num">{currentStart}</strong> &ndash;{" "}
-            <strong className="tabular-num">{currentEnd}</strong>
+            Showing <strong className="font-medium text-fg">{currentStart}</strong> &ndash;{" "}
+            <strong className="font-medium text-fg">{currentEnd}</strong>
           </span>
         ) : (
           <span>No records</span>
         )}
       </div>
 
-      <div className="pagination-actions">
+      <div className="flex gap-1.5">
         {offset > 0 ? (
-          <Link href={buildUrl(prevOffset)} className="pagination-btn" aria-label="Previous Page">
+          <Link href={buildUrl(prevOffset)} className={STEP} aria-label="Previous Page">
             &larr; Previous
           </Link>
         ) : (
-          <button type="button" className="pagination-btn" disabled aria-disabled="true">
+          <button type="button" className={STEP} disabled aria-disabled="true">
             &larr; Previous
           </button>
         )}
 
         {hasMore ? (
-          <Link href={buildUrl(nextOffset)} className="pagination-btn" aria-label="Next Page">
+          <Link href={buildUrl(nextOffset)} className={STEP} aria-label="Next Page">
             Next &rarr;
           </Link>
         ) : (
-          <button type="button" className="pagination-btn" disabled aria-disabled="true">
+          <button type="button" className={STEP} disabled aria-disabled="true">
             Next &rarr;
           </button>
         )}

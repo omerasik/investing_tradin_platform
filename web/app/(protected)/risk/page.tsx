@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getRiskDecisions, getSreEvidence, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getRiskDecisions, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
@@ -81,7 +81,7 @@ export default async function RiskPage({ searchParams }: {
             note: <>{item.reasons.length > 0 ? item.reasons.map(codeWords).join(", ") : "No reason recorded"}, <When value={item.decided_at} dateOnly /></>,
             aside: outcome(item.approved),
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No decision matches these filters." : "No risk decision is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No decision matches these filters." : "No risk decision is on record.") : unreadText(discovery)}
           footer={page && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/risk"

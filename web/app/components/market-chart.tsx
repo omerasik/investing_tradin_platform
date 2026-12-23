@@ -294,7 +294,7 @@ export function MarketChart({
     else void figure.current?.requestFullscreen?.();
   }
 
-  if (points.length === 0) return <p className="empty-notice">No candles in this view.</p>;
+  if (points.length === 0) return <p className="ui m-0 text-sm text-fg-muted">No candles in this view.</p>;
   const shown = hovered === null ? points[points.length - 1] : hovered.index === null ? null : points[hovered.index];
   const shownIndex = hovered === null ? points.length - 1 : hovered.index;
   const ownPanes = indicators.filter((item) => item.state === "AVAILABLE" && indicatorOption(item.kind)?.pane === "own").length;

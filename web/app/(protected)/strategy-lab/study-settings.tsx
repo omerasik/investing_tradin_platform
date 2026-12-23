@@ -5,7 +5,7 @@ import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
 import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
 import { Term } from "../../components/ui/tip";
-import { stateText, type StrategyLabEvidenceIdentity, type StrategyLabHeatmap, type StrategyLabHeatmapCell, type StrategyLabStudyDetail } from "../../lib/data-access";
+import { unreadText, type StrategyLabEvidenceIdentity, type StrategyLabHeatmap, type StrategyLabHeatmapCell, type StrategyLabStudyDetail } from "../../lib/data-access";
 import { codeWords } from "../../lib/status-language";
 import { robustnessCounts, robustnessMarkersIntact, sameSignText, type StrategyLabParameterRobustness } from "../../lib/strategy-lab-robustness";
 import type { EvidenceResult } from "../../operator-contracts";
@@ -115,7 +115,7 @@ function HeatmapState({ heatmap, result, study, crossMismatch, params }: {
   heatmap: StrategyLabHeatmap | undefined; result: EvidenceResult<StrategyLabHeatmap> | undefined; study: StudyOnScreen; crossMismatch: string | null; params: Params;
 }) {
   if (!result) return <StateNotice title="Choose a result and two settings">Nothing is chosen for you. Any other setting then needs one fixed value.</StateNotice>;
-  if (!heatmap) return <StateNotice title="The map could not be read" tone="warning">{stateText(result)}</StateNotice>;
+  if (!heatmap) return <StateNotice title="The map could not be read" tone="warning">{unreadText(result)}</StateNotice>;
   const mismatch = evidenceMismatch(heatmap.evidence, study);
   if (mismatch) return <Mismatch kind="MISMATCH" reason={mismatch} />;
   if (crossMismatch) return <Mismatch kind="RESULTS_CHANGED" reason={crossMismatch} />;
@@ -159,7 +159,7 @@ function Stability({ metric, result, view, study, crossMismatch }: {
 
 function StabilityState({ metric, result, view, study, crossMismatch }: Parameters<typeof Stability>[0]) {
   if (!metric || !result) return <StateNotice title="Choose a result above">The comparison uses the same result as the map.</StateNotice>;
-  if (!view) return <StateNotice title="The comparison could not be read" tone="warning">{stateText(result)}</StateNotice>;
+  if (!view) return <StateNotice title="The comparison could not be read" tone="warning">{unreadText(result)}</StateNotice>;
   const mismatch = evidenceMismatch(view.evidence, study);
   if (mismatch) return <Mismatch kind="MISMATCH" reason={mismatch} />;
   if (crossMismatch) return <Mismatch kind="RESULTS_CHANGED" reason={crossMismatch} />;

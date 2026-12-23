@@ -12,23 +12,21 @@ test("unconfigured dashboard fails closed without losing safety boundaries", asy
   expect(policy).toMatch(/script-src 'self' 'nonce-[a-f0-9]{32}' 'strict-dynamic'/);
   await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
   await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
-  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
-  await page.getByText(/Show all \d+ domain evidence sections/).click();
-  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
-  await expect(page.locator("#features")).toContainText("EXTERNAL_BLOCKED");
-  await expect(page.locator("#news")).toContainText("EXTERNAL_BLOCKED");
-  await expect(page.locator("#portfolio").getByRole("button")).toHaveCount(0);
+  await expect(page.getByText("The state of the platform could not be read")).toBeVisible();
+  await expect(page.locator("[data-part]")).toHaveCount(0);
+  const recorded = page.getByRole("region", { name: "Recorded so far" });
+  await expect(recorded.locator('[data-state="EXTERNAL_BLOCKED"]')).toHaveCount(5);
+  await expect(recorded).not.toContainText(/\d/);
   const proxy = await request.get(`/api/authorities?target=${encodeURIComponent("/operator-dashboard/sre-overview")}`);
   expect([502, 503]).toContain(proxy.status());
 });
 
 test("unconfigured dashboard has no automated WCAG A or AA violations", async ({ page }) => {
-  await page.goto("/system");
-  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
-  await page.getByText(/Show all \d+ domain evidence sections/).click();
-  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(results.violations).toEqual([]);
+  for (const path of ["/system", "/operations", "/audit"]) {
+    await page.goto(path);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(results.violations, path).toEqual([]);
+  }
 });
 
 test("unconfigured Home invents nothing and stays accessible", async ({ page }) => {

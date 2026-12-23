@@ -1,4 +1,5 @@
 import React from "react";
+import { FILTER_FIELD, FILTER_INPUT, FILTER_LABEL } from "./filter-bar";
 
 export function SearchField({
   id = "search-query",
@@ -14,8 +15,8 @@ export function SearchField({
   label?: string;
 }) {
   return (
-    <div className="search-field-group">
-      <label htmlFor={id} className="search-field-label">
+    <div className={`${FILTER_FIELD} w-full sm:w-65`}>
+      <label htmlFor={id} className={FILTER_LABEL}>
         {label}
       </label>
       <input
@@ -24,7 +25,7 @@ export function SearchField({
         name={name}
         defaultValue={defaultValue}
         placeholder={placeholder}
-        className="search-field-input"
+        className={FILTER_INPUT}
         autoComplete="off"
         spellCheck="false"
       />

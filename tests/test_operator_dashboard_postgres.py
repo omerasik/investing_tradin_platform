@@ -319,6 +319,31 @@ class OperatorDashboardPostgresTests(unittest.TestCase):
         self.assertEqual((portfolio.review_only, portfolio.sleeves[0].adjustment_reasons, portfolio.covariance.provider_backed), (True, ["capacity_reduction", "regime_reduction"], False))
         self.assertEqual((news.provider_state, news.items[0].revision_kind, news.items[0].correction_chain[0].relation), ("EXTERNAL_BLOCKED", "RETRACTION", "RETRACTS"))
         self.assertEqual((sre.slos[0].target_state, sre.slos[0].measured_state, sre.incidents[0].status, sre.reconciliation_status), ("TARGET", "MEASURED", "DECLARED", "UNAVAILABLE"))
+        # Only a drill that brought back a backup speaks for backups: a later drill of another kind changes nothing,
+        # and without one the state stays unknown.
+        self.assertEqual(sre.backup_restore_status, "PASSED")
+        other_version = uuid4()
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO sre_service_versions (service_version_id,service_id,service_name,version,build_sha,environment,"
+                "deployment_status,dependencies,created_at,content_hash) "
+                "VALUES (%s,%s,'trade-worker','cycle208-v1',%s,'CI','EVIDENCE_ONLY','[]'::jsonb,%s,%s)",
+                (other_version, uuid4(), "b" * 40, now - timedelta(days=30), digest("other-service")),
+            )
+            for version, scenario, age, passed in (
+                (ids["service_version"], "Backup restore", 60, False), (ids["service_version"], "worker crash", 30, True),
+                (other_version, "worker crash", 30, True),
+            ):
+                at = now - timedelta(minutes=age)
+                cursor.execute(
+                    "INSERT INTO sre_failure_drill_runs (drill_run_id,service_version_id,scenario,injected_fault,expected_protection,"
+                    "observed_protection,started_at,completed_at,recovery_seconds,passed,evidence_uri,environment,content_hash) "
+                    "VALUES (%s,%s,%s,'fault','writes blocked','observed',%s,%s,0,%s,'fixture://sre/drill','CI',%s)",
+                    (uuid4(), version, scenario, at, at, passed, digest(f"drill-{version}-{scenario}")),
+                )
+        later = queries.sre_overview(ids["service_version"])
+        self.assertEqual((later.failure_drills[0].scenario, later.failure_drills[0].passed, later.backup_restore_status), ("worker crash", True, "FAILED"))
+        self.assertEqual(queries.sre_overview(other_version).backup_restore_status, "UNAVAILABLE")
         serialized = f"{scorecard.model_dump_json()} {risks.model_dump_json()} {regime.model_dump_json()} {portfolio.model_dump_json()} {news.model_dump_json()} {sre.model_dump_json()}".casefold()
         self.assertNotIn("secret-reference", serialized)
         self.assertNotIn(dsn.casefold(), serialized)

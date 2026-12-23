@@ -1,5 +1,5 @@
 import React from "react";
-import { QualityStateBadge } from "./quality-state-badge";
+import { StatusPill } from "./ui/badge";
 import { utc } from "../lib/data-access";
 import { readableTimestamp } from "../lib/format-decimal";
 
@@ -27,7 +27,7 @@ export function WorkspaceToolbar({
       <div className="min-w-0 max-w-[92ch]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="ui m-0 text-xl font-semibold tracking-[-0.01em] text-fg">{title}</h1>
-          {status && <QualityStateBadge status={status} label={statusLabel} />}
+          {status && <StatusPill status={status} label={statusLabel} />}
           {meta}
         </div>
         {subtitle && <p className="ui m-0 mt-1 text-sm text-fg-muted">{subtitle}</p>}

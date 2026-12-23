@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CampaignSummaryBanner, CampaignSummaryView } from "../../components/campaign-summary-view";
 import { StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
-import { authorityUrl, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { authorityUrl, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { CAMPAIGN_SUMMARY_LIMIT, parseCampaignSummary } from "../../lib/campaign-summary";
 import { readEvidence } from "../../operator-contracts";
 
@@ -26,7 +26,7 @@ export default async function CampaignSummaryPage() {
       {page ? <CampaignSummaryView page={page} /> : (
         <section aria-label="Campaign studies" data-campaign-state="UNAVAILABLE">
           <StateNotice title="The summary is unavailable" tone="warning">
-            {result.state !== "AVAILABLE" ? stateText(result) : "The answer did not match the expected format, so it is not shown."}
+            {result.state !== "AVAILABLE" ? unreadText(result) : "The answer did not match the expected format, so it is not shown."}
           </StateNotice>
         </section>
       )}

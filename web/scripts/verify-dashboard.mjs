@@ -26,8 +26,8 @@ const system = await fetch(`${baseUrl}/system`, { headers });
 if (!system.ok) throw new Error(`System status returned ${system.status}`);
 const html = await system.text();
 for (const required of [
-  "System status", "PAPER ONLY", "Instrument Workstation",
-  "Data Sources / Providers", "Feature Authority", "Signal Explorer", "Strategy Laboratory", "Backtest / Validation", "Strategy Scorecard V2", "Regime Workspace", "Portfolio Construction", "Investment Workspace", "News / Event Intelligence", "Paper OMS", "Open Operations", "Audit", "Live trading: disabled", "EXTERNAL_BLOCKED", "Live trading is deliberately unavailable",
+  "System status", "The state of the platform could not be read", "Recorded so far", "Instruments", "Strategies", "Backtests", "Theses", "Paper orders",
+  "Live trading: disabled", "EXTERNAL_BLOCKED", "Live trading is deliberately unavailable",
 ]) {
   if (!html.includes(required)) throw new Error(`Dashboard content missing: ${required}`);
 }
