@@ -159,7 +159,8 @@ vintage data; economic and earnings calendars where a free source exists; multi-
 replay; Form 4 and 13F evidence.
 
 Done: rebalancing and contribution planning (`personal_portfolio_rebalance_v1`, page Rebalance). The owner types every
-target; the plan uses the recorded holdings and typed prices, is not stored and is not an order. Fees are not included.
+target; the plan uses the recorded holdings and typed prices, is not stored and is not an order. The owner also types
+the trading cost in percent and marks the instruments that trade in whole units only; fixed fees and taxes are not included.
 
 Done: trade journal and statistics (`personal_trade_journal_v1`, migration `0074`, page Trade journal). The owner types
 trades made elsewhere. A correction is a new version, and a plan changed or a trade entered afterwards is marked.
