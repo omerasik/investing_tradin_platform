@@ -202,3 +202,67 @@ test("add up portfolios of two currencies: a missing rate blocks the total, a ty
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
 });
+
+test("plan the shares of a portfolio: every target is asked for, a plan adds up and nothing is saved", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/portfolios/rebalance");
+  await page.getByRole("combobox", { name: "Portfolio" }).selectOption({ label: "Long-term (USD)" });
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await page.waitForURL(/selected=/);
+  // 24 ZZSTK at 180 are 4,320; with 8,884.501 cash the portfolio is worth 13,204.501.
+  await expect(page.getByTestId("target-table")).toContainText("32.72%");
+  const target = (name: string) => page.getByLabel(`Target for ${name} in percent`);
+  const calculate = page.getByTestId("calculate-rebalance");
+  await target("ZZSTK").fill("50");
+  await calculate.click();
+  await expect(page.getByTestId("rebalance-refused")).toContainText("The target for cash is missing.");
+  await expect(target("cash")).toHaveAttribute("aria-invalid", "true");
+  await page.getByTestId("add-instrument").selectOption({ label: "ZZETF" });
+  await target("ZZETF").fill("30");
+  await expect(page.getByTestId("target-sum")).toContainText("Adds up to 80%, 20% left.");
+  await page.getByTestId("rest-in-cash").click();
+  await expect(target("cash")).toHaveValue("20");
+  await expect(page.getByTestId("target-sum")).toContainText("Adds up to 100%.");
+
+  // 795.499 more make 14,000: 7,000 for ZZSTK is 2,680 more, 4,200 for ZZETF, and 2,800 stays in cash.
+  await page.getByTestId("contribution").fill("795.499");
+  await calculate.click();
+  const plan = page.getByTestId("rebalance-plan");
+  await expect(plan).toContainText("14,000.00");
+  await expect(page.getByTestId("plan-ZZSTK")).toContainText("Buy for 2,680.00");
+  await expect(page.getByTestId("plan-ZZSTK")).toContainText("14.88888888 at your price of 180");
+  await expect(page.getByTestId("plan-ZZETF")).toContainText("Buy for 4,200.00");
+  await expect(page.getByTestId("plan-ZZETF")).toContainText("Look up the price");
+  await expect(page.getByTestId("plan-cash")).toContainText("20.00%");
+
+  // 20% for ZZSTK is 2,800, so 1,520 too much. In whole units that is 9 x 180.
+  await target("ZZSTK").fill("20");
+  await expect(plan).toHaveCount(0);
+  await target("ZZETF").fill("60");
+  await page.getByTestId("whole-units").check();
+  await calculate.click();
+  await expect(page.getByTestId("plan-ZZSTK")).toContainText("Sell for 1,620.00");
+  await expect(page.getByTestId("plan-ZZSTK")).toContainText("9 at your price");
+  await page.getByTestId("selling-no").check();
+  await calculate.click();
+  await expect(plan).toContainText("Buying alone does not reach every target");
+  await expect(page.getByTestId("plan-ZZSTK")).toContainText("Keep");
+  await expect(page.getByTestId("plan-ZZETF")).toContainText("Buy for 6,880.00");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `${SHOTS}/rebalance-${theme}-${width}.png`, fullPage: true });
+    }
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(results.violations).toEqual([]);
+  }
+  // Nothing was recorded.
+  await page.goto("/portfolios");
+  await page.getByTestId("history-table").first().waitFor();
+  await page.goBack();
+  await expect(page.getByTestId("target-table")).toContainText("32.72%");
+});

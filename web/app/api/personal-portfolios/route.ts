@@ -4,7 +4,7 @@ import { loadDashboardConfig, resolveDashboardOperatorToken } from "../../dashbo
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Server-side write boundary: a closed set of actions mapped to exact backend paths; the token never reaches the browser. */
+/** Server-side boundary: a closed set of actions mapped to exact backend paths; the token never reaches the browser. */
 export async function POST(request: Request) {
   const origin = request.headers.get("origin"); const host = request.headers.get("host");
   let originHost: string | null = null;
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     else if (action === "record_rate") route = "/personal-exchange-rates";
     else if (typeof portfolioId === "string" && UUID.test(portfolioId) && action === "record_transaction") route = `/personal-portfolios/${portfolioId}/transactions`;
     else if (typeof portfolioId === "string" && UUID.test(portfolioId) && action === "record_valuation") route = `/personal-portfolios/${portfolioId}/valuations`;
+    else if (typeof portfolioId === "string" && UUID.test(portfolioId) && action === "plan_rebalance") route = `/personal-portfolios/${portfolioId}/rebalance-plan`;
     else if (typeof portfolioId === "string" && UUID.test(portfolioId) && action === "void_transaction" && typeof transactionId === "string" && UUID.test(transactionId)) route = `/personal-portfolios/${portfolioId}/transactions/${transactionId}/void`;
     else return NextResponse.json({ detail: "Invalid portfolio action." }, { status: 400 });
     const response = await fetch(`${config.apiBaseUrl}${route}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload), cache: "no-store" });

@@ -102,6 +102,7 @@ from .personal_portfolio_combined_v1 import (
     personal_portfolio_combined_router,
 )
 from .personal_portfolio_ledger_v1 import LedgerError
+from .personal_portfolio_rebalance_v1 import personal_portfolio_rebalance_router
 from .personal_portfolio_store_v1 import (
     PortfolioConflict,
     PortfolioNotFound,
@@ -502,6 +503,7 @@ def build_app(
     app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)
     app.include_router(personal_portfolio_combined_router)
+    app.include_router(personal_portfolio_rebalance_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:

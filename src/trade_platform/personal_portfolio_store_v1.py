@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timezone
@@ -24,6 +24,7 @@ from .personal_portfolio_ledger_v1 import (
     UNAVAILABLE_METRICS,
     USER_PROVIDED_UNVERIFIED,
     LedgerError,
+    LedgerStateV1,
     LedgerTransactionV1,
     ManualValuationV1,
     PortfolioSnapshotV1,
@@ -391,19 +392,31 @@ class PostgresPersonalPortfolioStoreV1:
                 tuple(sorted({h.price_as_of for h in snapshot.holdings if h.price_as_of is not None}))))
         return values
 
+    def _current(self, cursor: Any, portfolio_id: UUID) -> tuple[
+        dict[str, Any], list[LedgerTransactionV1], LedgerStateV1, list[ManualValuationV1], dict[str, str], PortfolioSnapshotV1,
+    ]:
+        portfolio = self._portfolio_row(cursor, portfolio_id)
+        active = self._active_transactions(cursor, portfolio_id)
+        state = replay_ledger_v1(portfolio["base_currency"], active)
+        valuations = self._latest_valuations(cursor, portfolio_id)
+        cursor.execute("SELECT instrument_id, canonical_symbol FROM professional_instruments WHERE instrument_id IN"
+                       " (SELECT instrument_id FROM personal_portfolio_transactions WHERE portfolio_id=%s"
+                       "  AND instrument_id IS NOT NULL)", (portfolio_id,))
+        symbols = {str(r[0]): str(r[1]) for r in cursor.fetchall()}
+        return portfolio, active, state, valuations, symbols, build_snapshot_v1(state, valuations, labels=symbols)
+
+    def snapshot_with(self, portfolio_id: UUID, instrument_ids: Sequence[str]) -> tuple[PortfolioSnapshotV1, dict[str, str]]:
+        """The current snapshot and the symbols of its instruments and of ``instrument_ids``, each checked as for a purchase."""
+        with self._session(read_only=True) as cursor:
+            portfolio, _, _, _, symbols, snapshot = self._current(cursor, portfolio_id)
+            for instrument_id in instrument_ids:
+                symbols[instrument_id] = self._instrument(cursor, instrument_id, portfolio["base_currency"])[0]
+            return snapshot, symbols
+
     def view(self, portfolio_id: UUID) -> dict[str, Any]:
         """Portfolio, derived snapshot, full transaction history (with void status) and valuation inputs."""
         with self._session(read_only=True) as cursor:
-            portfolio = self._portfolio_row(cursor, portfolio_id)
-            base = portfolio["base_currency"]
-            active = self._active_transactions(cursor, portfolio_id)
-            state = replay_ledger_v1(base, active)
-            valuations = self._latest_valuations(cursor, portfolio_id)
-            cursor.execute("SELECT instrument_id, canonical_symbol FROM professional_instruments WHERE instrument_id IN"
-                           " (SELECT instrument_id FROM personal_portfolio_transactions WHERE portfolio_id=%s"
-                           "  AND instrument_id IS NOT NULL)", (portfolio_id,))
-            symbols = {str(r[0]): str(r[1]) for r in cursor.fetchall()}
-            snapshot = build_snapshot_v1(state, valuations, labels=symbols)
+            portfolio, active, state, valuations, symbols, snapshot = self._current(cursor, portfolio_id)
             cursor.execute(
                 "SELECT t.transaction_id, t.sequence, t.transaction_type, t.trade_date, t.instrument_id, t.quantity,"
                 " t.price, t.fee, t.amount, t.currency, t.note, t.corrects_transaction_id, t.recorded_by, t.recorded_at,"
