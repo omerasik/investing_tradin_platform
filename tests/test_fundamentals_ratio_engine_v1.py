@@ -92,6 +92,7 @@ def full_year(end: date, avail: datetime, scale=1, **kw) -> list[AvailableFiling
         fact(f, "PaymentsToAcquirePropertyPlantAndEquipment", 60 * k, CF),
         fact(f, "EarningsPerShareDiluted", "1.20", IS, unit="USD/shares"),
         fact(f, "WeightedAverageNumberOfSharesOutstandingBasic", 100, IS, unit="shares", currency=None),
+        fact(f, "WeightedAverageNumberOfDilutedSharesOutstanding", 125, IS, unit="shares", currency=None),
         fact(f, "AssetsCurrent", 500 * k, BS), fact(f, "LiabilitiesCurrent", 250 * k, BS),
         fact(f, "CashAndCashEquivalentsAtCarryingValue", 100 * k, BS),
         fact(f, "ShortTermInvestments", 50 * k, BS), fact(f, "AccountsReceivableNetCurrent", 75 * k, BS),

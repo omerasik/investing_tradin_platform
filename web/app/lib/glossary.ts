@@ -13,6 +13,8 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   { id: "pe-ratio", term: "P/E ratio", group: "Companies", definition: "Share price divided by earnings per share: what investors pay for one unit of yearly profit. It has no useful meaning when earnings are negative." },
   { id: "operating-margin", term: "Operating margin", group: "Companies", definition: "The share of revenue left after running the business, before interest and tax." },
   { id: "free-cash-flow", term: "Free cash flow", group: "Companies", definition: "Cash from operations minus spending on equipment and property. It can be positive while profit is negative, and the reverse." },
+  { id: "discounted-cash-flow", term: "Discounted cash flow", group: "Companies", definition: "A way to value a company: estimate the cash it will produce in future years and count later cash for less than cash today. The answer depends heavily on the assumptions." },
+  { id: "required-return", term: "Required return", group: "Companies", definition: "The yearly return you want for taking the risk of owning a share. A higher one makes future cash worth less today." },
   { id: "market-cap", term: "Market capitalisation", group: "Companies", definition: "Share price times the number of shares: what the market says the whole company is worth." },
   { id: "thesis", term: "Investment thesis", group: "Companies", definition: "A written case for owning something: why, what would prove it wrong and when to review it." },
 

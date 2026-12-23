@@ -253,7 +253,7 @@ export const GROUP_LABELS: Record<string, string> = {
 export const LINE_ITEM_LABELS: Record<string, string> = {
   REVENUE: "Revenue", COST_OF_REVENUE: "Cost of revenue", GROSS_PROFIT: "Gross profit", OPERATING_INCOME: "Operating income", PRETAX_INCOME: "Pre-tax income",
   INCOME_TAX_EXPENSE: "Income tax expense", INTEREST_EXPENSE: "Interest expense", NET_INCOME: "Net income",
-  EPS_DILUTED: "Diluted EPS", WEIGHTED_SHARES_BASIC: "Weighted basic shares",
+  EPS_DILUTED: "Diluted EPS", WEIGHTED_SHARES_BASIC: "Weighted basic shares", WEIGHTED_SHARES_DILUTED: "Weighted diluted shares",
   CURRENT_ASSETS: "Current assets", CASH: "Cash and equivalents", SHORT_TERM_INVESTMENTS: "Short-term investments",
   RECEIVABLES: "Receivables", CURRENT_LIABILITIES: "Current liabilities", LONG_TERM_DEBT: "Long-term debt (incl. current)",
   LONG_TERM_DEBT_NONCURRENT: "Long-term debt, due after a year", LONG_TERM_DEBT_CURRENT: "Long-term debt, due within a year",

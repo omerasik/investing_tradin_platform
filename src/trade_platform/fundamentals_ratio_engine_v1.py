@@ -102,7 +102,7 @@ from trade_platform.provider_capability_v1 import (
 from trade_platform.strategy_lab_study_v1 import identity_hash_v1
 
 CALCULATION_VERSION = "sec-fundamentals-ratios-v2"
-CONCEPT_MAP_VERSION = "us-gaap-concept-map-v2"
+CONCEPT_MAP_VERSION = "us-gaap-concept-map-v3"
 _QUANTUM = Decimal("1E-8")
 _ZERO = Decimal(0)
 _ONE = Decimal(1)
@@ -198,6 +198,7 @@ class LineItemV1(StrEnum):
     LONG_TERM_DEBT_NONCURRENT = "LONG_TERM_DEBT_NONCURRENT"
     LONG_TERM_DEBT_CURRENT = "LONG_TERM_DEBT_CURRENT"
     PRODUCTIVE_ASSET_PURCHASES = "PRODUCTIVE_ASSET_PURCHASES"
+    WEIGHTED_SHARES_DILUTED = "WEIGHTED_SHARES_DILUTED"
 
 
 class _Unit(StrEnum):
@@ -252,6 +253,9 @@ CONCEPT_MAP: Mapping[LineItemV1, _Spec] = {
     LineItemV1.EPS_DILUTED: _Spec(True, _P, _IS, ((_GAAP, "EarningsPerShareDiluted"),)),
     LineItemV1.WEIGHTED_SHARES_BASIC: _Spec(True, _S, _IS, (
         (_GAAP, "WeightedAverageNumberOfSharesOutstandingBasic"),), positive=True),
+    # Shown and offered to the valuation calculator; no ratio uses it.
+    LineItemV1.WEIGHTED_SHARES_DILUTED: _Spec(True, _S, _IS, (
+        (_GAAP, "WeightedAverageNumberOfDilutedSharesOutstanding"),), positive=True),
     LineItemV1.CURRENT_ASSETS: _Spec(False, _M, _BS, ((_GAAP, "AssetsCurrent"),)),
     LineItemV1.CURRENT_LIABILITIES: _Spec(False, _M, _BS, ((_GAAP, "LiabilitiesCurrent"),)),
     LineItemV1.CASH: _Spec(False, _M, _BS, ((_GAAP, "CashAndCashEquivalentsAtCarryingValue"),)),

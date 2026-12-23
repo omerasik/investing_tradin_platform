@@ -141,7 +141,7 @@
    "available_metric_count": 15,
    "coverage": {
     "evidence_classification": "FIXTURE_OR_UNVERIFIED",
-    "fact_count": 72,
+    "fact_count": 75,
     "filing_count": 3,
     "providers": [
      "fixture-provider/terms-v1"
@@ -176,8 +176,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "1920730b5f11c751cc1fff76e9a2d99a419ae02961195ea29163de4a8d5d4749",
+     "result_hash": "4f645b6af91126d4dcce9026110528a9bae1aeaa28c5abe93e90e3ebcedbc777",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "2.00000000"
     },
@@ -185,8 +186,9 @@
      "currency": "USD",
      "origin": "PUBLISHED",
      "reasons": [],
-     "result_hash": "64d21074da8071992b017639dad505b162647760be4f7719df9a8e7de0c5aa26",
+     "result_hash": "e75e2c39c27d37a7c6c698183865b11f48f71d7aca018d6d6d290d8b5c2f8d42",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency_per_share",
      "value": "1.20000000"
     },
@@ -196,8 +198,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "07b1dadbea5f9263eec94fb681ecbcad4b7f0505c2d54e986a66f73b5ab25c4c",
+     "result_hash": "408914ff780ccb6ebcfc4aae2b29e2c6df40604433fb17c15a1e18ff00759e52",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -205,8 +208,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "0f0a6987119f5ee289d70ea03ff7de286e0893036137cc75e909be14bd26eec3",
+     "result_hash": "adbd2a8a3657db4b325ace66c02a9572a4439175324f7e1cae694403f8ea1913",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency",
      "value": "360.00000000"
     },
@@ -214,8 +218,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "f453d72bbe3e28c2d0a157ce7936c41b38ad240d4b17995cb573b07d2c11fd41",
+     "result_hash": "7749205fe1d1ac31ebcbd8268a07fd286dc4f843def6da692419937354257879",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.40000000"
     },
@@ -223,8 +228,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "0f9ad0ebbf6756b8b912b5f0d6a854cdba3055d768d67b32389b2c7c9f8c8076",
+     "result_hash": "c8feeb714c948d52e6556084d24334c863e29229d0d70ea67fe1f3a754cf4e0a",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "10.00000000"
     },
@@ -232,8 +238,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "21384d0e4b0fefbc942d94ea82d270fd89c7ef9fc982bd578e260a51a27bf048",
+     "result_hash": "a9f7cc3bd454bcb1ff9621550245d93e2fb9a7117a9532dcd507bff67e2bc5f5",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.50000000"
     },
@@ -241,8 +248,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "00ddefb3bba1bdd74cef9b07c883dea45d15d2802b3fd42b64beab5e4454f834",
+     "result_hash": "69cee64b337373cfb518b9fc5cad84568b4bdda5590a43fd6dc1d08e26adb807",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.50000000"
     },
@@ -250,8 +258,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "caff0f80a55c44afab5ef87630407b02fd6d19bdf33649e1b8bfdd9aa071e3ec",
+     "result_hash": "e733033ddef2f398125d3b12a7a24ef46d06dc4e2077bff49484e63e2e4ea72c",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency_per_share",
      "value": "3.60000000"
     },
@@ -259,8 +268,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "6ea523f37a3dcfe381f04b02a677e7e11fde2b4022bb03ce01ac596cdbf508b3",
+     "result_hash": "c203efd187c868da6b4804abf4068b68f504a74164e274d8288a95372a51b9e4",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.12000000"
     },
@@ -268,8 +278,9 @@
      "currency": "USD",
      "origin": "PUBLISHED",
      "reasons": [],
-     "result_hash": "3879c056bc2c0b5abc0cfb361617709da1fd57ccea431fd30d16d045b53bb962",
+     "result_hash": "38464d56a27e3fa847d9fa9528b8765630ab62aec10c9cda9c85101739812bdb",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency",
      "value": "540.00000000"
     },
@@ -277,8 +288,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "f438553333b3d7ff076d5c432ef56759198f7fb2130464132672e8f52fcf1fd3",
+     "result_hash": "398d2f44b7d530a6606172483a95763b8ea952ad8375fbc53e1a8aeac284a037",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.20000000"
     },
@@ -288,8 +300,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "fc9b3414c355e1adfc4e009e42954d4425d071bd50421de38a1f0945c7219aaf",
+     "result_hash": "1b57c999a2192e08a6a5f0813f0d874f5227d772fc0cac80e1b7602db9b4ccaf",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -299,8 +312,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "7e7d1042a8b75240eadc131cb68bae1d280b388fd9bc8fe749113490053d1629",
+     "result_hash": "5678ef08cf3f1d6910608fa8b06c40dde965c379f2fbf2fa6fd2198b43bc6baa",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -310,8 +324,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "65ad1c087dadce671a3bae66bd3e858fb1abd6dfb9c5ff29532eac4490c59cd8",
+     "result_hash": "592ad8657215364069b36d1320f1b02a7410546e765ef03c89f323488946a4fa",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -319,8 +334,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "9de181703db270fe129f6bb726e66557e2b93a61419db924abb0e2c64cdc84bb",
+     "result_hash": "55b09afd013366bc09527e66747c20c1b737f236aa62e29218b1201f477ca013",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.90000000"
     },
@@ -328,8 +344,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "feaa555c6d910b9939b1e808f97b690bb49415706f9376152862cc397e5707a3",
+     "result_hash": "a7e09ecb8b010dbc9dd54ac5969d53d27c6f5396fcd8a0b502f2787dfb84e3ee",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.50000000"
     },
@@ -337,8 +354,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "0c24b727272a6835b4bac060a64b08a693c20ba6f055d6ec0d8ae7b7fa5fa28f",
+     "result_hash": "831687a57a106388cb0abad5368fc64c14c465440f1bff16e36872fbd4b931cf",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.20000000"
     },
@@ -346,8 +364,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "6f744946853dda49e9671f0d1e8e00635ef5c7f59785fee0e5adbb75b072a317",
+     "result_hash": "c7cd013e268ae97fc9381142a4448db19709d64127d23d26b1f3b735574d52ec",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.18072289"
     }
@@ -360,7 +379,7 @@
     "fiscal_year": 2025,
     "period_end": "2025-12-31",
     "restated": false,
-    "set_hash": "71484ade570a5879efafc9fa5ff451c4e5a4150bf78b17cf69028fd50518f359",
+    "set_hash": "6e6f3648bc07df73924f9533c6bd324f9af16457c63937fa26256ba9f290c9c8",
     "valuation_binding": {
      "reason": "NO_MARKET_EVIDENCE",
      "state": "UNAVAILABLE"
@@ -370,14 +389,14 @@
    "state": "AVAILABLE",
    "symbol": "FICT",
    "synthetic_demo": false,
-   "workspace_content_hash": "e06b3d607b507419ca84fefedd941bf7929e3cb6a8c73d2cde5c627b88fb7d4b"
+   "workspace_content_hash": "a2233282a3d118d95913b06f88019ea429e7483589c3f9d4b5d4dddaf20b9923"
   },
   {
    "asset_class": "EQUITY",
    "available_metric_count": 15,
    "coverage": {
     "evidence_classification": "FIXTURE_OR_UNVERIFIED",
-    "fact_count": 48,
+    "fact_count": 50,
     "filing_count": 2,
     "providers": [
      "fixture-provider/terms-v1"
@@ -412,8 +431,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "8b4625b0034bc0a55fe458bc381438a7ef9557d1b0727d5db9b31a8996e74b9a",
+     "result_hash": "1acfb8fbc8ee03fcee303459fa82f8c12680f848a023b8c9efa4e92acbbac8ba",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "2.00000000"
     },
@@ -421,8 +441,9 @@
      "currency": "USD",
      "origin": "PUBLISHED",
      "reasons": [],
-     "result_hash": "906beb1358b7aa1691f4fd8b22c7286d12a0b8a8d6f149c06a0c436291222722",
+     "result_hash": "ee3e7cf28c77e1e95a3f8e85a3fa5d658a212d20a4c63bc9983c801c54ac8ddd",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency_per_share",
      "value": "1.20000000"
     },
@@ -432,8 +453,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "ff3b7b3f588fa0fc58ee3ac0a842520d7b1443eebe0f5606ee982a45aee777d6",
+     "result_hash": "3bc0393194b7f1865ffd7cd4abf860112cfd63537b1abd0db2b1e21e356d131c",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -441,8 +463,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "2ff00d8553c3fae985b7bc50d8d5fecd7cfada960af3199adc7c9c6bdce4b2b3",
+     "result_hash": "860cd000489ec77ed7f4bbf5215c67fcd79aa674a4dac572edcccff653d2e941",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency",
      "value": "240.00000000"
     },
@@ -450,8 +473,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "362c1df4a0863daa0ffb55fe11a41197ba6dc8af574ae3f94ea8b324d677cffb",
+     "result_hash": "375f8eb5d5d411f7b393d1abc7615736b7bfd9a3d93628493555d7397686e0d3",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.40000000"
     },
@@ -459,8 +483,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "c42e42b81456f4cb6f6c32f3156f6ef073ebe1eb07bb9c82491dcd9e9ef333b1",
+     "result_hash": "7297d3f1ef353a95f64d1c8a44a889ce5a46a251a2d6eb6b62fa1f9793e2a487",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "10.00000000"
     },
@@ -468,8 +493,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "70b409ac31da6a2edda5b364ff5e7b23d45118bff9bdef4261d1c7d2dcec3461",
+     "result_hash": "13834ac8e7d045024798e96e9a94b4b49f4c4052f61b2cbec02ebccd0b01d0fb",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.50000000"
     },
@@ -477,8 +503,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "f17139bce51ec117acc3c0fc0035ecb535c8d9ba18de0329224f5273d84ccde8",
+     "result_hash": "cce6ca2059344f6327823e875b77821194179a8c461a35e705182a1006d617e0",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "1.00000000"
     },
@@ -486,8 +513,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "65d5c7f580313a23a7d08941f876605b63c851679cab79ef1550da3989741899",
+     "result_hash": "9a76cad015a1cb4ebeee905517825285553df0c1a904566ad5500005356d9043",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency_per_share",
      "value": "2.40000000"
     },
@@ -495,8 +523,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "3260f34c17e5ccf2430fd43ac4f7e0ab32f5a5e8d2da0ded0a4174c9f73f0d87",
+     "result_hash": "15037b353638116509185efdf247e3b52d8089a7afd7ae20b3d99234f853b439",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.12000000"
     },
@@ -504,8 +533,9 @@
      "currency": "USD",
      "origin": "PUBLISHED",
      "reasons": [],
-     "result_hash": "848dff00a91dc4351a12f95973df462c9cd8fa839b8b59c881f9169ff355fb3d",
+     "result_hash": "eba21e969c4c53977dd11b233b9044b3419a2a35aefba20f086beb49745f7f68",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency",
      "value": "360.00000000"
     },
@@ -513,8 +543,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "b58e2c92f30c6c7e32c1b2025deb0b28ff67c27cb298210ad38215d95fca8d19",
+     "result_hash": "5c0ff3277fcdcbf774381ec7e5431bc8c9b6d9b13f1c57020871168e9c56c3a3",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.20000000"
     },
@@ -524,8 +555,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "4e72dd063b6622212da1d9187eabd6b48b2487e516d6d12254ce9068eea9f558",
+     "result_hash": "6ef35774836dfdd953fbd0b8a100b653a31700937f7f46a3481fc2a59f3535e2",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -535,8 +567,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "562173c8ac8d41d8e5fa7ecd18c3a6717d4d54c2ba7f800c6dc12d38e8c703a7",
+     "result_hash": "0e01b384082f114fe286f6cd45796a4aed46808a74a59f8286a93be5cd455379",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -546,8 +579,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "3d8aaf817fa05bd7a7cc3b5a7c25b712afa9293373c7a28ddcb800c1b5de5772",
+     "result_hash": "5e2e0911af52a9a41dfe07c5a2080460bb23f7b0c238fd14fe1d335c53cd28cf",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -555,8 +589,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "e2bf1909b9bc89ffd9eca06229e5230460d4a3a85bda93c87cabbca0e8c27f91",
+     "result_hash": "b023c80ea32984675d36cf52cbd135e6b8829178de29edd1231e544abc8a6f72",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.90000000"
     },
@@ -564,8 +599,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "c0c5de8a48928ae8cb5e65c142a88e95652d8ef667089626c3312b5ac65aeeb6",
+     "result_hash": "8666ee4638a77eaa275abedcf980015744bf19d7f7a97cd2b948ca921251ca10",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "1.00000000"
     },
@@ -573,8 +609,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "5f02a552474ba9d29b34b9683ee4f22f83a4c0370d4606ef50a4b1007de1bf3a",
+     "result_hash": "26a87a69ae7eddab3014753ea7a95b37da50c3af53dd88adcd88d5e179be9900",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.20000000"
     },
@@ -582,8 +619,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "5901caa84bec92a68b8c36c3d78425b2d63d98cfd2e18a5ad08cdfb871dd739b",
+     "result_hash": "e63d98e0d1461becb3581603fff37f78b83216bb8eb6d7c4ae201a6faf11e5c1",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.18072289"
     }
@@ -596,7 +634,7 @@
     "fiscal_year": 2025,
     "period_end": "2025-12-31",
     "restated": false,
-    "set_hash": "d7a81618c7d78d5101c74f1d4de2268b96d51a18694db71ad9f5f23199c2354f",
+    "set_hash": "3d1c3f8081a6bec6806748cd2010b43d6a875147bcb4ae22316a14d8666119b8",
     "valuation_binding": {
      "reason": "NO_MARKET_EVIDENCE",
      "state": "UNAVAILABLE"
@@ -606,14 +644,14 @@
    "state": "AVAILABLE",
    "symbol": "ALPH",
    "synthetic_demo": false,
-   "workspace_content_hash": "c02273d3ea6b03d1ca3fbaa39429aff74575882357dc5366dc1bb96e84900f13"
+   "workspace_content_hash": "7efbcd509f35fef5fe372c6980a69cbee76c188b609166015ed94e3116974764"
   },
   {
    "asset_class": "EQUITY",
    "available_metric_count": 13,
    "coverage": {
     "evidence_classification": "FIXTURE_OR_UNVERIFIED",
-    "fact_count": 24,
+    "fact_count": 25,
     "filing_count": 1,
     "providers": [
      "fixture-provider/terms-v1"
@@ -648,8 +686,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "c3a9455ff165d16f27910bcbaa9c3892a76bc75d1af83903b8633f78fe89b6af",
+     "result_hash": "256f68ea49312a34df31ebc9e1f3b8382de266c8f100bdd829ab4e3c17492eae",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "2.00000000"
     },
@@ -657,8 +696,9 @@
      "currency": "USD",
      "origin": "PUBLISHED",
      "reasons": [],
-     "result_hash": "9ad56321ab17b1a435eb8ee9ee43b2900f325ba1d643286b0131db21eecfd013",
+     "result_hash": "c6ebe1ca0a9ce36488ed9c725efa2b2b53fc2ce90ccd2932f8125813273a7c99",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency_per_share",
      "value": "1.20000000"
     },
@@ -668,8 +708,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "d4dcc46fcd7cc1cf88a801b6234205d95f0271ffaf34cd4073096eeb9e2769a2",
+     "result_hash": "257b8265167630629c81922dfc07fa4122d11eff48afcb6c743a4bf8d3bee2a0",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -677,8 +718,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "2c4bd6d8957d147af9f2def4ae4609a99d06de0fd0aeac24f8aac92a605e9f65",
+     "result_hash": "3222f5eba6adb47ecd2e7eab3ef5adbee20a21d2c5c25dcfc10514189066975f",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency",
      "value": "600.00000000"
     },
@@ -686,8 +728,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "2bad5d2b82909d0b980b92f91f5efb1b0dd95491f051cdfff6e689b8fb596feb",
+     "result_hash": "e5245c0abde2598a72c2da0d9d07cd8b52caa33e3d6134d4fb7386c96b1b827c",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.40000000"
     },
@@ -695,8 +738,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "48072f971707d36aa605427d389dae7c0205ab5962b39d890e576576956559b6",
+     "result_hash": "80a57a1d5b0222a54062f49199575b9cf9b32eb6f13770099664064b99dcc80e",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "10.00000000"
     },
@@ -704,8 +748,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "c252b95225137aad920ee85b1ba0e1bae0a5b2201491bde9a384ec5806c057a9",
+     "result_hash": "534c9ceafb07e327ec1dfc99029a577f9837d2f80cb877a2c4f3dbb43a9e17d7",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.50000000"
     },
@@ -715,8 +760,9 @@
      "reasons": [
       "PRIOR_PERIOD_MISSING"
      ],
-     "result_hash": "a36a3b008041e7bf09b511eb17acdfc7f69a9d9daf96cdfaa5cb7114b1ad9571",
+     "result_hash": "622d0adce1b9b55a4dff3100ca4125ec2a5e292fd45f5ff6b58ad5fca3a730cd",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -724,8 +770,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "414bab18432bfdd18a353de8f6a4c1f7a604b7c5e208e262dda0109cf881c2fa",
+     "result_hash": "f87f47f03631913e2266560e695c62c3e18714ff9ec04f72338d31d398823986",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency_per_share",
      "value": "6.00000000"
     },
@@ -733,8 +780,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "59ed528814a9e62d802203098a6b22691695f1b5fe593e3dcb5ca3500961628c",
+     "result_hash": "794b249451abb2d0e5c188133e056cdf995985223f34ef256abb3cc0b2ba020a",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.12000000"
     },
@@ -742,8 +790,9 @@
      "currency": "USD",
      "origin": "PUBLISHED",
      "reasons": [],
-     "result_hash": "fc398695a080e810da9b903007f4e86a361ed092511544b1be0ed65f596f39be",
+     "result_hash": "e4ed80567f4d2395cd948d525a7798964638c676026eb34af64d21034c6cb9e5",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "currency",
      "value": "900.00000000"
     },
@@ -751,8 +800,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "dffa735015b6d8160d3fdbd907d6e22c8cdc63332d8f6542fce4cb9b39a1fe1b",
+     "result_hash": "882945a72053a6b5ca42ff78ff4fba8016c9d8961575f43d2cd0fbc0d18819d5",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.20000000"
     },
@@ -762,8 +812,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "d99a9a6737a2f09e513053ec1feb0ca271099a2794e29c6aec1a1f17129a53cc",
+     "result_hash": "50a76aad1189e09616ffdf71d8e6fde2d20d180df8571cd3839026860134cdc0",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -773,8 +824,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "3afa84c8a7df34a38d21e0d819840cb570e31f6f6a35da43a80b08c7b4910acf",
+     "result_hash": "fe25745300daaa29e93648bbae46d97a33b068b233f2c29bd020cec2fdf99870",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -784,8 +836,9 @@
      "reasons": [
       "MARKET_INPUT_MISSING"
      ],
-     "result_hash": "a8cccd853f6c23f8145629d614e1127a38577e64a77476b7b377ac16527b4716",
+     "result_hash": "19b6151b3b0c42d15a81a1500652ec66aaf0beca0339ed32518f6564b8fecab4",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -793,8 +846,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "13c86b234653669fcf589f646d78b17e7c7f1ba8eed35f0db46f9af2181c52e3",
+     "result_hash": "5719f70e755857c23cdd283346ec9a3fc8447015de5e95df537d4c82f80efdd8",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.90000000"
     },
@@ -804,8 +858,9 @@
      "reasons": [
       "PRIOR_PERIOD_MISSING"
      ],
-     "result_hash": "d8052b4f7c946b2ba372792fef712127279b74d5705ed94eb76ea1f2e1de4721",
+     "result_hash": "2fb5d0ade0fbb8756c7bf5ceac589d4ee32e9f727c265fe2dd2ce33c2fabd6f1",
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": null
     },
@@ -813,8 +868,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "40f01ff5e860638db1a281d5355423ded3c72f75075ab8adde8bbd7f4c26c150",
+     "result_hash": "99422bd9fc196cf2f925e154208bec3eeeb5018eacb9edb0b14f6b66545a67aa",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.20000000"
     },
@@ -822,8 +878,9 @@
      "currency": "USD",
      "origin": "CALCULATED",
      "reasons": [],
-     "result_hash": "1c180b6a0b5c7edbea301dbfdeacadc255a2d7a3ef8b86407b5a58c56cdaacdc",
+     "result_hash": "b6eede7a0ca82e4fd7d28cc192d27b74d4bf759b1b410e38fbeb0fb66269ce26",
      "state": "AVAILABLE",
+     "substitutes": [],
      "unit": "ratio",
      "value": "0.18072289"
     }
@@ -836,7 +893,7 @@
     "fiscal_year": 2025,
     "period_end": "2025-12-31",
     "restated": false,
-    "set_hash": "dee3a8ede7e18ab2943a8c13763d19a2806037d5700213670470ab79749dee53",
+    "set_hash": "709f611640161e636e1a7229083d91f014cdd15529b19e5f2519607884b95555",
     "valuation_binding": {
      "reason": "NO_MARKET_EVIDENCE",
      "state": "UNAVAILABLE"
@@ -846,7 +903,7 @@
    "state": "AVAILABLE",
    "symbol": "BETA",
    "synthetic_demo": false,
-   "workspace_content_hash": "34097d93f9da3f100eb29399fc8de56fbae2aceb8c75bfa65aad0066d4125ad5"
+   "workspace_content_hash": "7f2d04b8b8263f990a59c825136606e3ec68770bc3ca47779fc490c40e89be13"
   },
   {
    "asset_class": "EQUITY",
@@ -865,6 +922,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -876,6 +934,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -887,6 +946,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -898,6 +958,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -909,6 +970,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -920,6 +982,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -931,6 +994,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -942,6 +1006,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -953,6 +1018,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -964,6 +1030,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -975,6 +1042,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -986,6 +1054,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -997,6 +1066,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1008,6 +1078,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1019,6 +1090,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1030,6 +1102,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1041,6 +1114,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1052,6 +1126,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1063,6 +1138,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     }
@@ -1091,6 +1167,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1102,6 +1179,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1113,6 +1191,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1124,6 +1203,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1135,6 +1215,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1146,6 +1227,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1157,6 +1239,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1168,6 +1251,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1179,6 +1263,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1190,6 +1275,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1201,6 +1287,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1212,6 +1299,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1223,6 +1311,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1234,6 +1323,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1245,6 +1335,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1256,6 +1347,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1267,6 +1359,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1278,6 +1371,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     },
@@ -1289,6 +1383,7 @@
      ],
      "result_hash": null,
      "state": "UNAVAILABLE",
+     "substitutes": [],
      "unit": null,
      "value": null
     }
