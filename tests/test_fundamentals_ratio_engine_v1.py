@@ -213,6 +213,15 @@ class RatioEngineTests(unittest.TestCase):
         both = run(self._replaced("none", ("InterestExpenseNonoperating", 21, IS)))
         self.assertEqual(both.get("interest_coverage").reasons, (ReasonV1.CONFLICTING_FACTS,))
 
+    def test_name_stored_before_it_was_mapped_does_not_void_the_mapped_one(self) -> None:
+        for value in (20, 21):  # untyped, so it can neither agree nor conflict
+            old = run(self._replaced("none", ("InterestExpenseNonoperating", value, OT))).get("interest_coverage")
+            self.assertEqual((old.value, len(old.inputs)), (D("10.00000000"), 2))
+        alone = run(self._replaced("InterestExpense", ("InterestExpenseNonoperating", 20, OT)))
+        self.assertEqual(alone.get("interest_coverage").reasons, (ReasonV1.STATEMENT_TYPE_MISMATCH,))
+        wrong = run(self._replaced("none", ("InterestExpenseNonoperating", 20, BS)))
+        self.assertEqual(wrong.get("interest_coverage").reasons, (ReasonV1.STATEMENT_TYPE_MISMATCH,))
+
     def test_substitutes_are_calculated_from_reported_parts_and_disclosed(self) -> None:
         cases = (
             ("GrossProfit", (("CostOfRevenue", 700, IS),), "gross_margin", "0.30000000",

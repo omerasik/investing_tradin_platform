@@ -678,6 +678,9 @@ def _resolve(
         pool.append(af)
     if not pool:
         raise _Unavailable(ReasonV1.INPUT_MISSING)
+    # A name added to the map later was stored untyped (OTHER). It must not void the name that was typed.
+    typed = [af for af in pool if af.fact.statement_type is not StatementType.OTHER]
+    pool = typed or pool
     if any(af.fact.statement_type is not spec.statement for af in pool):
         raise _Unavailable(ReasonV1.STATEMENT_TYPE_MISMATCH)
     agreeing: list[AvailableFilingFact] = []
