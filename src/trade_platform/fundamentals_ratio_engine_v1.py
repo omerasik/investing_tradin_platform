@@ -31,6 +31,10 @@ Selection rules
   that disagree on value, unit or currency are a CONFLICT; there is no silent
   substitution, every agreeing alias is recorded, and a mapped concept reported
   under the wrong statement type is refused.
+* A concept is an alias only when it means the same. Where a filer reports the parts of an item, or a
+  broader item, but not the item itself, an explicit substitute (``SUBSTITUTES``) is calculated from the
+  reported parts. It applies only when the item is not reported at all, needs every part, and always
+  adds its limitation code to the result; a conflict or an invalid value is never papered over.
 * Every input of one ratio must share one fiscal year/period label and one
   currency. Values are used as reported (no scaling, no split adjustment) and
   must be finite and within +/-1e24.
@@ -97,8 +101,8 @@ from trade_platform.provider_capability_v1 import (
 )
 from trade_platform.strategy_lab_study_v1 import identity_hash_v1
 
-CALCULATION_VERSION = "sec-fundamentals-ratios-v1"
-CONCEPT_MAP_VERSION = "us-gaap-concept-map-v1"
+CALCULATION_VERSION = "sec-fundamentals-ratios-v2"
+CONCEPT_MAP_VERSION = "us-gaap-concept-map-v2"
 _QUANTUM = Decimal("1E-8")
 _ZERO = Decimal(0)
 _ONE = Decimal(1)
@@ -190,6 +194,10 @@ class LineItemV1(StrEnum):
     MINORITY_INTEREST = "MINORITY_INTEREST"
     PREFERRED_EQUITY = "PREFERRED_EQUITY"
     SHARES_OUTSTANDING = "SHARES_OUTSTANDING"
+    COST_OF_REVENUE = "COST_OF_REVENUE"
+    LONG_TERM_DEBT_NONCURRENT = "LONG_TERM_DEBT_NONCURRENT"
+    LONG_TERM_DEBT_CURRENT = "LONG_TERM_DEBT_CURRENT"
+    PRODUCTIVE_ASSET_PURCHASES = "PRODUCTIVE_ASSET_PURCHASES"
 
 
 class _Unit(StrEnum):
@@ -221,29 +229,40 @@ CONCEPT_MAP: Mapping[LineItemV1, _Spec] = {
         (_GAAP, "Revenues"),
         (_GAAP, "RevenueFromContractWithCustomerExcludingAssessedTax"),
         (_GAAP, "SalesRevenueNet"))),
+    LineItemV1.COST_OF_REVENUE: _Spec(True, _M, _IS, (
+        (_GAAP, "CostOfRevenue"), (_GAAP, "CostOfGoodsAndServicesSold")), non_negative=True),
     LineItemV1.GROSS_PROFIT: _Spec(True, _M, _IS, ((_GAAP, "GrossProfit"),)),
     LineItemV1.OPERATING_INCOME: _Spec(True, _M, _IS, ((_GAAP, "OperatingIncomeLoss"),)),
     LineItemV1.NET_INCOME: _Spec(True, _M, _IS, ((_GAAP, "NetIncomeLoss"),)),
     LineItemV1.PRETAX_INCOME: _Spec(True, _M, _IS, (
         (_GAAP, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"),)),
     LineItemV1.INCOME_TAX_EXPENSE: _Spec(True, _M, _IS, ((_GAAP, "IncomeTaxExpenseBenefit"),)),
-    LineItemV1.INTEREST_EXPENSE: _Spec(True, _M, _IS, ((_GAAP, "InterestExpense"),), non_negative=True),
+    # InterestExpenseNonoperating is the same cost named after its place in the statement.
+    LineItemV1.INTEREST_EXPENSE: _Spec(True, _M, _IS, (
+        (_GAAP, "InterestExpense"), (_GAAP, "InterestExpenseNonoperating")), non_negative=True),
     LineItemV1.DEPRECIATION_AMORTIZATION: _Spec(True, _M, _CF, (
         (_GAAP, "DepreciationDepletionAndAmortization"),), non_negative=True),
     LineItemV1.OPERATING_CASH_FLOW: _Spec(True, _M, _CF, (
         (_GAAP, "NetCashProvidedByUsedInOperatingActivities"),)),
     LineItemV1.CAPEX: _Spec(True, _M, _CF, (
         (_GAAP, "PaymentsToAcquirePropertyPlantAndEquipment"),), non_negative=True),
+    # Broader than CAPEX: also software and other intangible assets. One filer reports both with different values.
+    LineItemV1.PRODUCTIVE_ASSET_PURCHASES: _Spec(True, _M, _CF, (
+        (_GAAP, "PaymentsToAcquireProductiveAssets"),), non_negative=True),
     LineItemV1.EPS_DILUTED: _Spec(True, _P, _IS, ((_GAAP, "EarningsPerShareDiluted"),)),
     LineItemV1.WEIGHTED_SHARES_BASIC: _Spec(True, _S, _IS, (
         (_GAAP, "WeightedAverageNumberOfSharesOutstandingBasic"),), positive=True),
     LineItemV1.CURRENT_ASSETS: _Spec(False, _M, _BS, ((_GAAP, "AssetsCurrent"),)),
     LineItemV1.CURRENT_LIABILITIES: _Spec(False, _M, _BS, ((_GAAP, "LiabilitiesCurrent"),)),
     LineItemV1.CASH: _Spec(False, _M, _BS, ((_GAAP, "CashAndCashEquivalentsAtCarryingValue"),)),
-    LineItemV1.SHORT_TERM_INVESTMENTS: _Spec(False, _M, _BS, ((_GAAP, "ShortTermInvestments"),)),
+    LineItemV1.SHORT_TERM_INVESTMENTS: _Spec(False, _M, _BS, (
+        (_GAAP, "ShortTermInvestments"), (_GAAP, "MarketableSecuritiesCurrent"))),
     LineItemV1.RECEIVABLES: _Spec(False, _M, _BS, ((_GAAP, "AccountsReceivableNetCurrent"),)),
     # LongTermDebt includes current maturities; it is NOT total debt.
     LineItemV1.LONG_TERM_DEBT: _Spec(False, _M, _BS, ((_GAAP, "LongTermDebt"),), non_negative=True),
+    LineItemV1.LONG_TERM_DEBT_NONCURRENT: _Spec(False, _M, _BS, (
+        (_GAAP, "LongTermDebtNoncurrent"),), non_negative=True),
+    LineItemV1.LONG_TERM_DEBT_CURRENT: _Spec(False, _M, _BS, ((_GAAP, "LongTermDebtCurrent"),), non_negative=True),
     LineItemV1.SHORT_TERM_BORROWINGS: _Spec(False, _M, _BS, ((_GAAP, "ShortTermBorrowings"),), non_negative=True),
     LineItemV1.FINANCE_LEASE_LIABILITY: _Spec(False, _M, _BS, ((_GAAP, "FinanceLeaseLiability"),), non_negative=True),
     LineItemV1.EQUITY: _Spec(False, _M, _BS, ((_GAAP, "StockholdersEquity"),)),
@@ -251,6 +270,29 @@ CONCEPT_MAP: Mapping[LineItemV1, _Spec] = {
     LineItemV1.PREFERRED_EQUITY: _Spec(False, _M, _BS, ((_GAAP, "PreferredStockValue"),)),
     LineItemV1.SHARES_OUTSTANDING: _Spec(False, _S, _OT, (
         ("dei", "EntityCommonStockSharesOutstanding"),), positive=True),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _Substitute:
+    parts: tuple[LineItemV1, ...]
+    fn: Callable[[Mapping[LineItemV1, Decimal]], Decimal]
+    limitation: str
+
+
+#: What stands in for an item that a filing does not report. Versioned with CONCEPT_MAP_VERSION.
+SUBSTITUTES: Mapping[LineItemV1, _Substitute] = {
+    LineItemV1.GROSS_PROFIT: _Substitute(
+        (LineItemV1.REVENUE, LineItemV1.COST_OF_REVENUE),
+        lambda v: v[LineItemV1.REVENUE] - v[LineItemV1.COST_OF_REVENUE],
+        "GROSS_PROFIT_CALCULATED_AS_REVENUE_MINUS_COST_OF_REVENUE"),
+    LineItemV1.LONG_TERM_DEBT: _Substitute(
+        (LineItemV1.LONG_TERM_DEBT_NONCURRENT, LineItemV1.LONG_TERM_DEBT_CURRENT),
+        lambda v: v[LineItemV1.LONG_TERM_DEBT_NONCURRENT] + v[LineItemV1.LONG_TERM_DEBT_CURRENT],
+        "LONG_TERM_DEBT_CALCULATED_AS_NONCURRENT_PLUS_CURRENT_PORTION"),
+    LineItemV1.CAPEX: _Substitute(
+        (LineItemV1.PRODUCTIVE_ASSET_PURCHASES,), lambda v: v[LineItemV1.PRODUCTIVE_ASSET_PURCHASES],
+        "CAPEX_INCLUDES_SOFTWARE_AND_OTHER_INTANGIBLE_ASSETS"),
 }
 
 
@@ -636,6 +678,9 @@ def _resolve(
         pool.append(af)
     if not pool:
         raise _Unavailable(ReasonV1.INPUT_MISSING)
+    # A name added to the map later was stored untyped (OTHER). It must not void the name that was typed.
+    typed = [af for af in pool if af.fact.statement_type is not StatementType.OTHER]
+    pool = typed or pool
     if any(af.fact.statement_type is not spec.statement for af in pool):
         raise _Unavailable(ReasonV1.STATEMENT_TYPE_MISMATCH)
     agreeing: list[AvailableFilingFact] = []
@@ -917,9 +962,19 @@ def _compute_one(
     if ratio.annual_only and cls is not DurationClassV1.ANNUAL:
         return _build(ratio, RatioStatusV1.UNAVAILABLE, None, [ReasonV1.ANNUAL_PERIOD_REQUIRED],
                       [], limitations, None, tier)
+    substituted: list[LineItemV1] = []
     for item in ratio.items:
         try:
-            resolved[item] = _resolve(item, visible, period_end, cls)
+            try:
+                resolved[item] = _resolve(item, visible, period_end, cls)
+            except _Unavailable as exc:
+                if exc.reason is not ReasonV1.INPUT_MISSING or item not in SUBSTITUTES:
+                    raise
+                for part in SUBSTITUTES[item].parts:
+                    if part not in resolved:
+                        resolved[part] = _resolve(part, visible, period_end, cls)
+                substituted.append(item)
+                limitations.add(SUBSTITUTES[item].limitation)
         except _Unavailable as exc:
             missing_ev = (
                 ratio.ratio_id == "ev_ebitda_annual" and exc.reason is ReasonV1.INPUT_MISSING
@@ -959,6 +1014,8 @@ def _compute_one(
     values = {item: r.value for item, r in resolved.items()}
     try:
         with localcontext(_ARITH):
+            for item in substituted:
+                values[item] = SUBSTITUTES[item].fn(values)
             if ratio.growth_of is not None:
                 assert prior is not None  # nosec B101 - set above when no reasons
                 value = values[ratio.growth_of] / _pos(prior.value) - _ONE

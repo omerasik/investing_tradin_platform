@@ -98,7 +98,8 @@ active_task:
     page, chart page) are merged (PR #397, PR #399, PR #401). P1-7 (chart indicators) and P1-8 (trade
     planner) are done (PR #396). So are the saved watch list of P1-1 and P1-4 (portfolio income, fees
     and splits), PR #400, and the money-weighted return of P1-5 (PR #403). P1-2 (SEC filings of 20
-    companies) runs against local databases (PR #406). UX-D, the strategy pages,
+    companies) runs against local databases (PR #406); P1-2b adds
+    line items to it (in review). UX-D, the strategy pages,
     comes in four parts: the record pages (PR #402), the strategy lab (PR #404), candidate
     review (PR #405) and the trade pages (PR #407). UX-E, the data and system pages, is
     done (PR #409). P1-9: the daily summary is built; price alerts are next

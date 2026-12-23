@@ -200,6 +200,56 @@ class RatioEngineTests(unittest.TestCase):
         self.assertIsNone(res.value)
         self.assertEqual(run(facts).get("net_margin").status, RatioStatusV1.AVAILABLE)
 
+    def _replaced(self, gone: str, *added: tuple[str, object, StatementType]) -> list[AvailableFilingFact]:
+        """The FY25 filing without ``gone`` and with ``added`` facts of the same filing."""
+        f = next(a.filing for a in self.facts if a.filing.filing_id == "F25")
+        return [a for a in self.facts if a.fact.concept != gone] + [fact(f, c, v, st) for c, v, st in added]
+
+    def test_same_meaning_names_are_aliases(self) -> None:
+        interest = run(self._replaced("InterestExpense", ("InterestExpenseNonoperating", 20, IS)))
+        self.assertEqual(interest.get("interest_coverage").value, D("10.00000000"))
+        quick = run(self._replaced("ShortTermInvestments", ("MarketableSecuritiesCurrent", 50, BS)))
+        self.assertEqual(quick.get("quick_ratio").value, D("0.90000000"))
+        both = run(self._replaced("none", ("InterestExpenseNonoperating", 21, IS)))
+        self.assertEqual(both.get("interest_coverage").reasons, (ReasonV1.CONFLICTING_FACTS,))
+
+    def test_name_stored_before_it_was_mapped_does_not_void_the_mapped_one(self) -> None:
+        for value in (20, 21):  # untyped, so it can neither agree nor conflict
+            old = run(self._replaced("none", ("InterestExpenseNonoperating", value, OT))).get("interest_coverage")
+            self.assertEqual((old.value, len(old.inputs)), (D("10.00000000"), 2))
+        alone = run(self._replaced("InterestExpense", ("InterestExpenseNonoperating", 20, OT)))
+        self.assertEqual(alone.get("interest_coverage").reasons, (ReasonV1.STATEMENT_TYPE_MISMATCH,))
+        wrong = run(self._replaced("none", ("InterestExpenseNonoperating", 20, BS)))
+        self.assertEqual(wrong.get("interest_coverage").reasons, (ReasonV1.STATEMENT_TYPE_MISMATCH,))
+
+    def test_substitutes_are_calculated_from_reported_parts_and_disclosed(self) -> None:
+        cases = (
+            ("GrossProfit", (("CostOfRevenue", 700, IS),), "gross_margin", "0.30000000",
+             "GROSS_PROFIT_CALCULATED_AS_REVENUE_MINUS_COST_OF_REVENUE"),
+            ("LongTermDebt", (("LongTermDebtNoncurrent", 250, BS), ("LongTermDebtCurrent", 80, BS)),
+             "long_term_debt_to_equity", "0.55000000", "LONG_TERM_DEBT_CALCULATED_AS_NONCURRENT_PLUS_CURRENT_PORTION"),
+            ("PaymentsToAcquirePropertyPlantAndEquipment", (("PaymentsToAcquireProductiveAssets", 70, CF),),
+             "free_cash_flow", "110.00000000", "CAPEX_INCLUDES_SOFTWARE_AND_OTHER_INTANGIBLE_ASSETS"),
+        )
+        for gone, added, ratio, value, code in cases:
+            with self.subTest(ratio):
+                result = run(self._replaced(gone, *added)).get(ratio)
+                self.assertEqual((result.value, code in result.limitations), (D(value), True))
+                self.assertLessEqual({c for c, _, _ in added}, {i.concept for i in result.inputs})
+                # what the filer reports itself always wins, whatever the parts say
+                reported = run(self._replaced("none", *added)).get(ratio)
+                self.assertEqual(reported.value, run(self.facts).get(ratio).value)
+                self.assertNotIn(code, reported.limitations)
+
+    def test_substitute_needs_every_part_and_never_hides_a_conflict(self) -> None:
+        half = run(self._replaced("LongTermDebt", ("LongTermDebtNoncurrent", 250, BS))).get("long_term_debt_to_equity")
+        self.assertEqual((half.value, half.reasons), (None, (ReasonV1.INPUT_MISSING,)))
+        self.assertNotIn("LONG_TERM_DEBT_CALCULATED_AS_NONCURRENT_PLUS_CURRENT_PORTION", half.limitations)
+        split = run(self._replaced("GrossProfit", ("CostOfRevenue", 700, IS), ("CostOfGoodsAndServicesSold", 600, IS)))
+        self.assertEqual(split.get("gross_margin").reasons, (ReasonV1.CONFLICTING_FACTS,))
+        disputed = run(self._replaced("none", ("GrossProfit", 401, IS), ("CostOfRevenue", 600, IS)))
+        self.assertEqual(disputed.get("gross_margin").reasons, (ReasonV1.CONFLICTING_FACTS,))
+
     def _with(self, concept: str, value) -> list[AvailableFilingFact]:
         out = []
         for a in self.facts:

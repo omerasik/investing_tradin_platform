@@ -60,7 +60,7 @@ export function ScreenerResults({ q, result, watchlist, compareResult }: {
 
       {compareView && compareView.rows.length > 0 ? <ComparePanel q={q} view={compareView} /> : null}
       {compareResult && !compareView ? <div className="mt-5"><EvidenceProblem title="Comparison unavailable" result={compareResult} retryHref={screenerHref(q)} /></div> : null}
-      {view ? <ScreenerLimitations view={view} saved={saved} /> : null}
+      {view ? <ScreenerLimitations q={q} view={view} saved={saved} /> : null}
     </>
   );
 }
