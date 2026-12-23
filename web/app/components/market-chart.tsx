@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { CandlestickData, HistogramData, IChartApi, ISeriesApi, LineData, SeriesMarker, Time, UTCTimestamp, WhitespaceData } from "lightweight-charts";
-import { Maximize2, Minimize2, MoveRight, Scan, ZoomIn, ZoomOut } from "lucide-react";
+import { History, Maximize2, Minimize2, MoveRight, Pause, Play, Scan, StepBack, StepForward, X, ZoomIn, ZoomOut } from "lucide-react";
+import { REPLAY_SPEEDS, replayStart, replayStep, upTo } from "../lib/chart-replay";
 import { decimalText } from "../lib/decimal-text";
 import { cn } from "../lib/cn";
 import { formatPrice, formatRatio, readableTimestamp } from "../lib/format-decimal";
@@ -108,6 +109,7 @@ export function MarketChart({
   title,
   annotations = NO_ANNOTATIONS,
   indicators = NO_INDICATORS,
+  replayable = false,
 }: {
   points: MarketChartPoint[];
   /** Server-calculated lines, one value or one reason per point (already checked against these points). */
@@ -116,14 +118,24 @@ export function MarketChart({
   /** The candle width in seconds; ``null`` for count-based buckets (gaps then cannot be drawn). */
   stepSeconds: number | null;
   title: string;
+  /** Offers to hide the later candles and reveal them one by one. */
+  replayable?: boolean;
 }) {
   const figure = useRef<HTMLElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const slotsRef = useRef(0);
+  /** Draws everything up to a time, or all of it. Set once the chart exists. */
+  const drawRef = useRef<((cutoff: number | null) => void) | null>(null);
+  const cutoffRef = useRef<number | null>(null);
   const [hovered, setHovered] = useState<{ time: number; index: number | null } | null>(null);
   const [ready, setReady] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  /** The last candle a replay shows, or null when all are shown. */
+  const [replay, setReplay] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<number>(2);
+  const replayButton = useRef<HTMLButtonElement>(null);
 
   const byTime = useMemo(() => new Map(points.map((point, index) => [seconds(point.open_at), index])), [points]);
 
@@ -201,10 +213,8 @@ export function MarketChart({
           : { time, position: "aboveBar", shape: "arrowDown", color: colors.down, text: annotation.text });
       }
       markers.sort((a, b) => (a.time as number) - (b.time as number));
-      series.setData(data);
-      slotsRef.current = data.length;
-      volume.setData(volumes);
-      if (markers.length > 0) createSeriesMarkers(series, markers);
+      const marks = markers.length > 0 ? createSeriesMarkers(series, []) : null;
+      const layers: ((cutoff: number | null) => void)[] = [];
 
       const drawn: { series: ISeriesApi<"Line"> | ISeriesApi<"Histogram">; color: string }[] = [];
       const relabel: ((color: string) => void)[] = [];
@@ -228,11 +238,12 @@ export function MarketChart({
             : chart.addSeries(LineSeries, { ...common, lineWidth: style.width, lineStyle: style.dash, crosshairMarkerVisible: false }, own ? pane : 0);
           // The library joins a line across empty slots, and a point's colour paints the segment that leaves it.
           const leaves = segmentLeavesPoint(line.values, points.map((point) => point.open_at), stepSeconds);
-          target.setData(line.values.map((value, index): LineData<Time> | WhitespaceData<Time> => {
+          const lineData = line.values.map((value, index): LineData<Time> | WhitespaceData<Time> => {
             const time = seconds(points[index].open_at);
             if (value === null) return { time };
             return { time, value: Number(value), ...(leaves[index] || line.name === "histogram" ? {} : { color: "transparent" }) };
-          }));
+          });
+          layers.push((cutoff) => target.setData(upTo(lineData, cutoff)));
           if (own) target.priceScale().applyOptions({ scaleMargins: { top: 0.16, bottom: 0.08 } });
           drawn.push({ series: target, color: style.color });
         }
@@ -243,7 +254,18 @@ export function MarketChart({
         }
       }
       if (pane > 0) chart.panes().forEach((item, index) => item.setStretchFactor(index === 0 ? 3 : 1));
-      fitAll(chart, data.length);
+      const draw = (cutoff: number | null) => {
+        const shownData = upTo(data, cutoff);
+        series.setData(shownData);
+        volume.setData(upTo(volumes, cutoff));
+        marks?.setMarkers(upTo(markers, cutoff));
+        for (const layer of layers) layer(cutoff);
+        slotsRef.current = shownData.length;
+        element.dataset.drawnUntil = String(shownData.at(-1)?.time ?? "");
+      };
+      draw(cutoffRef.current);
+      drawRef.current = draw;
+      fitAll(chart, slotsRef.current);
       chart.subscribeCrosshairMove((param) => {
         const time = param.time === undefined ? null : (param.time as number);
         setHovered(time === null ? null : { time, index: byTime.get(time as UTCTimestamp) ?? null });
@@ -265,6 +287,7 @@ export function MarketChart({
       cleanup = () => {
         stopTheme();
         chartRef.current = null;
+        drawRef.current = null;
         chart.remove();
       };
     });
@@ -273,6 +296,43 @@ export function MarketChart({
       cleanup?.();
     };
   }, [points, stepSeconds, byTime, annotations, indicators]);
+
+  const cutoff = replay === null ? null : seconds(points[Math.min(replay, points.length - 1)].open_at);
+  useEffect(() => {
+    cutoffRef.current = cutoff;
+    drawRef.current?.(cutoff);
+  }, [cutoff]);
+
+  const atEnd = replay !== null && replay >= points.length - 1;
+  const running = playing && replay !== null && !atEnd;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setReplay((position) => (position === null ? null : replayStep(position, 1, points.length))), 1000 / speed);
+    return () => clearInterval(timer);
+  }, [running, speed, points.length]);
+
+  function moveReplay(position: number) {
+    setPlaying(false);
+    setHovered(null);
+    setReplay(position);
+  }
+
+  function startReplay() {
+    const position = replayStart(points.length, hovered?.index ?? null);
+    moveReplay(position);
+    // A close look at the newest shown candles; the view then follows them.
+    requestAnimationFrame(() => chartRef.current?.timeScale().setVisibleLogicalRange({ from: slotsRef.current - 80, to: slotsRef.current + 8 }));
+  }
+
+  function endReplay() {
+    setPlaying(false);
+    setHovered(null);
+    setReplay(null);
+    requestAnimationFrame(() => {
+      if (chartRef.current) fitAll(chartRef.current, slotsRef.current);
+      replayButton.current?.focus();
+    });
+  }
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === figure.current);
@@ -295,8 +355,10 @@ export function MarketChart({
   }
 
   if (points.length === 0) return <p className="ui m-0 text-sm text-fg-muted">No candles in this view.</p>;
-  const shown = hovered === null ? points[points.length - 1] : hovered.index === null ? null : points[hovered.index];
-  const shownIndex = hovered === null ? points.length - 1 : hovered.index;
+  const last = Math.min(replay ?? points.length - 1, points.length - 1);
+  // While a replay runs, a candle under a resting pointer never shows a later one.
+  const shownIndex = hovered === null ? last : hovered.index === null ? null : Math.min(hovered.index, last);
+  const shown = shownIndex === null ? null : points[shownIndex];
   const ownPanes = indicators.filter((item) => item.state === "AVAILABLE" && indicatorOption(item.kind)?.pane === "own").length;
   const rising = shown ? Number(shown.close) >= Number(shown.open) : true;
 
@@ -311,7 +373,7 @@ export function MarketChart({
           ) : (
             <>
               <span className="text-fg-muted" title={shown.close_at ? `${utcLabel(seconds(shown.open_at))} to ${utcLabel(seconds(shown.close_at))}` : utcLabel(seconds(shown.open_at))}>
-                <span className="sr-only">{hovered === null ? "Last candle in view" : "Candle under the pointer"}, opened </span>{readable(shown.open_at)}
+                <span className="sr-only">{hovered === null ? (replay === null ? "Last candle in view" : "Newest candle of the replay") : "Candle under the pointer"}, opened </span>{readable(shown.open_at)}
               </span>
               <span>Open <span className="text-fg">{decimalText(shown.open)}</span></span>
               <span>High <span className="text-fg">{decimalText(shown.high)}</span></span>
@@ -324,6 +386,11 @@ export function MarketChart({
           )}
         </div>
         <div role="toolbar" aria-label="Chart view" className="flex shrink-0 items-center max-sm:-ml-2">
+          {replayable && replay === null && points.length > 1 ? (
+            <button type="button" ref={replayButton} className={cn(TOOL, "w-auto gap-1.5 px-2 text-sm")} onClick={startReplay} title="Hide the later candles and reveal them one by one" data-testid="replay-start">
+              <History aria-hidden="true" />Replay
+            </button>
+          ) : null}
           <button type="button" className={TOOL} onClick={() => zoom(0.5)} aria-label="Zoom in" title="Zoom in"><ZoomIn aria-hidden="true" /></button>
           <button type="button" className={TOOL} onClick={() => zoom(2)} aria-label="Zoom out" title="Zoom out"><ZoomOut aria-hidden="true" /></button>
           <button type="button" className={TOOL} onClick={() => { if (chartRef.current) fitAll(chartRef.current, slotsRef.current); }} aria-label="Fit all candles in view" title="Fit all candles in view">
@@ -361,6 +428,22 @@ export function MarketChart({
           ))}
         </dl>
       ) : null}
+      {replay !== null ? (
+        <div role="toolbar" aria-label="Replay" data-testid="replay-bar" className="mx-3 mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface-2 px-2 py-1 text-sm">
+          <button type="button" className={TOOL} onClick={() => moveReplay(replayStep(replay, -1, points.length))} aria-label="One candle back" title="One candle back"><StepBack aria-hidden="true" /></button>
+          <button type="button" autoFocus className={cn(TOOL, "aria-disabled:opacity-50")} aria-disabled={atEnd} onClick={() => { setHovered(null); setPlaying(!running); }} aria-label={running ? "Pause" : "Play"} title={running ? "Pause" : "Play"} data-testid="replay-play">
+            {running ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          </button>
+          <button type="button" className={TOOL} onClick={() => moveReplay(replayStep(replay, 1, points.length))} aria-label="One candle forward" title="One candle forward"><StepForward aria-hidden="true" /></button>
+          <label className="ui flex items-center gap-1.5 text-xs text-fg-muted">Speed
+            <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))} className="ui h-8 rounded-md border border-line bg-surface px-2 text-sm text-fg">
+              {REPLAY_SPEEDS.map((value) => <option key={value} value={value}>{value} per second</option>)}
+            </select>
+          </label>
+          <span className="num min-w-0 text-fg-muted" data-testid="replay-count">{atEnd ? "All candles shown" : `Candle ${(replay + 1).toLocaleString("en-US")} of ${points.length.toLocaleString("en-US")}. Later ones are hidden.`}</span>
+          <button type="button" className={cn(TOOL, "ml-auto w-auto gap-1.5 px-2 text-sm")} onClick={endReplay} data-testid="replay-end"><X aria-hidden="true" />End replay</button>
+        </div>
+      ) : null}
       <div
         ref={container}
         className={cn("market-chart-canvas relative w-full [&_table]:m-0 [&_table]:bg-transparent [&_td]:bg-transparent [&_tr]:bg-transparent", fullscreen ? "min-h-0 flex-1" : CANVAS_HEIGHT[ownPanes])}
@@ -369,9 +452,9 @@ export function MarketChart({
         aria-busy={!ready}
       />
       <div className="flex items-center gap-3 px-3 py-1.5 text-xs text-fg-subtle">
-        <label htmlFor="chart-candle-slider" className="ui shrink-0 text-fg-muted">Inspect candle</label>
-        <input id="chart-candle-slider" type="range" min={0} max={points.length - 1} step={1} value={shownIndex ?? points.length - 1} className="ui h-6 min-w-0 flex-1 accent-accent-solid"
-          onChange={(event) => { const index = Number(event.target.value); setHovered({ time: seconds(points[index].open_at), index }); }}
+        <label htmlFor="chart-candle-slider" className="ui shrink-0 text-fg-muted">{replay === null ? "Inspect candle" : "Show up to candle"}</label>
+        <input id="chart-candle-slider" type="range" min={0} max={points.length - 1} step={1} value={replay ?? shownIndex ?? points.length - 1} className="ui h-6 min-w-0 flex-1 accent-accent-solid"
+          onChange={(event) => { const index = Number(event.target.value); if (replay !== null) moveReplay(index); else setHovered({ time: seconds(points[index].open_at), index }); }}
           aria-valuetext={shownIndex === null ? "No candle" : [`${readable(points[shownIndex].open_at)}: close ${decimalText(points[shownIndex].close)}`,
             ...indicators.map((item) => `${indicatorTitle(item)} ${item.lines.map((line) => `${item.lines.length > 1 ? `${line.name} ` : ""}${line.values[shownIndex] === null ? "unavailable" : formatPrice(line.values[shownIndex])}`).join(", ")}`)].join("; ")} />
       </div>

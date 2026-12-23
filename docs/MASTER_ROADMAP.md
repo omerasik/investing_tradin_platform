@@ -38,7 +38,7 @@ Status describes the whole target module, not whether some code exists.
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list, saved screens | Price and technical filters, history |
 | E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration | FX; time-weighted return; verified valuation; risk views |
-| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart, technical indicators, trade explorer, trade planner, trade journal | Drawing, multi-chart, replay |
+| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay, technical indicators, trade explorer, trade planner, trade journal | Drawing, multi-chart |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
@@ -155,7 +155,7 @@ annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
 storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge odds (done);
 portfolio risk on real holdings (correlation, factor exposure); macro dashboard from vintage data; economic and
-earnings calendars where a free source exists; multi-chart layouts, drawing and replay; Form 4 and 13F evidence.
+earnings calendars where a free source exists; multi-chart layouts and drawing; Form 4 and 13F evidence.
 
 Done: rebalancing and contribution planning (`personal_portfolio_rebalance_v1`, page Rebalance). The owner types every
 target; the plan uses the recorded holdings and typed prices, is not stored and is not an order. The owner also types
@@ -173,6 +173,9 @@ opens the journal form filled in; the owner corrects it to the real fill and sav
 
 Done: saved screens (`personal_saved_screens_v1`, migration `0075`, Screener). The owner names a set of screener
 conditions and opens it again with the latest figures. Only the conditions are kept, never the results.
+
+Done: chart replay (page Charts). It hides the candles after a chosen one and reveals them one by one, by hand or at a
+chosen speed; indicators and volume stop at the same candle. It only shows recorded candles and records no practice trade.
 
 Done: challenge odds (`challenge_odds_v1`, page Challenge odds next to the trade planner). The owner types the rules of a
 challenge and the own results; the page shows how often the target comes before a loss limit, calculated exactly and not

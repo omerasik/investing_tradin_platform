@@ -206,6 +206,8 @@ export default async function ChartPage({
           {selected && (candles ?? buckets) && points.length > 0 ? (
             <>
               <MarketChart
+                key={`${selected.manifest_hash}-${timeframe ?? "grouped"}-${params?.instrument ?? ""}-${params?.end ?? ""}`}
+                replayable
                 points={points}
                 indicators={indicators?.indicators}
                 stepSeconds={timeframe ? STEP_SECONDS[timeframe] : null}
