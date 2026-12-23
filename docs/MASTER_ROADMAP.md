@@ -15,7 +15,7 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 130,000 lines of Python in 258 modules, 47 terminal pages and 76 migrations. The hosted terminal
+The code is about 134,000 lines of Python in 266 modules, 48 terminal pages and 76 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
 result from a real source is available in it.
 
@@ -25,7 +25,7 @@ result from a real source is available in it.
 | The hosted release is behind `main` | Schema pins name `0068`, head is `0076`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
 | Much code has no user path | 24 modules (about 9,000 lines) are reached by no service entry point, script or deployment file, including the prop firm rulebook, opportunity cards and risk contribution |
 | Execution and risk code had optimistic errors | Section 3 |
-| No strategy is admitted | No net result, no opened holdout, no forward observation. Nothing here may be called profitable |
+| No strategy is admitted | No net result on real prices, no opened holdout, no forward observation. The discovery engine was tested on generated markets only. Nothing here may be called profitable |
 
 ### Module status
 
@@ -39,9 +39,9 @@ Status describes the whole target module, not whether some code exists.
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list, saved screens | Price and technical filters, history |
 | E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration, several currencies, rebalancing, stress test | Time-weighted return and verified valuation (D2); correlation and factor risk |
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay and drawn lines, up to four charts side by side, technical indicators, trade explorer, trade planner, trade journal | Saved chart layouts, price alerts (need live data) |
-| G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
-| H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
-| I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
+| G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison; strategies as data with 17 signals, a builder page that tests them on recorded prices | Saved strategies, portfolio strategies, real prices to test on |
+| H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger; exact rule engine with a compiled search kernel that must agree with it | Portfolio-level runs; funding in net results; historical universes |
+| I Large-scale research | PARTIALLY COMPLETE | Discovery campaigns: 324 declared hypotheses, search-wide test against luck, locked check window, every rejection kept, resume after a stop; measured up to 9,924,460 variants | A campaign on real data (D4), campaigns in the terminal |
 | J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits; liquidation price from typed numbers | Risk of ruin; portfolio risk page on real holdings |
 | K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline); challenge odds page with typed rules | Storage and page of a rulebook, a named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
@@ -86,7 +86,7 @@ None of these blocks P1. Each is fixed when its module is next changed, or befor
 | Order risk values an order as quantity times price and leaves out fees. It refuses an instrument with a contract multiplier or a contract size other than 1 (`contract_multiplier_not_supported`) | Orders on futures or other contracts |
 | Paper orders decided before this fix may have been approved while a switch was active: compare `risk_decisions` and `oms_events` times with `kill_switch_events` | Any use of old paper results |
 | Investment analyses: no maximum age in the policy, no stored schema version for policies and candidates, threshold currency not stated. The first and last need a new policy and thesis schema, and the owner's value for the age | Company pages on real filings (P1-2) |
-| No backtest can be started from the interface. The old forms worked only in the test fixture and sent no fee or spread, so they were removed (UX-D). `POST /research/backtests` now refuses a missing cost or walk-forward gap; `CostModel` and `WalkForwardProtocol` in `research.py` keep their zero defaults for direct callers. The `/api/research` proxy has no caller | Starting research from the interface |
+| The builder page starts a test of single rule strategies, unsaved. A recorded backtest still cannot be started from the interface. The old forms worked only in the test fixture and sent no fee or spread, so they were removed (UX-D). `POST /research/backtests` now refuses a missing cost or walk-forward gap; `CostModel` and `WalkForwardProtocol` in `research.py` keep their zero defaults for direct callers. The `/api/research` proxy has no caller | Starting research from the interface |
 | Home, Operations, Risk, Construction and System status now read the paper emergency stop from `kill_switch_events`. No command or page switches it: only Python code that calls `PostgresKillSwitchRegistry` can. A command changes a safety control, so it needs owner approval | Paper observation (P3) |
 | About 210 positional INSERTs remain in 28 test files | When the table gains a column |
 
@@ -200,68 +200,102 @@ The journal and this log share one version store (`personal_revision_log_v1`).
 **Gate P2:** every opportunity shows its evidence, risks, invalidation and expiry, and past ones can be
 audited, including those that failed. A prop firm profile cites its source document and date.
 
+What remains of P2, each row one or more PRs:
+
+| ID | Objective | Exists / missing | Needs | Accepted when | Risk | Size |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| P2-1 | Portfolio value and returns on real prices | Ledger, money-weighted return / prices, time-weighted return | P1-3 (D2) | Matches a hand-computed ledger with a split and a deposit on the same day | Medium | 2 to 3 PRs |
+| P2-2 | Correlation, factor exposure and contribution to risk | `risk_contribution_v1` / page, factor source | P2-1; a factor source | Contributions add up to the total; a missing price blocks the figure | High: numbers steer money | 2 to 3 |
+| P2-3 | Investment opportunities ranked by evidence | Idea log, screener, valuation / join of filings, value range, price and risk in one card | P1-3; hosted filings (D3) | Each card shows evidence with date, counterargument, what would refute it, expiry; the ranking rule is written on the page | High | 3 to 4 |
+| P2-4 | Themes: which companies a trend reaches, and who already priced it in | Theses / exposure from filings text, supply links | P1-2; more filings | Every link cites the sentence and filing it comes from; none is inferred silently | Medium | 3 to 4 |
+| P2-5 | Investment backtests: rules on fundamentals and prices | PIT filings, event engine / rebalancing calendar, delisted companies | P1-3; a source of delisted companies (none chosen) | A result without delisted companies is labelled as too good; filing dates, never period ends, decide what was known | High | 3 to 4 |
+| P2-6 | Portfolio decisions: what to add, reduce or leave | Rebalancing with typed targets / proposals within limits | P2-2, D5 | skfolio behind an adapter; proposal, its reason and "do nothing" side by side; estimates shown with their error | High | 2 to 3 |
+| P2-7 | Macro dashboard and calendars | PIT macro store / sources, page | Terms of BLS, BEA, ECB | First releases kept apart from revised values | Low | 2 to 3 |
+| P2-8 | Prop firm rules with versions, sources and simulation | Rulebook and evaluator offline, challenge odds / storage, page, simulation of a strategy's days | A generic part needs nobody; a firm's rules need D6 | Two versions of a rule stay distinguishable; a profile cites document and date | Medium | 2 to 3 |
+
 ### P3: quantitative research
 
-First the existing daily BTC/ETH/SOL campaign, end to end on real data: preregistration, all trials counted,
-purged walk-forward, verified fees, slippage scenarios, funding, a buy-and-hold baseline, deflated Sharpe and
-PBO. Then funding in net results, portfolio-level backtests, a job queue with checkpoint and resume, successive
-halving and early rejection, cross-sectional and pairs families, decay monitoring, and paper observation.
+Objective: find out which rules survive costs, luck and unseen time, and say so when none does.
+
+| ID | Slice | State | Needs | Accepted when | Risk | Size |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| P3-1 | Strategies as data: 17 signals, conditions, exits, sizing, parameter ranges (`rule_strategy_v1`), exact engine and compiled kernel | DONE | None | Kernel and exact engine agree on random strategies; changing later bars never changes earlier trades | High | Done |
+| P3-2 | Discovery campaigns: `alpha_discovery_v1`, `search_statistics_v1`, `scripts/alpha_discovery.py` | DONE on generated markets | None | Measured false-alarm rate at or below the declared one (0 of 60 markets without an edge at a declared 10 %); a stopped campaign ends with the same report | High | Done |
+| P3-3 | Strategy builder page | DONE | None | A beginner sees costs, the check part and buy-and-hold next to every result | Medium | Done |
+| P3-4 | First campaign on real BTC/ETH/SOL prices | BLOCKED on D4 | Binance Vision terms, own fee tier | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
+| P3-5 | Saved strategies and campaigns in the terminal: what was tried, why it was rejected, what to ask next | Next, no decision needed | One migration | Opening a campaign needs no script; a rejected idea is found before it is tried again | Medium | 2 to 3 |
+| P3-6 | Funding as a dated series in the engine | After P3-4 | Funding archive | Paid and received funding match the venue's published rate and time | High | 1 to 2 |
+| P3-7 | Rules over several markets: rotation, relative strength, pairs | No decision needed for the engine | Several real markets for a result | One account, shared capital, no market used before it was listed | High | 3 to 4 |
+| P3-8 | Watching an admitted strategy fade: live results against the range expected from its test | After P3-4 | Paper observation | An alarm rule fixed beforehand, with its measured false-alarm rate | Medium | 1 to 2 |
+| P3-9 | Order-flow and order-book signals | Refused by name today | Recorded trades and depth, a deployed recorder (D3) | Never derived from candles | Medium | 3 to 5 |
+
+Validation of every row: unit tests, a check against an independent calculation, a test that later data cannot change
+earlier results, and an independent review of the money and time logic before merge.
 
 **Gate P3:** one candidate is admitted or rejected by rules fixed beforehand. A documented rejection passes.
 
 ### P4: scale and automation
 
-Distributed evaluation, storage tiers for results, scheduled campaigns, the AI research assistant with citation
-and number checks, high availability. Starts only with a measured bottleneck and an approved budget.
+| ID | Objective | Starts when | Accepted when |
+| :--- | :--- | :--- | :--- |
+| P4-1 | Scheduled campaigns on new data | P3-4 done, D3 | A run nobody watched has the same report as one started by hand |
+| P4-2 | Research assistant that reads the ledger and proposes hypotheses | P3-5 done, a model budget | It only writes proposals. Text from documents is data, never an instruction. It cannot open a window, change a gate or start a trade |
+| P4-3 | More machines | A declared campaign takes longer than a night on one | Same report from one machine and from many |
+| P4-4 | Monitoring, scheduled backups, high availability | Hosted release in daily use | Restore drill and alarm drill pass |
+
+### Milestones, kept apart
+
+| Milestone | Means | Open |
+| :--- | :--- | :--- |
+| Engineering complete | The code exists, is tested and merged | P2 and P3 rows above |
+| Usable | The owner does it in the hosted terminal without a script | D3, P0-6 |
+| Real data | The figures come from an admitted source | D2, D4 |
+| Financially tested | A declared campaign passed or failed on real, unseen prices | P3-4, then the holdout |
+| Operational | 30 days in daily use without a lost write | P4-4 |
 
 ### Order and parallel work
 
-```text
-P0-1, P0-2a ─► P0-2b ─► P0-3 ─► P0-4 ───────────────► P3 paper observation
-                 └────────────► P3 campaign (D4) ───────┘
-P0-6 hosted release ─► P1-4 ─► P1-6 ─► P2 portfolio risk
-D1, D2 ─► P1-2, P1-3 ─► P1-5 (time-weighted) ─► P2 valuation, opportunities
-P1-7, P1-8 (PR #396) and UX-A ─► UX-B ─► UX-C ─► UX-D ─► UX-E
-```
+Critical path to a first honest trading result: **D4 → P3-4 → holdout decision → paper observation.** To a useful investing
+terminal: **D3 → P0-6 and D2 → P1-3 → P2-1 → P2-3.** Both start with a decision, not with code.
 
-| Can run in parallel | Must be sequential |
+| Can run in parallel now, without a decision | Must be sequential |
 | :--- | :--- |
-| Risk and backtest engine (`portfolio_risk`, `event_backtest`) | Every migration: one open at a time |
-| Ingestion (`sec_edgar`, `alpha_vantage_ingestion_v1`) | `api.py`, `operator_dashboard.py`, `styles.css`: one PR at a time |
-| Chart and planner (new modules and components) | Schema pin changes and hosted releases |
-| Documentation and unused-code removal | P0-2b before any new backtest result |
+| P3-5, the engine of P3-7, the generic part of P2-8 | Every migration: one open at a time (P3-5 and P2-8 both need one) |
+| P2-7 after the terms are read | `api.py`, `operator_dashboard.py`, `styles.css`: one PR at a time |
+| Documentation and unused-code removal | Schema pin changes and hosted releases |
 
 At most two feature PRs are open at a time (repository rule).
 
 ## 5. Billions of combinations: what it takes
 
-Measured: 34.3 configurations per second in one process over 86,400 one-minute bars, gross and in-sample
-(684 configurations, hosted run 40363915645). From that, by arithmetic:
+Measured on 2026-12-23 with complete campaigns on generated prices: 4 CPU cores, 2,415 bars, costs, statistics, walk-forward and
+ledger included. 9,924,460 variants over 13 markets took 6.2 minutes (26,509 a second, 561 MB per process, 536 MB of ledger).
+All steps from 1,296 variants up are in [`QUANT_LIBRARY_BENCHMARKS.md`](research/QUANT_LIBRARY_BENCHMARKS.md). By arithmetic from the largest step:
 
-| Configurations | One process | 64 processes, perfect scaling | Results at an assumed 1 KB each |
-| ---: | ---: | ---: | ---: |
-| 100 thousand | 49 minutes | under 1 minute | 0.1 GB |
-| 10 million | 3.4 days | 1.3 hours | 10 GB |
-| 1 billion | 337 days, about 8,100 CPU-hours | 5.3 days | 1 TB |
+| Variants x markets | This machine | 64 cores, perfect scaling |
+| ---: | ---: | ---: |
+| 10 million | 6 minutes | 24 seconds |
+| 100 million | 63 minutes | 4 minutes |
+| 1 billion | 10 hours | 39 minutes |
 
-Walk-forward costs more. `scripts/research_performance.py` (two folds, same bars) gave a median of 12.9 trials
-a second in one process and 42.5 across four on a 4-CPU cloud container on 2026-12-22: 82 % scaling
-efficiency, without database or queue overhead. At 12.9 a second, one billion trials take about 900 days in
-one process. The free database holds 0.5 GB, so free infrastructure covers roughly the first row.
+Time grows with the number of bars: one year of one-minute bars is about 200 times this test, which makes one billion variants on
+them about three months of work for this machine. The ledger keeps sums, not single results: about 42 MB per market here. The older study evaluator
+of the strategy lab is far slower (34.3 configurations a second in one process over 86,400 bars) and stays for recorded studies.
 
 Compute is the smaller problem. Among a billion strategies with no edge, the best is expected to look about six
 standard errors good. On one year of data that is an annual Sharpe ratio near 6 from luck alone. More trials on
 the same data raise that bar and do not add evidence.
 
-Sequence: remove duplicates and invalid points before evaluation, reject cheaply on a coarse pass, spend full
-evaluation on survivors, count every trial in the correction, and widen the data (markets, periods) before the
-search. Buy compute only when a preregistered campaign is limited by it.
+The discovery engine therefore judges the best variant of each hypothesis against what the best of the whole campaign
+reaches without an edge, and lowers its level each time the same window is searched again. It evaluates every variant
+completely: dropping weak ones halfway is faster but hides how many were tried. Widen the data (markets, periods) before
+the search. Buy compute only when a declared campaign is limited by it.
 
 ## 6. Keep, simplify, remove
 
 **High value:** real filings and prices, portfolio accuracy, screener, indicators, planner, alerts, one honest
 campaign. **Low value now:** order book and tick analytics, options, bonds, institutional flow, social
-sentiment, a visual strategy builder, distributed computing, more governance layers.
+sentiment, distributed computing, more governance layers.
 
 | Action | Target | Condition |
 | :--- | :--- | :--- |
