@@ -205,3 +205,16 @@ export async function readEvidence<T>(url: string, configured: boolean, missingD
     return { state: "ERROR", detail: "The server could not be reached." };
   }
 }
+
+/** One problem that is true now, with the newest record that proves it. ``key`` is stable for the same problem. */
+export type AttentionItem = {
+  key: string; kind: "EMERGENCY_STOP" | "INCIDENT_OPEN" | "JOB_FAILED" | "JOB_OVERDUE" | "DATA_CHECK_BLOCKS" | "ALERT_OPEN";
+  subject: string; severity: "WARNING" | "CRITICAL"; since: string; count: number; evidence_table: string; evidence_id: string;
+};
+export type DailySummary = {
+  version: string; as_of: string; day: string; current: boolean;
+  /** Null for an earlier day: what was open then is not reconstructed. */
+  attention: AttentionItem[] | null;
+  data_age: { id: string; recorded_at: string | null; covers_until: string | null; evidence_table: string; evidence_id: string | null }[];
+  recorded: { id: string; count: number }[];
+};

@@ -102,7 +102,8 @@ active_task:
     line items to it (in review). UX-D, the strategy pages,
     comes in four parts: the record pages (PR #402), the strategy lab (PR #404), candidate
     review (PR #405) and the trade pages (PR #407). UX-E, the data and system pages, is
-    done (PR #409). Next: P1-9 (in-app alerts and daily summary).
+    done (PR #409). P1-9: the daily summary is built; price alerts are next
+    and need a migration.
   scope: >-
     web/ and its read-only models in src/trade_platform; P1-9 adds one module. P0-1 to P0-5 are merged (PR #393, PR #395).
     P0-6 waits for owner decision D3.

@@ -22,7 +22,7 @@ test("unconfigured dashboard fails closed without losing safety boundaries", asy
 });
 
 test("unconfigured dashboard has no automated WCAG A or AA violations", async ({ page }) => {
-  for (const path of ["/system", "/operations", "/audit"]) {
+  for (const path of ["/system", "/summary", "/operations", "/audit"]) {
     await page.goto(path);
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(results.violations, path).toEqual([]);

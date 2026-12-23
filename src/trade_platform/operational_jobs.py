@@ -372,7 +372,7 @@ class PostgresOperationalJobStore:
         _aware(as_of, "job_due_time_must_be_timezone_aware")
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
-                return self._due_jobs(cursor, as_of)
+                return self.due_states_in_transaction(cursor, as_of)
         except PersistenceError:
             raise
         except Exception as error:
@@ -384,7 +384,7 @@ class PostgresOperationalJobStore:
         opened: list[OperationalAlert] = []
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
-                for state in self._due_jobs(cursor, as_of):
+                for state in self.due_states_in_transaction(cursor, as_of):
                     if not state.overdue:
                         fingerprint = (
                             "operational_job_monitor:OPERATIONAL_JOB_OVERDUE:"
@@ -461,7 +461,7 @@ class PostgresOperationalJobStore:
             raise PersistenceError("alert_outbox_read_uncertain") from error
 
     @staticmethod
-    def _due_jobs(cursor: Any, as_of: datetime) -> tuple[OperationalJobDueState, ...]:
+    def due_states_in_transaction(cursor: Any, as_of: datetime) -> tuple[OperationalJobDueState, ...]:
         cursor.execute(
             "SELECT DISTINCT ON (job_name) policy_id,job_name,version,interval_seconds,"
             "grace_seconds,owner,runbook_uri,approved_by,approved_at,enabled,content_hash "
