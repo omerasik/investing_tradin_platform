@@ -1330,10 +1330,11 @@ does not implement them. None of these requirements is fulfilled by this example
 ## V1 hosted release checklist: `20261020_0067` → `20261022_0070` (prepared 2026-12-21; nothing executed on hosted)
 
 Extends the `20261021_0068` preflight pack and the `0068` / `0069` migration runbooks above; it does not repeat them.
-The repository head has since moved to `20261025_0073` (`0071`: `personal_watchlist_events`;
-`0072`: entry types and the split ratio of `personal_portfolio_transactions`; `0073`: `personal_exchange_rates`).
-This checklist stops at `0070` and must be extended before use: both tables in the counts and grants, and a rule for
-their writes.
+The repository head has since moved to `20261026_0074` (`0071`: `personal_watchlist_events`;
+`0072`: entry types and the split ratio of `personal_portfolio_transactions`; `0073`: `personal_exchange_rates`;
+`0074`: `personal_trade_journal_revisions`).
+This checklist stops at `0070` and must be extended before use: all three tables in the counts and grants, and a rule
+for their writes.
 The hosted revision `20261020_0067` is inferred from the last successful `deploy-cloudrun` run (49630737088,
 2026-12-15, source `f22f806`, whose Lite reader required exactly that revision). Batch B re-verifies it.
 

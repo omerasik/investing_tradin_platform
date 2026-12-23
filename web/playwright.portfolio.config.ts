@@ -1,13 +1,13 @@
 import { defineConfig } from "@playwright/test";
 
-// Personal portfolio, watch list, trade planner and valuation workflows against the REAL stack: FastAPI dev app over a disposable, migrated PostgreSQL
+// Personal portfolio, watch list, trade planner, trade journal and valuation workflows against the REAL stack: FastAPI dev app over a disposable, migrated PostgreSQL
 // (POSTGRES_DSN) plus the Next.js server. CI runs it in the core shard (.github/workflows/verify.yml).
 const viewToken = "portfolio-e2e-view-token"; // pragma: allowlist secret
 const api = process.env.PORTFOLIO_E2E_API_PORT ?? "8792";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /(personal-portfolio|personal-watchlist|trade-planner|valuation)\.spec\.ts/,
+  testMatch: /(personal-portfolio|personal-watchlist|trade-planner|trade-journal|valuation)\.spec\.ts/,
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,

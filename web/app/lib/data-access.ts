@@ -1,5 +1,6 @@
 import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, type PortfolioView } from "./personal-portfolio";
 import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
+import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
 import { resolveDashboardWorkspaceReferences, type DiscoveredWorkspaceReferences, type ResolvedDashboardWorkspace } from "../dashboard-workspace";
 import {
@@ -1913,6 +1914,21 @@ export async function getCombinedPortfolios(ctx: WorkspaceContext, currency: str
   if (result.state !== "AVAILABLE") return result as EvidenceResult<CombinedPortfolios>;
   const checked = validateCombined(result.value, currency);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Combined total refused: ${checked.reason}` };
+}
+
+export async function getTradeJournal(ctx: WorkspaceContext, offset: number): Promise<EvidenceResult<Journal>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/personal-trade-journal?limit=${JOURNAL_PAGE_SIZE}&offset=${offset}`), ctx.protectedApi, "Trade journal is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<Journal>;
+  const checked = validateJournal(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Trade journal refused: ${checked.reason}` };
+}
+
+/** Every version of one trade, the first one first. */
+export async function getJournalTrade(ctx: WorkspaceContext, tradeId: string): Promise<EvidenceResult<JournalRevision[]>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/personal-trade-journal/${encodeURIComponent(tradeId)}`), ctx.protectedApi, "Trade journal is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<JournalRevision[]>;
+  const checked = validateHistory(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Trade history refused: ${checked.reason}` };
 }
 
 export async function getPersonalPortfolioInstruments(ctx: WorkspaceContext): Promise<EvidenceResult<{ instrument_id: string; symbol: string; instrument_type: string; currency: string }[]>> {
