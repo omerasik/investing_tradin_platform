@@ -26,11 +26,13 @@ class PromotionStatus(str, Enum):
 
 @dataclass(frozen=True, slots=True)
 class PromotionPolicy:
-    minimum_held_out_periods: int = 20
-    minimum_total_return: Decimal = Decimal("0")
-    minimum_probabilistic_sharpe: Decimal = Decimal("0.95")
+    """Thresholds the reviewer states. None has a default: each one decides what counts as proven."""
+
+    minimum_held_out_periods: int
+    minimum_total_return: Decimal
+    minimum_probabilistic_sharpe: Decimal
+    maximum_evidence_age: timedelta
     required_artifacts: tuple[str, ...] = REQUIRED_EVIDENCE
-    maximum_evidence_age: timedelta = timedelta(days=90)
 
     def validate(self) -> None:
         if self.minimum_held_out_periods < 1 or self.maximum_evidence_age <= timedelta(0) or not Decimal("0") <= self.minimum_probabilistic_sharpe <= Decimal("1"):
@@ -75,7 +77,7 @@ def evaluate_promotion(
     multiple_testing: MultipleTestingResult,
     probabilistic_sharpe: Decimal,
     artifact_ids: dict[str, str],
-    policy: PromotionPolicy = PromotionPolicy(),
+    policy: PromotionPolicy,
     *,
     golden_run: RealisticGoldenRunReport | None = None,
 ) -> PromotionDecision:
@@ -132,7 +134,7 @@ def evaluate_promotion_package(*, run_card: StrategyRunCard, package_id: UUID,
                                walk_forward_results: tuple[WalkForwardResult, ...],
                                cross_engine_report: CrossEngineReport,
                                probabilistic_sharpe: Decimal,
-                               policy: PromotionPolicy = PromotionPolicy()) -> PromotionDecision:
+                               policy: PromotionPolicy) -> PromotionDecision:
     """Resolve a complete persisted research package; arbitrary IDs are never evidence.
 
     This remains a research-only gate: a clean package is *only*
@@ -174,7 +176,8 @@ def evaluate_promotion_package(*, run_card: StrategyRunCard, package_id: UUID,
             reasons.append(f"{evidence_name}_dataset_mismatch")
         try:
             evaluated_at = datetime.fromisoformat(str(artifact["identity"]["evaluated_at"]))
-            if utc_now() - evaluated_at > policy.maximum_evidence_age:
+            # A time in the future is no age at all, so it is not recent evidence.
+            if not timedelta(0) <= utc_now() - evaluated_at <= policy.maximum_evidence_age:
                 reasons.append(f"{evidence_name}_evidence_stale")
         except (KeyError, TypeError, ValueError):
             reasons.append(f"invalid_{evidence_name}_timestamp")

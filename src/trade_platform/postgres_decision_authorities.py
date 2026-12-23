@@ -40,6 +40,8 @@ class PostgresInstrumentStore:
         self._database = database
 
     def register(self, instrument: Instrument) -> None:
+        if not instrument.priced_per_unit:
+            raise ValueError("contract_multiplier_needs_the_instrument_master")
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
                 cursor.execute(
@@ -62,7 +64,13 @@ class PostgresInstrumentStore:
         try:
             with self._database.transaction() as connection, connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT instrument_id, symbol, venue, asset_class, quote_currency, tick_size, lot_size, delisted_at FROM runtime_instruments WHERE instrument_id = %s",
+                    "SELECT r.instrument_id, r.symbol, r.venue, r.asset_class, r.quote_currency, r.tick_size, r.lot_size, r.delisted_at, "
+                    "NOT EXISTS (SELECT 1 FROM professional_instruments p WHERE p.instrument_id = r.instrument_id "
+                    "AND (p.contract_multiplier <> 1 OR p.contract_size <> 1)) "
+                    "AND NOT EXISTS (SELECT 1 FROM crypto_instrument_specifications c WHERE c.instrument_id = r.instrument_id "
+                    "AND (c.contract_multiplier <> 1 OR c.contract_size <> 1)) "
+                    "AND NOT EXISTS (SELECT 1 FROM futures_contract_specifications f WHERE f.instrument_id = r.instrument_id AND f.contract_multiplier <> 1) "
+                    "FROM runtime_instruments r WHERE r.instrument_id = %s",
                     (instrument_id,),
                 )
                 row = cursor.fetchone()
@@ -77,6 +85,7 @@ class PostgresInstrumentStore:
                 Decimal(row[5]),
                 Decimal(row[6]),
                 row[7],
+                bool(row[8]),
             )
         except InstrumentNotFoundError:
             raise

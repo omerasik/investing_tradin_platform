@@ -77,19 +77,19 @@ class QuantValidationPostgresTests(unittest.TestCase):
             "capacity": evaluate_capacity(
                 **ids, instrument_or_universe="X", closes=closes, signals=signals, base_costs=costs, capital_levels=(one,),
                 average_daily_volume=Decimal("1000"), order_participation_limit=Decimal("0.1"), spread_assumption=zero,
-                spread_deterioration_assumption=zero, impact_coefficient=zero, market_impact_model_version="m1", liquidity_assumptions="fixture",
+                spread_deterioration_assumption=zero, impact_coefficient=zero, market_impact_model_version="m1", liquidity_assumptions="fixture", periods_per_year=365,
             ),
-            "slippage": evaluate_slippage_sensitivity(**ids, cost_model_version="c1", closes=closes, signals=signals, costs=costs, minimum_economic_return=zero),
+            "slippage": evaluate_slippage_sensitivity(**ids, cost_model_version="c1", closes=closes, signals=signals, costs=costs, minimum_economic_return=zero, periods_per_year=365),
             "latency": evaluate_latency_sensitivity(
                 **ids, closes=closes, signals=signals, timestamps=times, costs=costs, data_frequency=timedelta(days=1),
-                latency_levels=(timedelta(0),), maximum_return_degradation=one,
+                latency_levels=(timedelta(0),), maximum_return_degradation=one, periods_per_year=365,
             ),
-            "bootstrap": evaluate_bootstrap(**ids, period_returns=(Decimal("0.01"),), seed=1, resamples=2),
+            "bootstrap": evaluate_bootstrap(**ids, period_returns=(Decimal("0.01"),), seed=1, resamples=2, periods_per_year=365),
             "monte_carlo": evaluate_monte_carlo_trade_sequence(**ids, trade_returns=(Decimal("0.01"),), seed=1, simulations=2, ruin_threshold=Decimal("0.5")),
             "stress": evaluate_stress(**ids, closes=closes, signals=signals, costs=costs, scenarios=(("s", Decimal("-0.1"), one),), minimum_return=-one),
             "parameter_stability": evaluate_parameter_stability(**ids, results=grid, selected_parameters=grid[0].parameters, minimum_stability=Decimal("0.5")),
             "multiple_testing": evaluate_multiple_testing(
-                **ids, p_values={"a": Decimal("0.01")}, observed_sharpe=one, holdout_passed=True, rejected_experiments=(), selected_experiments=("a",),
+                **ids, p_values={"a": Decimal("0.01")}, observed_sharpe_per_period=one, observed_periods=10, holdout_passed=True, rejected_experiments=(), selected_experiments=("a",),
                 parameter_combinations_tested=1, datasets_or_universes_tested=1, feature_combinations_tested=1, oos_results=(True,),
             ),
         }

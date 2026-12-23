@@ -303,6 +303,8 @@ class BacktestLaunchRequest(BaseModel):
     percentage_per_turnover: str
     spread_fraction_per_turnover: str
     pessimistic_cost_multiplier: str
+    # Required: 365 daily bars make a year in a market that never closes, 252 in one with sessions.
+    periods_per_year: int = Field(ge=1, le=525_960)
     walk_forward_train_size: int | None = Field(default=None, ge=1, le=1_999)
     walk_forward_validation_size: int | None = Field(default=None, ge=1, le=1_999)
     walk_forward_test_size: int | None = Field(default=None, ge=1, le=1_999)
@@ -1573,7 +1575,7 @@ def build_app(
             pessimistic_cost_multiplier = Decimal(request.pessimistic_cost_multiplier)
             if any(not value.is_finite() or value < 0 for value in (costs.fixed_per_turnover, costs.percentage_per_turnover, costs.spread_fraction_per_turnover)) or not pessimistic_cost_multiplier.is_finite() or pessimistic_cost_multiplier < 1:
                 raise ResearchValidationError("invalid_backtest_costs")
-            experiment = app.state.experiment_store.launch(strategy_version=card.strategy_version, family=card.family, dataset_version=request.dataset_version, feature_versions=card.feature_versions, cost_model_version=card.cost_model_version, parameters=request.parameters, closes=tuple(Decimal(item) for item in request.closes), costs=costs, idempotency_key=request.idempotency_key, actor=subject, pessimistic_cost_multiplier=pessimistic_cost_multiplier, walk_forward_protocol=protocol)
+            experiment = app.state.experiment_store.launch(strategy_version=card.strategy_version, family=card.family, dataset_version=request.dataset_version, feature_versions=card.feature_versions, cost_model_version=card.cost_model_version, parameters=request.parameters, closes=tuple(Decimal(item) for item in request.closes), costs=costs, periods_per_year=request.periods_per_year, idempotency_key=request.idempotency_key, actor=subject, pessimistic_cost_multiplier=pessimistic_cost_multiplier, walk_forward_protocol=protocol)
         except (StrategyValidationError, ResearchValidationError, ValueError, ArithmeticError) as error:  # ArithmeticError: text that is not a number
             raise HTTPException(status_code=422, detail="Invalid research backtest launch.") from error
         return {"experiment_id": str(experiment.experiment_id), "strategy_id": str(card.strategy_id), "strategy_version": experiment.strategy_version, "report": experiment.report, "idempotency_key": request.idempotency_key}

@@ -6,9 +6,11 @@ persists the assumptions needed to reproduce the result.
 
 Every value that decides an outcome is a field of the evidence, so the stored payload alone reproduces the content
 hash. Evidence written before a field existed keeps its own shape and still verifies: stores hash the payload they
-hold. ``artifact_version`` tells the shapes apart (v2 added ``periods_per_year`` to bootstrap,
+hold. ``artifact_version`` tells the shapes apart (v2 added ``periods_per_year`` to bootstrap, capacity and slippage,
+``observed_sharpe_per_period`` and ``observed_periods`` to multiple testing,
 ``ruin_threshold`` to Monte Carlo, ``minimum_return`` to stress, ``minimum_stability`` to parameter stability and
-``maximum_return_degradation`` to latency evidence).
+``maximum_return_degradation`` to latency evidence; v3 added ``periods_per_year`` to latency and the two return shares
+to parameter stability, and rounds the Sharpe ratios of bootstrap to 12 decimals).
 """
 
 from __future__ import annotations
@@ -21,9 +23,9 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
-from math import ceil, sqrt
+from math import ceil, log, sqrt
 from pathlib import Path
-from statistics import NormalDist, mean, pstdev
+from statistics import NormalDist
 from typing import Any
 from uuid import UUID, uuid5
 
@@ -37,7 +39,13 @@ from .event_backtest import (
     create_order,
     quantize_to_scale,
 )
-from .research import BacktestResult, CostModel, run_vectorized_backtest
+from .research import (
+    BacktestResult,
+    CostModel,
+    rounded_statistic,
+    run_vectorized_backtest,
+    sharpe_ratio,
+)
 
 
 class QuantValidationError(ValueError):
@@ -96,16 +104,16 @@ def _identity(kind: str, version: str, payload: dict[str, Any]) -> ArtifactIdent
     return ArtifactIdentity(uuid5(_NAMESPACE, f"{kind}:{content_hash}"), version, content_hash, utc_now())
 
 
-def _metrics(result: BacktestResult, *, periods_per_year: int = 252) -> tuple[Decimal, Decimal | None, Decimal | None, Decimal, Decimal]:
+def _metrics(result: BacktestResult, *, periods_per_year: int) -> tuple[Decimal, Decimal | None, Decimal | None, Decimal, Decimal]:
     returns = result.period_returns
     annualized = None if not returns else (Decimal("1") + result.total_return) ** (Decimal(periods_per_year) / Decimal(len(returns))) - Decimal("1")
     downside = [min(float(item), 0.0) for item in returns]
     deviation = sqrt(sum(item * item for item in downside) / len(downside)) if downside else 0.0
     average = float(sum(returns, Decimal("0")) / Decimal(len(returns))) if returns else 0.0
-    sortino = None if deviation == 0 else Decimal(str(average / deviation * sqrt(periods_per_year)))
+    sortino = None if deviation == 0 else rounded_statistic(average / deviation * sqrt(periods_per_year))
     # Cost is not recoverable from BacktestResult.  Every caller passes its
     # explicit model and computes it from turnover below.
-    return result.total_return, annualized, result.sharpe, sortino, result.max_drawdown
+    return result.total_return, annualized, sharpe_ratio(returns, periods_per_year=periods_per_year), sortino, result.max_drawdown
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +146,7 @@ class CapacityEvidence:
     spread_assumption: Decimal
     spread_deterioration_assumption: Decimal
     market_impact_model_version: str
+    periods_per_year: int
     data_quality: str
     levels: tuple[CapacityLevel, ...]
     limitations: tuple[str, ...]
@@ -148,14 +157,14 @@ def evaluate_capacity(*, strategy_version: str, dataset_version: str, instrument
                       capital_levels: tuple[Decimal, ...], average_daily_volume: Decimal,
                       order_participation_limit: Decimal, spread_assumption: Decimal,
                       spread_deterioration_assumption: Decimal, impact_coefficient: Decimal,
-                      market_impact_model_version: str, liquidity_assumptions: str,
-                      artifact_version: str = "capacity-v1") -> CapacityEvidence:
+                      market_impact_model_version: str, liquidity_assumptions: str, periods_per_year: int,
+                      artifact_version: str = "capacity-v2") -> CapacityEvidence:
     """Estimate capacity from OHLCV.  It never claims order-book precision."""
     if (not strategy_version.strip() or not dataset_version.strip() or not instrument_or_universe.strip()
             or len(closes) < 2 or len(closes) != len(signals) or not capital_levels
             or average_daily_volume <= 0 or not Decimal("0") < order_participation_limit <= Decimal("1")
             or any(value < 0 for value in (spread_assumption, spread_deterioration_assumption, impact_coefficient))
-            or not market_impact_model_version.strip() or not liquidity_assumptions.strip()):
+            or not market_impact_model_version.strip() or not liquidity_assumptions.strip() or periods_per_year < 1):
         raise QuantValidationError("invalid_capacity_inputs")
     if any(level <= 0 for level in capital_levels) or tuple(sorted(set(capital_levels))) != capital_levels:
         raise QuantValidationError("capacity_levels_must_be_positive_sorted_unique")
@@ -171,7 +180,7 @@ def evaluate_capacity(*, strategy_version: str, dataset_version: str, instrument
         participation = Decimal("0") if adv_notional == 0 else max_order / adv_notional
         fill = Decimal("1") if participation <= order_participation_limit else order_participation_limit / participation
         unfilled = max(Decimal("0"), max_order - adv_notional * order_participation_limit) / average_price
-        impact = impact_coefficient * Decimal(str(sqrt(float(max(participation, Decimal("0"))))))
+        impact = impact_coefficient * max(participation, Decimal("0")).sqrt()
         extra_cost = spread_assumption + spread_deterioration_assumption * participation + impact
         result = run_vectorized_backtest(list(closes), list(signals), CostModel(
             base_costs.fixed_per_turnover, base_costs.percentage_per_turnover + extra_cost,
@@ -179,13 +188,13 @@ def evaluate_capacity(*, strategy_version: str, dataset_version: str, instrument
         ))
         usable = adv_notional * order_participation_limit / max(max_turn, Decimal("0.00000001"))
         levels.append(CapacityLevel(capital, result.turnover, average_order, max_order, participation, fill,
-                                    unfilled, impact, result.total_return, result.sharpe, result.max_drawdown,
+                                    unfilled, impact, result.total_return, sharpe_ratio(result.period_returns, periods_per_year=periods_per_year), result.max_drawdown,
                                     usable, participation <= order_participation_limit and fill == Decimal("1")))
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "instrument_or_universe": instrument_or_universe,
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "instrument_or_universe": instrument_or_universe,
                "average_daily_volume": average_daily_volume, "average_traded_volume": average_daily_volume,
                "liquidity_assumptions": liquidity_assumptions, "order_participation_limit": order_participation_limit,
                "spread_assumption": spread_assumption, "spread_deterioration_assumption": spread_deterioration_assumption,
-               "market_impact_model_version": market_impact_model_version, "data_quality": "OHLCV_ESTIMATE", "levels": levels,
+               "market_impact_model_version": market_impact_model_version, "periods_per_year": periods_per_year, "data_quality": "OHLCV_ESTIMATE", "levels": levels,
                "limitations": ("OHLCV-only capacity estimate; no order-book or queue-priority precision.",)}
     return CapacityEvidence(_identity("capacity", artifact_version, payload), **payload)
 
@@ -214,6 +223,7 @@ class SlippageSensitivityEvidence:
     dataset_version: str
     cost_model_version: str
     minimum_economic_return: Decimal
+    periods_per_year: int
     scenarios: tuple[SlippageScenario, ...]
     passed: bool
     limitations: tuple[str, ...]
@@ -221,8 +231,8 @@ class SlippageSensitivityEvidence:
 
 def evaluate_slippage_sensitivity(*, strategy_version: str, dataset_version: str, cost_model_version: str,
                                   closes: tuple[Decimal, ...], signals: tuple[Decimal, ...], costs: CostModel,
-                                  minimum_economic_return: Decimal, artifact_version: str = "slippage-v1") -> SlippageSensitivityEvidence:
-    if not all(item.strip() for item in (strategy_version, dataset_version, cost_model_version)) or len(closes) < 2:
+                                  minimum_economic_return: Decimal, periods_per_year: int, artifact_version: str = "slippage-v2") -> SlippageSensitivityEvidence:
+    if not all(item.strip() for item in (strategy_version, dataset_version, cost_model_version)) or len(closes) < 2 or periods_per_year < 1:
         raise QuantValidationError("invalid_slippage_inputs")
     definitions = (("base", Decimal("1"), Decimal("1"), Decimal("1")), ("slippage_1_5x", Decimal("1.5"), Decimal("1"), Decimal("1")),
                    ("slippage_2x", Decimal("2"), Decimal("1"), Decimal("1")), ("slippage_3x", Decimal("3"), Decimal("1"), Decimal("1")),
@@ -234,13 +244,13 @@ def evaluate_slippage_sensitivity(*, strategy_version: str, dataset_version: str
                           costs.spread_fraction_per_turnover * spread)
         result = run_vectorized_backtest(list(closes), list(signals), model)
         total_cost = sum((model.cost(abs(signals[index - 1] - (signals[index - 2] if index > 1 else Decimal("0")))) for index in range(1, len(signals))), Decimal("0"))
-        total, annualized, sharpe, sortino, drawdown = _metrics(result)
+        total, annualized, sharpe, sortino, drawdown = _metrics(result, periods_per_year=periods_per_year)
         if baseline is None:
             baseline = total
         results.append(SlippageScenario(name, slip, spread, impact, total, annualized, sharpe, sortino, drawdown,
                                         result.turnover, total_cost, total - baseline, total >= minimum_economic_return))
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "cost_model_version": cost_model_version,
-               "minimum_economic_return": minimum_economic_return, "scenarios": results,
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "cost_model_version": cost_model_version,
+               "minimum_economic_return": minimum_economic_return, "periods_per_year": periods_per_year, "scenarios": results,
                "passed": all(item.meets_economic_threshold for item in results),
                "limitations": ("Execution costs are model assumptions, not observed broker fills.",)}
     return SlippageSensitivityEvidence(_identity("slippage", artifact_version, payload), **payload)
@@ -270,6 +280,7 @@ class LatencySensitivityEvidence:
     data_frequency: timedelta
     baseline_total_return: Decimal
     maximum_return_degradation: Decimal
+    periods_per_year: int
     scenarios: tuple[LatencyScenario, ...]
     limitations: tuple[str, ...]
 
@@ -277,13 +288,14 @@ class LatencySensitivityEvidence:
 def evaluate_latency_sensitivity(*, strategy_version: str, dataset_version: str, closes: tuple[Decimal, ...],
                                  signals: tuple[Decimal, ...], timestamps: tuple[datetime, ...], costs: CostModel,
                                  data_frequency: timedelta, latency_levels: tuple[timedelta, ...],
-                                 maximum_return_degradation: Decimal, artifact_version: str = "latency-v2") -> LatencySensitivityEvidence:
+                                 maximum_return_degradation: Decimal, periods_per_year: int, artifact_version: str = "latency-v3") -> LatencySensitivityEvidence:
     if (not strategy_version.strip() or not dataset_version.strip() or len(closes) < 2 or not len(closes) == len(signals) == len(timestamps)
-            or data_frequency <= timedelta(0) or not latency_levels or any(item < timedelta(0) for item in latency_levels)):
+            or data_frequency <= timedelta(0) or not latency_levels or any(item < timedelta(0) for item in latency_levels) or periods_per_year < 1):
         raise QuantValidationError("invalid_latency_inputs")
     if any(timestamps[index] >= timestamps[index + 1] for index in range(len(timestamps) - 1)):
         raise QuantValidationError("latency_timestamps_must_be_ordered")
     baseline = run_vectorized_backtest(list(closes), list(signals), costs)
+    baseline_sharpe = sharpe_ratio(baseline.period_returns, periods_per_year=periods_per_year)
     first_signal_index = next((index for index, item in enumerate(signals) if item != 0), 0)
 
     def event_fills(latency: timedelta) -> tuple[int, int, Decimal | None]:
@@ -322,14 +334,15 @@ def evaluate_latency_sensitivity(*, strategy_version: str, dataset_version: str,
         changed = sum(1 for index in range(len(signals)) if signals[index] != delayed[index])
         fill_pct = Decimal("0") if base_submitted == 0 else Decimal(submitted - missed) / Decimal(base_submitted)
         degradation = baseline.total_return - result.total_return
-        sharpe_decay = None if baseline.sharpe is None or result.sharpe is None else baseline.sharpe - result.sharpe
+        delayed_sharpe = sharpe_ratio(result.period_returns, periods_per_year=periods_per_year)
+        sharpe_decay = None if baseline_sharpe is None or delayed_sharpe is None else baseline_sharpe - delayed_sharpe
         executable_index = first_signal_index + bars
         scenarios.append(LatencyScenario(latency, timestamps[first_signal_index], timestamps[executable_index] if executable_index < len(timestamps) else None,
                                          delayed_price, missed, changed, fill_pct,
                                          degradation, sharpe_decay, result.max_drawdown - baseline.max_drawdown,
                                          degradation, degradation <= maximum_return_degradation))
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "data_frequency": data_frequency,
-               "baseline_total_return": baseline.total_return, "maximum_return_degradation": maximum_return_degradation, "scenarios": scenarios,
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "data_frequency": data_frequency,
+               "baseline_total_return": baseline.total_return, "maximum_return_degradation": maximum_return_degradation, "periods_per_year": periods_per_year, "scenarios": scenarios,
                "limitations": ("Latency is evaluated in whole data-frequency bars; no artificial sub-bar precision.",
                                f"Fill counts come from {EXECUTION_MODEL_VERSION} with full participation, unconstrained liquidity, zero spread and zero market impact.")}
     return LatencySensitivityEvidence(_identity("latency", artifact_version, payload), **payload)
@@ -359,7 +372,7 @@ class BootstrapEvidence:
 
 
 def evaluate_bootstrap(*, strategy_version: str, dataset_version: str, period_returns: tuple[Decimal, ...], seed: int,
-                       resamples: int, periods_per_year: int = 252, artifact_version: str = "bootstrap-v2") -> BootstrapEvidence:
+                       resamples: int, periods_per_year: int, artifact_version: str = "bootstrap-v3") -> BootstrapEvidence:
     if not strategy_version.strip() or not dataset_version.strip() or not period_returns or resamples < 1 or periods_per_year < 1:
         raise QuantValidationError("invalid_bootstrap_inputs")
     rng = random.Random(seed)  # nosec B311 - deterministic statistical simulation, not security randomness
@@ -369,10 +382,9 @@ def evaluate_bootstrap(*, strategy_version: str, dataset_version: str, period_re
         equity = Decimal("1"); curve = [equity]
         for value in sample: equity *= Decimal("1") + value; curve.append(equity)
         returns.append(equity - Decimal("1")); drawdowns.append(min(item / max(curve[: index + 1]) - Decimal("1") for index, item in enumerate(curve)))
-        volatility = pstdev([float(value) for value in sample]) if len(sample) > 1 else 0
-        sharpes.append(None if volatility == 0 else Decimal(str(mean([float(value) for value in sample]) / volatility * sqrt(periods_per_year))))
+        sharpes.append(sharpe_ratio(sample, periods_per_year=periods_per_year))
     percentiles = {"p05_return": _quantile(returns, Decimal(".05")), "p50_return": _quantile(returns, Decimal(".5")), "p95_return": _quantile(returns, Decimal(".95")), "p05_drawdown": _quantile(drawdowns, Decimal(".05"))}
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "seed": seed, "resamples": resamples, "periods_per_year": periods_per_year,
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "seed": seed, "resamples": resamples, "periods_per_year": periods_per_year,
                "return_distribution": tuple(returns), "sharpe_distribution": tuple(sharpes), "drawdown_distribution": tuple(drawdowns),
                "percentiles": percentiles, "probability_negative_outcome": Decimal(sum(value < 0 for value in returns)) / Decimal(resamples),
                "confidence_interval": (percentiles["p05_return"], percentiles["p95_return"])}
@@ -407,7 +419,7 @@ def evaluate_monte_carlo_trade_sequence(*, strategy_version: str, dataset_versio
         terminal.append(equity); dd = min(item / max(curve[: index + 1]) - Decimal("1") for index, item in enumerate(curve)); drawdowns.append(dd)
         breached += int(min(curve) <= ruin_threshold)
     percentiles = {"p01_terminal_equity": _quantile(terminal, Decimal(".01")), "p05_terminal_equity": _quantile(terminal, Decimal(".05")), "p05_max_drawdown": _quantile(drawdowns, Decimal(".05"))}
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "seed": seed, "simulations": simulations, "ruin_threshold": ruin_threshold,
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "seed": seed, "simulations": simulations, "ruin_threshold": ruin_threshold,
                "terminal_equity_distribution": tuple(terminal), "maximum_drawdown_distribution": tuple(drawdowns),
                "ruin_or_threshold_breach_probability": Decimal(breached) / Decimal(simulations), "downside_percentiles": percentiles,
                "limitations": ("Trade-order randomization is path-risk analysis, not a forecast of future market returns.",)}
@@ -468,15 +480,23 @@ class ParameterStabilityEvidence:
     selected_parameters: tuple[tuple[str, str], ...]
     neighboring_results: tuple[ParameterResult, ...]
     minimum_stability: Decimal
+    neighbour_return_share: Decimal
+    plateau_return_share: Decimal
     stability_score: Decimal
     plateau_width: int
     narrow_performance_spike: bool
     passed: bool
 
 
+# Conventions of this diagnostic, not measured facts: a neighbour supports the selection with at least 75 % of its
+# return and belongs to the same plateau with at least 90 %. Recorded in the evidence, because they decide it.
+NEIGHBOUR_RETURN_SHARE = Decimal("0.75")
+PLATEAU_RETURN_SHARE = Decimal("0.9")
+
+
 def evaluate_parameter_stability(*, strategy_version: str, dataset_version: str, results: tuple[ParameterResult, ...],
                                  selected_parameters: tuple[tuple[str, str], ...], minimum_stability: Decimal,
-                                 artifact_version: str = "parameter-stability-v2") -> ParameterStabilityEvidence:
+                                 artifact_version: str = "parameter-stability-v3") -> ParameterStabilityEvidence:
     if not strategy_version.strip() or not dataset_version.strip() or not results or selected_parameters not in tuple(item.parameters for item in results):
         raise QuantValidationError("invalid_parameter_stability_inputs")
     selected = next(item for item in results if item.parameters == selected_parameters)
@@ -484,11 +504,12 @@ def evaluate_parameter_stability(*, strategy_version: str, dataset_version: str,
     neighbours = tuple(item for item in results if item.parameters != selected_parameters and sum(left != right for left, right in zip(item.parameters, selected_parameters)) == 1)
     if not neighbours:
         raise QuantValidationError("parameter_grid_has_no_neighbours")
-    plateau = tuple(item for item in results if item.total_return >= selected.total_return * Decimal(".9"))
-    score = Decimal(sum(item.total_return >= selected.total_return * Decimal(".75") for item in neighbours)) / Decimal(len(neighbours))
+    plateau = tuple(item for item in results if item.total_return >= selected.total_return * PLATEAU_RETURN_SHARE)
+    score = Decimal(sum(item.total_return >= selected.total_return * NEIGHBOUR_RETURN_SHARE for item in neighbours)) / Decimal(len(neighbours))
     narrow = len(plateau) <= 1 or score < minimum_stability
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "tested_parameter_grid": results,
-               "selected_parameters": selected_parameters, "neighboring_results": neighbours, "minimum_stability": minimum_stability, "stability_score": score,
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "tested_parameter_grid": results,
+               "selected_parameters": selected_parameters, "neighboring_results": neighbours, "minimum_stability": minimum_stability,
+               "neighbour_return_share": NEIGHBOUR_RETURN_SHARE, "plateau_return_share": PLATEAU_RETURN_SHARE, "stability_score": score,
                "plateau_width": len(plateau), "narrow_performance_spike": narrow, "passed": not narrow}
     return ParameterStabilityEvidence(_identity("parameter_stability", artifact_version, payload), **payload)
 
@@ -502,6 +523,8 @@ class MultipleTestingEvidence:
     parameter_combinations_tested: int
     datasets_or_universes_tested: int
     feature_combinations_tested: int
+    observed_sharpe_per_period: Decimal | None
+    observed_periods: int
     rejected_experiments: tuple[str, ...]
     selected_experiments: tuple[str, ...]
     bh_discoveries: tuple[str, ...]
@@ -512,11 +535,18 @@ class MultipleTestingEvidence:
     passed: bool
 
 
-def evaluate_multiple_testing(*, strategy_version: str, dataset_version: str, p_values: dict[str, Decimal], observed_sharpe: Decimal,
+def evaluate_multiple_testing(*, strategy_version: str, dataset_version: str, p_values: dict[str, Decimal], observed_sharpe_per_period: Decimal | None, observed_periods: int,
                               holdout_passed: bool, rejected_experiments: tuple[str, ...], selected_experiments: tuple[str, ...],
                               parameter_combinations_tested: int, datasets_or_universes_tested: int, feature_combinations_tested: int,
-                              oos_results: tuple[bool, ...], artifact_version: str = "multiple-testing-v1") -> MultipleTestingEvidence:
-    if not strategy_version.strip() or not dataset_version.strip() or not p_values or min(parameter_combinations_tested, datasets_or_universes_tested, feature_combinations_tested) < 1 or not oos_results:
+                              oos_results: tuple[bool, ...], artifact_version: str = "multiple-testing-v2") -> MultipleTestingEvidence:
+    """Discoveries after correcting for every trial, and how surprising the observed Sharpe ratio is.
+
+    ``observed_sharpe_per_period`` is the mean over the deviation of the ``observed_periods`` returns, *not* annualized:
+    only then is its product with ``sqrt(observed_periods - 1)`` a standard normal score, the unit of the expected
+    maximum of the trials. (v1 took an annualized ratio and the number of folds, which overstated or understated the
+    score.) ``None``, a ratio that is not defined, counts as no evidence. Normal returns are assumed.
+    """
+    if not strategy_version.strip() or not dataset_version.strip() or not p_values or min(parameter_combinations_tested, datasets_or_universes_tested, feature_combinations_tested) < 1 or not oos_results or observed_periods < 2:
         raise QuantValidationError("invalid_multiple_testing_evidence_inputs")
     if any(not Decimal("0") <= value <= Decimal("1") for value in p_values.values()):
         raise QuantValidationError("invalid_multiple_testing_p_values")
@@ -524,16 +554,17 @@ def evaluate_multiple_testing(*, strategy_version: str, dataset_version: str, p_
     for index, (_, p_value) in enumerate(ordered, 1):
         if p_value <= Decimal(".05") * Decimal(index) / total: threshold = p_value
     discoveries = tuple(name for name, p in ordered if threshold is not None and p <= threshold)
-    observations = max(2, len(oos_results)); probabilistic = Decimal(str(NormalDist().cdf(float(observed_sharpe * Decimal(observations - 1).sqrt()))))
-    # Expected maximum Sharpe under independent Gaussian null trials; this is an
+    score = float((observed_sharpe_per_period or Decimal("0")) * Decimal(observed_periods - 1).sqrt())
+    probabilistic = rounded_statistic(NormalDist().cdf(score))
+    # Expected maximum score under independent Gaussian null trials; this is an
     # explicitly conservative diagnostic, not a magic correction.
     trial_count = max(1, len(p_values) * parameter_combinations_tested * feature_combinations_tested)
-    expected_max = Decimal(str(sqrt(2 * __import__("math").log(trial_count)))) if trial_count > 1 else Decimal("0")
-    deflated = Decimal(str(NormalDist().cdf(float((observed_sharpe - expected_max) * Decimal(observations - 1).sqrt()))))
+    expected_max = sqrt(2 * log(trial_count))
+    deflated = rounded_statistic(NormalDist().cdf(score - expected_max))
     pbo = Decimal(sum(not item for item in oos_results)) / Decimal(len(oos_results))
-    payload = {"strategy_version": strategy_version, "dataset_version": dataset_version, "strategies_tested": len(p_values),
+    payload: dict[str, Any] = {"strategy_version": strategy_version, "dataset_version": dataset_version, "strategies_tested": len(p_values),
                "parameter_combinations_tested": parameter_combinations_tested, "datasets_or_universes_tested": datasets_or_universes_tested,
-               "feature_combinations_tested": feature_combinations_tested, "rejected_experiments": rejected_experiments,
+               "feature_combinations_tested": feature_combinations_tested, "observed_sharpe_per_period": observed_sharpe_per_period, "observed_periods": observed_periods, "rejected_experiments": rejected_experiments,
                "selected_experiments": selected_experiments, "bh_discoveries": discoveries, "probabilistic_sharpe": probabilistic,
                "deflated_sharpe_probability": deflated, "backtest_overfitting_probability": pbo, "untouched_holdout_passed": holdout_passed,
                "passed": strategy_version in discoveries and holdout_passed and pbo <= Decimal(".5") and deflated >= Decimal(".5")}
@@ -555,7 +586,7 @@ def record_external_evidence(*, evidence_type: str, strategy_version: str, datas
                              limitations: tuple[str, ...] = (), artifact_version: str = "external-v1") -> ExternalEvidence:
     if not all(item.strip() for item in (evidence_type, strategy_version, dataset_version)):
         raise QuantValidationError("invalid_external_evidence")
-    payload = {"evidence_type": evidence_type, "strategy_version": strategy_version, "dataset_version": dataset_version, "passed": passed, "limitations": limitations}
+    payload: dict[str, Any] = {"evidence_type": evidence_type, "strategy_version": strategy_version, "dataset_version": dataset_version, "passed": passed, "limitations": limitations}
     return ExternalEvidence(_identity(evidence_type, artifact_version, payload), **payload)
 
 

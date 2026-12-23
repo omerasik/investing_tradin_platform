@@ -31,7 +31,7 @@ def approved_inputs() -> tuple[OrderIntent, Signal, MarketSnapshot, PortfolioSta
     intent = OrderIntent(uuid4(), signal.signal_id, signal.instrument_id, "paper-main", OrderSide.BUY, Decimal("10"), Decimal("100"))
     market = MarketSnapshot(signal.instrument_id, now, Decimal("99.90"), Decimal("100.00"), Decimal("100"), Decimal("0.99"))
     portfolio = PortfolioState("paper-main", {}, reconciliation_complete=True)
-    execution = PreTradeExecutionContext(True, False, True, Decimal("0.001"), Decimal("0.1"), Decimal("10000"), True, True, True)
+    execution = PreTradeExecutionContext(True, False, True, Decimal("0.001"), Decimal("0.1"), Decimal("10000"), True, True, True, True)
     return intent, signal, market, portfolio, execution
 
 
@@ -109,10 +109,10 @@ class RiskEngineTests(unittest.TestCase):
 
     def test_execution_context_prevents_event_slippage_broker_and_buying_power_bypass(self) -> None:
         intent, signal, market, portfolio, _execution = approved_inputs()
-        blocked = PreTradeExecutionContext(False, True, False, Decimal("0.03"), Decimal("0.9"), Decimal("0"), False, False, False)
+        blocked = PreTradeExecutionContext(False, True, False, Decimal("0.03"), Decimal("0.9"), Decimal("0"), False, False, False, False)
         result = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(intent, signal, market, portfolio, blocked)
         self.assertEqual(result.decision, RiskDecisionType.REJECT)
-        self.assertEqual(set(result.reasons), {"invalid_trading_session", "instrument_halted", "quote_missing", "expected_slippage_limit", "event_risk_limit", "insufficient_buying_power", "broker_state_uncertain", "strategy_disabled", "model_not_approved"})
+        self.assertEqual(set(result.reasons), {"invalid_trading_session", "instrument_halted", "quote_missing", "expected_slippage_limit", "event_risk_limit", "insufficient_buying_power", "broker_state_uncertain", "strategy_disabled", "model_not_approved", "contract_multiplier_not_supported"})
         missing = RiskEngine(fixture_risk_policy(), KillSwitchRegistry()).assess(OrderIntent(uuid4(), signal.signal_id, signal.instrument_id, intent.account_id, intent.side, intent.quantity, intent.limit_price), signal, market, portfolio)
         self.assertIn("missing_execution_context", missing.reasons)
 

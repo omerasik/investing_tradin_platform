@@ -41,6 +41,7 @@ class PreTradeContextTests(unittest.TestCase):
         self.assertTrue(context.broker_state_certain)
         self.assertEqual(context.available_buying_power, Decimal("5000"))
         self.assertTrue(context.model_approved)
+        self.assertTrue(context.priced_per_unit)
 
     def test_builder_fails_closed_for_missing_model_or_stale_broker_snapshot(self) -> None:
         context = build_pre_trade_execution_context(
@@ -52,6 +53,10 @@ class PreTradeContextTests(unittest.TestCase):
         self.assertFalse(context.broker_state_certain)
         self.assertEqual(context.available_buying_power, Decimal("0"))
         self.assertFalse(context.model_approved)
+
+    def test_a_contract_with_a_multiplier_is_never_registered_as_priced_per_unit(self) -> None:
+        with self.assertRaisesRegex(ValueError, "contract_multiplier_needs_the_instrument_master"):
+            self.instruments.register(Instrument("US:FUT:ES", "ES", "NYSE", AssetClass.COMMODITY, "USD", Decimal("0.25"), Decimal("1"), priced_per_unit=False))
 
 
 if __name__ == "__main__":

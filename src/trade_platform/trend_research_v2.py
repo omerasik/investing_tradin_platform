@@ -48,7 +48,13 @@ from .quant_validation import (
     evaluate_slippage_sensitivity,
     evaluate_stress,
 )
-from .research import BacktestResult, CostModel, WalkForwardProtocol, run_vectorized_backtest
+from .research import (
+    BacktestResult,
+    CostModel,
+    WalkForwardProtocol,
+    run_vectorized_backtest,
+    sharpe_ratio,
+)
 from .research_validation import WalkForwardResult, run_purged_walk_forward
 from .strategy_scorecard_v2 import (
     RESEARCH_TAIL_PROBABILITY,
@@ -74,6 +80,9 @@ from .trend_strategy_v2 import (
     time_series_momentum_signals,
     volatility_scaled_trend_exposure,
 )
+
+# The synthetic T0 fixture imitates equity sessions.
+FIXTURE_PERIODS_PER_YEAR = 252
 
 
 class TrendResearchV2Error(ValueError):
@@ -518,6 +527,7 @@ class TrendResearchOrchestratorV2:
             impact_coefficient=request.execution_scenario.impact_coefficient,
             market_impact_model_version="synthetic-square-root-v1",
             liquidity_assumptions="Synthetic OHLCV/ADV engineering fixture.",
+            periods_per_year=FIXTURE_PERIODS_PER_YEAR,
         )
         slippage = evaluate_slippage_sensitivity(
             strategy_version=strategy,
@@ -527,6 +537,7 @@ class TrendResearchOrchestratorV2:
             signals=exposures,
             costs=request.costs,
             minimum_economic_return=Decimal("-1"),
+            periods_per_year=FIXTURE_PERIODS_PER_YEAR,
         )
         timestamps = tuple(item.occurred_at for item in request.dataset.bars)
         frequency = timestamps[1] - timestamps[0]
@@ -540,6 +551,7 @@ class TrendResearchOrchestratorV2:
             data_frequency=frequency,
             latency_levels=(timedelta(0), frequency),
             maximum_return_degradation=Decimal("1"),
+            periods_per_year=FIXTURE_PERIODS_PER_YEAR,
         )
         bootstrap = evaluate_bootstrap(
             strategy_version=strategy,
@@ -547,6 +559,7 @@ class TrendResearchOrchestratorV2:
             period_returns=vector.period_returns,
             seed=202,
             resamples=request.bootstrap_resamples,
+            periods_per_year=FIXTURE_PERIODS_PER_YEAR,
         )
         monte_carlo = evaluate_monte_carlo_trade_sequence(
             strategy_version=strategy,
@@ -589,7 +602,7 @@ class TrendResearchOrchestratorV2:
                 ParameterResult(
                     request.definition.parameters + (("exposure_multiplier", label),),
                     result.total_return,
-                    result.sharpe,
+                    sharpe_ratio(result.period_returns, periods_per_year=FIXTURE_PERIODS_PER_YEAR),
                 )
             )
         stability = evaluate_parameter_stability(
@@ -608,7 +621,8 @@ class TrendResearchOrchestratorV2:
             strategy_version=strategy,
             dataset_version=dataset,
             p_values={strategy: empirical_p},
-            observed_sharpe=vector.sharpe or Decimal("0"),
+            observed_sharpe_per_period=sharpe_ratio(vector.period_returns, periods_per_year=1),
+            observed_periods=len(vector.period_returns),
             holdout_passed=all(holdout_passes),
             rejected_experiments=(),
             selected_experiments=(strategy,),
@@ -710,7 +724,7 @@ class TrendResearchOrchestratorV2:
         evidence_manifest = {
             item.evidence_type: item.identity.content_hash for item in bound
         }
-        metrics = list(performance_metrics(vector.period_returns, periods_per_year=252))  # synthetic T0 equity-session fixture
+        metrics = list(performance_metrics(vector.period_returns, periods_per_year=FIXTURE_PERIODS_PER_YEAR))
         average_exposure = sum(signals.require_available(), Decimal("0")) / Decimal(
             len(signals.observations)
         )

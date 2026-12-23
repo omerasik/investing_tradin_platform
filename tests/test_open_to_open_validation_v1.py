@@ -810,22 +810,14 @@ class SemanticIdentityBindingTests(unittest.TestCase):
 class BootstrapExtensionTests(unittest.TestCase):
     RETURNS = (Decimal("0.01"), Decimal("-0.02"), Decimal("0.03"), Decimal("0.015"))
 
-    def test_default_equals_explicit_252_bit_for_bit(self) -> None:
-        default = evaluate_bootstrap(
-            strategy_version="s", dataset_version="d", period_returns=self.RETURNS, seed=7, resamples=25
-        )
-        explicit = evaluate_bootstrap(
-            strategy_version="s", dataset_version="d", period_returns=self.RETURNS, seed=7, resamples=25,
-            periods_per_year=252,
-        )
-        self.assertEqual(default.identity.content_hash, explicit.identity.content_hash)
-        self.assertEqual(default.return_distribution, explicit.return_distribution)
-        self.assertEqual(default.sharpe_distribution, explicit.sharpe_distribution)
-        self.assertEqual(default.drawdown_distribution, explicit.drawdown_distribution)
+    def test_the_annualization_has_no_default(self) -> None:
+        with self.assertRaises(TypeError):
+            evaluate_bootstrap(strategy_version="s", dataset_version="d", period_returns=self.RETURNS, seed=7, resamples=25)  # type: ignore[call-arg]
 
     def test_365_changes_only_sharpe_annualization(self) -> None:
         legacy = evaluate_bootstrap(
-            strategy_version="s", dataset_version="d", period_returns=self.RETURNS, seed=7, resamples=25
+            strategy_version="s", dataset_version="d", period_returns=self.RETURNS, seed=7, resamples=25,
+            periods_per_year=252,
         )
         crypto = evaluate_bootstrap(
             strategy_version="s", dataset_version="d", period_returns=self.RETURNS, seed=7, resamples=25,
@@ -837,7 +829,7 @@ class BootstrapExtensionTests(unittest.TestCase):
         expected_ratio = sqrt(365 / 252)
         compared = 0
         for legacy_value, crypto_value in zip(legacy.sharpe_distribution, crypto.sharpe_distribution, strict=True):
-            if legacy_value is None or crypto_value is None:
+            if not legacy_value or not crypto_value:
                 continue
             self.assertAlmostEqual(float(crypto_value) / float(legacy_value), expected_ratio, places=9)
             compared += 1
@@ -846,7 +838,8 @@ class BootstrapExtensionTests(unittest.TestCase):
     def test_365_identity_bound_even_in_zero_volatility_sample(self) -> None:
         constant_returns = (Decimal("0.01"),)
         legacy = evaluate_bootstrap(
-            strategy_version="s", dataset_version="d", period_returns=constant_returns, seed=1, resamples=5
+            strategy_version="s", dataset_version="d", period_returns=constant_returns, seed=1, resamples=5,
+            periods_per_year=252,
         )
         crypto = evaluate_bootstrap(
             strategy_version="s", dataset_version="d", period_returns=constant_returns, seed=1, resamples=5,

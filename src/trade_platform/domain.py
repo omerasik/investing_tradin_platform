@@ -72,6 +72,9 @@ class Instrument:
     tick_size: Decimal
     lot_size: Decimal
     delisted_at: datetime | None = None
+    # False for a contract that stands for more or less than one unit of what its price quotes (a multiplier or a
+    # contract size other than 1): quantity times price is then not its value, and order risk refuses it.
+    priced_per_unit: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +147,7 @@ class OrderIntent:
 
     @property
     def notional(self) -> Decimal:
+        """Value before fees, for an instrument priced per unit; order risk refuses every other one."""
         return self.quantity * self.limit_price
 
 

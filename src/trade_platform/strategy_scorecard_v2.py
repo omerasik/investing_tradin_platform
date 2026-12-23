@@ -151,7 +151,7 @@ class StrategyScorecardV2:
             raise ScorecardV2Error("scorecard_evidence_manifest_invalid")
 
 
-def performance_metrics(returns: tuple[Decimal, ...], *, periods_per_year: int = 252) -> tuple[MetricObservation, ...]:
+def performance_metrics(returns: tuple[Decimal, ...], *, periods_per_year: int) -> tuple[MetricObservation, ...]:
     """Metrics stay unavailable where annualization/statistics are not meaningful.
 
     Conventions (pinned by ``tests/test_metric_parity.py``; changing any of them changes
@@ -162,8 +162,7 @@ def performance_metrics(returns: tuple[Decimal, ...], *, periods_per_year: int =
     * Sharpe has an implicit risk-free rate of zero and Sortino a minimum acceptable return of
       zero, its downside deviation averaged over all N periods;
     * ``periods_per_year`` is supplied by the caller and is not checked against the series'
-      calendar: 365 for 24/7 daily series, 252 for equity sessions. The default is retained only
-      for existing callers; new callers must pass it explicitly;
+      calendar: 365 for 24/7 daily series, 252 for equity sessions;
     * CAGR/annualized return is UNAVAILABLE below one year of periods (stricter than common
       libraries, which always annualize);
     * drawdown is measured on bar-close equity with the peak seeded at the initial equity of 1.

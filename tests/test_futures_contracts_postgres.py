@@ -247,6 +247,11 @@ class FuturesContractAuthorityPostgresTests(unittest.TestCase):
             authority.specify_contract(specification(month))
 
         # Two different delivery months of one series cannot share a month slot.
+        # Order risk values an order as quantity times price, so its instrument authority names a contract of 100 units.
+        from trade_platform.postgres_decision_authorities import PostgresInstrumentStore
+
+        self.assertFalse(PostgresInstrumentStore(database).get("TESTFIXTURE:FUT:XCEC:GC062025").priced_per_unit)
+
         duplicate_instrument = register_future(
             "GC062025DUP", "TESTFIXGC0625D", multiplier=Decimal(100), tick_value=Decimal("10.00")
         )

@@ -33,8 +33,8 @@ class StrategyPromotionTests(unittest.TestCase):
         splits = purged_walk_forward_splits(len(closes), train_size=10, validation_size=5, test_size=5, step=5, purge=2, embargo=1)
         self.walk_forward = tuple(run_purged_walk_forward(closes, MovingAverageCrossStrategy("ma-v1", 2, 4).signals, splits, CostModel()))
         self.cross_engine = CrossEngineReport(True, (), Decimal("1"), Decimal("1"))
-        self.multiple_testing = benjamini_hochberg({self.run_card.strategy_version: Decimal("0.01")})
-        self.policy = PromotionPolicy(minimum_held_out_periods=20)
+        self.multiple_testing = benjamini_hochberg({self.run_card.strategy_version: Decimal("0.01")}, alpha=Decimal("0.05"))
+        self.policy = PromotionPolicy(20, Decimal("0"), Decimal("0.95"), timedelta(days=90))
         bars = tuple(GoldenMarketBar(datetime(2025, 1, 1 + index, tzinfo=timezone.utc), Decimal("100") + Decimal(index), Decimal("100") + Decimal(index), Decimal("100") + Decimal(index), Decimal("10")) for index in range(4))
         self.golden = run_realistic_golden_vector_event_reconciliation(tolerance=Decimal("0.00000001"), dataset_version="golden-v1", strategy_version=self.run_card.strategy_version, instrument_id="US:NYSE:SPY", bars=bars, signals=(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")), scenario=GoldenExecutionScenario("parity-v1", latency=timedelta(0), maximum_participation=Decimal("1"), commission_bps=Decimal("0"), fixed_fee=Decimal("0"), impact_coefficient=Decimal("0")))
 

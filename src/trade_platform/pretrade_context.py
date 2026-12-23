@@ -69,4 +69,5 @@ def build_pre_trade_execution_context(
         broker_state_certain=broker_state_certain,
         strategy_enabled=strategy_enabled,
         model_approved=model_approved,
+        priced_per_unit=instrument.priced_per_unit,
     )
