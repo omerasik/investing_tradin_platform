@@ -1,6 +1,7 @@
 import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, type PortfolioView } from "./personal-portfolio";
 import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
+import { IDEA_PAGE_SIZE, validateIdeaHistory, validateIdeaLog, type IdeaLog, type IdeaRevision } from "./idea-log";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
 import { resolveDashboardWorkspaceReferences, type DiscoveredWorkspaceReferences, type ResolvedDashboardWorkspace } from "../dashboard-workspace";
 import {
@@ -1921,6 +1922,22 @@ export async function getTradeJournal(ctx: WorkspaceContext, offset: number): Pr
   if (result.state !== "AVAILABLE") return result as EvidenceResult<Journal>;
   const checked = validateJournal(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Trade journal refused: ${checked.reason}` };
+}
+
+/** The ideas the reader wrote down, one page at a time, with figures over all that have an outcome. */
+export async function getIdeaLog(ctx: WorkspaceContext, offset: number): Promise<EvidenceResult<IdeaLog>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/personal-ideas?limit=${IDEA_PAGE_SIZE}&offset=${offset}`), ctx.protectedApi, "The idea log is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<IdeaLog>;
+  const checked = validateIdeaLog(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Idea log refused: ${checked.reason}` };
+}
+
+/** Every version of one idea, the first one first. */
+export async function getIdea(ctx: WorkspaceContext, ideaId: string): Promise<EvidenceResult<IdeaRevision[]>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/personal-ideas/${encodeURIComponent(ideaId)}`), ctx.protectedApi, "The idea log is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<IdeaRevision[]>;
+  const checked = validateIdeaHistory(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Idea history refused: ${checked.reason}` };
 }
 
 /** Every version of one trade, the first one first. */

@@ -24,13 +24,13 @@ export type JournalStatistics = JournalGroup & {
 };
 export type Journal = { total: number; open: number; offset: number; limit: number; trades: ListedTrade[]; statistics: JournalStatistics[] };
 
-type Checked<T> = { ok: true; value: T } | { ok: false; reason: string };
+export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string };
 const DECIMAL = /^-?\d+(\.\d+)?$/;
-const CURRENCY = /^[A-Z]{3}$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const dec = (v: unknown, nullable = false) => (nullable && v === null) || (typeof v === "string" && DECIMAL.test(v));
-const count = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
+export const CURRENCY = /^[A-Z]{3}$/;
+export const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const dec = (v: unknown, nullable = false) => (nullable && v === null) || (typeof v === "string" && DECIMAL.test(v));
+export const count = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
 
 function badRevision(row: unknown): string | null {
   if (!isObj(row) || typeof row.trade_id !== "string" || !Number.isInteger(row.revision) || typeof row.recorded_at !== "string") return "TRADE_IDENTITY_INVALID";
@@ -95,7 +95,7 @@ export const EMPTY_JOURNAL_FORM: JournalForm = {
   state: "OPEN", exit_date: "", exit_price: "", fees: "", followed_plan: "", lesson: "",
 };
 
-const trimmed = (text: string | null) => (text === null ? "" : text.includes(".") ? text.replace(/\.?0+$/, "") : text);
+export const trimmed = (text: string | null) => (text === null ? "" : text.includes(".") ? text.replace(/\.?0+$/, "") : text);
 
 /** A saved trade as the form shows it; the numbers lose only zeros after the decimal point. */
 export function formOf(row: JournalRevision): JournalForm {
@@ -107,8 +107,8 @@ export function formOf(row: JournalRevision): JournalForm {
   };
 }
 
-const NUMBER = /^\d{1,12}(\.\d{1,8})?$/;
-const positive = (text: string) => NUMBER.test(text) && /[1-9]/.test(text);
+export const NUMBER = /^\d{1,12}(\.\d{1,8})?$/;
+export const positive = (text: string) => NUMBER.test(text) && /[1-9]/.test(text);
 
 /** Which of two unsigned decimals is larger, without rounding: below zero when the first is smaller. */
 export function compareDecimals(a: string, b: string): number {

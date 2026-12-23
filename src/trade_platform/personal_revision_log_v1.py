@@ -1,6 +1,6 @@
 """Append-only records typed by the operator: one row per version, the last one counts.
 
-The trade journal uses this storage; the idea log will use it too. Closing, correcting and removing an item each add a version, and
+The trade journal and the idea log share this storage. Closing, correcting and removing an item each add a version, and
 no version is changed or deleted. A change names the version it was made from, so two open windows cannot overwrite each
 other. A repeated request is recognized by its idempotency key and answered with what the first one stored.
 

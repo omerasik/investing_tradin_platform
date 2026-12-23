@@ -23,6 +23,7 @@ CRITICAL_TABLES = (
     "personal_watchlist_events",
     "personal_trade_journal_revisions",
     "personal_saved_screen_events",
+    "personal_idea_revisions",
     "personal_exchange_rates",
     "experiment_benchmark_associations",
     "backtest_trade_ledgers",
@@ -211,6 +212,7 @@ TABLE_INTRODUCED_AT = {
     "personal_exchange_rates": "20261025_0073",
     "personal_trade_journal_revisions": "20261026_0074",
     "personal_saved_screen_events": "20261027_0075",
+    "personal_idea_revisions": "20261028_0076",
 }
 
 PROFILE_FULL = "full"

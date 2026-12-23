@@ -153,7 +153,7 @@ assumption is typed by the owner. A company page hands over the free cash flow a
 annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
 
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
-storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge odds (done);
+storage, page and outcome tracking (done for typed ideas); prop firm center on the existing rulebook, with challenge odds (done);
 portfolio risk on real holdings (correlation, factor exposure); macro dashboard from vintage data; economic and
 earnings calendars where a free source exists; multi-chart layouts and drawing; Form 4 and 13F evidence.
 
@@ -181,6 +181,13 @@ Done: challenge odds (`challenge_odds_v1`, page Challenge odds next to the trade
 challenge and the own results; the page shows how often the target comes before a loss limit, calculated exactly and not
 simulated. It covers fixed and trailing loss limits and a daily limit on closed trades. No firm's rules are stored;
 that waits for D6.
+
+Done: idea log (`personal_idea_log_v1`, migration `0076`, page Ideas next to Theses). The owner types what they expect,
+the evidence, the counterargument, what would prove it wrong and a last day; the outcome is added later. The page shows
+how often the owner was right with its 95 % range, the average change, the result against a typed comparison, and ideas
+never traded. Ideas without an outcome after their last day are counted, and later changes are marked. The research
+modules `opportunity_card_v1` and `opportunity_review_v1` stay separate; outcomes taken from price history wait for D2.
+The journal and this log share one version store (`personal_revision_log_v1`).
 
 **Gate P2:** every opportunity shows its evidence, risks, invalidation and expiry, and past ones can be
 audited, including those that failed. A prop firm profile cites its source document and date.
