@@ -42,6 +42,8 @@ const studyBreakEvenPath = new RegExp(`^/operator-dashboard/strategy-lab/studies
 const studyRobustnessPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}/robustness$`);
 const studyRobustnessKeys = new Set(["metric"]);
 const personalIdeaPath = new RegExp(`^/personal-ideas/${studyUuid}$`);
+const strategySearchPath = /^\/strategy-searches\/[0-9a-f]{64}$/;
+const strategySearchKeys = new Set(["reason", "limit", "offset"]);
 const strategyLogPath = new RegExp(`^/strategy-log/${studyUuid}$`);
 const personalJournalTradePath = new RegExp(`^/personal-trade-journal/${studyUuid}$`);
 const terminalWalkForwardPath = /^\/operator-dashboard\/research-terminal\/walk-forward\/[0-9a-f]{64}$/;
@@ -52,6 +54,7 @@ const parameterlessTargets = new Set([
   "/operator-dashboard/workspace-references",
   "/personal-portfolios",
   "/personal-watchlist",
+  "/strategy-searches",
   "/personal-saved-screens",
   "/operator-dashboard/evidence-catalog",
   "/operator-dashboard/capture-availability",
@@ -132,6 +135,7 @@ export function allowedAuthorityTarget(target: string): boolean {
   if (bare && exactUuidPath.test(parsed.pathname)) return true;
   if (bare && personalPortfolioViewPath.test(parsed.pathname)) return true;
   if (bare && (personalJournalTradePath.test(parsed.pathname) || personalIdeaPath.test(parsed.pathname) || strategyLogPath.test(parsed.pathname))) return true;
+  if (strategySearchPath.test(parsed.pathname)) return [...parsed.searchParams.keys()].every((key) => strategySearchKeys.has(key));
   if (parsed.pathname === "/personal-portfolios/instruments") {
     return [...parsed.searchParams.keys()].every((key) => personalPortfolioKeys.has(key));
   }

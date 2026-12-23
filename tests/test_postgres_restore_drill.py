@@ -27,7 +27,7 @@ TABLES = rd._critical_tables()
 
 
 class FakeRunner:
-    def __init__(self, codes: list[int] | None = None, tables: Sequence[str] | None = None, revision: str = "20261029_0077") -> None:
+    def __init__(self, codes: list[int] | None = None, tables: Sequence[str] | None = None, revision: str = "20261030_0078") -> None:
         self.codes = codes or [0, 0]
         self.tables = list(TABLES if tables is None else tables)
         self.revision = revision
@@ -84,7 +84,7 @@ class RestoreDrillTests(unittest.TestCase):
         self.assertIs(receipt["production_ready"], False)
         self.assertNotIn("PRODUCTION_READY", json.dumps(receipt))
         self.assertFalse(receipt["source_reconciliation"]["performed"])
-        self.assertEqual(receipt["schema_sanity"]["alembic_revision"], "20261029_0077")
+        self.assertEqual(receipt["schema_sanity"]["alembic_revision"], "20261030_0078")
         cmds, stdin = runner.pipelines[0]
         self.assertEqual(stdin, self.enc)
         self.assertEqual(cmds[0][:3], ["age", "--decrypt", "-i"])
@@ -98,7 +98,7 @@ class RestoreDrillTests(unittest.TestCase):
 
         def verifier(src: str, dst: str) -> dict[str, object]:
             seen.append((src, dst))
-            return {"reconciliation": "MATCHED", "alembic_revision": "20261029_0077", "tables": {"a": {}}}
+            return {"reconciliation": "MATCHED", "alembic_revision": "20261030_0078", "tables": {"a": {}}}
 
         receipt, _ = self._run(source_dsn=source, verifier=verifier)
         self.assertEqual(seen, [(source, SCRATCH)])
