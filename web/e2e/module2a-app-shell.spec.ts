@@ -7,7 +7,7 @@ const dashboardUrl = process.env.DASHBOARD_URL ?? "http://127.0.0.1:3000";
 // One sidebar entry per area, in order.
 const AREAS: ReadonlyArray<readonly [string, string]> = [
   ["Home", "/dashboard"],
-  ["Screener", "/instruments/screener"], ["Instruments", "/instruments"], ["Charts", "/chart"], ["News & events", "/news"], ["Theses", "/investments"],
+  ["Screener", "/instruments/screener"], ["Instruments", "/instruments"], ["Valuation", "/valuation"], ["Charts", "/chart"], ["News & events", "/news"], ["Theses", "/investments"],
   ["Portfolios", "/portfolios"], ["Watchlist", "/watchlist"], ["Trade planner", "/trade-planner"],
   ["Strategy lab", "/strategy-lab"], ["Backtests", "/backtests"], ["Paper trading", "/paper"], ["Risk", "/risk"],
   ["Data", "/markets"], ["Status", "/system"],

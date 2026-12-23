@@ -178,6 +178,7 @@ from .strategy_lab_read_model_v1 import (
 from .strategy_promotion import SQLitePromotionLedger
 from .strategy_validation import SQLiteStrategyRegistry, StrategyRunCard, StrategyValidationError
 from .trade_planner_api_v1 import trade_planner_router
+from .valuation_calculator_api_v1 import valuation_calculator_router
 
 
 class AuditEventRequest(BaseModel):
@@ -491,6 +492,7 @@ def build_app(
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
     app.include_router(trade_planner_router)
+    app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)
 
     @app.get("/health/live")

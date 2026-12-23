@@ -43,7 +43,10 @@ export default async function FundamentalsPage({
       ]} />
       <WorkspaceToolbar title={`${name} fundamentals`} asOf={ctx.evidenceTime}
         subtitle="What the company reported, year by year, and the ratios that follow from it."
-        actions={<Link href={`/instruments/screener?compare=${encodeURIComponent(instrumentId)}`} className={buttonClass()}>Compare with others</Link>} />
+        actions={<>
+          {view?.state === "AVAILABLE" ? <Link href={`/valuation?instrument=${encodeURIComponent(instrumentId)}`} className={buttonClass()}>Value this company</Link> : null}
+          <Link href={`/instruments/screener?compare=${encodeURIComponent(instrumentId)}`} className={buttonClass()}>Compare with others</Link>
+        </>} />
       {view?.synthetic_demo ? <DemoEvidenceBanner message="This company was made up to test the platform. Its figures describe no real business." /> : null}
       {notices.length > 0 ? (
         <StateNotice tone="warning" title="Some options were ignored" role="note" className="mb-4">

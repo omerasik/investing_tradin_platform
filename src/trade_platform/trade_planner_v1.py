@@ -66,7 +66,7 @@ _MAX = Decimal("1E15")
 _EXACT = Context(prec=400, traps=[Inexact, InvalidOperation, DivisionByZero, Overflow])
 _PLAIN = re.compile(r"[+-]?\d+(\.\d+)?", re.ASCII)
 
-# name -> (label, kind); kind is "positive", "non_negative" or "percent" (0 <= p < 100)
+# name -> (label, kind); see read_number for the kinds
 _REQUIRED: tuple[tuple[str, str, str], ...] = (
     ("entry_price", "Entry price", "positive"),
     ("stop_price", "Stop price", "positive"),
@@ -152,8 +152,11 @@ def _text(value: Decimal, places: int = 8) -> str:
     return format(abs(quantized) if quantized.is_zero() else quantized, "f")
 
 
-def _number(raw: object, field: str, label: str, kind: str, reasons: list[PlanReason]) -> Decimal | None:
-    """One user number as an exact Decimal, or a named reason. Text only: a float has already lost its digits."""
+def read_number(raw: object, field: str, label: str, kind: str, reasons: list[PlanReason]) -> Decimal | None:
+    """One user number as an exact Decimal, or a named reason. Text only: a float has already lost its digits.
+
+    ``kind`` is "positive", "non_negative", "percent" (0 <= p < 100) or "signed" (any sign).
+    """
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         reasons.append(PlanReason("missing_input", field, f"{label} is missing."))
         return None
@@ -174,7 +177,7 @@ def _number(raw: object, field: str, label: str, kind: str, reasons: list[PlanRe
     if kind == "positive" and value <= 0:
         reasons.append(PlanReason("must_be_positive", field, f"{label} must be above zero."))
         return None
-    if kind != "positive" and value < 0:
+    if kind in ("non_negative", "percent") and value < 0:
         reasons.append(PlanReason("must_not_be_negative", field, f"{label} must not be negative."))
         return None
     if kind == "percent" and value >= _HUNDRED:
@@ -190,16 +193,16 @@ def _parse(raw: Mapping[str, object]) -> _Inputs:
         reasons.append(PlanReason("missing_input", "side", "Side is missing: choose long or short."))
     elif side not in ("LONG", "SHORT"):
         reasons.append(PlanReason("side_invalid", "side", "Side must be LONG or SHORT."))
-    values = {name: _number(raw.get(name), name, label, kind, reasons) for name, label, kind in _REQUIRED}
+    values = {name: read_number(raw.get(name), name, label, kind, reasons) for name, label, kind in _REQUIRED}
 
     percent_raw, amount_raw = raw.get("risk_percent"), raw.get("risk_amount")
     risk_percent = risk_amount = None
     if percent_raw not in (None, "") and amount_raw not in (None, ""):
         reasons.append(PlanReason("risk_given_twice", "risk", "Give the risk as a percentage or as an amount, not both."))
     elif amount_raw not in (None, ""):
-        risk_amount = _number(amount_raw, "risk_amount", "Risk amount", "positive", reasons)
+        risk_amount = read_number(amount_raw, "risk_amount", "Risk amount", "positive", reasons)
     elif percent_raw not in (None, ""):
-        risk_percent = _number(percent_raw, "risk_percent", "Risk percentage", "positive", reasons)
+        risk_percent = read_number(percent_raw, "risk_percent", "Risk percentage", "positive", reasons)
         if risk_percent is not None and risk_percent > _HUNDRED:
             reasons.append(PlanReason("percent_out_of_range", "risk_percent", "Risk percentage must not exceed 100."))
     else:
@@ -208,7 +211,7 @@ def _parse(raw: Mapping[str, object]) -> _Inputs:
 
     leverage = None
     if raw.get("leverage") not in (None, ""):
-        leverage = _number(raw.get("leverage"), "leverage", "Leverage", "positive", reasons)
+        leverage = read_number(raw.get("leverage"), "leverage", "Leverage", "positive", reasons)
         if leverage is not None and leverage < 1:
             reasons.append(PlanReason("leverage_below_one", "leverage", "Leverage must be 1 or more, or left empty."))
 
@@ -223,8 +226,8 @@ def _parse(raw: Mapping[str, object]) -> _Inputs:
     else:
         for index, item in enumerate(raw_targets):
             where = f"targets.{index}"
-            price = _number(item.get("price"), f"{where}.price", f"Target {index + 1} price", "positive", reasons)
-            share = _number(item.get("close_percent"), f"{where}.close_percent",
+            price = read_number(item.get("price"), f"{where}.price", f"Target {index + 1} price", "positive", reasons)
+            share = read_number(item.get("close_percent"), f"{where}.close_percent",
                             f"Target {index + 1} share", "positive", reasons)
             if price is not None and share is not None:
                 targets.append((price, share))

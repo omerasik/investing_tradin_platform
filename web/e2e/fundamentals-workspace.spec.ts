@@ -141,3 +141,25 @@ for (const theme of ["dark", "light"] as const) {
     });
   }
 }
+
+test("a company's reported cash flow and share count start a valuation, and only on request", async ({ page }) => {
+  await signIn(page);
+  await page.goto(url(FUNDAMENTALS_EQUITY));
+  await page.getByRole("link", { name: "Value this company" }).click();
+  await expect(page).toHaveURL(/\/valuation\?instrument=/);
+  await expect(page.getByTestId("free_cash_flow")).toHaveValue("");
+  await page.getByTestId("use-filed").click();
+  const latest = FIXTURE.current.periods.annual[0];
+  const flow = latest.ratios.find((r: { ratio_id: string }) => r.ratio_id === "free_cash_flow").value;
+  const shares = latest.line_items.find((i: { line_item: string }) => i.line_item === "WEIGHTED_SHARES_DILUTED").value;
+  const plain = (v: string) => (v.includes(".") ? v.replace(/\.?0+$/, "") : v);
+  await expect(page.getByTestId("free_cash_flow")).toHaveValue(plain(flow));
+  await expect(page.getByTestId("shares_outstanding")).toHaveValue(plain(shares));
+  await expect(page.getByTestId("value-missing")).toContainText("Forecast years, Base case: growth per year");
+  // Without filings there is no such link, and an unknown company is said to be unknown.
+  await page.goto(url(FUNDAMENTALS_EQUITY_NO_FILINGS));
+  await expect(page.getByRole("link", { name: "Value this company" })).toHaveCount(0);
+  await page.goto(`/valuation?instrument=${encodeURIComponent(FUNDAMENTALS_EQUITY_NO_FILINGS)}`);
+  await expect(page.getByText("No company figures were found for this instrument")).toBeVisible();
+  await expect(page.getByTestId("use-filed")).toHaveCount(0);
+});

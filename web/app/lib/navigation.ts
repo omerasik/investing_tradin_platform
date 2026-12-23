@@ -12,7 +12,7 @@
  * Navigation grants nothing: every page keeps its own server-side authority reads.
  */
 export type AreaId =
-  | "home" | "screener" | "instruments" | "charts" | "news" | "theses"
+  | "home" | "screener" | "instruments" | "valuation" | "charts" | "news" | "theses"
   | "portfolios" | "watchlist" | "trade-planner"
   | "strategy-lab" | "backtests" | "paper" | "risk"
   | "data" | "system"
@@ -69,6 +69,7 @@ export const SECTIONS: readonly NavSection[] = [
     areas: [
       single("screener", "/instruments/screener", "Screener", "Filter companies by their reported fundamentals", ["filter", "stocks", "find", "ideas"]),
       single("instruments", "/instruments", "Instruments", "Every instrument on file, with its company fundamentals", ["symbols", "companies", "ticker", "fundamentals", "instrument workstation"]),
+      single("valuation", "/valuation", "Valuation", "What a share is worth under your own assumptions, and what its price assumes", ["dcf", "discounted cash flow", "fair value", "intrinsic value", "reverse dcf", "calculator"]),
       single("charts", "/chart", "Charts", "Candlestick charts of recorded market history", ["market chart", "candles", "ohlc", "price", "technical"]),
       single("news", "/news", "News & events", "Recorded news and company events", ["events", "headlines"]),
       {
