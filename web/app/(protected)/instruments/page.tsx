@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getInstrumentDetail, getInstrumentDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getInstrumentDetail, getInstrumentDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
@@ -73,7 +73,7 @@ export default async function InstrumentsPage({ searchParams }: {
           }))}
           empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY"
             ? (query || assetClass || lifecycle ? "Nothing on file matches these filters." : "No instrument has been registered yet.")
-            : stateText(discovery)}
+            : unreadText(discovery)}
           footer={page && items.length > 0 && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more}
@@ -165,7 +165,7 @@ export default async function InstrumentsPage({ searchParams }: {
           </RecordView>
         ) : (
           <StateNotice title={selectedId ? "This instrument could not be shown" : "Nothing selected"}>
-            {selectedId && detailResult ? stateText(detailResult) : "Choose an instrument from the list."}
+            {selectedId && detailResult ? unreadText(detailResult) : "Choose an instrument from the list."}
           </StateNotice>
         )}
       </BrowseLayout>

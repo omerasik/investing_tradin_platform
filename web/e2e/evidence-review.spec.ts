@@ -40,7 +40,7 @@ async function expectAccessible(page: Page) {
 
 const PAGES = [
   { path: "/opportunities", title: "Review queue", marker: '[data-opportunity-state="AVAILABLE"]', hash: "[data-content-hash]", empty: /Nothing is waiting for review|could not be built/, unavailable: "could not be read" },
-  { path: "/pit-coverage", title: "PIT Evidence Coverage", marker: '[data-pit-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "UNAVAILABLE", unavailable: "UNAVAILABLE" },
+  { path: "/pit-coverage", title: "Data coverage", marker: '[data-pit-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "No instrument is listed", unavailable: "The coverage could not be read" },
   { path: "/campaign-summary", title: "Research campaigns", marker: '[data-campaign-state="AVAILABLE"]', hash: "[data-content-hash]", empty: "Nothing is estimated in its place", unavailable: "The summary is unavailable" },
 ] as const;
 
@@ -65,7 +65,7 @@ test.describe("evidence-review states", () => {
       await expectAccessible(page);
     });
 
-    test(`${path} empty shows UNAVAILABLE without inventing evidence`, async ({ page }) => {
+    test(`${path} empty says so without inventing evidence`, async ({ page }) => {
       await signIn(page, "empty");
       await page.goto(path);
       await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
@@ -75,7 +75,7 @@ test.describe("evidence-review states", () => {
       await expectAccessible(page);
     });
 
-    test(`${path} backend unavailable is UNAVAILABLE, never empty or ready`, async ({ page }) => {
+    test(`${path} backend unavailable is said, never empty or ready`, async ({ page }) => {
       await signIn(page, "unavailable");
       await page.goto(path);
       await expect(page.getByRole("main")).toContainText(unavailable);
@@ -87,7 +87,7 @@ test.describe("evidence-review states", () => {
     test(`${path} refuses a response that breaks the contract`, async ({ page }) => {
       await signIn(page, "invalid");
       await page.goto(path);
-      await expect(page.getByRole("main")).toContainText("did not match the expected");
+      await expect(page.getByRole("main")).toContainText(/did not match the expected|did not have the expected form/);
       await expect(page.getByRole("main").getByRole("table")).toHaveCount(0);
     });
   }
@@ -107,10 +107,10 @@ test.describe("evidence-review states", () => {
   test("/pit-coverage shows UNASSESSED staleness as-is and no readiness claim", async ({ page }) => {
     await signIn(page, "populated");
     await page.goto("/pit-coverage");
-    await expect(page.locator("[data-staleness-thresholds]")).toContainText("None supplied");
+    await expect(page.locator("[data-staleness-thresholds]")).toContainText("No age limit is set");
     await expect(page.locator('td[data-status="PRESENT"][data-staleness="UNASSESSED"]').first()).toBeVisible();
     await expect(page.locator('td[data-status="MISSING"]').first()).toBeVisible();
-    await expect(page.getByRole("note")).toContainText("not a readiness verdict");
+    await expect(page.getByRole("note")).toContainText("does not say that the data is enough for a decision");
     expect(stub.requests.filter((request) => request.includes("pit-evidence-coverage")).every((request) => !request.includes("stale_after_hours"))).toBe(true);
   });
 
@@ -163,21 +163,26 @@ test.describe("navigation", () => {
       await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("href", href);
       await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
     }
+    // Every data page is one tab away. None of them invents a result when its evidence cannot be read.
     await page.goto("/pit-coverage");
-    const review = page.getByRole("navigation", { name: "Evidence review" });
-    await expect(review.getByRole("link")).toHaveCount(6);
-    await expect(review.locator('[aria-current="page"]')).toContainText("PIT coverage");
-    for (const [label, url] of [
-      ["Campaign summary", /\/campaign-summary/], ["Watch list (OR-9)", /\/watchlist/],
-      ["Market data", /\/markets/], ["Charts", /\/chart/],
+    for (const [tab, url, title] of [
+      ["Sources", /\/markets/, "Data sources"], ["Recordings", /\/evidence/, "Recordings"], ["Quality", /\/data-health/, "Data quality"],
+      ["Features", /\/features/, "Features"], ["Coverage", /\/pit-coverage/, "Data coverage"],
     ] as const) {
-      await page.getByRole("navigation", { name: "Evidence review" }).getByRole("link", { name: label }).click();
+      await page.getByRole("navigation", { name: "Data pages" }).getByRole("link", { name: tab, exact: true }).click();
       await expect(page).toHaveURL(url);
-      // The watch list and the chart are reached from here but, like the review queue, belong to other areas now. The campaigns are one tab away from the studies, so they need no strip.
-      if (label === "Market data") await expect(page.getByRole("navigation", { name: "Evidence review" })).toBeVisible();
-      await page.goto("/pit-coverage");
+      await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+      if (tab === "Coverage") continue;
+      await expect(page.getByRole("main")).toContainText("could not be read");
+      // The stub serves the stored datasets and nothing else of these pages.
+      await expect(page.getByRole("main").getByRole("table")).toHaveCount(tab === "Sources" ? 1 : 0);
     }
-    await review.getByRole("link", { name: "Opportunity Review" }).click();
-    await expect(page).toHaveURL(/\/opportunities/);
+  });
+
+  test("/data-health says that unread checks are unknown, never passed or zero", async ({ page }) => {
+    await signIn(page, "unavailable");
+    await page.goto("/data-health");
+    await expect(page.getByRole("region", { name: "Summary" })).toContainText("It is not known whether the data is good.");
+    await expect(page.getByRole("main")).not.toContainText(/pass|healthy|\b0\b/i);
   });
 });

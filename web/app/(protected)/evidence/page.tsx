@@ -1,28 +1,18 @@
 import React from "react";
-import {
-  getCaptureAvailability,
-  getChartSeriesCatalog,
-  getEvidenceCatalog,
-  getWorkspaceContext,
-  stateText,
-  utc,
-  type CaptureAvailability,
-} from "../../lib/data-access";
-import { WorkspaceToolbar } from "../../components/workspace-toolbar";
-import { QualityStateBadge } from "../../components/quality-state-badge";
-import { DataTable } from "../../components/data-table";
+import Link from "next/link";
+import { getCaptureAvailability, getChartSeriesCatalog, getEvidenceCatalog, getWorkspaceContext, unreadText, type CaptureAvailability } from "../../lib/data-access";
+import { Facts, Missing, RecordSection, When } from "../../components/browse";
+import { DataTable, IdText } from "../../components/data-table";
 import { ProvenancePanel } from "../../components/provenance-panel";
-import { TimingSourcesTable } from "../../components/timing-sources-table";
+import { Panel, StateNotice, TechnicalDetails } from "../../components/ui/panel";
+import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { captureWords, lagWords, timingWords } from "../../lib/data-language";
+import { codeWords } from "../../lib/status-language";
 
 export const dynamic = "force-dynamic";
 
-function gib(bytes: number | null): string {
-  return bytes === null ? "UNAVAILABLE" : `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
-}
-
-function mib(bytes: number): string {
-  return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
-}
+const count = (value: number) => value.toLocaleString("en-US");
+const size = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
 function duration(seconds: number): string {
   if (seconds < 120) return `${seconds.toFixed(1)} s`;
@@ -30,368 +20,175 @@ function duration(seconds: number): string {
   return `${(seconds / 3600).toFixed(2)} h`;
 }
 
-function signedSeconds(value: number): string {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(3)} s`;
+type CaptureSource = CaptureAvailability["sources"][number];
+const PURPOSE: Record<CaptureSource["purpose"], string> = { PRODUCTION: "Main recording", UNIVERSE: "Further instruments", MEASUREMENT: "Measurement" };
+
+function ClockOffset({ sample }: { sample: CaptureSource["latest_clock_offset"] }) {
+  if (!sample) return <Missing>Not measured</Missing>;
+  const value = sample.offset_estimate_seconds;
+  return <span title={`Measured ${sample.sampled_at}`}>{value >= 0 ? "+" : "−"}{Math.abs(value).toFixed(3)} s, ± {sample.offset_bound_seconds.toFixed(3)} s</span>;
 }
 
-type CaptureSource = CaptureAvailability["sources"][number];
-
-function CaptureSourceDetail({ source }: { source: CaptureSource }) {
-  const label = `${source.exchange_symbol} ${source.purpose.toLowerCase()} capture`;
+/** What one recording proves, interval by interval. */
+function CaptureDetail({ source }: { source: CaptureSource }) {
+  const name = `${source.exchange_symbol}, ${PURPOSE[source.purpose].toLowerCase()}`;
   return (
-    <section className="margin-bottom-24" aria-label={`${label} detail`}>
-      <h3>
-        {source.exchange_symbol} &middot; {source.purpose}
-      </h3>
-      {source.windows.length > 0 ? (
-        <DataTable caption={`${label}: proven coverage windows`} ariaLabel={`${label} proven coverage windows`}>
-          <thead>
-            <tr>
-              <th scope="col">Session</th>
-              <th scope="col">Start (UTC)</th>
-              <th scope="col">Last Proven (UTC)</th>
-              <th scope="col">Records</th>
-              <th scope="col">End Proof</th>
-            </tr>
-          </thead>
-          <tbody>
-            {source.windows.map((window) => (
-              <tr key={`${window.session_id}-${window.start_at}`}>
-                <td><code title={window.session_id}>{window.session_id.slice(0, 8)}&hellip;</code></td>
-                <td><time dateTime={window.start_at}>{utc(window.start_at)}</time></td>
-                <td><time dateTime={window.last_proven_at}>{utc(window.last_proven_at)}</time></td>
-                <td className="tabular-num">{window.record_count.toLocaleString()}</td>
-                <td><code>{window.end_proof}</code></td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      ) : (
-        <p className="empty-notice">No finalized partition proves any coverage for this source yet.</p>
-      )}
-      {source.gaps.length > 0 && (
-        <DataTable caption={`${label}: unproven gaps`} ariaLabel={`${label} unproven gaps`}>
-          <thead>
-            <tr>
-              <th scope="col">Gap Start (UTC)</th>
-              <th scope="col">Gap End (UTC)</th>
-              <th scope="col">Kind</th>
-            </tr>
-          </thead>
-          <tbody>
-            {source.gaps.map((gap) => (
-              <tr key={gap.start_at}>
-                <td><time dateTime={gap.start_at}>{utc(gap.start_at)}</time></td>
-                <td>{gap.end_at ? <time dateTime={gap.end_at}>{utc(gap.end_at)}</time> : "OPEN"}</td>
-                <td><code>{gap.kind}</code></td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      )}
-      {source.not_finalized.length > 0 && (
-        <DataTable caption={`${label}: partitions that prove nothing`} ariaLabel={`${label} partitions that prove nothing`}>
-          <thead>
-            <tr>
-              <th scope="col">Partition</th>
-              <th scope="col">Reasons</th>
-            </tr>
-          </thead>
-          <tbody>
-            {source.not_finalized.map((item) => (
-              <tr key={item.partition}>
-                <td><code>{item.partition}</code></td>
-                <td><code>{item.reasons.join(", ")}</code></td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      )}
-    </section>
+    <RecordSection title={name}>
+      <div className="flex flex-col gap-3">
+        {source.windows.length > 0 ? (
+          <DataTable caption="Recorded without a break" ariaLabel={`${name}: recorded intervals`} className="mb-0">
+            <thead><tr><th scope="col">From (UTC)</th><th scope="col">To (UTC)</th><th scope="col" className="r">Records</th><th scope="col">Why it ended</th></tr></thead>
+            <tbody>
+              {source.windows.map((window) => (
+                <tr key={`${window.session_id}-${window.start_at}`} title={`Session ${window.session_id}`}>
+                  <td><When value={window.start_at} /></td><td><When value={window.last_proven_at} /></td><td className="r num">{count(window.record_count)}</td>
+                  <td title={window.end_proof}>{captureWords(window.end_proof)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        ) : <p className="ui m-0 text-fg-muted">No finished file proves any interval yet.</p>}
+        {source.gaps.length > 0 ? (
+          <DataTable caption="Not covered" ariaLabel={`${name}: gaps`} className="mb-0">
+            <thead><tr><th scope="col">From (UTC)</th><th scope="col">To (UTC)</th><th scope="col">Reason</th></tr></thead>
+            <tbody>{source.gaps.map((gap) => <tr key={gap.start_at}><td><When value={gap.start_at} /></td><td><When value={gap.end_at} missing="Still open" /></td><td title={gap.detail ?? gap.kind}>{captureWords(gap.kind)}</td></tr>)}</tbody>
+          </DataTable>
+        ) : null}
+        {source.not_finalized.length > 0 ? (
+          <TechnicalDetails summary={`${source.not_finalized.length} unfinished ${source.not_finalized.length === 1 ? "file" : "files"}`}>
+            <ul className="ui m-0 list-disc pl-4">{source.not_finalized.map((item) => <li key={item.partition}><code>{item.partition}</code>: {item.reasons.join(", ")}</li>)}</ul>
+          </TechnicalDetails>
+        ) : null}
+      </div>
+    </RecordSection>
   );
 }
 
-export default async function EvidencePage() {
+/** Live recordings, sealed days, the public trade archive and the stored files. Read-only. */
+export default async function RecordingsPage() {
+  const lite = process.env.TRADE_PLATFORM_LITE === "1";
   const ctx = await getWorkspaceContext();
   const [catalogResult, captureResult, chartResult] = await Promise.all([
-    getEvidenceCatalog(ctx), getCaptureAvailability(ctx),
-    process.env.TRADE_PLATFORM_LITE === "1" ? getChartSeriesCatalog(ctx) : Promise.resolve(undefined),
+    getEvidenceCatalog(ctx), getCaptureAvailability(ctx), lite ? getChartSeriesCatalog(ctx) : Promise.resolve(undefined),
   ]);
-  const windows = chartResult?.state === "AVAILABLE" ? chartResult.value.items.filter(item => item.window) : [];
+  const windows = chartResult?.state === "AVAILABLE" ? chartResult.value.items.filter((item) => item.window) : [];
   const catalog = catalogResult.state === "AVAILABLE" ? catalogResult.value : undefined;
   const capture = captureResult.state === "AVAILABLE" ? captureResult.value : undefined;
-  const production = capture?.sources.find((source) => source.purpose === "PRODUCTION");
-  const clock = production?.latest_clock_offset ?? null;
+  const noCatalog = <StateNotice tone="warning" title="The catalogue could not be read">{unreadText(catalogResult)}</StateNotice>;
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Evidence & Data"
-        subtitle="What evidence the platform holds, from which source, which timing claim it could support, and what first-party capture has actually proven."
-        status={catalog ? catalog.state : catalogResult.state}
-        asOf={ctx.evidenceTime}
-      />
+      <WorkspaceToolbar title="Recordings" asOf={ctx.evidenceTime}
+        subtitle="Prices this platform recorded itself while they happened, and the public files it holds. Only a finished file proves that an interval is covered." />
 
-      {process.env.TRADE_PLATFORM_LITE === "1" ? <article className="panel margin-bottom-24" aria-label="Lite historical evidence">
-        <h2>Verified historical subset</h2>
-        <p>Content-addressed research windows registered through the existing archive window builder. Archive file identities and original day-frame hashes are retained. Raw archives were not downloaded again. No synthetic fixtures or study results are loaded.</p>
-        {windows.length ? <DataTable caption="Lite historical windows" ariaLabel="Lite historical windows">
-          <thead><tr><th>Market</th><th>UTC days</th><th>Minute bars</th><th>Immutable identity</th><th>Timing ceiling</th></tr></thead>
-          <tbody>{windows.map(item => <tr key={item.manifest_hash}>
-            <td><a href={`/chart?symbol=${encodeURIComponent(item.instrument ?? "")}&series=${item.manifest_hash}&tf=1h`}>{item.instrument}</a></td>
-            <td>{item.window!.first_utc_day} – {item.window!.last_utc_day}</td>
-            <td>{item.row_count.toLocaleString("en-US")}</td>
-            <td><code>{item.window!.content_hash}</code></td><td>{item.tier_ceiling}</td>
-          </tr>)}</tbody>
-        </DataTable> : <p className="empty-notice">UNAVAILABLE · Historical subset catalogue could not be read.</p>}
-      </article> : null}
-
-      <div className="metrics-strip">
-        <div className="metric-card">
-          <span className="metric-label">Production Capture Proven</span>
-          <span className="metric-value tabular-num">{production ? duration(production.proven_seconds) : "UNAVAILABLE"}</span>
-          <span className="metric-sub">
-            {production
-              ? `${production.windows.length} finalized window(s); ${production.not_finalized.length} partition(s) prove nothing`
-              : capture ? capture.state : stateText(captureResult)}
-          </span>
-        </div>
-        <div className="metric-card">
-          <span className="metric-label">Host Clock Offset</span>
-          <span className="metric-value tabular-num">{clock ? signedSeconds(clock.offset_estimate_seconds) : "UNAVAILABLE"}</span>
-          <span className="metric-sub">
-            {clock
-              ? `± ${clock.offset_bound_seconds.toFixed(3)} s vs venue; sampled ${utc(clock.sampled_at)}`
-              : "No recorded clock-offset sample"}
-          </span>
-        </div>
-        <div className="metric-card">
-          <span className="metric-label">Sealed T4 Segments</span>
-          <span className="metric-value tabular-num">{catalog ? catalog.t4_dataset_total : "UNAVAILABLE"}</span>
-          <span className="metric-sub">Catalogued first-party seals (identity, not a tier verdict)</span>
-        </div>
-        <div className="metric-card">
-          <span className="metric-label">Capture Disk Free</span>
-          <span className="metric-value tabular-num">{capture ? gib(capture.disk_free_bytes) : "UNAVAILABLE"}</span>
-          <span className="metric-sub">Recorder stops cleanly below its floor</span>
-        </div>
-      </div>
-
-      <article className="panel margin-bottom-24">
-        <h2>
-          <span>Sources &amp; Timing Ceilings</span>
-          <QualityStateBadge status={catalog ? "AVAILABLE" : catalogResult.state} />
-        </h2>
-        <p>
-          T1 retrospective values, T2 venue event time (needs a declared publication lag), T4 first-party recorder
-          arrival. A ceiling is the most a source could support; professional eligibility is decided per dataset.
-        </p>
-        {catalog ? <TimingSourcesTable sources={catalog.timing_sources} /> : <p className="empty-notice">{stateText(catalogResult)}</p>}
-      </article>
-
-      <article className="panel margin-bottom-24" aria-label="First-Party Capture Availability">
-        <h2>
-          <span>First-Party Capture Availability</span>
-          <QualityStateBadge status={capture ? capture.state : captureResult.state} />
-        </h2>
-        <p>
-          Only finalized (COMPLETE) partitions prove coverage. Open or interrupted partitions prove nothing, and gaps
-          between proven windows are never bridged. Files cannot show whether a recorder is running right now.
-        </p>
-        {capture && capture.sources.length > 0 ? (
-          <>
-            <DataTable caption="Capture Sources" ariaLabel="Capture Sources">
-              <thead>
-                <tr>
-                  <th scope="col">Symbol</th>
-                  <th scope="col">Purpose</th>
-                  <th scope="col">Proven Duration</th>
-                  <th scope="col">Proven Records</th>
-                  <th scope="col">Gaps</th>
-                  <th scope="col">Not Finalized</th>
-                  <th scope="col">Latest Clock Offset</th>
-                </tr>
-              </thead>
-              <tbody>
-                {capture.sources.map((source) => (
-                  <tr key={`${source.archive}-${source.source_id}`}>
-                    <td><strong>{source.exchange_symbol}</strong></td>
-                    <td><code>{source.purpose}</code></td>
-                    <td className="tabular-num">{duration(source.proven_seconds)}</td>
-                    <td className="tabular-num">{source.proven_record_count.toLocaleString()}</td>
-                    <td className="tabular-num">{source.gaps.length}</td>
-                    <td className="tabular-num">{source.not_finalized.length}</td>
-                    <td className="tabular-num">
-                      {source.latest_clock_offset ? signedSeconds(source.latest_clock_offset.offset_estimate_seconds) : "NONE"}
-                    </td>
+      <div className="flex flex-col gap-5">
+        {lite ? (
+          <Panel title="Historical sample" aria-label="Lite historical evidence" description="Short periods of past prices, registered with their fingerprints. The original files were not downloaded again.">
+            {windows.length ? (
+              <DataTable caption="Lite historical windows" captionHidden ariaLabel="Lite historical windows" className="mb-0">
+                <thead><tr><th scope="col">Instrument</th><th scope="col">Days (UTC)</th><th scope="col" className="r">Minute bars</th><th scope="col">Best proof of time</th><th scope="col">Fingerprint</th></tr></thead>
+                <tbody>{windows.map((item) => (
+                  <tr key={item.manifest_hash}>
+                    <td><a href={`/chart?symbol=${encodeURIComponent(item.instrument ?? "")}&series=${item.manifest_hash}&tf=1h`}>{item.instrument}</a></td>
+                    <td className="whitespace-nowrap">{item.window!.first_utc_day} to {item.window!.last_utc_day}</td>
+                    <td className="r num">{count(item.row_count)}</td>
+                    <td title={item.tier_ceiling}>{timingWords(item.tier_ceiling).label}</td>
+                    <td><code className="break-all text-xs">{item.window!.content_hash}</code></td>
                   </tr>
-                ))}
-              </tbody>
-            </DataTable>
-            {capture.sources
-              .filter((source) => source.purpose === "PRODUCTION")
-              .map((source) => <CaptureSourceDetail key={source.source_id} source={source} />)}
-            {capture.unattributed.length > 0 && (
-              <p className="empty-notice">
-                {capture.unattributed.length} partition(s) belong to no authorized capture contract and prove nothing.
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="empty-notice">
-            {capture
-              ? capture.state === "AVAILABLE" ? "The configured archive holds no capture partitions." : capture.limitations.join(" ")
-              : stateText(captureResult)}
-          </p>
-        )}
-      </article>
+                ))}</tbody>
+              </DataTable>
+            ) : <StateNotice tone="warning" title="The sample could not be read" />}
+          </Panel>
+        ) : null}
 
-      <div className="grid-2col margin-bottom-24">
-        <article className="panel" aria-label="Sealed First-Party T4 Segments">
-          <h2>
-            <span>Sealed First-Party Segments</span>
-            <QualityStateBadge status={catalog ? (catalog.t4_dataset_total > 0 ? "AVAILABLE" : "UNAVAILABLE") : catalogResult.state} />
-          </h2>
-          <p>Catalogued seals of finalized capture partitions. Each tier is re-derived from raw capture when used.</p>
-          {catalog && catalog.t4_datasets.length > 0 ? (
-            <DataTable caption="Sealed First-Party Segments" ariaLabel="Sealed First-Party Segments">
-              <thead>
-                <tr>
-                  <th scope="col">UTC Day</th>
-                  <th scope="col">Knowledge Window (UTC)</th>
-                  <th scope="col">Observations</th>
-                  <th scope="col">Distinct Knowledge Times</th>
-                  <th scope="col">Content Hash</th>
-                </tr>
-              </thead>
+        <Panel as="article" title="Live recordings" aria-label="Live recordings" description="A gap is never filled in. Files cannot show whether a recorder is running at this moment.">
+          {capture && capture.sources.length > 0 ? (
+            <div className="flex flex-col gap-6">
+              <DataTable caption="Recorded instruments" captionHidden ariaLabel="Recorded instruments" className="mb-0">
+                <thead>
+                  <tr>
+                    <th scope="col">Instrument</th><th scope="col">Purpose</th><th scope="col" className="r">Time covered</th><th scope="col" className="r">Records</th>
+                    <th scope="col" className="r">Gaps</th><th scope="col" className="r">Unfinished files</th><th scope="col">Clock against the exchange</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {capture.sources.map((source) => (
+                    <tr key={`${source.archive}-${source.source_id}`}>
+                      <th scope="row">{source.exchange_symbol}</th>
+                      <td title={source.purpose}>{PURPOSE[source.purpose]}</td>
+                      <td className="r num">{duration(source.proven_seconds)}</td>
+                      <td className="r num">{count(source.proven_record_count)}</td>
+                      <td className="r num">{source.gaps.length}</td>
+                      <td className="r num">{source.not_finalized.length}</td>
+                      <td className="num"><ClockOffset sample={source.latest_clock_offset} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+              {capture.sources.filter((source) => source.purpose === "PRODUCTION").map((source) => <CaptureDetail key={source.source_id} source={source} />)}
+              <Facts items={[
+                { label: "Free disk space", value: capture.disk_free_bytes === null ? null : size(capture.disk_free_bytes) },
+                { label: "Files that belong to no approved recording", value: capture.unattributed.length },
+              ]} />
+            </div>
+          ) : (
+            <StateNotice title={!capture ? "The recordings could not be read" : capture.state === "AVAILABLE" ? "Nothing is recorded yet" : "No recording archive on this computer"} tone={capture ? "neutral" : "warning"}>
+              {!capture ? unreadText(captureResult) : capture.state === "AVAILABLE" ? "The archive is set up and still empty." : capture.limitations.join(" ")}
+            </StateNotice>
+          )}
+        </Panel>
+
+        <Panel as="article" title="Sealed recording days" aria-label="Sealed recording days" description={catalog && catalog.t4_dataset_total > catalog.t4_datasets.length ? `Newest ${catalog.t4_datasets.length} of ${catalog.t4_dataset_total}.` : "Finished recordings with a fingerprint. Their proof is recalculated from the original messages every time they are used."}>
+          {!catalog ? noCatalog : catalog.t4_datasets.length > 0 ? (
+            <DataTable caption="Sealed recording days" captionHidden ariaLabel="Sealed recording days" className="mb-0">
+              <thead><tr><th scope="col">Day (UTC)</th><th scope="col">First arrival</th><th scope="col">Last arrival</th><th scope="col" className="r">Records</th><th scope="col" className="r">Different arrival times</th><th scope="col">Fingerprint</th></tr></thead>
               <tbody>
                 {catalog.t4_datasets.map((item) => (
                   <tr key={item.dataset_version_id}>
-                    <td>{item.utc_day}</td>
-                    <td>{utc(item.first_market_knowledge_at)} &rarr; {utc(item.last_market_knowledge_at)}</td>
-                    <td className="tabular-num">{item.observation_count.toLocaleString()}</td>
-                    <td className="tabular-num">{item.distinct_knowledge_time_count.toLocaleString()}</td>
-                    <td><code className="content-hash" title={item.content_hash}>{item.content_hash.slice(0, 16)}&hellip;</code></td>
+                    <th scope="row">{item.utc_day}</th>
+                    <td><When value={item.first_market_knowledge_at} /></td><td><When value={item.last_market_knowledge_at} /></td>
+                    <td className="r num">{count(item.observation_count)}</td><td className="r num">{count(item.distinct_knowledge_time_count)}</td>
+                    <td><IdText value={item.content_hash} className="content-hash" /></td>
                   </tr>
                 ))}
               </tbody>
             </DataTable>
-          ) : (
-            <p className="empty-notice">
-              {catalog ? "No first-party segment has been sealed yet." : stateText(catalogResult)}
-            </p>
-          )}
-        </article>
+          ) : <p className="ui m-0 text-sm text-fg-muted">No recording day is sealed yet.</p>}
+        </Panel>
 
-        <article className="panel" aria-label="Public Trade Archive Datasets">
-          <h2>
-            <span>Public Trade Archive (T2 Event Time)</span>
-            <QualityStateBadge status={catalog ? (catalog.public_archive_dataset_total > 0 ? "AVAILABLE" : "UNAVAILABLE") : catalogResult.state} />
-          </h2>
-          <p>Reconstructed from the free public archive. No result is conditional research until a publication lag is declared.</p>
-          {catalog && catalog.public_archive_datasets.length > 0 ? (
-            <DataTable caption="Public Trade Archive Datasets" ariaLabel="Public Trade Archive Datasets">
-              <thead>
-                <tr>
-                  <th scope="col">Symbol</th>
-                  <th scope="col">UTC Days</th>
-                  <th scope="col">Trades</th>
-                  <th scope="col">Publication Lag</th>
-                </tr>
-              </thead>
+        <Panel as="article" title="Public trade archive" aria-label="Public trade archive" description="Free files of past trades. Results from them stay provisional until someone states how long after a trade a file is published.">
+          {!catalog ? noCatalog : catalog.public_archive_datasets.length > 0 ? (
+            <DataTable caption="Public trade archive" captionHidden ariaLabel="Public trade archive" className="mb-0">
+              <thead><tr><th scope="col">Instrument</th><th scope="col">Days (UTC)</th><th scope="col" className="r">Files</th><th scope="col" className="r">Trades</th><th scope="col">Publication delay</th></tr></thead>
               <tbody>
                 {catalog.public_archive_datasets.map((item) => (
-                  <tr key={item.dataset_version_id}>
-                    <td><strong>{item.symbol}</strong></td>
-                    <td>{item.first_utc_day} &rarr; {item.last_utc_day} ({item.file_count})</td>
-                    <td className="tabular-num">{item.trade_count.toLocaleString()}</td>
-                    <td><code>{item.publication_lag_slot}</code></td>
+                  <tr key={item.dataset_version_id} title={`Fingerprint ${item.content_hash}`}>
+                    <th scope="row">{item.symbol}</th><td className="whitespace-nowrap">{item.first_utc_day} to {item.last_utc_day}</td><td className="r num">{item.file_count}</td>
+                    <td className="r num">{count(item.trade_count)}</td><td title={item.publication_lag_slot}>{lagWords(item.publication_lag_slot)}</td>
                   </tr>
                 ))}
               </tbody>
             </DataTable>
-          ) : (
-            <p className="empty-notice">
-              {catalog ? "No public archive dataset has been catalogued." : stateText(catalogResult)}
-            </p>
-          )}
-        </article>
-      </div>
+          ) : <p className="ui m-0 text-sm text-fg-muted">No archive file is catalogued yet.</p>}
+        </Panel>
 
-      <div className="grid-2col margin-bottom-24">
-        <article className="panel" aria-label="Historical Dataset Sources">
-          <h2>
-            <span>Historical Datasets by Source</span>
-            <QualityStateBadge status={catalog ? (catalog.historical_sources.length > 0 ? "AVAILABLE" : "UNAVAILABLE") : catalogResult.state} />
-          </h2>
-          {catalog && catalog.historical_sources.length > 0 ? (
-            <DataTable caption="Historical Datasets by Source" ariaLabel="Historical Datasets by Source">
-              <thead>
-                <tr>
-                  <th scope="col">Source</th>
-                  <th scope="col">Datasets (Sealed)</th>
-                  <th scope="col">Tier Ceiling</th>
-                  <th scope="col">Latest (UTC)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalog.historical_sources.map((item) => (
-                  <tr key={item.source_id}>
-                    <td>
-                      <strong>{item.provider}</strong> / {item.dataset_name}
-                      {item.synthetic_marker && <> <code>SYNTHETIC</code></>}
-                    </td>
-                    <td className="tabular-num">{item.dataset_count} ({item.sealed_count})</td>
-                    <td><code>{item.tier_ceiling}</code></td>
-                    <td>{utc(item.latest_created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          ) : (
-            <p className="empty-notice">{catalog ? "No historical dataset versions." : stateText(catalogResult)}</p>
-          )}
-        </article>
-
-        <article className="panel" aria-label="Research Data Plane Frames">
-          <h2>
-            <span>Research Data Plane Frames</span>
-            <QualityStateBadge status={catalog ? (catalog.research_frames.length > 0 ? "AVAILABLE" : "UNAVAILABLE") : catalogResult.state} />
-          </h2>
-          <p>Content-addressed Parquet frames catalogued in PostgreSQL.</p>
-          {catalog && catalog.research_frames.length > 0 ? (
-            <DataTable caption="Research Data Plane Frames" ariaLabel="Research Data Plane Frames">
-              <thead>
-                <tr>
-                  <th scope="col">Frame Kind</th>
-                  <th scope="col">Manifests</th>
-                  <th scope="col">Rows</th>
-                  <th scope="col">Size</th>
-                </tr>
-              </thead>
+        <Panel as="article" title="Research files" aria-label="Research files" description="Tables prepared for charts and tests, each with a fingerprint.">
+          {!catalog ? noCatalog : catalog.research_frames.length > 0 ? (
+            <DataTable caption="Research files" captionHidden ariaLabel="Research files" className="mb-0">
+              <thead><tr><th scope="col">Kind</th><th scope="col" className="r">Files</th><th scope="col" className="r">Rows</th><th scope="col" className="r">Size</th></tr></thead>
               <tbody>
                 {catalog.research_frames.map((item) => (
-                  <tr key={item.frame_kind}>
-                    <td><code>{item.frame_kind}</code></td>
-                    <td className="tabular-num">{item.manifest_count}</td>
-                    <td className="tabular-num">{item.row_count.toLocaleString()}</td>
-                    <td className="tabular-num">{mib(item.total_bytes)}</td>
-                  </tr>
+                  <tr key={item.frame_kind}><th scope="row" title={item.frame_kind}>{codeWords(item.frame_kind)}</th><td className="r num">{count(item.manifest_count)}</td><td className="r num">{count(item.row_count)}</td><td className="r num">{size(item.total_bytes)}</td></tr>
                 ))}
               </tbody>
             </DataTable>
-          ) : (
-            <p className="empty-notice">{catalog ? "No research frames catalogued." : stateText(catalogResult)}</p>
-          )}
-        </article>
+          ) : <p className="ui m-0 text-sm text-fg-muted">No research file is catalogued yet.</p>}
+        </Panel>
       </div>
 
-      <ProvenancePanel
-        source="evidence_catalog_v1: timing contracts, PostgreSQL catalogs, capture archive"
-        version={catalog?.version ?? "evidence-catalog-v1"}
-        asOf={catalog?.as_of ?? ctx.evidenceTime}
-        limitations={[...(catalog?.limitations ?? []), ...(capture?.limitations ?? [])]}
-      />
+      <p className="ui m-0 mt-4 text-sm text-fg-muted">What each source can prove is under <Link href="/markets" className="text-accent-fg hover:underline">Sources</Link>.</p>
+      <ProvenancePanel source="evidence_catalog_v1: timing rules, PostgreSQL catalogue and recording archive" version={catalog?.version ?? "evidence-catalog-v1"}
+        asOf={catalog?.as_of ?? ctx.evidenceTime} limitations={[...(catalog?.limitations ?? []), ...(capture?.limitations ?? [])]} />
     </div>
   );
 }

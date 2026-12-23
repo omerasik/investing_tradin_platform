@@ -3,20 +3,17 @@
  *
  *   theme      Tailwind's design-token variables
  *   base       element defaults (this file)
- *   legacy     the older page stylesheet, removed page by page as each one is redesigned
  *   components shared component classes (this file)
- *   utilities  Tailwind utilities, which therefore always win over legacy rules
+ *   utilities  Tailwind utilities, which therefore always win
  *
- * Tailwind's preflight reset is deliberately not imported: pages still on the legacy styles rely
- * on browser defaults (lists, headings), and the base layer below sets only what the product needs.
+ * Tailwind's preflight reset is deliberately not imported: the base layer below sets only what the
+ * product needs, and every other element keeps the browser's own defaults.
  * Everything compiles to one static stylesheet served from 'self'; no runtime style injection, so
  * the nonce-only style-src policy holds.
  */
-@layer theme, base, legacy, components, utilities;
+@layer theme, base, components, utilities;
 
 @import "tailwindcss/theme.css" layer(theme);
-@import "./styles.css" layer(legacy);
-@import "./evidence-tables.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 /* ------------------------------------------------------------------------------------------ */
@@ -209,6 +206,15 @@
     font-family: var(--font-mono);
     font-size: 0.94em;
   }
+  table,
+  time,
+  code {
+    font-variant-numeric: tabular-nums lining-nums;
+    overflow-wrap: anywhere;
+  }
+  td code {
+    overflow-wrap: normal;
+  }
   dialog {
     color: inherit;
   }
@@ -233,6 +239,59 @@
 @layer components {
   .num {
     font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  /* A small label in a tone; Badge in components/ui/badge.tsx draws the same with utilities. */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--neutral-soft);
+    color: var(--neutral-fg);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 16px;
+  }
+  /* A label stays on one line in a table; elsewhere a long one wraps instead of widening the page. */
+  td .badge,
+  th .badge {
+    white-space: nowrap;
+  }
+  .badge-available,
+  .badge-success {
+    background: var(--positive-soft);
+    color: var(--positive-fg);
+  }
+  .badge-warning {
+    background: var(--warning-soft);
+    color: var(--warning-fg);
+  }
+  .badge-danger {
+    background: var(--negative-soft);
+    color: var(--negative-fg);
+  }
+  .badge-blocked {
+    background: var(--blocked-soft);
+    color: var(--blocked-fg);
+  }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 1000;
+    padding: 10px 16px;
+    border-radius: var(--radius-md);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus {
+    left: 8px;
   }
 
   /* Thin, theme-aware scrollbars for dense panes. */
@@ -384,9 +443,6 @@
   .wt tbody tr.row-selected > :first-child {
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  .wt tbody tr.incident-open > :first-child {
-    box-shadow: inset 3px 0 0 var(--negative);
-  }
   .wt .cell-action {
     white-space: nowrap;
     text-align: right;
@@ -399,9 +455,9 @@
   .wt a.table-link:hover {
     text-decoration: underline;
   }
-  /* A deep link to a System overview evidence panel lands below the sticky top bar. */
-  .evidence-grid > [id] {
-    scroll-margin-top: 6rem;
+  /* In a table a date stays on one line; the table scrolls instead. */
+  .wt time {
+    white-space: nowrap;
   }
   /* Phones: the first column stays in view while a wide table scrolls inside its region. */
   @media (max-width: 767px) {
@@ -504,4 +560,54 @@
       opacity: 0;
     }
   }
+
+  /* Trade Explorer: readable numbers with the exact canonical value one hover/focus/tap away. */
+  .xv { display: inline-flex; align-items: baseline; gap: 0.25rem; position: relative; max-width: 100%; }
+  .xv-text { font-variant-numeric: tabular-nums; }
+  /* In a right-aligned column the copy button sits before the number, so the digits line up with the heading. */
+  td.r .xv { flex-direction: row-reverse; }
+  .xv[data-sign="positive"] .xv-text { color: var(--up); }
+  .xv[data-sign="negative"] .xv-text { color: var(--down); }
+  .xv-copy {
+    display: inline-flex; align-items: center; justify-content: center; align-self: center; min-width: 1.25rem; min-height: 1.25rem;
+    padding: 0 0.2rem; border: 1px solid transparent; border-radius: 0.25rem; background: transparent; color: var(--fg-subtle, currentColor);
+    cursor: pointer; opacity: 0; font-size: 0.6875rem; line-height: 1;
+  }
+  .xv:hover .xv-copy, .xv:focus-within .xv-copy, .xv-copy-visible { opacity: 1; }
+  .xv-copy:hover { border-color: var(--line-subtle); }
+  .xv-copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; opacity: 1; }
+  @media (hover: none) { .xv-copy { opacity: 0.75; } }
+  .xv-toast {
+    position: absolute; right: 0; top: -1.4rem; padding: 0.1rem 0.4rem; border-radius: 0.25rem; font-size: 0.6875rem;
+    background: var(--surface); border: 1px solid var(--line-subtle); color: var(--fg);
+    white-space: nowrap; z-index: 2;
+  }
+  .ts { white-space: nowrap; }
+  .legend-swatch { display: inline-block; width: 0.75rem; height: 0.1875rem; margin-right: 0.35rem; vertical-align: middle; border-radius: 1px; }
+  .legend-swatch-dashed { background: repeating-linear-gradient(90deg, var(--fg-subtle) 0 3px, transparent 3px 5px); }
+  /* Lightweight Charts builds its layout from a <table>; the global table margin would push the time axis out of view. */
+  .explorer-chart .tv-lightweight-charts table { margin: 0; }
+
+  /* ---- Monthly returns of a backtest ------------------------------------------------------------------- */
+  .pa-heat { border-collapse: separate; border-spacing: 2px; width: 100%; min-width: 50rem; margin: 0; font-size: 0.8125rem; }
+  .pa-heat th { font-weight: 500; font-size: 0.75rem; color: var(--fg-muted); padding: 0.2rem 0.3rem; text-align: center; background: transparent; }
+  .pa-heat tbody th { position: sticky; left: 0; background: var(--surface); text-align: left; z-index: 1; }
+  .pa-cell { text-align: center; padding: 0.3rem 0.2rem; border-radius: 0.25rem; border: 1px solid transparent; vertical-align: middle; min-width: 3.4rem; background: var(--surface-inset); }
+  .pa-cell[data-status="OUTSIDE"] { color: var(--fg-subtle); background: transparent; }
+  .pa-cell[data-sign="pos"][data-bin="0"] { background: color-mix(in srgb, var(--positive) 8%, transparent); }
+  .pa-cell[data-sign="pos"][data-bin="1"] { background: color-mix(in srgb, var(--positive) 18%, transparent); }
+  .pa-cell[data-sign="pos"][data-bin="2"] { background: color-mix(in srgb, var(--positive) 30%, transparent); }
+  .pa-cell[data-sign="pos"][data-bin="3"] { background: color-mix(in srgb, var(--positive) 42%, transparent); }
+  .pa-cell[data-sign="pos"][data-bin="4"] { background: color-mix(in srgb, var(--positive) 55%, transparent); }
+  .pa-cell[data-sign="neg"][data-bin="0"] { background: color-mix(in srgb, var(--negative) 8%, transparent); }
+  .pa-cell[data-sign="neg"][data-bin="1"] { background: color-mix(in srgb, var(--negative) 18%, transparent); }
+  .pa-cell[data-sign="neg"][data-bin="2"] { background: color-mix(in srgb, var(--negative) 30%, transparent); }
+  .pa-cell[data-sign="neg"][data-bin="3"] { background: color-mix(in srgb, var(--negative) 42%, transparent); }
+  .pa-cell[data-sign="neg"][data-bin="4"] { background: color-mix(in srgb, var(--negative) 55%, transparent); }
+  .pa-cell[data-status="PARTIAL"] { border: 1px dashed var(--warning); }
+  .pa-cell[data-status="UNAVAILABLE"] { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line-subtle) 4px 5px); }
+  .pa-cell .xv-copy { display: none; }
+  .pa-cell .xv { justify-content: center; }
+  .pa-flag { display: block; font-size: 0.6875rem; color: var(--fg); }
+  .pa-cell .xv[data-sign] .xv-text { color: var(--fg); }
 }

@@ -89,6 +89,7 @@ None of these blocks P1. Each is fixed when its module is next changed, or befor
 | Some `quant_validation` evidence hashes contain float-derived or unrounded values | First campaign (P3) |
 | Investment analyses: no maximum age in the policy, no stored schema version, share-count period and threshold currency not checked, macro rules accept unlisted series | Company pages on real filings (P1-2) |
 | No backtest can be started from the interface. The old forms worked only in the test fixture and sent no fee or spread, so they were removed (UX-D). `POST /research/backtests` still treats missing costs as zero, and the `/api/research` proxy now has no caller | Starting research from the interface |
+| The state of the paper emergency stop on Operations is a service check named "kill-switch". No job writes that check, and the page never reads `kill_switch_events`, so it says "No check recorded" even while a stop is active | Paper observation (P3) |
 | About 210 positional INSERTs remain in 28 test files | When the table gains a column |
 
 ## 4. Phases
@@ -133,8 +134,8 @@ Runs inside P1. It replaces the earlier UX-1 to UX-4 split. Each row is one PR t
 | UX-A | Foundation and structure | Tokens for both themes, type, shared components, sidebar with nine areas, tabs, palette with instrument search, Home, Learn, Settings, Sign in, System status | DONE (PR #397) |
 | UX-B | Research pages | Screener, instruments, fundamentals, news, theses, portfolio reviews (own page) and review queue. The chart page came with UX-C | DONE (PR #399) |
 | UX-C | Portfolio pages | Portfolios with prices entered in place, own watch list page, trade planner (PR #396); the chart page with one control row and one list of series | DONE (PR #401) |
-| UX-D | Strategy pages, four parts | Part 1: strategies with their recorded rules, scorecards, signals, regimes, campaigns, backtests, paper, risk, construction (PR #402). Part 2: strategy lab with one study in four parts (overview, variants, settings, cost limit), PR #404. Part 3: candidate review in five parts (next steps, compare, candidates, paper, commands), with a real command form in place of raw JSON (PR #405). Part 4: the trade list, one trade and the results over time, with charts drawn one way | Part 4 in review |
-| UX-E | Data and system pages | Data, operations and audit; the remaining `legacy` style layer deleted | After UX-D |
+| UX-D | Strategy pages, four parts | Part 1: strategies with their recorded rules, scorecards, signals, regimes, campaigns, backtests, paper, risk, construction (PR #402). Part 2: strategy lab with one study in four parts (overview, variants, settings, cost limit), PR #404. Part 3: candidate review in five parts (next steps, compare, candidates, paper, commands), with a real command form in place of raw JSON (PR #405). Part 4: the trade list, one trade and the results over time, with charts drawn one way (PR #407) | DONE |
+| UX-E | Data and system pages | Sources, recordings, quality, coverage, features; one status page, operations and audit log. The old style layer is deleted: one stylesheet remains | In review |
 
 Rules for every slice: a reader without finance training can tell what the page answers; internal codes and
 hashes stay available but are not the first thing shown; meaning never depends on colour alone; a value the

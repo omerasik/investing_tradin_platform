@@ -10,7 +10,7 @@ import {
   getStrategyLabTrial,
   getStrategyLabTrials,
   getWorkspaceContext,
-  stateText,
+  unreadText,
   type ChartSeriesRef,
   type StrategyLabDatasetRef,
   type StrategyLabStudySummary,
@@ -175,7 +175,7 @@ export default async function StrategyLabPage({ searchParams }: { searchParams?:
               aside: <>{study.instrument ?? "Unknown instrument"}<br />{study.result_count} of {study.planned_trial_count}</>,
             };
           })}
-          empty={!studies ? stateText(studiesResult) : family || instrument ? "No study matches these filters." : "No study is recorded yet."}
+          empty={!studies ? unreadText(studiesResult) : family || instrument ? "No study matches these filters." : "No study is recorded yet."}
           footer={studies && (studies.page.has_more || studies.page.offset > 0) ? (
             <div className="border-t border-line-subtle px-4 py-2">
               <Pagination limit={studies.page.limit} offset={studies.page.offset} returned={studies.page.returned} hasMore={studies.page.has_more}
@@ -185,11 +185,11 @@ export default async function StrategyLabPage({ searchParams }: { searchParams?:
       }>
         {!studyId ? (
           <StateNotice title={studies ? "No study to show" : "The studies could not be read"}>
-            {studies ? "When a study is recorded, its settings and results appear here." : stateText(studiesResult)}
+            {studies ? "When a study is recorded, its settings and results appear here." : unreadText(studiesResult)}
           </StateNotice>
         ) : !detail || !summary ? (
           <RecordView label="Study" title="Study not shown">
-            <StateNotice title="This study could not be read" tone="warning">{detailResult ? stateText(detailResult) : null}</StateNotice>
+            <StateNotice title="This study could not be read" tone="warning">{detailResult ? unreadText(detailResult) : null}</StateNotice>
           </RecordView>
         ) : (
           <RecordView label="Study" title={summary.label} badges={<StudyBadges reasons={summary.authority.reasons} />}

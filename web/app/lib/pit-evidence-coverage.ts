@@ -8,7 +8,6 @@
  * defaulted or repaired; ``UNASSESSED`` staleness is shown as-is (no threshold is ever assumed).
  */
 
-export const PIT_COVERAGE_BANNER = "Coverage description only — not a readiness verdict, not a recommendation.";
 export const PIT_COVERAGE_LIMIT = 50;
 
 export const PIT_FORBIDDEN_KEYS: ReadonlySet<string> = new Set([

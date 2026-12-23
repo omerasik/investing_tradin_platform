@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getInvestmentPortfolio, getInvestmentPortfolioDiscovery, getWorkspaceContext, stateText } from "../../../lib/data-access";
+import { getInvestmentPortfolio, getInvestmentPortfolioDiscovery, getWorkspaceContext, unreadText } from "../../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../../components/browse";
 import { DataTable } from "../../../components/data-table";
 import { FilterBar } from "../../../components/filter-bar";
@@ -58,7 +58,7 @@ export default async function PortfolioReviewsPage({ searchParams }: {
             note: <>{item.holdings_count} {item.holdings_count === 1 ? "holding" : "holdings"}, <When value={item.as_of} dateOnly /></>,
             aside: <span className="flex flex-col items-end gap-1"><StatusPill status={item.review_status} className="text-xs" /><OriginBadge classification={item.evidence_classification} /></span>,
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No portfolio matches these filters." : "No portfolio has been submitted for review.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No portfolio matches these filters." : "No portfolio has been submitted for review.") : unreadText(discovery)}
           footer={page && items.length > 0 && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more}
@@ -73,7 +73,7 @@ export default async function PortfolioReviewsPage({ searchParams }: {
               <OriginBadge classification={row.evidence_classification} />
               <span className="text-sm text-fg-muted">As of <When value={row.as_of} dateOnly /></span>
             </>}>
-            {!detail ? <StateNotice title="The details of this portfolio could not be read">{result ? stateText(result) : null}</StateNotice> : (
+            {!detail ? <StateNotice title="The details of this portfolio could not be read">{result ? unreadText(result) : null}</StateNotice> : (
               <>
                 {detail.assessment.approved ? (
                   <StateNotice title="Within its written limits">This is a check of the limits below, not an approval to trade.</StateNotice>

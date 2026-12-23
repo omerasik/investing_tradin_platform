@@ -119,9 +119,9 @@ export const SECTIONS: readonly NavSection[] = [
         id: "data", label: "Data", summary: "Where data comes from, what is stored and how good it is",
         pages: [
           { href: "/markets", label: "Sources", description: "Data sources and sealed datasets", keywords: ["market data", "datasets", "providers", "market sources"] },
-          { href: "/evidence", label: "Evidence", description: "Evidence catalogue and dataset provenance", keywords: ["evidence & data", "provenance"] },
+          { href: "/evidence", label: "Recordings", description: "Prices recorded live, public archives and stored files", keywords: ["evidence", "evidence & data", "provenance", "capture"] },
           { href: "/data-health", label: "Quality", description: "Data quality checks and ingestion schedule", keywords: ["data health"] },
-          { href: "/pit-coverage", label: "Coverage", description: "How much history is usable without look-ahead", keywords: ["pit", "point in time"] },
+          { href: "/pit-coverage", label: "Coverage", description: "What is stored for each instrument and up to when", keywords: ["pit", "point in time"] },
           { href: "/features", label: "Features", description: "Calculated inputs and when each value was known", keywords: ["feature authority"] },
         ],
       },

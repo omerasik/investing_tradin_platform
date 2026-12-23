@@ -154,7 +154,7 @@ async function acceptance() {
     await expect(chart).toContainText("No exact price history");
     await expect(chart.locator("canvas")).toHaveCount(0);
     await page.goto(`/strategy-lab?study=${absentStudy}`);
-    await expect(studyPanel).toContainText("EMPTY: No durable evidence matched this configured reference.");
+    await expect(studyPanel).toContainText("Nothing is recorded under this reference.");
     await expect(studyPanel.getByText(dataset, { exact: false })).toHaveCount(0);
 
     const refused = await page.evaluate(async body => {

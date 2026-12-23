@@ -1,364 +1,175 @@
 import React from "react";
 import {
-  getWorkspaceContext,
-  getDataHealthEvidence,
-  getCadenceEvidence,
-  getDataHealthAssessments,
-  stateText,
-  utc,
+  getCadenceEvidence, getDataHealthAssessmentDetail, getDataHealthAssessments, getDataHealthEvidence, getWorkspaceContext, unreadText,
 } from "../../lib/data-access";
-import { WorkspaceToolbar } from "../../components/workspace-toolbar";
-import { QualityStateBadge } from "../../components/quality-state-badge";
-import { DatasetVersionBadge } from "../../components/dataset-version-badge";
-import { DemoEvidenceBanner } from "../../components/demo-evidence-banner";
-import { FilterBar } from "../../components/filter-bar";
+import type { DataHealthAssessment } from "../../operator-contracts";
+import { BrowseLayout, BrowseList, chosen, Facts, hrefWith, Missing, OriginBadge, RecordSection, RecordView, When } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
+import { FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
-import { KeyValueGrid } from "../../components/key-value-grid";
-import { ResearchStatusBadge } from "../../components/research-status-badge";
 import { ProvenancePanel } from "../../components/provenance-panel";
+import { StatusPill } from "../../components/ui/badge";
+import { Panel, StateNotice, TechnicalDetails } from "../../components/ui/panel";
+import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { actionWords, checkWords, HEALTH_ACTIONS } from "../../lib/data-language";
+import { codeWords, type Tone } from "../../lib/status-language";
 
 export const dynamic = "force-dynamic";
 
-export default async function DataHealthPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    scope_type?: string;
-    max_action?: string;
-    blocking?: string;
-    offset?: string;
-    limit?: string;
-  }>;
+const SCOPES = [
+  { value: "INSTRUMENT", label: "One instrument" }, { value: "STRATEGY", label: "One strategy" },
+  { value: "ASSET_CLASS", label: "An asset class" }, { value: "GLOBAL", label: "Everything" },
+];
+const PAGE_SIZE = 50;
+
+function Action({ code }: { code: string }) {
+  const tone: Tone = code === "INFO" ? "neutral" : code === "WARN" || code === "DEGRADE_CONFIDENCE" ? "warning" : "negative";
+  return <StatusPill status={code} label={actionWords(code).label} tone={tone} />;
+}
+
+/** What a check found: the recorded values in words. The full record stays in the tooltip. */
+function Detail({ detail }: { detail: Record<string, unknown> }) {
+  const entries = Object.entries(detail);
+  if (entries.length === 0) return <Missing>No detail</Missing>;
+  return (
+    <span className="break-words" title={JSON.stringify(detail)}>
+      {entries.map(([key, value]) => `${codeWords(key)}: ${typeof value === "string" ? value.replaceAll("_", " ") : JSON.stringify(value)}`).join(", ")}
+    </span>
+  );
+}
+
+/** A check of everything is recorded for "*". */
+function subject(check: DataHealthAssessment): string {
+  return check.scope_value === "*" ? "All stored data" : check.scope_value;
+}
+
+function outcome(check: DataHealthAssessment): string {
+  if (check.blocking) return "This data cannot be used until it is repaired";
+  return check.findings.length ? "Problems were found, but none stops the data from being used" : "No problem was found";
+}
+
+function CheckRecord({ check }: { check: DataHealthAssessment }) {
+  return (
+    <RecordView label="Selected check" title={subject(check)} note={`${outcome(check)}.`}
+      badges={<><Action code={check.max_action} /><OriginBadge classification={check.evidence_classification} syntheticFlag={check.synthetic_demo} /></>}>
+      <Facts items={[
+        { label: "Checked", value: <When value={check.evaluated_at} /> },
+        { label: "Applies to", value: SCOPES.find((scope) => scope.value === check.scope_type)?.label ?? codeWords(check.scope_type) },
+        { label: "Data version", value: check.dataset_version ?? <Missing>No stored dataset</Missing> },
+        { label: "Bar length", value: check.interval || undefined },
+        { label: "Period from", value: <When value={check.expected_start} /> },
+        { label: "Period to", value: <When value={check.expected_end} /> },
+      ]} />
+      <RecordSection title="What was found">
+        {check.findings.length ? (
+          <DataTable caption="What was found" captionHidden ariaLabel="What was found" className="mb-0">
+            <thead><tr><th scope="col">Problem</th><th scope="col">Effect</th><th scope="col">Data time (UTC)</th><th scope="col">Detail</th></tr></thead>
+            <tbody>
+              {check.findings.map((finding) => (
+                <tr key={finding.finding_id}>
+                  <th scope="row" className="min-w-48" title={finding.check_type}>{checkWords(finding.check_type)}</th>
+                  <td><Action code={finding.action} /></td>
+                  <td><When value={finding.observed_at} missing="Whole period" /></td>
+                  <td className="min-w-48"><Detail detail={finding.detail} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        ) : <p className="ui m-0 text-fg-muted">This check recorded no problem. It covers only the period above.</p>}
+      </RecordSection>
+      <TechnicalDetails>
+        <dl className="ui m-0 grid gap-1.5">
+          {[["Check", check.assessment_id], ["Dataset", check.dataset_version_id ?? "none"], ["Rules", check.policy_version], ["Fingerprint", check.content_hash]].map(([label, value]) => (
+            <div key={label} className="flex flex-wrap gap-x-2"><dt className="ui text-fg-subtle">{label}:</dt><dd className="ui m-0 min-w-0 break-all"><code>{value}</code></dd></div>
+          ))}
+        </dl>
+      </TechnicalDetails>
+    </RecordView>
+  );
+}
+
+/** Whether the stored data can be used: every recorded check and what it found. Read-only; no check can be switched off. */
+export default async function DataQualityPage({ searchParams }: {
+  searchParams?: Promise<{ scope_type?: string; max_action?: string; blocking?: string; check?: string; offset?: string }>;
 }) {
-  const resolvedParams = await searchParams;
-  const scopeType = resolvedParams?.scope_type || undefined;
-  const maxAction = resolvedParams?.max_action || undefined;
-  const blockingParam = resolvedParams?.blocking;
-  const blocking = blockingParam === "true" ? true : blockingParam === "false" ? false : undefined;
-  const offset = Number(resolvedParams?.offset ?? 0) || 0;
-  const limit = Number(resolvedParams?.limit ?? 50) || 50;
+  const params = (await searchParams) ?? {};
+  const scope = SCOPES.find((item) => item.value === params.scope_type)?.value;
+  const action = HEALTH_ACTIONS.find((item) => item.code === params.max_action)?.code;
+  const stops = params.blocking === "true" || params.blocking === "false" ? params.blocking : undefined;
+  const checkId = chosen(params.check);
+  const offset = Math.max(0, Number(params.offset ?? 0) || 0);
+  const filtered = Boolean(scope || action || stops);
 
   const ctx = await getWorkspaceContext();
-  const [dataHealth, cadence, assessmentsResult] = await Promise.all([
-    getDataHealthEvidence(ctx),
-    getCadenceEvidence(ctx),
-    getDataHealthAssessments(ctx, {
-      scope_type: scopeType,
-      max_action: maxAction,
-      blocking,
-      limit,
-      offset,
-    }),
+  const [health, cadence, result, allResult, detail] = await Promise.all([
+    getDataHealthEvidence(ctx), getCadenceEvidence(ctx),
+    getDataHealthAssessments(ctx, { scope_type: scope, max_action: action, blocking: stops ? stops === "true" : undefined, limit: PAGE_SIZE, offset }),
+    // The totals describe every check, also while a filter narrows the list.
+    filtered ? getDataHealthAssessments(ctx, { limit: 1 }) : undefined,
+    checkId ? getDataHealthAssessmentDetail(ctx, checkId) : undefined,
   ]);
-
-  const health = dataHealth.state === "AVAILABLE" ? dataHealth.value : undefined;
+  const page = result.state === "AVAILABLE" ? result.value : undefined;
+  const totals = allResult ? (allResult.state === "AVAILABLE" ? allResult.value : undefined) : page;
+  const selected = detail ? (detail.state === "AVAILABLE" ? detail.value : undefined) : page?.items[0];
+  const provider = health.state === "AVAILABLE" ? health.value : undefined;
   const schedule = cadence.state === "AVAILABLE" ? cadence.value[0] : undefined;
-  const assessmentsPage = assessmentsResult.state === "AVAILABLE" ? assessmentsResult.value : undefined;
-  const assessments = assessmentsPage?.items ?? [];
-
-  const overallState = assessmentsPage?.overall_state ?? (health ? (health.healthy ? "HEALTHY" : "BLOCKING") : "AVAILABLE");
-  const blockingCount = assessmentsPage?.blocking_count ?? 0;
-  const hasDemo = assessments.some((a) => a.synthetic_demo);
+  const filters = { scope_type: scope, max_action: action, blocking: stops };
 
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar
-        title="Data Health & Quality Center"
-        subtitle="Authoritative quality evaluations, data health assessments, anomaly findings, and non-bypassable ingestion gates."
-        status={overallState}
-        statusLabel={`SYSTEM: ${overallState}`}
-        asOf={ctx.evidenceTime}
-      />
+      <WorkspaceToolbar title="Data quality" asOf={ctx.evidenceTime}
+        subtitle="Checks of the stored data for missing, repeated and impossible values. Data that fails a stopping check cannot be used until it is repaired. No check can be switched off here." />
 
-      {hasDemo && (
-        <DemoEvidenceBanner message="Quality assessments shown include deterministic synthetic engineering test evaluations. Live provider bypass is disabled." />
-      )}
+      <section aria-label="Summary" className="ui mb-5 rounded-lg border border-line bg-surface px-5 py-4">
+        {totals ? (
+          <Facts items={[
+            { label: "Checks recorded", value: totals.total_assessments.toLocaleString("en-US") },
+            { label: "Checks that stop the data", value: totals.total_assessments === 0 ? "Nothing checked yet" : totals.blocking_count.toLocaleString("en-US") },
+            { label: "Newest check shown", value: <When value={page?.items[0]?.evaluated_at} missing="None" /> },
+          ]} />
+        ) : <StateNotice tone="warning" title="The checks could not be read">{unreadText(result)} It is not known whether the data is good.</StateNotice>}
+      </section>
 
-      {/* Primary Invariant Banner */}
-      <div className="callout callout-info margin-bottom-20">
-        <strong>Quality Gate Invariant:</strong> Blocking assessments strictly halt downstream research, signal generation, and portfolio construction. This console provides <em>zero bypass controls</em>. Corrective re-ingestion or schema remediation is required to unblock.
-      </div>
+      <FilterBar ariaLabel="Filter checks" resetHref="/data-health" groups={[
+        { id: "filter-stops", name: "blocking", label: "Result", defaultValue: stops ?? "", options: [{ label: "All checks", value: "" }, { label: "Stops the data", value: "true" }, { label: "Does not stop it", value: "false" }] },
+        { id: "filter-action", name: "max_action", label: "Effect", defaultValue: action ?? "", options: [{ label: "All effects", value: "" }, ...HEALTH_ACTIONS.map((item) => ({ label: item.label, value: item.code }))] },
+        { id: "filter-scope", name: "scope_type", label: "Applies to", defaultValue: scope ?? "", options: [{ label: "Anything", value: "" }, ...SCOPES] },
+      ]} />
 
-      {/* Quality Summary Metrics */}
-      <div className="metrics-strip">
-        <div className="metric-card">
-          <span className="metric-label">Overall Quality State</span>
-          <div className="metric-value">
-            <QualityStateBadge status={overallState} />
-          </div>
-          <span className="metric-sub">
-            {blockingCount > 0 ? `${blockingCount} active blocking condition(s)` : "All evaluated gates passing"}
-          </span>
-        </div>
+      <BrowseLayout list={
+        <BrowseList title="Checks" selectedId={selected?.assessment_id}
+          items={(page?.items ?? []).map((check) => ({
+            id: check.assessment_id, href: hrefWith("/data-health", { ...filters, offset: offset ? String(offset) : undefined, check: check.assessment_id }),
+            title: subject(check), label: `${subject(check)}, ${actionWords(check.max_action).label}, checked ${check.evaluated_at}`,
+            note: `${check.findings.length} ${check.findings.length === 1 ? "problem" : "problems"}`,
+            aside: <><span className={check.blocking ? "block font-medium text-negative-fg" : "block"}>{actionWords(check.max_action).label}</span><When value={check.evaluated_at} dateOnly /></>,
+          }))}
+          empty={!page ? "The checks could not be read." : filtered ? "No check matches these filters." : "No check is recorded yet."}
+          footer={page && (page.page.has_more || page.page.offset > 0) ? (
+            <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/data-health" searchParams={filters} />
+          ) : undefined} />
+      }>
+        {selected ? <CheckRecord check={selected} />
+          : detail ? <StateNotice tone="warning" title="This check could not be read">{unreadText(detail)} Choose another one from the list.</StateNotice>
+            : page ? <StateNotice title={filtered ? "Nothing to show" : "No check is recorded yet"}>{filtered ? "Change or reset the filters." : "It is not known yet whether the stored data is good."}</StateNotice>
+              : <StateNotice tone="warning" title="Nothing can be shown">The list of checks could not be read.</StateNotice>}
+      </BrowseLayout>
 
-        <div className="metric-card">
-          <span className="metric-label">Total Quality Assessments</span>
-          <span className="metric-value tabular-num">{assessmentsPage?.total_assessments ?? assessments.length}</span>
-          <span className="metric-sub">Durable assessment records</span>
-        </div>
+      <Panel title="Account returns import" className="mt-5" description="A separate source with the daily returns of an account. It is optional.">
+        {provider || schedule ? (
+          <Facts items={[
+            { label: "Source", value: provider?.provider ?? schedule?.provider },
+            { label: "Source state", value: provider ? <StatusPill status={provider.healthy ? "HEALTHY" : "BLOCKING"} label={provider.healthy ? "Working" : "Not working"} /> : <Missing>Could not be read</Missing> },
+            { label: "Failures in a row", value: provider ? provider.consecutive_failures : <Missing>Could not be read</Missing> },
+            { label: "Reason", value: provider ? provider.reason ?? <Missing>None recorded</Missing> : <Missing>Could not be read</Missing> },
+            { label: "Last import", value: schedule ? <When value={schedule.last_successful_at} missing="Never" /> : <Missing>Could not be read</Missing> },
+            { label: "Next import", value: schedule ? schedule.overdue ? "Overdue" : schedule.due ? "Due now" : "On schedule" : <Missing>Could not be read</Missing> },
+          ]} />
+        ) : <StateNotice title={health.state === "EXTERNAL_BLOCKED" && cadence.state === "EXTERNAL_BLOCKED" ? "No account returns source is set up" : "Nothing could be read about this source"}>{unreadText(health)}</StateNotice>}
+      </Panel>
 
-        <div className="metric-card">
-          <span className="metric-label">Blocking Count</span>
-          <span className={`metric-value tabular-num ${blockingCount > 0 ? "text-danger" : "text-success"}`}>
-            {blockingCount}
-          </span>
-          <span className="metric-sub">{blockingCount > 0 ? "Downstream pipelines blocked" : "Zero active blocks"}</span>
-        </div>
-
-        <div className="metric-card">
-          <span className="metric-label">Ingestion Cadence</span>
-          <div className="metric-value">
-            <QualityStateBadge status={schedule ? (schedule.overdue ? "STALE" : schedule.due ? "DUE" : "HEALTHY") : cadence.state} />
-          </div>
-          <span className="metric-sub">
-            {schedule ? `Last success: ${utc(schedule.last_successful_at)}` : stateText(cadence)}
-          </span>
-        </div>
-      </div>
-
-      {/* Filter Bar */}
-      <FilterBar
-        groups={[
-          {
-            id: "filter-scope-type",
-            name: "scope_type",
-            label: "Scope Type",
-            defaultValue: scopeType ?? "ALL",
-            options: [
-              { label: "All Scopes", value: "ALL" },
-              { label: "Global", value: "GLOBAL" },
-              { label: "Dataset", value: "DATASET" },
-              { label: "Instrument", value: "INSTRUMENT" },
-              { label: "Feature", value: "FEATURE" },
-            ],
-          },
-          {
-            id: "filter-max-action",
-            name: "max_action",
-            label: "Max Action",
-            defaultValue: maxAction ?? "ALL",
-            options: [
-              { label: "All Actions", value: "ALL" },
-              { label: "Info / Allow", value: "INFO" },
-              { label: "Warn", value: "WARN" },
-              { label: "Degrade Confidence", value: "DEGRADE_CONFIDENCE" },
-              { label: "Block Instrument", value: "BLOCK_INSTRUMENT" },
-              { label: "Block Strategy", value: "BLOCK_STRATEGY" },
-              { label: "Global Block", value: "GLOBAL_BLOCK" },
-            ],
-          },
-          {
-            id: "filter-blocking",
-            name: "blocking",
-            label: "Gate Impact",
-            defaultValue: blockingParam ?? "ALL",
-            options: [
-              { label: "All Assessments", value: "ALL" },
-              { label: "Blocking Only", value: "true" },
-              { label: "Non-Blocking", value: "false" },
-            ],
-          },
-        ]}
-        resetHref="/data-health"
-        ariaLabel="Data Health Filter Bar"
-      />
-
-      {/* Assessments Ledger */}
-      <article className="panel margin-bottom-24">
-        <h2>
-          <span>Quality Assessments &amp; Findings Ledger</span>
-          <span className="badge tabular-num">{assessments.length} assessments</span>
-        </h2>
-        <p>Comprehensive evaluations of schema, timestamps, gaps, outlier detection, and data completeness.</p>
-
-        {assessments.length > 0 ? (
-          <>
-            <DataTable caption="Data Health Assessments Table" ariaLabel="Data Health Assessments">
-              <thead>
-                <tr>
-                  <th scope="col">Evaluated (UTC)</th>
-                  <th scope="col">Scope</th>
-                  <th scope="col">Dataset Version</th>
-                  <th scope="col">Max Action</th>
-                  <th scope="col">Blocking?</th>
-                  <th scope="col">Policy Version</th>
-                  <th scope="col">Findings Count</th>
-                  <th scope="col">Evidence Class</th>
-                </tr>
-              </thead>
-              <tbody>
-                {assessments.map((assessment) => (
-                  <tr key={assessment.assessment_id} className={assessment.blocking ? "row-blocking" : ""}>
-                    <td>
-                      <time dateTime={assessment.evaluated_at}>{utc(assessment.evaluated_at)}</time>
-                    </td>
-                    <td>
-                      <strong>{assessment.scope_type}</strong>
-                      <br />
-                      <code>{assessment.scope_value}</code>
-                    </td>
-                    <td>
-                      <DatasetVersionBadge
-                        version={assessment.dataset_version}
-                        synthetic={assessment.synthetic_demo}
-                      />
-                    </td>
-                    <td>
-                      <QualityStateBadge status={assessment.max_action} />
-                    </td>
-                    <td>
-                      {assessment.blocking ? (
-                        <span className="status-badge status-badge-danger">
-                          <span className="status-dot" aria-hidden="true" />
-                          BLOCKING
-                        </span>
-                      ) : (
-                        <span className="status-badge status-badge-available">
-                          <span className="status-dot" aria-hidden="true" />
-                          PASS / ALLOW
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      <code>{assessment.policy_version}</code>
-                    </td>
-                    <td className="tabular-num">
-                      <strong>{assessment.findings.length}</strong> findings
-                    </td>
-                    <td title={assessment.provenance_reasons.join(", ")}>
-                      <ResearchStatusBadge classification={assessment.evidence_classification} syntheticFlag={assessment.synthetic_demo} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-
-            {/* Findings Detail Cards for active assessments */}
-            <div className="findings-breakdown-section">
-              <h3 className="findings-breakdown-title">
-                Assessment Findings Breakdown
-              </h3>
-              <div className="findings-accordion-list">
-                {assessments.map((assessment) => (
-                  <details
-                    key={`findings-${assessment.assessment_id}`}
-                    className="provenance-panel margin-top-0"
-                  >
-                    <summary className="provenance-summary">
-                      <span>
-                        <strong>{assessment.scope_type}: {assessment.scope_value}</strong> &mdash;{" "}
-                        {assessment.findings.length} finding(s) (Action: {assessment.max_action})
-                      </span>
-                      <time dateTime={assessment.evaluated_at}>{utc(assessment.evaluated_at)}</time>
-                    </summary>
-
-                    <div className="provenance-body">
-                      {assessment.findings.length > 0 ? (
-                        <DataTable caption={`Findings for ${assessment.assessment_id}`}>
-                          <thead>
-                            <tr>
-                              <th scope="col">#</th>
-                              <th scope="col">Check Type</th>
-                              <th scope="col">Action</th>
-                              <th scope="col">Observed At (UTC)</th>
-                              <th scope="col">Detail</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {assessment.findings.map((finding) => (
-                              <tr key={finding.finding_id}>
-                                <td className="tabular-num">{finding.sequence}</td>
-                                <td><code>{finding.check_type}</code></td>
-                                <td><QualityStateBadge status={finding.action} /></td>
-                                <td>{finding.observed_at ? <time dateTime={finding.observed_at}>{utc(finding.observed_at)}</time> : "N/A"}</td>
-                                <td>
-                                  <pre className="cell-pre-json">
-                                    {JSON.stringify(finding.detail)}
-                                  </pre>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </DataTable>
-                      ) : (
-                        <p className="empty-notice findings-empty-notice">
-                          No findings reported for this assessment (all checks passed).
-                        </p>
-                      )}
-
-                      <div className="findings-hash-footer">
-                        Content Hash: <code className="content-hash">{assessment.content_hash}</code>
-                      </div>
-                    </div>
-                  </details>
-                ))}
-              </div>
-            </div>
-
-            {assessmentsPage && (
-              <Pagination
-                limit={assessmentsPage.page.limit}
-                offset={assessmentsPage.page.offset}
-                returned={assessmentsPage.page.returned}
-                hasMore={assessmentsPage.page.has_more}
-                basePath="/data-health"
-                searchParams={{
-                  scope_type: scopeType ?? "",
-                  max_action: maxAction ?? "",
-                  blocking: blockingParam ?? "",
-                }}
-              />
-            )}
-          </>
-        ) : (
-          <p className="empty-state">No quality assessments found matching the selected filters.</p>
-        )}
-      </article>
-
-      {/* Cadence and Verification Details */}
-      <div className="grid-2col">
-        <article className="panel">
-          <h2>
-            <span>Provider Health State</span>
-            <QualityStateBadge status={health ? (health.healthy ? "HEALTHY" : "BLOCKING") : dataHealth.state} />
-          </h2>
-          <KeyValueGrid
-            items={[
-              { key: "provider_target", label: "Assessment Target", value: health ? `return-provider:${health.provider}` : "UNAVAILABLE" },
-              { key: "health_state", label: "Health State", value: health ? (health.healthy ? "HEALTHY / ALLOW" : "BLOCKING / REVIEW REQUIRED") : dataHealth.state },
-              { key: "failures", label: "Consecutive Failures", value: health?.consecutive_failures.toString() ?? "0" },
-              { key: "failure_reason", label: "Failure Reason", value: health?.reason ?? "None reported" },
-              { key: "checked_at", label: "Checked At (UTC)", value: health ? <time dateTime={health.checked_at}>{utc(health.checked_at)}</time> : "UNAVAILABLE" },
-            ]}
-          />
-        </article>
-
-        <article className="panel">
-          <h2>
-            <span>Ingestion Cadence Verification</span>
-            <QualityStateBadge status={schedule ? (schedule.overdue ? "STALE" : schedule.due ? "DUE" : "HEALTHY") : cadence.state} />
-          </h2>
-          <KeyValueGrid
-            items={[
-              { key: "account_ref", label: "Account Reference", value: schedule?.account_id ?? "UNAVAILABLE" },
-              { key: "provider_ref", label: "Provider Reference", value: schedule?.provider ?? "UNAVAILABLE" },
-              { key: "ingestion_status", label: "Ingestion Status", value: schedule ? (schedule.overdue ? "STALE / OVERDUE" : schedule.due ? "DUE FOR INGESTION" : "CURRENT") : stateText(cadence) },
-              { key: "last_success", label: "Last Successful Run", value: schedule?.last_successful_at ? <time dateTime={schedule.last_successful_at}>{utc(schedule.last_successful_at)}</time> : "Never" },
-            ]}
-          />
-        </article>
-      </div>
-
-      <ProvenancePanel
-        source="PostgresOperatorDashboardQueries: data_health_assessments & data_health_findings"
-        version="data-health-v1"
-        asOf={ctx.evidenceTime}
-        limitations={[
-          "Quality gates are deterministic and non-bypassable.",
-          "Blocking status prevents downstream execution in research and trading workflows.",
-        ]}
-      />
+      <ProvenancePanel source="PostgreSQL: data_health_assessments and data_health_findings" version="data-health-v1" asOf={ctx.evidenceTime}
+        limitations={["A check covers only the dataset and period it names.", "A newer check does not erase an older one, so both stay in the list."]} />
     </div>
   );
 }

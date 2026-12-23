@@ -22,20 +22,20 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
 
     await page.goto("/markets");
     await expect(page).toHaveURL(/\/markets/);
-    await expect(page.getByRole("heading", { name: "Market Data Sources", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Data sources", level: 1 })).toBeVisible();
 
     // Phase R5 UI-1: public market data is authorized; broker/account/order access is not.
     // The page used to claim "zero external market feeds authorized", which stopped being
     // true when the public Bybit V5 paths were authorized.
-    await expect(page.locator(".metric-card", { hasText: "Market Data Scope" })).toContainText("PUBLIC ONLY");
-    await expect(page.getByText("No broker, account or order access.")).toBeVisible();
+    await expect(page.getByText("Only free, public market data is used.")).toBeVisible();
+    await expect(page.getByText("No broker account, no paid data and no orders are connected.")).toBeVisible();
     await expect(page.getByText("Zero external market feeds authorized")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Sources & Timing Ceilings" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Market Data Sources and Timing Ceilings" })).toContainText("T4_FIRST_PARTY_CAPTURE");
-    await expect(page.getByRole("region", { name: "Market Data Sources and Timing Ceilings" })).toContainText("UNSET_PENDING_OWNER_DECISION_OR_5");
-
-    // Verify ingestion checkpoint panel
-    await expect(page.locator(".metric-card", { hasText: "Ingestion Checkpoint" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Price sources" })).toBeVisible();
+    // The exact ceiling stays on each row; the reader sees it in words.
+    const sources = page.getByRole("region", { name: "Price sources" });
+    await expect(sources.locator('tr[data-tier="T4_FIRST_PARTY_CAPTURE"]').first()).toContainText("Time of arrival here");
+    await expect(sources.locator('[title="UNSET_PENDING_OWNER_DECISION_OR_5"]').first()).toHaveText("Waiting for the owner's decision (OR-5)");
+    await expect(page.getByRole("heading", { name: /^Sealed datasets/ })).toBeVisible();
 
     // Verify provenance panel
     await expect(page.getByText("Authority Provenance & Verification")).toBeVisible();
@@ -68,12 +68,13 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto("/evidence");
-    await expect(page.getByRole("heading", { name: "Evidence & Data", level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Market Data Sources and Timing Ceilings" })).toContainText("T1_RETROSPECTIVE");
+    await expect(page.getByRole("heading", { name: "Recordings", level: 1 })).toBeVisible();
     // Capture availability is reported honestly whether or not this host holds an archive.
-    await expect(page.getByRole("heading", { name: "First-Party Capture Availability" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Sealed First-Party Segments" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Public Trade Archive (T2 Event Time)" })).toBeVisible();
+    for (const name of ["Live recordings", "Sealed recording days", "Public trade archive", "Research files"]) {
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    }
+    // What each source can prove is one page away, not repeated here.
+    await expect(page.getByRole("main").getByRole("link", { name: "Sources", exact: true })).toHaveAttribute("href", "/markets");
     await expect(page.getByRole("button", { name: /execute|trade|buy|sell/i })).toHaveCount(0);
 
     const a11yResults = await new AxeBuilder({ page })
@@ -415,18 +416,29 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
 
     await page.goto("/data-health");
     await expect(page).toHaveURL(/\/data-health/);
-    await expect(page.getByRole("heading", { name: "Data Health & Quality Center", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Data quality", level: 1 })).toBeVisible();
 
-    // Verify non-bypassable quality invariant banner
-    await expect(page.getByText("Quality Gate Invariant:")).toBeVisible();
-    await expect(page.getByText("zero bypass controls")).toBeVisible();
+    await expect(page.getByText("Data that fails a stopping check cannot be used until it is repaired.")).toBeVisible();
+    await expect(page.getByText("No check can be switched off here.")).toBeVisible();
 
-    // Verify metrics strip
-    await expect(page.getByText("Overall Quality State")).toBeVisible();
-    await expect(page.getByText("Total Quality Assessments")).toBeVisible();
+    const summary = page.getByRole("region", { name: "Summary" });
+    await expect(summary).toContainText("Checks recorded");
+    await expect(summary).toContainText("Checks that stop the data");
 
-    // Verify filter bar
-    await expect(page.getByLabel("Data Health Filter Bar")).toBeVisible();
+    // The filters offer only what the server records; the totals still describe every check.
+    const filters = page.getByRole("form", { name: "Filter checks" });
+    const total = await summary.innerText();
+    await expect(filters.getByLabel("Applies to").locator("option")).toHaveText(["Anything", "One instrument", "One strategy", "An asset class", "Everything"]);
+    await filters.getByLabel("Result").selectOption("true");
+    await filters.getByRole("button", { name: "Apply" }).click();
+    await expect(page).toHaveURL(/blocking=true/);
+    expect((await summary.innerText()).split("Newest check")[0]).toBe(total.split("Newest check")[0]);
+
+    // A check that does not exist is reported, never swapped for another one.
+    await page.goto("/data-health?check=00000000-0000-4000-8000-000000000000");
+    await expect(page.getByRole("main")).toContainText("This check could not be read");
+    await expect(page.getByRole("article", { name: "Selected check" })).toHaveCount(0);
+    await page.goto("/data-health");
 
     // Verify no bypass button exists anywhere on page
     const bypassButtons = page.getByRole("button", { name: /bypass|override|ignore/i });
@@ -458,13 +470,28 @@ test.describe("Module 2B-1 Professional Market & Data Workspaces", () => {
 
     await page.goto("/features");
     await expect(page).toHaveURL(/\/features/);
-    await expect(page.getByRole("heading", { name: "Feature Engineering & Materialization", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Features", level: 1 })).toBeVisible();
 
-    // Verify Level 1 Feature Definitions Catalog
-    await expect(page.getByRole("heading", { name: "Feature Definitions Catalog" })).toBeVisible();
+    const list = page.getByRole("region", { name: "Features", exact: true });
+    await expect(list.getByRole("link").first()).toBeVisible();
+    const record = page.getByRole("article", { name: "Selected feature" });
+    await expect(record.getByRole("heading", { name: "Values" })).toBeVisible();
+    await expect(record.getByRole("heading", { name: "How it is calculated" })).toBeVisible();
 
-    // Verify Level 2 Point-in-Time Materializations Section
-    await expect(page.getByRole("heading", { name: "Point-in-Time Materializations" })).toBeVisible();
+    // Before anything was known there is no value, and none is filled in.
+    const scope = record.getByRole("form", { name: "Choose values" });
+    await scope.getByLabel("Instrument").fill("DEMO");
+    await scope.getByLabel("Data version").fill("demo");
+    await scope.getByLabel("Known by (UTC)").fill("2001-01-01T00:00:01");
+    await scope.getByRole("button", { name: "Show values" }).click();
+    await expect(record).toContainText("No value was known by then");
+    await expect(record.getByRole("table")).toHaveCount(0);
+
+    // A feature that does not exist is reported, never swapped for another one.
+    await page.goto("/features?feature_id=00000000-0000-4000-8000-000000000000");
+    await expect(page.getByRole("main")).toContainText("This feature could not be read");
+    await expect(record).toHaveCount(0);
+    await page.goto("/features");
 
     // Verify zero live trading / execution controls
     await expect(page.getByRole("button", { name: /execute|trade|buy|sell/i })).toHaveCount(0);

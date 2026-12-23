@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { getRiskDecisions, getSreEvidence, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getRiskDecisions, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
-import { FilterBar } from "../../components/filter-bar";
+import { FILTER_FIELD, FILTER_INPUT, FILTER_LABEL, FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
 import { PaperRiskStrip } from "../../components/paper-risk-strip";
 import { ProvenancePanel } from "../../components/provenance-panel";
@@ -66,9 +66,9 @@ export default async function RiskPage({ searchParams }: {
       ]}>
         <SearchField id="filter-risk-account" name="account_id" defaultValue={filters.account_id ?? ""} placeholder="Exact account ID" label="Account" />
         {filters.policy_version_id ? <input type="hidden" name="policy_version_id" value={filters.policy_version_id} /> : null}
-        <div className="filter-item">
-          <label htmlFor="filter-risk-business-date" className="filter-label">Trading day</label>
-          <input id="filter-risk-business-date" name="business_date" type="date" defaultValue={filters.business_date ?? ""} className="filter-select" />
+        <div className={FILTER_FIELD}>
+          <label htmlFor="filter-risk-business-date" className={FILTER_LABEL}>Trading day</label>
+          <input id="filter-risk-business-date" name="business_date" type="date" defaultValue={filters.business_date ?? ""} className={FILTER_INPUT} />
         </div>
       </FilterBar>
 
@@ -81,7 +81,7 @@ export default async function RiskPage({ searchParams }: {
             note: <>{item.reasons.length > 0 ? item.reasons.map(codeWords).join(", ") : "No reason recorded"}, <When value={item.decided_at} dateOnly /></>,
             aside: outcome(item.approved),
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No decision matches these filters." : "No risk decision is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No decision matches these filters." : "No risk decision is on record.") : unreadText(discovery)}
           footer={page && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/risk"

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { OpportunityReviewView } from "../../components/opportunity-review-view";
 import { StateNotice } from "../../components/ui/panel";
-import { authorityUrl, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { authorityUrl, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { OPPORTUNITY_REVIEW_BANNER, OPPORTUNITY_REVIEW_LIMIT, parseOpportunityReview } from "../../lib/opportunity-review";
 import { readEvidence } from "../../operator-contracts";
 
@@ -18,7 +18,7 @@ export default async function OpportunityReviewPage() {
   );
   const page = result.state === "AVAILABLE" ? parseOpportunityReview(result.value) : null;
   const unavailable = result.state !== "AVAILABLE"
-    ? stateText(result)
+    ? unreadText(result)
     : page === null ? "The response did not match the expected format, so it is not shown." : null;
 
   return (

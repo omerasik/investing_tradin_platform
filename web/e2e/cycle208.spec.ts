@@ -11,14 +11,12 @@ test.skip(!configPath, "Configured disposable PostgreSQL dashboard evidence is r
 test.beforeEach(async ({ page }) => {
   await page.goto("/system");
   await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
-  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
-  await page.getByText(/Show all \d+ domain evidence sections/).click();
-  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
 });
 
 test("authenticated system status and disabled execution boundary render", async ({ page, request }) => {
   await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
-  await expect(page.getByRole("main")).toContainText("POSTGRES_CONFIGURED");
+  // The chosen database is a setting; the exact code stays readable beside the words.
+  await expect(page.locator('[data-part="database-authority"]').locator('[data-state="POSTGRES_CONFIGURED"]')).toHaveText("PostgreSQL configured");
   const unauthenticated = await request.get(`${apiUrl}/operator-dashboard/command-center`);
   expect(unauthenticated.status()).toBe(401);
   const unauthenticatedPage = await fetch(dashboardUrl, { redirect: "manual" });
@@ -52,66 +50,58 @@ test("configured dashboard headers and WCAG A/AA scan pass", async ({ page }) =>
     ?.match(/'nonce-([a-f0-9]{32})'/)?.[1];
   expect(secondNonce).toBeTruthy();
   expect(secondNonce).not.toBe(nonce);
-  // UX-2: domain evidence is collapsed by default; open it so these checks see every panel.
-  await page.getByText(/Show all \d+ domain evidence sections/).click();
-  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
 });
 
-test("Feature Authority exposes versioned PIT provenance and unavailable is not zero", async ({ page }) => {
-  const workspace = page.locator("#features");
-  await expect(workspace.getByRole("heading", { name: "Feature Authority" })).toBeVisible();
-  await expect(workspace).toContainText("cycle208_simple_return / 1.0.0");
-  await expect(workspace).toContainText("PIT event/effective/knowledge");
-  await expect(workspace).toContainText("raw:revision");
-  await expect(workspace).toContainText("0.02");
-  expect((await workspace.getByText(/UNAVAILABLE/).allTextContents()).join(" ")).not.toContain("UNAVAILABLE: 0");
+test("a feature shows its value, when it became known and where it came from", async ({ page }) => {
+  await page.goto("/features");
+  await page.getByRole("region", { name: "Features" }).getByRole("link", { name: /Cycle208 simple return/ }).first().click();
+  const feature = page.getByRole("article", { name: "Selected feature" });
+  await expect(feature.getByRole("heading", { name: "Cycle208 simple return" })).toBeVisible();
+  await expect(feature).toContainText("version 1.0.0");
+  const values = feature.getByRole("region", { name: "Stored values" });
+  await expect(values.getByRole("columnheader", { name: "Known since" })).toBeVisible();
+  await expect(values.getByRole("row", { name: /0\.02/ })).toHaveAttribute("title", /raw:revision/);
+  // A value that is not available is words, never zero.
+  await expect(values.getByRole("cell", { name: "0", exact: true })).toHaveCount(0);
 });
 
-test("Signal Explorer exposes reasons and expiry without execution controls", async ({ page }) => {
-  const workspace = page.locator("#signals");
-  await expect(workspace.getByRole("heading", { name: "Signal Explorer" })).toBeVisible();
-  await expect(workspace).toContainText("all_validation_stages_passed");
-  await expect(workspace).toContainText("RESEARCH / PAPER ONLY / READ ONLY / NO AUTOMATIC AUTHORITY");
-  await expect(workspace.getByRole("button")).toHaveCount(0);
-  await expect(workspace).not.toContainText("Execute trade");
-  await expect(workspace).not.toContainText("Activate strategy");
+test("a signal shows its reasons and end without execution controls", async ({ page }) => {
+  await page.goto("/signals");
+  const signal = page.getByRole("article", { name: "Signal details" });
+  await expect(signal.getByRole("heading", { name: "Reason", exact: true })).toBeVisible();
+  await expect(signal.getByRole("list", { name: "Signal history" })).toBeVisible();
+  await expect(page.getByText("A signal is not an order: nothing on this page can place one.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: /execute|activate|buy|sell|submit/i })).toHaveCount(0);
 });
 
-test("Risk Workspace remains evidence-only without override or execution controls", async ({ page }) => {
-  const workspace = page.locator("#risk");
-  await expect(workspace.getByRole("heading", { name: "Risk Workspace" })).toBeVisible();
-  await expect(workspace).toContainText("NO RISK OVERRIDE");
-  await expect(workspace.getByRole("button")).toHaveCount(0);
-  await expect(workspace).not.toContainText("Override risk");
-  await expect(workspace).not.toContainText("Execute trade");
-  await expect(workspace).not.toContainText("Release reservation");
+test("risk decisions are a record without override or execution controls", async ({ page }) => {
+  await page.goto("/risk");
+  await expect(page.getByRole("heading", { name: "Risk decisions", level: 1 })).toBeVisible();
+  await expect(page.getByText("No decision can be overridden here", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: /override|execute|release/i })).toHaveCount(0);
 });
 
-test("scorecard groups preserve synthetic and metric evidence distinctions", async ({ page }) => {
-  const workspace = page.locator("#scorecard");
-  for (const group of ["PERFORMANCE", "ROBUSTNESS", "EXECUTION", "RISK", "DATA_QUALITY", "COMPLEXITY"]) {
-    await expect(workspace.getByRole("heading", { name: group, exact: true })).toBeVisible();
+test("a scorecard keeps measured, assumed and missing metrics apart", async ({ page }) => {
+  const config = JSON.parse(readFileSync(configPath!, "utf8")) as Record<string, string>;
+  await page.goto(`/scorecards?selected=${config.scorecard_id}`);
+  const card = page.getByRole("article", { name: "Scorecard details" });
+  for (const group of ["PERFORMANCE", "ROBUSTNESS", "EXECUTION", "RISK", "DATA_QUALITY"]) {
+    await expect(card.locator(`[data-metric-group="${group}"]`)).toBeVisible();
   }
-  await expect(workspace).toContainText("SYNTHETIC_ENGINEERING_EVIDENCE_ONLY");
-  await expect(workspace).toContainText("MEASURED");
-  await expect(workspace).toContainText("ASSUMED");
-  await expect(workspace).toContainText("UNAVAILABLE");
-  await expect(workspace).not.toContainText("proven alpha");
+  // Complexity is a warning sign with its own section, never part of the performance.
+  await expect(card.getByRole("heading", { name: "Complexity check" })).toBeVisible();
+  await expect(card.getByText("Complexity: 10. Transparent count")).toBeVisible();
+  for (const state of ["MEASURED", "ASSUMED", "UNAVAILABLE"]) {
+    await expect(card.locator(`[data-evidence-state="${state}"]`).first()).toBeVisible();
+  }
+  await expect(card.getByText("Synthetic", { exact: true })).toBeVisible();
+  await expect(card).not.toContainText("proven alpha");
 });
 
 test("regime probabilities and uncertainty render without risk-increase control", async ({ page }) => {
-  const workspace = page.locator("#regime");
-  await expect(workspace).toContainText("Uncertainty");
-  await expect(workspace).toContainText("REGIME CANNOT INCREASE GLOBAL RISK LIMITS");
-  await expect(workspace.getByRole("button")).toHaveCount(0);
-  await expect(workspace).not.toContainText("Increase risk");
-
-  // Module 2B-3: the dashboard card is a concise summary with a link out; the full
-  // per-state probability breakdown it used to inline now lives on /regimes instead.
-  await workspace.getByRole("link", { name: "Open Regime Workspace" }).click();
-  await expect(page).toHaveURL(/\/regimes/);
+  await page.goto("/regimes");
   const distribution = page.getByRole("group", { name: /probability distribution/ }).first();
   await expect(distribution).toContainText("Bull trend");
   await expect(distribution).toContainText("80.0%");
@@ -120,17 +110,7 @@ test("regime probabilities and uncertainty render without risk-increase control"
 });
 
 test("portfolio allocations and reductions are review-only with no execution action", async ({ page }) => {
-  const workspace = page.locator("#portfolio");
-  await expect(workspace).toContainText("REVIEW ONLY / NO EXECUTION ACTION");
-  await expect(workspace.getByRole("button")).toHaveCount(0);
-  await expect(workspace).not.toContainText("Apply portfolio");
-  await expect(workspace).not.toContainText("Execute trade");
-
-  // Module 2B-3: the dashboard card is a concise summary with a link out; the detailed
-  // requested/review allocation, reduction reasons, and covariance evidence it used to
-  // inline now live on the dedicated /portfolio workspace instead.
-  await workspace.getByRole("link", { name: "Open Portfolio Workspace" }).click();
-  await expect(page).toHaveURL(/\/portfolio/);
+  await page.goto("/portfolio");
   await expect(page.locator('[data-reason="capacity_reduction"]')).toBeVisible();
   await expect(page.locator('[data-reason="regime_reduction"]')).toBeVisible();
   await expect(page.locator("dt", { hasText: "Real provider data" }).locator("xpath=following-sibling::dd")).toHaveText("No");
@@ -140,15 +120,9 @@ test("portfolio allocations and reductions are review-only with no execution act
   await expect(page.getByRole("button", { name: /apply.*portfolio|execute|rebalance/i })).toHaveCount(0);
 });
 
-test("news correction evidence remains externally blocked and never appears live", async ({ page }) => {
-  const workspace = page.locator("#news");
-  await expect(workspace).toContainText("EXTERNAL_BLOCKED");
-  await expect(workspace).toContainText("NOT LIVE NEWS");
-  await expect(workspace.getByRole("button")).toHaveCount(0);
-  await expect(workspace).not.toContainText("Execute trade");
-
-  // The status card is a summary; the full correction chain is on the news page.
-  await workspace.getByRole("link", { name: "Open News Intelligence" }).click();
+test("news waits for permission, never appears live, and a retraction reads as one", async ({ page }) => {
+  await expect(page.locator('[data-part="news"]')).toContainText("Waits for permission");
+  await page.locator('[data-part="news"]').getByRole("link", { name: "News" }).click();
   await expect(page).toHaveURL(/\/news/);
   // The CI database also holds the retraction written by the PostgreSQL unit tests; any retraction must read as one.
   await page.getByRole("region", { name: "Events" }).getByRole("link", { name: /retracts guidance.*Retraction/ }).first().click();
@@ -159,25 +133,17 @@ test("news correction evidence remains externally blocked and never appears live
   await expect(page.getByRole("button", { name: /execute|trade|buy|sell|order/i })).toHaveCount(0);
 });
 
-test("SRE incident, reconciliation, and TARGET versus MEASURED evidence render", async ({ page }) => {
-  // Module 2B-5: the dashboard's Operations card was intentionally trimmed to a concise
-  // summary (PostgreSQL, service health, active incident count, kill switch); the detailed
-  // SLO target/measured table, incident ledger, and reconciliation/backup evidence checked
-  // here now live on the dedicated /operations workspace instead.
-  const summary = page.locator("#operations");
-  await expect(summary).toContainText("PostgreSQL");
-  await expect(summary).toContainText("Kill Switch");
-
-  await summary.getByRole("link", { name: "Open Operations" }).click();
+test("operations keeps the target apart from what was measured and names the parts without a check", async ({ page }) => {
+  await page.locator('[data-part="operations"]').getByRole("link", { name: "Operations" }).click();
   await expect(page).toHaveURL(/\/operations/);
-  const workspace = page.locator("main");
-  await expect(workspace.getByRole("columnheader", { name: "TARGET" })).toBeVisible();
-  await expect(workspace.getByRole("columnheader", { name: "MEASURED" })).toBeVisible();
-  await expect(workspace).toContainText("0.99");
-  await expect(workspace).toContainText("0.98");
-  await expect(workspace).toContainText("DECLARED");
-  await expect(workspace).toContainText("UNAVAILABLE");
-  await expect(workspace).toContainText("PASSED");
+  const targets = page.getByRole("region", { name: "Targets" }).last();
+  await expect(targets.getByRole("columnheader", { name: "Target" })).toBeVisible();
+  await expect(targets.getByRole("columnheader", { name: "Measured", exact: true })).toBeVisible();
+  await expect(targets).toContainText("99.00%");
+  await expect(targets).toContainText("98.00%");
+  await expect(targets.locator('[title^="0.98"]')).toBeVisible();
+  await expect(page.getByText(/^No check is recorded for: /)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recovery drills" }).last()).toContainText("Passed");
 });
 
 test("authority payload and DOM do not disclose credentials", async ({ page, request }) => {
@@ -203,24 +169,20 @@ test("backend outage renders a safe ERROR state", async ({ page }) => {
     writeFileSync(configPath!, JSON.stringify({ ...config, api_base_url: "http://127.0.0.1:1" }));
     await page.goto("/system");
     await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
-    await expect(page.locator("#scorecard")).toContainText("ERROR");
+    await expect(page.getByText("The state of the platform could not be read")).toBeVisible();
+    // Neither a part nor a count is filled in.
+    await expect(page.locator("[data-part]")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Recorded so far" })).not.toContainText(/\d/);
     await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
   } finally {
     writeFileSync(configPath!, original);
   }
 });
 
-test("invalid object ID produces a controlled empty state without client crash", async ({ page }) => {
-  test.skip(!configPath, "Mutable disposable dashboard config is required");
-  const original = readFileSync(configPath!, "utf8");
-  const config = JSON.parse(original) as Record<string, string>;
-  try {
-    writeFileSync(configPath!, JSON.stringify({ ...config, scorecard_id: "00000000-0000-0000-0000-000000000000" }));
-    const response = await page.goto("/system");
-    expect(response?.status()).toBe(200);
-    await expect(page.locator("#scorecard")).toContainText("EMPTY: No durable evidence matched this configured reference.");
-    await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
-  } finally {
-    writeFileSync(configPath!, original);
-  }
+test("an unknown record is reported and no other record is shown in its place", async ({ page }) => {
+  const response = await page.goto("/scorecards?selected=00000000-0000-0000-0000-000000000000");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByText("This scorecard could not be read")).toBeVisible();
+  await expect(page.getByText("Nothing is recorded under this reference.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Scorecard details" })).toHaveCount(0);
 });

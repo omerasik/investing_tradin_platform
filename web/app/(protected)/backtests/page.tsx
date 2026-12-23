@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getExperimentDetail, getExperimentDiscovery, getStrategyDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getExperimentDetail, getExperimentDiscovery, getStrategyDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, OriginBadge, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
@@ -66,7 +66,7 @@ export default async function BacktestsPage({ searchParams }: {
             note: <>{entry.dataset_version}, <When value={entry.created_at} dateOnly /></>,
             aside: <OriginBadge classification={entry.evidence_classification} />,
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (strategyId ? "No backtest is recorded for this strategy." : "No backtest is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (strategyId ? "No backtest is recorded for this strategy." : "No backtest is on record.") : unreadText(discovery)}
           footer={page && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/backtests" searchParams={{ strategy_id: strategyId ?? "" }} />
@@ -113,7 +113,7 @@ export default async function BacktestsPage({ searchParams }: {
                 </RecordSection>
               </>
             ) : (
-              <StateNotice title="The result could not be read" tone="warning">{detailResult ? stateText(detailResult) : null}</StateNotice>
+              <StateNotice title="The result could not be read" tone="warning">{detailResult ? unreadText(detailResult) : null}</StateNotice>
             )}
 
             <ProvenancePanel source="Research experiments (PostgreSQL)" recordId={selectedId}
@@ -122,7 +122,7 @@ export default async function BacktestsPage({ searchParams }: {
           </RecordView>
         ) : (
           <StateNotice title={detailResult ? "This backtest could not be read" : "Nothing to show"}>
-            {detailResult ? stateText(detailResult) : strategyId ? "Change or reset the filter." : "Backtests appear here once a research run records one."}
+            {detailResult ? unreadText(detailResult) : strategyId ? "Change or reset the filter." : "Backtests appear here once a research run records one."}
           </StateNotice>
         )}
       </BrowseLayout>

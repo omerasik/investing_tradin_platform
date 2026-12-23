@@ -29,16 +29,16 @@ export function ProvenancePanel({
   if (contentHash) rows.push(["Cryptographic Hash (SHA-256)", <code key="h" className="content-hash break-all">{contentHash}</code>]);
   if (asOf) rows.push(["Knowledge Timestamp (UTC)", <time key="t" dateTime={asOf}>{utc(asOf)}</time>]);
   return (
-    <details className="provenance-panel disclosure ui mt-4 rounded-md border border-line-subtle bg-surface-inset p-0" open={open}>
-      <summary className="provenance-summary flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-fg-muted hover:text-fg">
+    <details className="disclosure ui mt-4 rounded-md border border-line-subtle bg-surface-inset p-0" open={open}>
+      <summary className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-fg-muted hover:text-fg">
         <span className="flex items-center gap-2">
           <svg className="chev size-3.5" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           <ShieldCheck aria-hidden="true" className="size-3.5 text-fg-subtle" />
-          <span className="provenance-title">Authority Provenance &amp; Verification</span>
+          <span>Authority Provenance &amp; Verification</span>
         </span>
-        {asOf && <span className="provenance-asof num font-mono text-2xs text-fg-subtle">As of {utc(asOf)}</span>}
+        {asOf && <span className="num font-mono text-2xs text-fg-subtle">As of {utc(asOf)}</span>}
       </summary>
-      <div className="provenance-body m-0 border-t border-line-subtle px-3 py-3">
+      <div className="m-0 border-t border-line-subtle px-3 py-3">
         <dl className="ui m-0 grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-[minmax(160px,auto)_minmax(0,1fr)]">
           {rows.map(([label, value]) => (
             <React.Fragment key={label}>
@@ -48,9 +48,9 @@ export function ProvenancePanel({
           ))}
         </dl>
         {limitations.length > 0 && (
-          <div className="provenance-limitations">
-            <span className="limitations-heading">Authority Limitations:</span>
-            <ul>
+          <div className="mt-3 text-xs text-fg-muted">
+            <span className="font-medium">Limits</span>
+            <ul className="ui m-0 mt-1 list-disc pl-4">
               {limitations.map((limitation, index) => (
                 <li key={index}>{limitation}</li>
               ))}

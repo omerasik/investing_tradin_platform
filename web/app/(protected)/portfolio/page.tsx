@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPortfolioConstructionRun, getPortfolioConstructionRunDiscovery, getSreEvidence, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getPortfolioConstructionRun, getPortfolioConstructionRunDiscovery, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, ShareBar, When, chosen, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
@@ -75,7 +75,7 @@ export default async function PortfolioPage({ searchParams }: {
             note: <>Volatility {share(item.portfolio_volatility)}, <When value={item.constructed_at} dateOnly /></>,
             aside: <StatusPill status={item.risk_gate_approved ? item.status : "BLOCKED"} className="text-xs" />,
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No run matches these filters." : "No construction run is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No run matches these filters." : "No construction run is on record.") : unreadText(discovery)}
           footer={page && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/portfolio"
@@ -194,7 +194,7 @@ export default async function PortfolioPage({ searchParams }: {
           </RecordView>
         ) : (
           <StateNotice title={result ? "This run could not be read" : "Nothing to show"}>
-            {result ? stateText(result) : filtered ? "Change or reset the filters." : "Runs appear here once a portfolio has been constructed from strategy evidence."}
+            {result ? unreadText(result) : filtered ? "Change or reset the filters." : "Runs appear here once a portfolio has been constructed from strategy evidence."}
           </StateNotice>
         )}
       </BrowseLayout>

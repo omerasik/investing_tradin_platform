@@ -16,51 +16,34 @@ test("Module 1B synthetic demo auto-discovers every read-only workspace", async 
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(page.getByText("Live trading: disabled", { exact: true })).toBeVisible();
   await page.goto("/system");
-  // UX-2: a section link opens the collapsed domain evidence and brings that panel into view.
-  await page.getByRole("navigation", { name: "Domain evidence sections" }).getByRole("link", { name: "Operations" }).click();
-  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
-  await expect(page.locator("#operations").getByRole("heading", { name: "Operations" })).toBeInViewport();
-
-  for (const [selector, label] of [
-    ["#instrument", "AVAILABLE"], ["#features", "demo_"], ["#strategy", "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY"],
-    ["#backtest", "module1b-demo-evidence-v1"], ["#scorecard", "SYNTHETIC_ENGINEERING_EVIDENCE_ONLY"],
-    ["#regime", "UPTREND"], ["#portfolio", "REVIEW ELIGIBLE"], ["#investment", "SYNTHETIC / DEMO"],
-    ["#news", "Demo issuer retracts fictional guidance"], ["#signals", "DEMO:XNAS:DEMO_EQ_A"],
-    ["#risk", "APPROVED"], ["#paper-oms", "PAPER ONLY"], ["#operations", "PostgreSQL"],
+  await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
+  for (const [part, state] of [
+    ["provider-authorization", "Registered"], ["dataset", "Stored"], ["features", "Recorded"], ["signals", "Recorded"], ["scorecard", "Recorded"],
+    ["regime", "Recorded"], ["portfolio-construction", "Recorded"], ["news", "Waits for permission"], ["live-trading", "Off"],
   ] as const) {
-    await expect(page.locator(selector)).toContainText(label);
+    await expect(page.locator(`[data-part="${part}"]`)).toContainText(state);
   }
-
-  await expect(page.locator("#news")).toContainText("NOT LIVE NEWS");
-  await expect(page.locator("#investment")).toContainText("NOT A REAL INVESTMENT RECOMMENDATION");
-  await expect(page.locator("#data-sources")).toContainText("PUBLIC MARKET DATA ONLY");
-  await expect(page.locator("#data-sources")).toContainText("no broker, account or order access");
   await expect(page.getByRole("button", { name: /execute|submit|buy|sell/i })).toHaveCount(0);
 
-  // The Instrument card is a bounded preview: the first 20 canonical instruments by
-  // symbol, unfiltered. A specific demo row appearing there is alphabetical luck, not
-  // a guarantee -- onboarding the real Bybit BTCUSDT perpetual is what pushed
-  // DEMO_EQ_A off it. So this spec asserts only what the card actually promises, that
-  // it resolves; that the demo instrument stays discoverable by an explicit search is
-  // asserted deterministically in tests/test_module1b_demo_acceptance.py instead of
-  // depending on where it happens to land in an alphabetical preview.
-
-  // Module 2B-5: the dashboard's Operations card was intentionally trimmed to a concise
-  // summary (PostgreSQL, service health, active incident count, kill switch); detailed
-  // dependency/SLO-target-vs-measured/incident/drill evidence now lives on /operations.
-  await page.locator("#operations").getByRole("link", { name: "Open Operations" }).click();
-  await expect(page).toHaveURL(/\/operations/);
+  // Every workspace opens on a recorded item without any setting. Where other tests may have written a newer record
+  // into the same database, the demo record is found by a filter: being the newest is not a promise.
+  for (const [path, record, text] of [
+    ["/features", "Selected feature", "Recorded as demo_"], ["/strategies", "Strategy details", "Synthetic"], ["/backtests", "Backtest details", "module1b-demo-evidence-v1"],
+    ["/scorecards", "Scorecard details", "Synthetic"], ["/regimes", "Regime details", "Synthetic"], ["/investments", "Thesis details", "Synthetic"],
+    ["/signals?instrument=DEMO:XNAS:DEMO_EQ_A", "Signal details", "DEMO"], ["/risk", "Risk decision details", "The order was allowed"], ["/paper", "Paper order details", "Paper only"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("article", { name: record }), path).toContainText(text);
+    await expect(page.getByRole("button", { name: /execute|buy|sell/i }), path).toHaveCount(0);
+  }
+  await page.goto("/news");
+  await expect(page.getByRole("region", { name: "Events" })).toContainText("Demo issuer retracts fictional guidance");
+  await expect(page.getByText("This is not a live feed", { exact: false })).toBeVisible();
+  await page.goto("/operations");
   await expect(page.getByText("postgres-availability")).toBeVisible();
-  await expect(page.getByText("TARGET ≠ MEASURED").first()).toBeVisible();
-  // UX-2: a direct link to a panel's anchor opens the collapsed domain evidence.
-  await page.goto("/system#portfolio");
-  await expect(page.locator("#domain-evidence")).toHaveAttribute("open", "");
+  await expect(page.getByText("Only the measured value shows what it did reach.", { exact: false })).toBeVisible();
 
-  // Module 2B-3: the dashboard's Portfolio Construction card was intentionally trimmed to a
-  // concise summary with a link out; the detailed constraint-reduction evidence it used to
-  // inline now lives on the dedicated /portfolio workspace instead.
-  await page.getByRole("link", { name: "Open Portfolio Workspace" }).click();
-  await expect(page).toHaveURL(/\/portfolio/);
+  await page.goto("/portfolio");
   await expect(page.getByRole("region", { name: "Limits applied" }).getByText("Reduced to review limit")).toBeVisible();
   await expect(page.getByRole("button", { name: /execute|submit|buy|sell|apply.*portfolio|rebalance/i })).toHaveCount(0);
 
