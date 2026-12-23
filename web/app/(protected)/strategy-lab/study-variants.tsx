@@ -7,7 +7,7 @@ import { Pagination } from "../../components/pagination";
 import { Badge, StatusPill } from "../../components/ui/badge";
 import { buttonClass } from "../../components/ui/button";
 import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
-import { stateText, type StrategyLabTrial, type StrategyLabTrialDetail, type StrategyLabTrialPage, type StrategyLabTrialQuery } from "../../lib/data-access";
+import { unreadText, type StrategyLabTrial, type StrategyLabTrialDetail, type StrategyLabTrialPage, type StrategyLabTrialQuery } from "../../lib/data-access";
 import { codeWords } from "../../lib/status-language";
 import type { EvidenceResult } from "../../operator-contracts";
 import { candidateHref, terminalContext } from "../terminal/terminal-address";
@@ -102,7 +102,7 @@ export function VariantsSection({ result, query, params, metricKeys, same }: {
         </>
       ) : (
         <StateNotice title={!trials ? "The variants could not be read" : trials.total ? "This page is past the last variant" : "No variant matches"}>
-          {!trials ? (result ? stateText(result) : null) : trials.total ? "Go back to an earlier page." : "Change or reset the filters."}
+          {!trials ? (result ? unreadText(result) : null) : trials.total ? "Go back to an earlier page." : "Change or reset the filters."}
         </StateNotice>
       )}
     </RecordSection>
@@ -183,7 +183,7 @@ export function VariantDetail({ studyId, trialId, result, params }: {
             </dl>
           </TechnicalDetails>
         </div>
-      ) : <StateNotice title="This variant could not be read" tone="warning" className="mt-3">{stateText(result)}</StateNotice>}
+      ) : <StateNotice title="This variant could not be read" tone="warning" className="mt-3">{unreadText(result)}</StateNotice>}
     </article>
   );
 }

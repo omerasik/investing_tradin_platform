@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getScorecardDiscovery, getScorecardEvidence, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getScorecardDiscovery, getScorecardEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, OriginBadge, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
@@ -77,7 +77,7 @@ export default async function ScorecardsPage({ searchParams }: {
             note: <>Evaluated <When value={item.evaluated_at} dateOnly /></>,
             aside: <StatusPill status={item.status} className="text-xs" />,
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (status || strategyId ? "No scorecard matches these filters." : "No scorecard is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (status || strategyId ? "No scorecard matches these filters." : "No scorecard is on record.") : unreadText(discovery)}
           footer={page && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/scorecards" searchParams={{ strategy_id: strategyId ?? "", status: status ?? "" }} />
@@ -161,7 +161,7 @@ export default async function ScorecardsPage({ searchParams }: {
           </RecordView>
         ) : (
           <StateNotice title={result ? "This scorecard could not be read" : "Nothing to show"}>
-            {result ? stateText(result) : status || strategyId ? "Change or reset the filters." : "Scorecards appear here once a strategy has been evaluated."}
+            {result ? unreadText(result) : status || strategyId ? "Change or reset the filters." : "Scorecards appear here once a strategy has been evaluated."}
           </StateNotice>
         )}
       </BrowseLayout>

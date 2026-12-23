@@ -9,7 +9,7 @@ const {chromium} = require('@playwright/test');
 // Render only the server component; no runtime, credentials or evidence service is contacted.
 const load = Module._load;
 Module._load = function(id, ...args) {
-  if (id === '../../lib/data-access') return {utc: value => value, stateText: result => result.detail ?? result.state};
+  if (id === '../../lib/data-access') return {utc: value => value, unreadText: result => result.detail ?? result.state};
   return load.call(this, id, ...args);
 };
 for (const extension of ['.tsx', '.ts']) require.extensions[extension] = (module, file) => {

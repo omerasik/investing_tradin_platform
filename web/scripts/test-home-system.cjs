@@ -31,8 +31,8 @@ assert.match(id, />a{12}<span aria-hidden="true">…<\/span><span class="sr-only
 assert.doesNotMatch(renderToStaticMarkup(h(IdText, { value: "short-id" })), /…|sr-only/);
 assert.match(renderToStaticMarkup(h(IdText, { value: null })), />UNAVAILABLE</, "a missing identifier is never blank");
 
-// --- The legacy table system is retired: no stylesheet rule and no component class remains. ---
-assert.doesNotMatch(read("styles.css"), /\.data-table\b/);
+// --- One stylesheet, and no class or element rule of the retired one. ---
+assert.deepEqual(fs.readdirSync(app).filter((name) => name.endsWith(".css")), ["globals.css"]);
 const sources = [];
 const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
   const full = path.join(dir, entry.name);
@@ -79,22 +79,12 @@ const place = (text, needle) => { const index = text.indexOf(needle); assert.ok(
 assert.match(home, /Could not check \{unread/, "an unread source is named, so silence never reads as all clear");
 assert.doesNotMatch(home, /\?\? 0[^-\w.]\)?<|\|\| 0\b/, "no missing count is shown as zero");
 
-// --- System status: parts of the platform first, then counts, then every evidence panel (collapsed). ---
+// --- System status: what needs attention first, then counts, then every part with the page that shows it. ---
 const system = read("(protected)/system/page.tsx");
-['aria-label="Authoritative command summary"', 'aria-label="Recorded so far"', "<DomainEvidenceDisclosure", '<section className="evidence-grid" aria-label="Domain evidence">']
+["attention.length ?", 'aria-label="Recorded so far"', "<DataTable caption={group.title}", "<ProvenancePanel"]
   .reduce((previous, needle) => { const index = place(system, needle); assert.ok(index > previous, `${needle} is out of order`); return index; }, 0);
-for (const anchor of ["command", "data-sources", "data-health", "instrument", "features", "signals", "strategy", "backtest", "risk",
-  "scorecard", "regime", "portfolio", "investment", "news", "paper-oms", "operations", "audit"]) {
-  assert.ok(system.includes(`id="${anchor}"`), `anchor #${anchor} kept`);
-  assert.ok(system.includes(`["${anchor}",`), `section link #${anchor} kept`);
-}
 assert.doesNotMatch(system, /\?\? 0\b|\|\| 0\b|: "0"/, "no missing count is turned into zero");
-
-const disclosure = read("components/domain-evidence-disclosure.tsx");
-assert.match(disclosure, /<details ref=\{ref\} id="domain-evidence"/);
-assert.doesNotMatch(disclosure, /<details[^>]*\bopen[ =>]/, "collapsed by default");
-assert.match(disclosure, /addEventListener\("hashchange", reveal\)/, "a fragment change opens it");
-assert.match(disclosure, /details\.contains\(target\)/, "only fragments inside the disclosure open it");
-assert.doesNotMatch(disclosure, /style=|dangerouslySetInnerHTML|setTimeout|setInterval/, "CSP-safe and no timers");
+const backend = fs.readFileSync(path.join(app, "../../src/trade_platform/operator_dashboard.py"), "utf8") + fs.readFileSync(path.join(app, "../../src/trade_platform/api.py"), "utf8");
+for (const [, id] of system.matchAll(/\{ id: "([a-z-]+)"/g)) assert.ok(backend.includes(`"${id}"`), `the server reports no part named ${id}`);
 
 console.log("shared table, Home and System status: ok");

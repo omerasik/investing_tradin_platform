@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/cn";
 
 /**
- * The one button. ``ui`` opts the element out of the legacy element rules (see globals.css).
+ * The one button. ``ui`` marks an element of the interface: such a link has no underline (see globals.css).
  * Links that look like buttons use ``buttonClass`` on a <Link> instead of a nested button.
  */
 export const buttonClass = cva(

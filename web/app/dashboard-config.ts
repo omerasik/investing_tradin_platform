@@ -103,7 +103,7 @@ function validateSecretFile(value: string | undefined): string | undefined {
  * fallback for existing deployments.
  */
 export function loadDashboardConfig(): DashboardConfig {
-  const path = env.TRADE_PLATFORM_DASHBOARD_CONFIG_PATH ?? join(process.cwd(), "dashboard.config.json");
+  const path = env.TRADE_PLATFORM_DASHBOARD_CONFIG_PATH ?? join(/* turbopackIgnore: true */ process.cwd(), "dashboard.config.json");
   let raw: Record<string, unknown> = {};
   if (existsSync(path)) {
     try {

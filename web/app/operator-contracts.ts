@@ -199,9 +199,9 @@ export async function readEvidence<T>(url: string, configured: boolean, missingD
       headers: dashboardViewToken ? { Authorization: `Bearer ${dashboardViewToken}` } : undefined,
     });
     if (response.ok) return { state: "AVAILABLE", value: await response.json() as T };
-    if (response.status === 404) return { state: "EMPTY", detail: "No durable evidence matched this configured reference." };
-    return { state: "ERROR", detail: `Evidence source responded ${response.status}.` };
+    if (response.status === 404) return { state: "EMPTY", detail: "Nothing is recorded under this reference." };
+    return { state: "ERROR", detail: `The server answered with error ${response.status}.` };
   } catch {
-    return { state: "ERROR", detail: "Evidence source could not be reached." };
+    return { state: "ERROR", detail: "The server could not be reached." };
   }
 }

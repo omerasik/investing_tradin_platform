@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPaperOrderDetail, getPaperOrderDiscovery, getPaperReconciliationDetail, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getPaperOrderDetail, getPaperOrderDiscovery, getPaperReconciliationDetail, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
@@ -83,7 +83,7 @@ export default async function PaperPage({ searchParams }: {
             note: <>{item.account_id}, <When value={item.created_at} dateOnly /></>,
             aside: <StatusPill status={item.lifecycle_status} label={codeWords(item.lifecycle_status)} className="text-xs" />,
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No paper order matches these filters." : "No paper order is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No paper order matches these filters." : "No paper order is on record.") : unreadText(discovery)}
           footer={page && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/paper"
@@ -143,7 +143,7 @@ export default async function PaperPage({ searchParams }: {
                   ]} />
                   <div className="mt-2.5"><PointList items={check.discrepancies} empty="No difference is recorded." /></div>
                 </>
-              ) : <Missing>{checkResult ? stateText(checkResult) : "No check is recorded for this account."}</Missing>}
+              ) : <Missing>{checkResult ? unreadText(checkResult) : "No check is recorded for this account."}</Missing>}
             </RecordSection>
 
             <ProvenancePanel source="Paper order records (PostgreSQL)" recordId={order.intent_id} version="paper-oms-v1" asOf={order.created_at}
@@ -151,7 +151,7 @@ export default async function PaperPage({ searchParams }: {
           </RecordView>
         ) : (
           <StateNotice title={detailResult ? "This order could not be read" : "Nothing to show"}>
-            {detailResult ? stateText(detailResult) : filtered ? "Change or reset the filters." : "Paper orders appear here once a paper account records one."}
+            {detailResult ? unreadText(detailResult) : filtered ? "Change or reset the filters." : "Paper orders appear here once a paper account records one."}
           </StateNotice>
         )}
       </BrowseLayout>

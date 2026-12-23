@@ -27,7 +27,7 @@ const paper = {
   risk:{status:'UNRESOLVED',claim:'PAPER_RISK_ONLY',reasons:['MISSING_OWNER_POLICY'],controls:[],sizing_absent_reasons:['MISSING_OWNER_POLICY']},
 };
 const data = new Proxy({
-  utc: value => value, stateText: result => result.detail ?? result.state,
+  utc: value => value, unreadText: result => result.detail ?? result.state,
   getWorkspaceContext: async () => ({origin:'http://terminal.test',protectedApi:true,evidenceTime:'2026-10-23T00:00:00Z'}),
   getTerminalSignals: async (ctx,symbol) => signalAccess(ctx,symbol),
   getStrategyLabStudy: async (_ctx,id) => ({state:'AVAILABLE',value:{summary:study(id)}}),
@@ -175,7 +175,7 @@ const assertPaperEvidence = async page => {
       await page.goto(signalsUrl());
       assert.equal(await signalRows(page).count(),0);
       const text = await page.textContent('body');
-      assert.match(text,state==='empty'?/No signal for BTCUSDT/:/The signals could not be read.*Evidence source responded 503/s);
+      assert.match(text,state==='empty'?/No signal for BTCUSDT/:/The signals could not be read.*The server answered with error 503/s);
       if (state==='unavailable') assert.doesNotMatch(text,/No signal (for|yet)/);
     }
     await page.setContent(renderToStaticMarkup(React.createElement(CompareForm,{studies:[study(ids[0])],selection,metrics:[],empty:null,page:{limit:50,offset:10000,returned:50,has_more:true}})));

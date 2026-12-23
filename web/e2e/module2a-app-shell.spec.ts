@@ -87,11 +87,11 @@ test.describe("Application shell and navigation", () => {
 
     await main.getByRole("link", { name: "Status", exact: true }).click();
     await expect(page).toHaveURL(/\/system/);
-    await expect(page.getByRole("region", { name: "Authoritative command summary" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
     await page.getByRole("navigation", { name: "Status pages" }).getByRole("link", { name: "Operations", exact: true }).click();
     await expect(page).toHaveURL(/\/operations/);
-    await expect(page.getByRole("heading", { name: "Operations & SRE", level: 1 })).toBeVisible();
-    await expect(page.getByText("TARGET and MEASURED are distinct")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
+    await expect(page.getByText("Only the measured value shows what it did reach.", { exact: false })).toBeVisible();
 
     // 6. Command palette: Ctrl+K or "/", filter, instruments by name, Enter navigates; Escape closes.
     await page.keyboard.press("Control+k");
@@ -162,7 +162,7 @@ test.describe("Application shell and navigation", () => {
     await context.close();
   });
 
-  test("UX-2 domain evidence stays collapsed by default and a direct anchor opens the matching panel", async ({ browser }) => {
+  test("System status leads to the page of every part", async ({ browser }) => {
     const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });
     const page = await context.newPage();
     await page.goto("/login");
@@ -171,36 +171,20 @@ test.describe("Application shell and navigation", () => {
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto("/system");
-
-    // Collapsed by default: the disclosure is closed and no evidence panel is visible.
-    const disclosure = page.locator("#domain-evidence");
-    await expect(disclosure).not.toHaveAttribute("open", "");
-    await expect(page.locator("#risk")).toBeHidden();
-
-    // A direct anchor to a panel inside the disclosure opens it and shows that panel.
-    await page.goto("about:blank");
-    await page.goto("/system#risk");
-    await expect(disclosure).toHaveAttribute("open", "");
-    await expect(page.locator("#risk")).toBeVisible();
-    await expect(page.locator("#risk")).toBeInViewport();
-
-    // A fragment change in the same document opens it for another panel.
+    await expect(page.locator('[data-part="live-trading"]')).toContainText("Off");
+    // A part without a source says so. It is never shown as working.
+    await expect(page.locator('[data-part="kill-switch"]')).toContainText("Not connected");
+    const targets = await page.locator("[data-part] a").evaluateAll((links) => [...new Set(links.map((link) => link.getAttribute("href")!))]);
+    expect(targets.length).toBeGreaterThanOrEqual(9);
+    for (const target of targets) {
+      const response = await page.goto(target);
+      expect(response?.status(), target).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 }), target).toBeVisible();
+    }
     await page.goto("/system");
-    await expect(disclosure).not.toHaveAttribute("open", "");
-    await page.evaluate(() => { window.location.hash = "features"; });
-    await expect(disclosure).toHaveAttribute("open", "");
-    await expect(page.locator("#features")).toBeVisible();
-
-    // A section link in the disclosure heading opens it and lands on its panel.
-    await page.goto("/system");
-    await page.getByRole("navigation", { name: "Domain evidence sections" }).getByRole("link", { name: /operations/i }).click();
-    await expect(disclosure).toHaveAttribute("open", "");
-    await expect(page.locator("#operations")).toBeVisible();
-
-    // A fragment that names something outside the disclosure leaves it closed.
-    await page.goto("about:blank"); // a hash-only goto would keep the previous, already opened document
-    await page.goto("/system#domain-evidence-heading");
-    await expect(disclosure).not.toHaveAttribute("open", "");
+    await page.locator('[data-part="critical-alerts"]').getByRole("link", { name: "Alerts" }).click();
+    await expect(page).toHaveURL(/\/audit#alerts$/);
+    await expect(page.locator("#alerts")).toBeInViewport();
     await context.close();
   });
 });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getInvestmentThesis, getInvestmentThesisDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getInvestmentThesis, getInvestmentThesisDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, PointList, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
@@ -72,7 +72,7 @@ export default async function InvestmentsPage({ searchParams }: {
             note: <>Version {item.thesis_version.replace(/^v/i, "")}, <When value={item.as_of} dateOnly /></>,
             aside: <span className="flex flex-col items-end gap-1"><StatusPill status={item.status} className="text-xs" /><OriginBadge classification={item.evidence_classification} syntheticFlag={item.synthetic_demo} /></span>,
           }))}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No thesis matches these filters." : "No thesis has been written yet.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No thesis matches these filters." : "No thesis has been written yet.") : unreadText(discovery)}
           footer={page && items.length > 0 && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more}
@@ -92,7 +92,7 @@ export default async function InvestmentsPage({ searchParams }: {
               <Link href={hrefWith("/instruments", { selected: row.instrument_id })} className={buttonClass()}>Instrument</Link>
               <Link href={hrefWith("/news", { instrument: row.instrument_id })} className={buttonClass()}>News</Link>
             </>}>
-            {!thesis ? <StateNotice title="The text of this thesis could not be read">{result ? stateText(result) : null}</StateNotice> : (
+            {!thesis ? <StateNotice title="The text of this thesis could not be read">{result ? unreadText(result) : null}</StateNotice> : (
               <>
                 <p className="ui m-0 max-w-[72ch] text-base text-fg">{thesis.thesis.statement}</p>
 

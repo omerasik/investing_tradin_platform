@@ -5,7 +5,7 @@ import { WatchlistGateView } from "../../components/watchlist-gate-view";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { ScreenerResults } from "../../components/screener/screener-results";
 import { buttonClass } from "../../components/ui/button";
-import { getTerminalOverview, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getTerminalOverview, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, watchQuery } from "../../lib/research-screener";
 import { getScreener, getWatchlist } from "../../lib/research-screener-data";
 import { parseWatchlistGate } from "../../lib/watchlist-gate";
@@ -30,7 +30,7 @@ export default async function WatchlistPage({ searchParams }: { searchParams?: P
         subtitle={`The companies you starred, with their latest annual figures. ${watchlist.saved ? "The list is saved in the platform." : "The saved list cannot be read; these are the stars kept in this browser."}`}
         actions={<Link href="/instruments/screener" className={buttonClass()}>Find companies</Link>} />
       <ScreenerResults q={q} result={result} watchlist={watchlist} compareResult={compareResult} />
-      <WatchlistGateView gate={gate} problem={overview.state === "AVAILABLE" ? null : stateText(overview)} />
+      <WatchlistGateView gate={gate} problem={overview.state === "AVAILABLE" ? null : unreadText(overview)} />
     </div>
   );
 }

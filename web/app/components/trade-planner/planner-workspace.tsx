@@ -51,7 +51,7 @@ function Choice<T extends string>({ name, legend, options, value, onChange }: {
         {options.map(([option, label]) => (
           <label key={option} className={cn(
             "flex h-9 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium",
-            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
+            "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
             value === option ? "border-accent bg-accent-soft text-fg" : "border-line bg-surface-inset text-fg-muted",
           )}>
             <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)}

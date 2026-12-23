@@ -8,7 +8,7 @@ import {
   getChartSeriesCatalog,
   getAllHistoricalDatasets,
   getWorkspaceContext,
-  stateText,
+  unreadText,
   utc,
   type ChartSeriesRef,
 } from "../../lib/data-access";
@@ -228,7 +228,7 @@ export default async function ChartPage({
             </>
           ) : selected ? (
             <StateNotice className="m-3" title="This series cannot be charted">
-              {seriesResult && seriesResult.state !== "AVAILABLE" ? stateText(seriesResult)
+              {seriesResult && seriesResult.state !== "AVAILABLE" ? unreadText(seriesResult)
                 : (candles ?? buckets)?.state === "UNAVAILABLE" ? "No bar of this series may be charted. The reasons are listed under the data details below."
                   : "The bars could not be read."}
             </StateNotice>
@@ -258,7 +258,7 @@ export default async function ChartPage({
               </p>
               <p className="ui m-0 max-w-[60ch] text-sm text-fg-muted">
                 {emptyState === "NO_DATA" ? "A chart appears here once a price dataset has been imported and sealed. Nothing is shown in its place."
-                  : emptyState === "CATALOGUE_UNAVAILABLE" ? stateText(catalogResult) : "Pick a series from the menu above or the list below."}
+                  : emptyState === "CATALOGUE_UNAVAILABLE" ? unreadText(catalogResult) : "Pick a series from the menu above or the list below."}
               </p>
             </div>
           )}
@@ -385,7 +385,7 @@ export default async function ChartPage({
 
       <Panel as="article" title="All series" description="Every price series the chart can show. Real market history comes first." aria-label="Chart Series" className="mt-4" bodyClassName={rows.length > 0 ? "p-0" : undefined}>
         {rows.length > 0 ? <SeriesTable rows={rows} selectedKey={selected?.manifest_hash} /> : (
-          <p className="ui m-0 text-sm text-fg-muted">{catalogResult.state === "AVAILABLE" ? "No chartable bar frame is catalogued." : stateText(catalogResult)}</p>
+          <p className="ui m-0 text-sm text-fg-muted">{catalogResult.state === "AVAILABLE" ? "No chartable bar frame is catalogued." : unreadText(catalogResult)}</p>
         )}
       </Panel>
     </div>

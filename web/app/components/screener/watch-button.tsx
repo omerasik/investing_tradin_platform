@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { Star } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { buttonClass } from "../ui/button";
 import { MAX_WATCHLIST, WATCHLIST_COOKIE, parseWatchlist, serializeWatchlist, toggleWatch } from "../../lib/research-screener";
 
 function readCookie(): string[] {
@@ -68,7 +69,7 @@ export function MoveBrowserStars({ instrumentIds }: { instrumentIds: string[] })
   });
   return (
     <p className="m-0 border-b border-line-subtle px-4 py-2 text-sm">
-      <button type="button" className="table-link" onClick={onClick} disabled={pending} data-testid="move-stars">
+      <button type="button" className={buttonClass()} onClick={onClick} disabled={pending} data-testid="move-stars">
         Save {instrumentIds.length} star{instrumentIds.length === 1 ? "" : "s"} kept in this browser
       </button>
       {problem ? <span role="alert" className="ml-2 text-negative-fg">{problem}</span> : null}

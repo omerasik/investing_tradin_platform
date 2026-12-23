@@ -3,7 +3,7 @@ import Link from "next/link";
 import type {
   CaptureAvailability, PaperAccountLedger, TerminalAccount, TerminalIncubation, TerminalIncubationCandidate, TerminalOverview, TerminalSignal,
 } from "../../lib/data-access";
-import { stateText } from "../../lib/data-access";
+import { unreadText } from "../../lib/data-access";
 import type { EvidenceResult } from "../../operator-contracts";
 import { codeWords } from "../../lib/status-language";
 import { reasonText } from "../../lib/research-reasons";
@@ -87,7 +87,7 @@ export function AccountRecord({ account, read }: { account: TerminalAccount; rea
         { label: "Rules", value: <State code={policy?.status ?? account.policy_status} /> },
         { label: "Rules recorded", value: <When value={account.recorded_at} dateOnly /> },
       ]} />
-      {!value ? <StateNotice title="The account could not be read" tone="warning">{read ? stateText(read) : null}</StateNotice> : null}
+      {!value ? <StateNotice title="The account could not be read" tone="warning">{read ? unreadText(read) : null}</StateNotice> : null}
       {policy?.reasons.length ? <div><h4 className="ui m-0 mb-1.5 text-sm font-medium">The owner still has to set</h4><ReasonList codes={policy.reasons} /></div>
         : account.unresolved.length ? <div><h4 className="ui m-0 mb-1.5 text-sm font-medium">The owner still has to set</h4><ReasonList codes={account.unresolved} /></div> : null}
       {risk?.candidates.length ? (

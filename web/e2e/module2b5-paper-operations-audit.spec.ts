@@ -64,29 +64,23 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await login(page);
     await page.goto("/operations");
     await expect(page).toHaveURL(/\/operations/);
-    await expect(page.getByRole("heading", { name: "Operations & SRE", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
 
-    await expect(page.getByRole("heading", { name: "System Overview" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Service Identity" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Dependency Health" })).toBeVisible();
+    for (const name of ["Services", "Targets", "Incidents", "Recovery drills"]) {
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    }
 
-    // SLO workspace: TARGET and MEASURED are rendered as distinct evidence classes.
-    await expect(page.getByRole("heading", { name: "SLO Workspace" })).toBeVisible();
-    await expect(page.getByText("TARGET ≠ MEASURED").first()).toBeVisible();
-    await expect(page.getByText("TARGET", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("MEASURED", { exact: true }).first()).toBeVisible();
+    // A target is not a measurement: two columns, and the text says which one counts.
+    await expect(page.getByText("Only the measured value shows what it did reach.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Target", exact: true })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Measured", exact: true })).toBeVisible();
 
-    // Incidents ledger.
-    await expect(page.getByRole("heading", { name: "Incidents" })).toBeVisible();
-    await expect(page.getByText("RESOLVED", { exact: false }).first()).toBeVisible();
+    await expect(page.locator('[data-state="RESOLVED"]').first()).toHaveText("Solved");
+    await expect(page.getByText("They are not proof of how a real outage would go.", { exact: false })).toBeVisible();
 
-    // Failure/recovery drills, labeled as engineering evidence.
-    await expect(page.getByRole("heading", { name: "Failure & Recovery Drills" })).toBeVisible();
-    await expect(page.getByText("ENGINEERING / DRILL EVIDENCE")).toBeVisible();
-    await expect(page.getByText("PRODUCTION OUTAGE PROOF")).toHaveCount(0);
-
-    // Kill switch, read directly from persisted authority.
-    await expect(page.getByText("Kill Switch", { exact: false }).first()).toBeVisible();
+    // A part without a recorded check is named, not shown as working.
+    await expect(page.getByRole("region", { name: "Summary" })).toContainText("No check recorded");
+    await expect(page.getByText(/^No check is recorded for: .*emergency stop/)).toBeVisible();
 
     // No mutation controls (acknowledge/resolve/override) anywhere on this page.
     await expect(page.getByRole("button", { name: /acknowledge|resolve|override|bypass/i })).toHaveCount(0);
@@ -98,7 +92,7 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await context.close();
   });
 
-  test("/audit workspace renders Audit Events distinct from Operational Alerts with truthful immutability messaging, bounded search, and no mutation control", async ({ browser }) => {
+  test("/audit workspace keeps the log apart from the alerts, says entries cannot change, filters, and no mutation control", async ({ browser }) => {
     const consoleErrors: string[] = [];
     const context = await browser.newContext({ baseURL: dashboardUrl, extraHTTPHeaders: {} });
     const page = await context.newPage();
@@ -109,20 +103,17 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await login(page);
     await page.goto("/audit");
     await expect(page).toHaveURL(/\/audit/);
-    await expect(page.getByRole("heading", { name: "Audit Workspace", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
 
-    // Immutability banner, always visible.
-    await expect(page.getByText("READ ONLY", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("IMMUTABLE EVIDENCE", { exact: false }).first()).toBeVisible();
-    await expect(page.getByText("NO MUTATION ROUTE EXPOSED BY DASHBOARD", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("Entries are only ever added: nothing here can change or remove one.", { exact: false })).toBeVisible();
+    await expect(page.getByLabel("Filter entries")).toBeVisible();
 
-    // Two distinct sections: Audit Events and Operational Alerts.
-    await expect(page.getByRole("heading", { name: "Audit Events" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Operational Alerts" })).toBeVisible();
-    await expect(page.getByLabel("Audit Event Filters")).toBeVisible();
+    // The log and the alerts are two things.
+    await expect(page.getByRole("heading", { name: "Entries", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Alerts", exact: true })).toBeVisible();
 
-    // Truthful audit authority disclosure -- SQLite append-only, not the Postgres
-    // immutability trigger used elsewhere on this platform.
+    // The technical panel names the store that keeps the log, which is not PostgreSQL.
+    await page.getByText("Authority Provenance & Verification").click();
     await expect(page.getByText("SQLITE_APPEND_ONLY_STORE", { exact: false }).first()).toBeVisible();
 
     // No secret text or mutation controls anywhere on this page.
@@ -148,9 +139,9 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await page.goto("/paper");
     await expect(page.getByRole("heading", { name: "Paper trading", level: 1 })).toBeVisible();
     await page.goto("/operations");
-    await expect(page.getByRole("heading", { name: "Operations & SRE", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
     await page.goto("/audit");
-    await expect(page.getByRole("heading", { name: "Audit Workspace", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
 
     expect(consoleErrors).toEqual([]);
     await context.close();

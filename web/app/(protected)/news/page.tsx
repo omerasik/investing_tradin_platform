@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getNewsEventDiscovery, getWorkspaceContext, stateText } from "../../lib/data-access";
+import { getNewsEventDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
 import { FilterBar } from "../../components/filter-bar";
@@ -87,7 +87,7 @@ export default async function NewsPage({ searchParams }: {
               aside: badge ? <span className={badge.className}>{badge.label}</span> : null,
             };
           })}
-          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No event matches these filters." : "No event is on record.") : stateText(discovery)}
+          empty={discovery.state === "AVAILABLE" || discovery.state === "EMPTY" ? (filtered ? "No event matches these filters." : "No event is on record.") : unreadText(discovery)}
           footer={page && items.length > 0 && (page.page.has_more || offset > 0) ? (
             <div className="px-4 pb-3">
               <Pagination limit={page.page.limit} offset={page.page.offset} returned={page.page.returned} hasMore={page.page.has_more} basePath="/news" searchParams={filters} />
