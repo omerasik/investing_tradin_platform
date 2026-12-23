@@ -14,6 +14,7 @@ import {
   COLUMN_SETS, FILTER_OPERATORS, MAX_COMPARE, MAX_WATCHLIST, OPERATOR_SYMBOL, rowReasonText, screenerHref, toggleCompare, visibleMetrics, watchQuery,
   type ScreenerCell, type ScreenerMetricDef, type ScreenerQuery, type ScreenerRow, type ScreenerView,
 } from "../../lib/research-screener";
+import { SubstituteMark, SubstituteNotes } from "../fundamentals/substitute-note";
 import { WatchButton } from "./watch-button";
 
 // The company page opens at the same as-of day as the screen, so both show the same point-in-time evidence.
@@ -36,7 +37,7 @@ export function MetricCell({ def, cell }: { def: ScreenerMetricDef; cell: Screen
   const text = show(def, cell);
   if (text === null) return <td className="num text-right"><span className="text-xs text-fg-muted" title="Value is not finite">Unavailable</span></td>;
   const unit = def.display === "currency" || def.display === "currency_per_share" ? ` ${cell.currency ?? ""}` : "";
-  return <td className="num whitespace-nowrap text-right" data-exact={cell.value ?? undefined} title={`Exact: ${cell.value}`}>{text}{unit}</td>;
+  return <td className="num whitespace-nowrap text-right" data-exact={cell.value ?? undefined} title={`Exact: ${cell.value}`}>{text}{unit}<SubstituteMark codes={cell.substitutes} /></td>;
 }
 
 function Conditions({ q, view }: { q: ScreenerQuery; view: ScreenerView }) {
@@ -243,6 +244,7 @@ export function ComparePanel({ q, view }: { q: ScreenerQuery; view: ScreenerView
           <tr><th scope="row" className="font-normal">Ratio set hash</th>{rows.map((r) => <td key={r.instrument_id} className="text-right">{r.period ? <code title={r.period.set_hash}>{r.period.set_hash.slice(0, 10)}</code> : na()}</td>)}</tr>
         </tbody>
       </DataTable>
+      <div className="px-4 pb-3"><SubstituteNotes codes={rows.flatMap((r) => Object.values(r.metrics).flatMap((m) => m.substitutes ?? []))} /></div>
     </Panel>
   );
 }
@@ -266,8 +268,9 @@ export function ScreenerSummary({ q, view }: { q: ScreenerQuery; view: ScreenerV
   );
 }
 
-export function ScreenerLimitations({ view, saved }: { view: ScreenerView; saved: boolean }) {
-  return (
+export function ScreenerLimitations({ q, view, saved }: { q: ScreenerQuery; view: ScreenerView; saved: boolean }) {
+  return (<>
+    <SubstituteNotes codes={view.rows.flatMap((r) => visibleMetrics(q, view.metrics).flatMap((m) => r.metrics[m.metric_id]?.substitutes ?? []))} />
     <TechnicalDetails summary="How this list is made" className="mt-4">
       <ul className="m-0 list-disc pl-4">
         {view.limitations.map((l) => <li key={l} title={l}>{codeWords(l)}</li>)}
@@ -275,5 +278,5 @@ export function ScreenerLimitations({ view, saved }: { view: ScreenerView; saved
       </ul>
       <p className="mb-0 mt-2 text-xs">Schema {view.schema_version}, content hash <code>{view.content_hash}</code></p>
     </TechnicalDetails>
-  );
+  </>  );
 }

@@ -11,7 +11,7 @@ export type ScreenerCellState = "AVAILABLE" | "UNAVAILABLE";
 export type ScreenerRowState = "AVAILABLE" | "NOT_APPLICABLE" | "NO_ADMITTED_FILINGS" | "NO_ANNUAL_PERIOD" | "FUNDAMENTALS_UNAVAILABLE";
 
 export type ScreenerMetricDef = { metric_id: string; label: string; group: string; group_label: string; display: "percent" | "multiple" | "currency" | "currency_per_share" };
-export type ScreenerCell = { state: ScreenerCellState; value: string | null; unit: string | null; currency: string | null; reasons: string[]; origin: string | null; result_hash: string | null };
+export type ScreenerCell = { state: ScreenerCellState; value: string | null; unit: string | null; currency: string | null; reasons: string[]; origin: string | null; result_hash: string | null; substitutes?: string[] };
 export type ScreenerRow = {
   instrument_id: string; symbol: string | null; asset_class: string | null; synthetic_demo: boolean;
   state: ScreenerRowState; reason: string | null;
