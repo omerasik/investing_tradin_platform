@@ -148,6 +148,13 @@ class InvestmentEngineV2PostgresTests(unittest.TestCase):
         store = PostgresInvestmentEngineV2Store(database)
         self.assertEqual(store.publish_thesis(thesis), thesis.thesis_id)
         self.assertEqual(store.publish_thesis(thesis), thesis.thesis_id)
+        # A rule on a macro series the thesis does not list could never be evaluated.
+        unlisted = replace(thesis, thesis_id=uuid4(), version="unlisted-series", required_macro_series=())
+        with self.assertRaisesRegex(InvestmentEngineV2Error, "macro_rule_series_not_required"):
+            store.publish_thesis(unlisted)
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM investment_theses WHERE thesis_id=%s", (unlisted.thesis_id,))
+            self.assertEqual(cursor.fetchone()[0], 0)
         self.assertEqual(store.publish_analysis(analysis), analysis.analysis_id)
         self.assertEqual(store.publish_analysis(analysis), analysis.analysis_id)
         stored = store.load_analysis(analysis.analysis_id)

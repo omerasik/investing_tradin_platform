@@ -289,16 +289,17 @@ class BacktestLaunchRequest(BaseModel):
     dataset_version: str = Field(min_length=1, max_length=120)
     parameters: dict[str, object]
     closes: list[str] = Field(min_length=2, max_length=2_000)
-    fixed_per_turnover: str = "0"
-    percentage_per_turnover: str = "0"
-    spread_fraction_per_turnover: str = "0"
-    pessimistic_cost_multiplier: str = "2"
+    # Required: a cost that was left out is not a cost of zero. A caller who means zero writes it.
+    fixed_per_turnover: str
+    percentage_per_turnover: str
+    spread_fraction_per_turnover: str
+    pessimistic_cost_multiplier: str
     walk_forward_train_size: int | None = Field(default=None, ge=1, le=1_999)
     walk_forward_validation_size: int | None = Field(default=None, ge=1, le=1_999)
     walk_forward_test_size: int | None = Field(default=None, ge=1, le=1_999)
     walk_forward_step: int | None = Field(default=None, ge=1, le=1_999)
-    walk_forward_purge: int = Field(default=0, ge=0, le=1_999)
-    walk_forward_embargo: int = Field(default=0, ge=0, le=1_999)
+    walk_forward_purge: int | None = Field(default=None, ge=0, le=1_999)
+    walk_forward_embargo: int | None = Field(default=None, ge=0, le=1_999)
     idempotency_key: str = Field(min_length=1, max_length=200)
 
 
@@ -1536,13 +1537,14 @@ def build_app(
     def launch_research_backtest(request: BacktestLaunchRequest, subject: str = Depends(research_operator)) -> dict[str, object]:
         if app.state.strategy_registry is None or app.state.experiment_store is None:
             raise HTTPException(status_code=503, detail="Research launch evidence unavailable.")
-        protocol_fields = (request.walk_forward_train_size, request.walk_forward_validation_size, request.walk_forward_test_size, request.walk_forward_step)
-        if any(value is not None for value in protocol_fields) and any(value is None for value in protocol_fields):
-            raise HTTPException(status_code=422, detail="Complete walk-forward protocol is required.")
-        protocol = None if all(value is None for value in protocol_fields) else WalkForwardProtocol(
+        protocol_fields = (
             request.walk_forward_train_size, request.walk_forward_validation_size, request.walk_forward_test_size,
             request.walk_forward_step, request.walk_forward_purge, request.walk_forward_embargo,
         )
+        stated = [value for value in protocol_fields if value is not None]
+        if stated and len(stated) != len(protocol_fields):
+            raise HTTPException(status_code=422, detail="Complete walk-forward protocol is required.")
+        protocol = WalkForwardProtocol(*stated) if stated else None
         try:
             card = app.state.strategy_registry.get(request.strategy_id)
             from decimal import Decimal
@@ -1551,7 +1553,7 @@ def build_app(
             if any(not value.is_finite() or value < 0 for value in (costs.fixed_per_turnover, costs.percentage_per_turnover, costs.spread_fraction_per_turnover)) or not pessimistic_cost_multiplier.is_finite() or pessimistic_cost_multiplier < 1:
                 raise ResearchValidationError("invalid_backtest_costs")
             experiment = app.state.experiment_store.launch(strategy_version=card.strategy_version, family=card.family, dataset_version=request.dataset_version, feature_versions=card.feature_versions, cost_model_version=card.cost_model_version, parameters=request.parameters, closes=tuple(Decimal(item) for item in request.closes), costs=costs, idempotency_key=request.idempotency_key, actor=subject, pessimistic_cost_multiplier=pessimistic_cost_multiplier, walk_forward_protocol=protocol)
-        except (StrategyValidationError, ResearchValidationError, ValueError) as error:
+        except (StrategyValidationError, ResearchValidationError, ValueError, ArithmeticError) as error:  # ArithmeticError: text that is not a number
             raise HTTPException(status_code=422, detail="Invalid research backtest launch.") from error
         return {"experiment_id": str(experiment.experiment_id), "strategy_id": str(card.strategy_id), "strategy_version": experiment.strategy_version, "report": experiment.report, "idempotency_key": request.idempotency_key}
 
