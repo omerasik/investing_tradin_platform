@@ -9,6 +9,7 @@ export type RebalanceRow = {
 };
 export type RebalancePlan = {
   version: string; currency: string; contribution: string; total_after: string; total_bought: string; total_sold: string;
+  cost_percent: string; total_cost: string;
   reaches_targets: boolean; oldest_price_day: string | null; newest_price_day: string | null;
   cash: { before: string; percent_before: string; target_percent: string; after: string; percent_after: string };
   rows: RebalanceRow[]; limitations: string[];
@@ -19,8 +20,8 @@ export type RebalanceAnswer =
   | { kind: "FAILED"; message: string };
 export type RebalanceForm = {
   /** Typed percentages by instrument, in display order. */
-  targets: { instrument_id: string; percent: string }[];
-  cash_percent: string; contribution: string; allow_selling: boolean; whole_units: boolean;
+  targets: { instrument_id: string; percent: string; whole_units: boolean }[];
+  cash_percent: string; contribution: string; cost_percent: string; allow_selling: boolean;
 };
 
 const DECIMAL = /^-?\d+(\.\d{1,8})?$/;
@@ -44,10 +45,13 @@ function plain(value: bigint): string {
 export function validateRebalance(body: unknown, allowSelling: boolean): { ok: true; value: RebalancePlan } | { ok: false; reason: string } {
   if (!isObj(body) || !Array.isArray(body.rows) || !isObj(body.cash) || typeof body.reaches_targets !== "boolean") return { ok: false, reason: "PLAN_BODY_INVALID" };
   const cash = body.cash;
-  if (!["contribution", "total_after", "total_bought", "total_sold"].every((k) => dec(body[k]))
+  if (!["contribution", "total_after", "total_bought", "total_sold", "cost_percent", "total_cost"].every((k) => dec(body[k]))
     || !["before", "percent_before", "target_percent", "after", "percent_after"].every((k) => dec(cash[k]))) return { ok: false, reason: "PLAN_FIELD_INVALID" };
   if (!Array.isArray(body.limitations) || !body.limitations.length || !body.limitations.every((l) => typeof l === "string")) return { ok: false, reason: "PLAN_LIMITATIONS_MISSING" };
+  const cost = units(String(body.total_cost));
   let after = units(String(cash.after));
+  let before = units(String(cash.before)) + units(String(body.contribution));
+  if (cost < 0n) return { ok: false, reason: "PLAN_COST_INVALID" };
   if (after < 0n) return { ok: false, reason: "PLAN_SPENDS_TOO_MUCH" };
   for (const row of body.rows as unknown[]) {
     if (!isObj(row) || typeof row.instrument_id !== "string" || typeof row.symbol !== "string"
@@ -57,8 +61,9 @@ export function validateRebalance(body: unknown, allowSelling: boolean): { ok: t
     if (value + trade !== result || result < 0n) return { ok: false, reason: "PLAN_ROW_DOES_NOT_ADD_UP" };
     if (trade < 0n && !allowSelling) return { ok: false, reason: "PLAN_SELLS_UNASKED" };
     after += result;
+    before += value;
   }
-  return after === units(String(body.total_after)) ? { ok: true, value: body as unknown as RebalancePlan } : { ok: false, reason: "PLAN_DOES_NOT_ADD_UP" };
+  return after === units(String(body.total_after)) && after + cost === before ? { ok: true, value: body as unknown as RebalancePlan } : { ok: false, reason: "PLAN_DOES_NOT_ADD_UP" };
 }
 
 export function readRebalanceAnswer(status: number, body: unknown, allowSelling: boolean): RebalanceAnswer {
@@ -80,8 +85,8 @@ export function readRebalanceAnswer(status: number, body: unknown, allowSelling:
 export function buildRebalanceRequest(form: RebalanceForm): Record<string, unknown> {
   const text = (value: string) => value.trim() || undefined;
   return {
-    targets: form.targets.map((t) => ({ instrument_id: t.instrument_id, percent: text(t.percent) })),
-    cash_percent: text(form.cash_percent), contribution: text(form.contribution), allow_selling: form.allow_selling, whole_units: form.whole_units,
+    targets: form.targets.map((t) => ({ instrument_id: t.instrument_id, percent: text(t.percent), whole_units: t.whole_units })),
+    cash_percent: text(form.cash_percent), contribution: text(form.contribution), cost_percent: text(form.cost_percent), allow_selling: form.allow_selling,
   };
 }
 

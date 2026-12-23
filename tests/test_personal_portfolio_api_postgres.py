@@ -73,7 +73,8 @@ class PersonalPortfolioApiTests(unittest.TestCase):
                            ("transactions", {"transaction_type": "BUY", "trade_date": "2026-01-03", "instrument_id": self.iid, "quantity": "6", "price": "100", "fee": "0"})):
             self.assertEqual(c.post(f"/personal-portfolios/{pid}/{path}", json={**body, "idempotency_key": uuid4().hex}).status_code, 201)
         url, body = f"/personal-portfolios/{pid}/rebalance-plan", {
-            "targets": [{"instrument_id": self.iid, "percent": "80"}], "cash_percent": "20", "contribution": "500", "allow_selling": False, "whole_units": False}
+            "targets": [{"instrument_id": self.iid, "percent": "80", "whole_units": False}],
+            "cash_percent": "20", "contribution": "500", "cost_percent": "0", "allow_selling": False}
         refused = c.post(url, json=body)
         self.assertEqual(refused.status_code, 422)
         self.assertEqual([r["code"] for r in refused.json()["detail"]["reasons"]], ["missing_price"])
@@ -87,8 +88,9 @@ class PersonalPortfolioApiTests(unittest.TestCase):
         self.assertEqual((plan["cash"]["after"], plan["newest_price_day"]), ("360.00000000", "2026-01-04"))
         self.assertEqual(c.get(f"/personal-portfolios/{pid}").json(), before)
 
-        for change in ({"targets": body["targets"] * 2}, {"targets": []}, {"targets": [{"instrument_id": "NOPE", "percent": "80"}]}, {"cash_percent": "19"},
-                       {"cash_percent": 20}, {"contribution": 500.0}, {"allow_selling": None}, {"whole_units": "no"}, {"extra": 1}):
+        for change in ({"targets": body["targets"] * 2}, {"targets": []}, {"targets": [{"instrument_id": "NOPE", "percent": "80", "whole_units": False}]},
+                       {"targets": [{"instrument_id": self.iid, "percent": "80"}]}, {"cash_percent": "19"}, {"cost_percent": None}, {"cost_percent": 1},
+                       {"cash_percent": 20}, {"contribution": 500.0}, {"allow_selling": None}, {"whole_units": True}, {"extra": 1}):
             with self.subTest(change):
                 self.assertEqual(c.post(url, json=body | change).status_code, 422)
         self.assertEqual(c.post(url, json={k: v for k, v in body.items() if k != "allow_selling"}).status_code, 422)
