@@ -99,7 +99,7 @@ class MaxTestV1:
         """Share of draws that reach a score; never zero, because the draws are finite."""
         ordered = np.sort(maxima)
         reached = self.draws - np.searchsorted(ordered, np.asarray(scores), side="left")
-        return (1.0 + reached) / (1.0 + self.draws)
+        return np.asarray((1.0 + reached) / (1.0 + self.draws))
 
 
 def holm_v1(p_values: Sequence[float]) -> list[float]:

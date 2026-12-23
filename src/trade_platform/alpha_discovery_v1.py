@@ -41,6 +41,7 @@ from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 from math import isfinite, sqrt
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any, Final
 
@@ -84,6 +85,7 @@ from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1, identity_hash_
 DISCOVERY_VERSION_V1: Final = "alpha-discovery-v1"
 CHUNK_V1: Final = 8_192
 _LINE_CELLS: Final = 100_000_000  # variants x bars of one kernel batch, a bound on memory
+_SHUFFLED: Final = 2_000_000  # spaces up to this size are sampled from their admissible points
 _OVERFIT_SAMPLE: Final = 512
 _OVERFIT_GROUPS: Final = 16
 _CAPITAL: Final = Decimal(1)
@@ -163,6 +165,19 @@ def bars_hash_v1(bars: BarSeriesV1) -> str:
     return digest.hexdigest()
 
 
+def warm_up_v1(hypotheses: Sequence[HypothesisV1]) -> int:
+    """Bars before the first one on which every variant of every hypothesis has all its features."""
+    longest = 1
+    for item in hypotheses:
+        document = item.strategy.document
+        for use in document["features"].values():
+            for name, length in use.items():
+                if name != "kind":
+                    values = document["parameters"][length[1:]]["values"] if str(length).startswith("$") else [length]
+                    longest = max(longest, *(int(value) for value in values))
+    return longest + 1
+
+
 def _check(bars: BarSeriesV1, campaign: CampaignV1) -> None:
     if campaign.bars_hash != bars_hash_v1(bars):
         raise AlphaDiscoveryError("bars_are_not_the_declared_ones")
@@ -180,15 +195,16 @@ def _check(bars: BarSeriesV1, campaign: CampaignV1) -> None:
 
 
 def variant_indices_v1(campaign: CampaignV1, hypothesis: HypothesisV1) -> Array:
-    """The admissible points that this campaign evaluates, in random order. A part of them is a random sample."""
+    """The admissible points that this campaign evaluates, in random order. A part of them is a random sample.
+
+    Very large spaces are sampled before the inadmissible points are left out, so fewer than the budget may remain.
+    """
     size = hypothesis.strategy.cardinality
     seed = int.from_bytes(sha256(f"{campaign.seed}|{hypothesis.strategy.content_hash}".encode()).digest()[:8], "big")
     rng = np.random.default_rng(seed)
-    if size <= campaign.variants_per_hypothesis:
-        picked: Array = rng.permutation(size)
-    else:
-        picked = rng.choice(size, campaign.variants_per_hypothesis, replace=False)
-    return admissible_indices_v1(hypothesis.strategy, picked.astype(np.int64))
+    budget = campaign.variants_per_hypothesis
+    picked: Array = rng.permutation(size) if size <= max(budget, _SHUFFLED) else rng.choice(size, budget, replace=False)
+    return admissible_indices_v1(hypothesis.strategy, picked.astype(np.int64))[:budget]
 
 
 # ---------------------------------------------------------------------------
@@ -231,6 +247,11 @@ class _Searcher:
     def chunk(self, position: int, number: int) -> bytes:
         c = self.campaign
         indices = self.indices(position)[number * CHUNK_V1:(number + 1) * CHUNK_V1]
+        if indices.size == 0:  # chunks are planned before the inadmissible points are known
+            return _pack({
+                "maxima": np.full(c.draws, -np.inf), "best": np.array([-np.inf, -1.0]), "counts": np.zeros(3, dtype=np.int64),
+                "sharpe_moments": np.zeros(2), "sample_sums": np.zeros((TEST_BLOCKS_V1, 0)), "sample_squares": np.zeros((TEST_BLOCKS_V1, 0)),
+                **_walk_arrays(WalkForwardV1.empty(blocks=TEST_BLOCKS_V1, folds=c.folds))})
         result = self.evaluate(position, indices, c.search_start, c.search_stop, c.costs)
         fit = (result.trades >= c.gates.minimum_trades) & ~result.ruined
         sums, kept = self.timing(result, c.search_start, c.search_stop)[:, fit], indices[fit]
@@ -244,15 +265,21 @@ class _Searcher:
         sample = slice(0, _OVERFIT_SAMPLE if number == 0 else 0)
         # The squares are those of the whole return. Without the market's average move they differ by less than 1 in 1,000.
         sharpe = result.mean[fit] / np.where(result.deviation[fit] > 0, result.deviation[fit], np.inf)
-        arrays = {
-            "maxima": self.test.maxima(sums), "wf_score": walk.score, "wf_index": walk.index, "wf_blocks": walk.result_blocks,
-            "best": best, "sample_sums": sums[:, sample], "sample_squares": result.block_squares[:, fit][:, sample],
+        return _pack({
+            "maxima": self.test.maxima(sums), **_walk_arrays(walk), "best": best, "sample_sums": sums[:, sample], "sample_squares": result.block_squares[:, fit][:, sample],
             "counts": np.array([indices.size, kept.size, int((result.net_return[fit] > 0).sum())]),
             "sharpe_moments": np.array([sharpe.sum(), (sharpe ** 2).sum()]),
-        }
-        buffer = io.BytesIO()
-        np.savez_compressed(buffer, **{name: arrays[name] for name in _CHUNK_FIELDS})  # type: ignore[arg-type]
-        return buffer.getvalue()
+        })
+
+
+def _walk_arrays(walk: WalkForwardV1) -> dict[str, Array]:
+    return {"wf_score": walk.score, "wf_index": walk.index, "wf_blocks": walk.result_blocks}
+
+
+def _pack(arrays: Mapping[str, Array]) -> bytes:
+    buffer = io.BytesIO()
+    np.savez_compressed(buffer, **{name: arrays[name] for name in _CHUNK_FIELDS})  # type: ignore[arg-type]
+    return buffer.getvalue()
 
 
 _WORKER: _Searcher | None = None
@@ -382,7 +409,8 @@ def run_campaign_v1(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLe
         for position, number in tasks:
             ledger.add_chunk(campaign, campaign.hypotheses[position].key, number, searcher.chunk(position, number))
     else:
-        with ProcessPoolExecutor(workers, initializer=_start_worker, initargs=(bars, campaign)) as pool:
+        # Spawned, not forked: the caller may have threads, and Windows has nothing else.
+        with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start_worker, initargs=(bars, campaign)) as pool:
             for position, number, payload in pool.map(_work, tasks):
                 ledger.add_chunk(campaign, campaign.hypotheses[position].key, number, payload)
     if not complete:
@@ -610,4 +638,5 @@ __all__ = [
     "neighbours_v1",
     "run_campaign_v1",
     "variant_indices_v1",
+    "warm_up_v1",
 ]

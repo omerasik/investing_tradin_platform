@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from trade_platform.alpha_hypotheses_v1 import compose_v1, library_v1
 from trade_platform.rule_strategy_engine_v1 import (
@@ -151,6 +152,22 @@ class CampaignTests(unittest.TestCase):
         for near in neighbours_v1(item, int(indices[0])):
             point, other = item.strategy.point_at(int(indices[0])), item.strategy.point_at(int(near))
             self.assertEqual(sum(point[name] != other[name] for name in point), 1)
+
+    def test_a_tiny_budget_still_draws_admissible_variants(self) -> None:
+        # Two averages with fast < slow: many points are inadmissible, and one draw must not land on one of them.
+        campaign = self.campaign(self.bars, variants_per_hypothesis=1)
+        report = self.run_it(self.bars, campaign)
+        self.assertEqual({result["variants_tried"] for result in report["results"]}, {1})
+
+    def test_a_planned_chunk_without_admissible_variants_is_neutral(self) -> None:
+        campaign = self.campaign(self.bars, hypotheses=(self.campaign(self.bars).hypotheses[0],))
+        whole = self.run_it(self.bars, campaign)
+        item = campaign.hypotheses[0]
+        self.assertGreater(min(item.strategy.cardinality, 200), variant_indices_v1(campaign, item).size - 1)
+        with patch.object(discovery, "CHUNK_V1", 200 // 3):  # the last planned chunk may be empty
+            searcher = discovery._Searcher(self.bars, campaign)
+            self.assertIsInstance(searcher.chunk(0, 99), bytes)
+        self.assertEqual(whole["search"]["variants_tried"], variant_indices_v1(campaign, item).size)
 
     def test_refusals(self) -> None:
         with self.assertRaises(AlphaDiscoveryError):
