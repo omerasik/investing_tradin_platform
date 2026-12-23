@@ -129,7 +129,7 @@ test("record a trade, close it, correct it, read the figures and remove it", asy
     await page.getByTestId("trade-remove").click();
     const address = page.url();
     await page.getByTestId("void_reason").fill("Browser test");
-    await page.getByTestId("journal-remove").click();
+    await page.getByTestId("journal-remove-confirm").click();
     await expect(page).toHaveURL(/\/trade-journal$/);
     await expect(page.getByTestId(`trade-${name}`)).toHaveCount(0);
     await page.goto(address);

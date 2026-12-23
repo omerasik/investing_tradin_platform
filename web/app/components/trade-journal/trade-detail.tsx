@@ -3,13 +3,14 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPrice, formatRatio, readableTimestamp, trimDecimal } from "../../lib/format-decimal";
-import type { JournalRevision } from "../../lib/trade-journal";
+import { journalRefusal, type JournalRevision } from "../../lib/trade-journal";
 import { DataTable } from "../data-table";
 import { Button } from "../ui/button";
 import { Panel, StateNotice } from "../ui/panel";
 import { Term } from "../ui/tip";
 import { day, Result } from "./journal-figures";
-import { JournalFormView, RemoveTrade } from "./journal-form";
+import { RemoveItem } from "../revision-log";
+import { JournalFormView } from "./journal-form";
 
 const STATUS = { OPEN: "Open", CLOSED: "Closed", VOIDED: "Removed" } as const;
 const none = (text: string) => <span className="text-fg-muted">{text}</span>;
@@ -49,7 +50,9 @@ export function TradeDetail({ revisions, today }: { revisions: JournalRevision[]
         <Panel title={mode === "CLOSE" ? "Close this trade" : "Change this trade"} description="The earlier version stays in the history below.">
           <JournalFormView key={`${mode}-${trade.revision}`} trade={trade} startClosed={mode === "CLOSE"} setups={[]} today={today} onDone={saved} onCancel={() => setMode(null)} />
         </Panel>
-      ) : mode === "REMOVE" ? <Panel title="Remove this trade"><RemoveTrade trade={trade} onCancel={() => setMode(null)} /></Panel>
+      ) : mode === "REMOVE" ? <Panel title="Remove this trade"><RemoveItem api="/api/personal-trade-journal" item={{ trade_id: trade.trade_id, expected_revision: trade.revision }} noun="trade" back="/trade-journal" refusal={journalRefusal} onCancel={() => setMode(null)}>
+          The trade disappears from your list and your figures. Its history stays stored. Removing it cannot be undone. Remove a trade only if it never happened or was entered twice, not because it lost money.
+        </RemoveItem></Panel>
         : trade.status !== "VOIDED" ? (
           <div className="flex flex-wrap gap-2">
             {trade.status === "OPEN" ? <Button variant="primary" onClick={() => setMode("CLOSE")} data-testid="trade-close">Close trade</Button> : null}
