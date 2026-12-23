@@ -101,7 +101,7 @@ active_task:
     companies) runs against local databases (PR #406); P1-2b adds
     line items to it (in review). UX-D, the strategy pages,
     comes in four parts: the record pages (PR #402), the strategy lab (PR #404), candidate
-    review (PR #405), then the trade pages.
+    review (PR #405) and the trade pages (in review).
   scope: >-
     web/ only. P0-1 to P0-5 are merged (PR #393, PR #395).
     P0-6 waits for owner decision D3.

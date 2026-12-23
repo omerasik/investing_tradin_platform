@@ -138,6 +138,25 @@ function single(raw: Raw, name: string): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** The three parts of the page. Only the open one is read from the server. */
+export type ExplorerView = "result" | "time" | "trades";
+
+/**
+ * The part an address opens. Addresses written before the page had parts carry no ``view``: their own
+ * filters say what they were for, so an old link still opens what it showed.
+ */
+export function explorerView(raw: Raw): ExplorerView {
+  const view = single(raw, "view");
+  if (view === "result" || view === "time" || view === "trades") return view;
+  const has = (names: readonly string[]) => names.some((name) => (single(raw, name) ?? "") !== "");
+  if (has(["pa_window", "pa_ppy", "pa_rf"])) return "time";
+  return has(["direction", "status", "q", "order", "limit", "offset"]) ? "trades" : "result";
+}
+
+export function explorerHref(experimentId: string, view: ExplorerView = "result"): string {
+  return `/backtests/${experimentId}/trades${view === "result" ? "" : `?view=${view}`}`;
+}
+
 /** Validate every parameter; an invalid one is dropped and reported, never guessed or coerced. */
 export function parseExplorerQuery(raw: Raw): ExplorerQueryResult {
   const notices: string[] = [];
@@ -192,7 +211,7 @@ export function explorerSearch(query: ExplorerQuery, overrides: Partial<Explorer
 
 export function ledgerHref(experimentId: string, query: ExplorerQuery, overrides: Partial<ExplorerQuery> = {}): string {
   const search = explorerSearch(query, overrides);
-  return `/backtests/${experimentId}/trades${search ? `?${search}` : ""}`;
+  return `${explorerHref(experimentId, "trades")}${search ? `&${search}` : ""}`;
 }
 
 /** A trade-detail link carries the ledger's own filters and page so "back" returns to the same view. */
@@ -302,6 +321,15 @@ export function tradeMarkers(trade: TradeRow, candles: readonly CandleSpan[]): T
     markers.push({ kind: "EXIT", at: trade.exit_at, price: trade.exit_price, candle: locate(trade.exit_at, candles) });
   }
   return markers;
+}
+
+/** A length of time in the largest unit that divides it exactly: 172800 is "2 days", never a rounded figure. */
+export function durationText(seconds: number): string | null {
+  if (!Number.isInteger(seconds) || seconds < 0) return null;
+  for (const [size, name] of [[86_400, "day"], [3_600, "hour"], [60, "minute"]] as const) {
+    if (seconds > 0 && seconds % size === 0) return `${seconds / size} ${name}${seconds === size ? "" : "s"}`;
+  }
+  return `${seconds} second${seconds === 1 ? "" : "s"}`;
 }
 
 /** Presentation-only conversion for a chart library; ``null`` (never ``0``) when it is not a finite number. */

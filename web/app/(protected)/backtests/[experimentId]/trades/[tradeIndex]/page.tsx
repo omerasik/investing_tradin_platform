@@ -11,13 +11,17 @@ import {
   type ChartCandles,
 } from "../../../../../lib/data-access";
 import { WorkspaceToolbar } from "../../../../../components/workspace-toolbar";
-import { Panel, StateNotice } from "../../../../../components/ui/panel";
-import { KeyValueGrid } from "../../../../../components/key-value-grid";
+import { DataTable } from "../../../../../components/data-table";
+import { Facts, OriginBadge, RecordSection, RecordView } from "../../../../../components/browse";
+import { buttonClass } from "../../../../../components/ui/button";
+import { StateNotice, TechnicalDetails } from "../../../../../components/ui/panel";
 import { MarketChart, type MarketChartMarker } from "../../../../../components/market-chart";
-import { EvidenceProblem, ExplorerBreadcrumb, TierBanner } from "../../../../../components/trade-explorer/explorer-parts";
-import { ExactValue, ExactValuesDetails } from "../../../../../components/trade-explorer/exact-value";
+import { DIRECTION_WORD } from "../../../../../components/trade-explorer/ledger-section";
+import { EvidenceNote, EvidenceProblem } from "../../../../../components/trade-explorer/explorer-parts";
+import { ExactValue, ExactValues } from "../../../../../components/trade-explorer/exact-value";
 import { Timestamp } from "../../../../../components/trade-explorer/timestamp";
-import { chartIdentity, ledgerHref, matchingChartSeries, parseExplorerQuery, tradeMarkers, type TradeRow } from "../../../../../lib/trade-explorer";
+import { reasonText } from "../../../../../lib/research-reasons";
+import { chartIdentity, durationText, ledgerHref, matchingChartSeries, parseExplorerQuery, tradeHref, tradeMarkers, type TradeRow } from "../../../../../lib/trade-explorer";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +51,7 @@ export default async function TradeDetailPage({
   const tradeIndex = Number(rawIndex);
   const { query } = parseExplorerQuery((await searchParams) ?? {});
   const back = ledgerHref(experimentId, query);
-  const here = `/backtests/${experimentId}/trades/${tradeIndex}${back.includes("?") ? back.slice(back.indexOf("?")) : ""}`;
+  const here = tradeHref(experimentId, tradeIndex, query);
 
   const ctx = await getWorkspaceContext();
   const [detail, ledgerResult] = await Promise.all([
@@ -65,31 +69,32 @@ export default async function TradeDetailPage({
   if (ledger && trade) {
     const catalog = await getChartSeriesCatalog(ctx);
     if (catalog.state !== "AVAILABLE") {
-      chartNote = `Chart bars unavailable: the series catalog could not be read (${catalog.state}).`;
+      chartNote = `The list of price series could not be read. ${reasonText(catalog.detail)}`;
     } else {
       const matches = matchingChartSeries(catalog.value.items, ledger).filter((item) => item.timeframes.length > 0);
       const series = matches[0];
       const timeframe = series ? PREFERRED_TIMEFRAMES.find((t) => series.timeframes.includes(t) && (CHART_TIMEFRAMES as readonly string[]).includes(t)) : undefined;
       if (!series || !timeframe) {
-        chartNote = "Chart bars are unavailable for this dataset: no catalogued bar series carries this experiment's dataset identity. The ledger's recorded times and prices are shown without a chart; nothing is substituted from another dataset.";
+        chartNote = "No price series in the catalogue belongs to the dataset of this backtest. Prices from another dataset are never used instead.";
       } else if (Number.isNaN(Date.parse(trade.exit_at ?? trade.last_held_bar_at))) {
-        chartNote = "Chart bars unavailable: the ledger's recorded trade time is not a valid instant, so no chart window is derived.";
+        chartNote = "The recorded time of this trade is not a valid time, so its place on a chart is unknown.";
       } else {
         const lastInstant = Date.parse(trade.exit_at ?? trade.last_held_bar_at);
         const end = new Date(lastInstant + 3 * DAY_MS).toISOString().replace(/\.\d{3}Z$/, "Z");
         const served = await getChartCandles(ctx, { manifestHash: series.manifest_hash, timeframe, end, limit: 300 });
         if (served.state !== "AVAILABLE" || served.value.state !== "AVAILABLE") {
-          chartNote = `Chart bars unavailable: ${served.state === "AVAILABLE" ? "the series reports UNAVAILABLE" : served.detail}.`;
+          chartNote = served.state === "AVAILABLE" ? "The price series has no candles for this time." : `The candles could not be read. ${reasonText(served.detail)}`;
         } else {
           // Re-validate the identity of what was actually served before drawing a single marker.
           const identity = chartIdentity(served.value.series, ledger);
-          if (!identity.ok) chartNote = `Chart not drawn: ${identity.reason}.`;
+          if (!identity.ok) chartNote = `The candles that came back belong to other data, so they are not drawn. ${reasonText(identity.reason)}`;
           else {
             const marks = tradeMarkers(trade, served.value.candles);
             const markers: MarketChartMarker[] = marks.flatMap((mark) => mark.candle === null ? [] : [{
-              candle_open_at: served.value.candles[mark.candle].open_at, kind: mark.kind, text: `${mark.kind === "ENTRY" ? "Entry" : "Exit"} ${mark.price}`,
+              candle_open_at: served.value.candles[mark.candle].open_at, kind: mark.kind, side: (mark.kind === "ENTRY") === (trade.direction === "LONG") ? "BUY" as const : "SELL" as const,
+              text: `${mark.kind === "ENTRY" ? "Opened" : "Closed"} ${mark.price}`,
             }]);
-            const unlocated = marks.filter((mark) => mark.candle === null).map((mark) => `${mark.kind === "ENTRY" ? "Entry" : "Exit"} at ${utc(mark.at)}`);
+            const unlocated = marks.filter((mark) => mark.candle === null).map((mark) => `${mark.kind === "ENTRY" ? "Opened" : "Closed"} at ${utc(mark.at)}`);
             chart = { candles: served.value, markers, unlocated, timeframe };
           }
         }
@@ -97,93 +102,116 @@ export default async function TradeDetailPage({
     }
   }
 
-  const notRecorded = ledger?.not_recorded ?? {};
+  const opened = trade?.direction === "SHORT" ? "Sold short" : "Bought";
+  const missing = Object.entries(NOT_RECORDED_LABEL).filter(([key]) => (ledger?.not_recorded[key] ?? "NOT_RECORDED") === "NOT_RECORDED").map(([, label]) => label);
+  const neighbour = (index: number, label: string) => (
+    <Link href={tradeHref(experimentId, index, query)} className={buttonClass({ variant: "ghost" })}>{label}</Link>
+  );
   return (
     <div className="workspace-container" data-testid="trade-detail">
-      <ExplorerBreadcrumb steps={[
-        { label: "Strategy Lab", href: "/strategy-lab" },
-        { label: "Backtest results", href: `/backtests?selected=${experimentId}` },
-        { label: "Trade ledger", href: back },
-        { label: `Trade #${tradeIndex}` },
-      ]} />
-      <WorkspaceToolbar title={`Trade #${tradeIndex}`} subtitle="One recorded round trip from the trade ledger. Values are exactly as recorded; nothing is recomputed." status={ledger?.state ?? ledgerResult.state} asOf={ctx.evidenceTime}
-        actions={<Link href={back} className="filter-reset-btn" data-testid="back-to-ledger">&larr; Back to ledger</Link>} />
+      <WorkspaceToolbar title={`Trade #${tradeIndex}`} subtitle="One simulated trade of a backtest, exactly as it was recorded." asOf={ctx.evidenceTime}
+        actions={<Link href={back} className={buttonClass()} data-testid="back-to-ledger">All trades</Link>} />
 
       {!ledger || !trade ? (
-        <EvidenceProblem title="Trade unavailable" result={ledgerResult} reason={ledger ? `${ledger.state}: ${ledger.reason ?? "no ledger"}` : undefined} retryHref={here} />
+        <EvidenceProblem title="This trade could not be read" result={ledgerResult} reason={ledger?.reason ?? undefined} retryHref={here} />
       ) : (
-        <>
-          <TierBanner classification={detail.state === "AVAILABLE" ? detail.value.evidence_classification : ledger.evidence_classification}
-            tier={ledger.evidence_tier} ceiling={ledger.claim_ceiling} claim={ledger.claim} />
+        <RecordView label="Trade" title={`${DIRECTION_WORD[trade.direction] ?? trade.direction}, ${trade.status === "CLOSED" ? "closed" : "still open at the end"}`}
+          badges={<OriginBadge classification={detail.state === "AVAILABLE" ? detail.value.evidence_classification : ledger.evidence_classification} />}
+          note={<>{ledger.instrument_id ?? "Instrument not recorded"}, strategy {ledger.strategy_version ?? "not recorded"}. {trade.direction === "SHORT" ? "A short position gains when the price falls." : "A long position gains when the price rises."}</>}
+          actions={<nav aria-label="Other trades" className="flex gap-1">
+            {tradeIndex > 0 ? neighbour(tradeIndex - 1, "Previous trade") : null}
+            {tradeIndex + 1 < ledger.trade_count ? neighbour(tradeIndex + 1, "Next trade") : null}
+          </nav>}>
+          <EvidenceNote tier={ledger.evidence_tier} ceiling={ledger.claim_ceiling} claim={ledger.claim} />
 
-          <Panel as="section" className="mb-4" aria-label="Trade facts" title={`${trade.direction} · ${trade.status === "CLOSED" ? "Closed" : "Open at end of data"}`} bodyClassName="p-0">
-            <KeyValueGrid columns={3} items={[
-              { key: "entry-bar", label: "Entry bar index", value: trade.entry_bar_index },
-              { key: "entry-at", label: "Entry time (UTC)", value: <Timestamp value={trade.entry_at} /> },
-              { key: "entry-price", label: "Entry price (close of the entry bar)", value: <ExactValue exact={trade.entry_price} kind="price" label="entry price" /> },
-              { key: "last-bar", label: "Last held bar index", value: trade.last_held_bar_index },
-              { key: "exit-at", label: "Exit time (UTC)", value: trade.exit_at ? <Timestamp value={trade.exit_at} /> : "Not exited: open at end of data" },
-              { key: "exit-price", label: "Exit price", value: trade.exit_price ? <ExactValue exact={trade.exit_price} kind="price" label="exit price" /> : "Not realized" },
-              { key: "last-price", label: "Last held bar close", value: <ExactValue exact={trade.last_held_bar_price} kind="price" label="last held bar close" /> },
-              { key: "holding", label: "Holding", value: `${trade.holding_periods} period(s) · ${trade.holding_seconds} s` },
-              { key: "exposure", label: "Exposure (fraction of equity)", value: <ExactValue exact={trade.exposure} kind="exposure" label="exposure" /> },
-              { key: "entry-turnover", label: "Entry turnover", value: <ExactValue exact={trade.entry_turnover} kind="exposure" label="entry turnover" /> },
-              { key: "entry-cost", label: "Entry cost", value: <ExactValue exact={trade.entry_cost} kind="percent" label="entry cost" /> },
-              { key: "exit-turnover", label: "Exit turnover", value: trade.exit_turnover ? <ExactValue exact={trade.exit_turnover} kind="exposure" label="exit turnover" /> : "Not realized" },
-              { key: "exit-cost", label: "Exit cost", value: trade.exit_cost ? <ExactValue exact={trade.exit_cost} kind="percent" label="exit cost" /> : "Not realized" },
-              { key: "exit-attr", label: "Exit cost attribution", value: trade.exit_cost_attribution },
-              { key: "gross", label: "Gross return", value: <ExactValue exact={trade.gross_return} kind="percent" label="gross return" signed /> },
-              { key: "net", label: "Net return", value: <ExactValue exact={trade.net_return} kind="percent" label="net return" signed /> },
+          <RecordSection title="Result" description="Measured against the whole value of the strategy, not the position alone.">
+            <Facts items={[
+              { label: trade.status === "CLOSED" ? "Result after costs" : "Result so far, after costs", value: <ExactValue exact={trade.net_return} kind="percent" label="net return" signed /> },
+              { label: "Result before costs", value: <ExactValue exact={trade.gross_return} kind="percent" label="gross return" signed /> },
+              { label: "Share of equity in the position", value: <ExactValue exact={trade.exposure} kind="share" label="share of equity" /> },
+              { label: "Held", value: `${durationText(trade.holding_seconds) ?? "An unknown time"}, ${trade.holding_periods} ${trade.holding_periods === 1 ? "bar" : "bars"}` },
             ]} />
-            <div className="px-3 pb-3">
-              <ExactValuesDetails items={[
-                { key: "entry-price", label: "Entry price", exact: trade.entry_price },
-                { key: "exit-price", label: "Exit price", exact: trade.exit_price },
-                { key: "last-price", label: "Last held bar close", exact: trade.last_held_bar_price },
-                { key: "exposure", label: "Exposure", exact: trade.exposure },
-                { key: "entry-turnover", label: "Entry turnover", exact: trade.entry_turnover },
-                { key: "entry-cost", label: "Entry cost", exact: trade.entry_cost },
-                { key: "exit-turnover", label: "Exit turnover", exact: trade.exit_turnover },
-                { key: "exit-cost", label: "Exit cost", exact: trade.exit_cost },
-                { key: "gross", label: "Gross return", exact: trade.gross_return },
-                { key: "net", label: "Net return", exact: trade.net_return },
-                { key: "entry-at", label: "Entry time as recorded", exact: trade.entry_at },
-                { key: "exit-at", label: "Exit time as recorded", exact: trade.exit_at },
-              ]} />
-            </div>
-          </Panel>
+          </RecordSection>
 
-          <Panel as="section" className="mb-4" aria-label="Not recorded" title="Not recorded by this execution model"
-            description="These do not exist in a close-to-close backtest and are never reconstructed.">
-            <ul className="m-0 grid list-none gap-1 p-0 text-xs sm:grid-cols-2" data-testid="not-recorded">
-              {Object.entries(NOT_RECORDED_LABEL).map(([key, label]) => (
-                <li key={key} className="flex justify-between gap-3 rounded-md border border-line-subtle px-3 py-1.5">
-                  <span className="text-fg-muted">{label}</span><span className="num font-semibold text-fg">{notRecorded[key] ?? "NOT_RECORDED"}</span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+          <RecordSection title="Opening and closing" description="Prices are the closing price of the bar. Costs are a share of the strategy's value.">
+            <DataTable caption="Opening and closing" captionHidden ariaLabel="Opening and closing" className="mb-0" testId="trade-legs">
+              <thead><tr><th scope="col">Step</th><th scope="col">Time (UTC)</th><th scope="col" className="r">Bar</th><th scope="col" className="r">Price</th><th scope="col" className="r">Position changed by</th><th scope="col" className="r">Cost</th></tr></thead>
+              <tbody>
+                <tr>
+                  <th scope="row">{opened}</th>
+                  <td><Timestamp value={trade.entry_at} /></td>
+                  <td className="r num">{trade.entry_bar_index}</td>
+                  <td className="r num"><ExactValue exact={trade.entry_price} kind="price" label="opening price" /></td>
+                  <td className="r num"><ExactValue exact={trade.entry_turnover} kind="share" label="change of the position at the opening" /></td>
+                  <td className="r num"><ExactValue exact={trade.entry_cost} kind="cost" label="opening cost" /></td>
+                </tr>
+                {trade.exit_at ? (
+                  <tr>
+                    <th scope="row">{trade.direction === "SHORT" ? "Bought back" : "Sold"}</th>
+                    <td><Timestamp value={trade.exit_at} /></td>
+                    <td className="r num">{trade.last_held_bar_index}</td>
+                    <td className="r num"><ExactValue exact={trade.exit_price} kind="price" label="closing price" /></td>
+                    {trade.exit_cost_attribution === "IN_NEXT_ENTRY" ? <td colSpan={2} className="r text-fg-muted" title={trade.exit_cost_attribution}>Counted in the next trade</td> : <>
+                      <td className="r num"><ExactValue exact={trade.exit_turnover} kind="share" label="change of the position at the closing" /></td>
+                      <td className="r num"><ExactValue exact={trade.exit_cost} kind="cost" label="closing cost" /></td>
+                    </>}
+                  </tr>
+                ) : (
+                  <tr>
+                    <th scope="row">Not closed</th>
+                    <td><Timestamp value={trade.last_held_bar_at} /></td>
+                    <td className="r num">{trade.last_held_bar_index}</td>
+                    <td className="r num"><ExactValue exact={trade.last_held_bar_price} kind="price" label="last price" /></td>
+                    <td colSpan={2} className="r text-fg-muted">The last price in the data. No closing cost yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </DataTable>
+            {missing.length > 0 ? (
+              <p className="ui m-0 mt-2 text-xs text-fg-muted" data-testid="not-recorded">
+                This test only sees closing prices, so it has none of these: {missing.join(", ").toLowerCase()}. They are not estimated.
+              </p>
+            ) : null}
+          </RecordSection>
 
-          <Panel as="section" aria-label="Price chart" title="Chart with recorded entry and exit" description="Markers use only the ledger's recorded instants and prices, placed on the candle that contains them.">
+          <RecordSection title="On the chart" description="Arrows show the recorded times and prices. An arrow up is a buy, an arrow down is a sale.">
             {chart ? (
               <>
                 <MarketChart
                   points={chart.candles.candles.map((c) => ({ ...c }))}
                   stepSeconds={STEP_SECONDS[chart.timeframe]}
                   annotations={chart.markers}
-                  title={`${chart.candles.series.instrument ?? "Instrument"} ${chart.timeframe} candles with recorded entry${trade.exit_at ? " and exit" : ""} markers for trade ${tradeIndex}, times in UTC`}
+                  title={`${chart.candles.series.instrument ?? "Instrument"} ${chart.timeframe} candles with the recorded opening${trade.exit_at ? " and closing" : ""} of trade ${tradeIndex}, times in UTC`}
                 />
                 {chart.unlocated.length > 0 ? (
-                  <StateNotice tone="warning" title="Some markers are outside the loaded candles" role="note" className="mt-3">
-                    {chart.unlocated.join("; ")}: the recorded values above remain authoritative; no marker is snapped to another candle.
+                  <StateNotice tone="warning" title="Some arrows are outside the loaded candles" role="note" className="mt-3">
+                    {chart.unlocated.join("; ")}. The recorded values above still hold. No arrow is moved to another candle.
                   </StateNotice>
                 ) : null}
               </>
             ) : (
-              <div data-testid="chart-unavailable"><StateNotice tone="warning" title="Chart unavailable" role="status">{chartNote}</StateNotice></div>
+              <div data-testid="chart-unavailable"><StateNotice title="No chart for this trade" role="status">{chartNote}</StateNotice></div>
             )}
-          </Panel>
-        </>
+          </RecordSection>
+
+          <TechnicalDetails summary="Exact recorded values">
+            <ExactValues items={[
+              { label: "Net return", exact: trade.net_return },
+              { label: "Gross return", exact: trade.gross_return },
+              { label: "Opening price", exact: trade.entry_price },
+              { label: "Closing price", exact: trade.exit_price },
+              { label: "Last held bar close", exact: trade.last_held_bar_price },
+              { label: "Exposure", exact: trade.exposure },
+              { label: "Opening turnover", exact: trade.entry_turnover },
+              { label: "Closing turnover", exact: trade.exit_turnover },
+              { label: "Opening cost", exact: trade.entry_cost },
+              { label: "Closing cost", exact: trade.exit_cost },
+              { label: "Closing cost counted in", exact: trade.exit_cost_attribution },
+              { label: "Opened at", exact: trade.entry_at },
+              { label: "Closed at", exact: trade.exit_at },
+            ]} />
+          </TechnicalDetails>
+        </RecordView>
       )}
     </div>
   );
