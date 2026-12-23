@@ -93,7 +93,30 @@ test("plan a trade from typed numbers, with refusals, keyboard and themes", asyn
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
 
-  // Nothing is kept: a reload starts empty.
+  // The plan goes to the journal: contracts become units, and nothing is saved before the reader says so.
+  await page.getByTestId("contract_multiplier").fill("10");
+  await expect(page.getByTestId("plan-quantity")).toHaveText("1.856");
+  await page.getByTestId("plan-to-journal").click();
+  await expect(page.getByTestId("journal-from-plan")).toBeVisible();
+  for (const [id, value] of Object.entries({ quantity: "18.56", entry_price: "100", stop_price: "95", instrument_name: "", entry_date: "", reason: "" }))
+    await expect(page.getByTestId(id)).toHaveValue(value);
+  await expect(page.getByTestId("direction-long")).toBeChecked();
+  await page.screenshot({ path: `${SHOTS}/to-journal.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const [id, value] of Object.entries({ instrument_name: "PLANNED", currency: "USD", entry_date: "2026-01-05", entry_price: "100.1", reason: "As planned" })) await page.getByTestId(id).fill(value);
+  await page.getByTestId("journal-save").click();
+  await expect(page.getByText("Trade saved.")).toBeVisible();
+  await expect(page).toHaveURL(/\/trade-journal$/);
+  await expect(page.getByTestId("trade-PLANNED")).toContainText("18.56");
+  await page.getByTestId("journal-new").click();
+  await expect(page.getByTestId("quantity")).toHaveValue("");
+  await expect(page.getByTestId("journal-from-plan")).toHaveCount(0);
   await page.reload();
+  await expect(page.getByTestId("journal-form")).toHaveCount(0);
+
+  await page.goto("/trade-planner");
+  // Nothing is kept: the planner starts empty.
   await expect(page.getByTestId("entry_price")).toHaveValue("");
 });

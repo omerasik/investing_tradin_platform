@@ -117,6 +117,35 @@ export function compareDecimals(a: string, b: string): number {
   return difference < 0n ? -1 : difference > 0n ? 1 : 0;
 }
 
+/** The exact product of two unsigned decimals, or null when the journal cannot hold it (12 digits before the point, 8 after). */
+export function multiplyDecimals(a: string, b: string): string | null {
+  if (!/^\d+(\.\d+)?$/.test(a) || !/^\d+(\.\d+)?$/.test(b)) return null;
+  const parts = (text: string) => { const [whole, fraction = ""] = text.split("."); return { digits: BigInt(whole + fraction), places: fraction.length }; };
+  const [x, y] = [parts(a), parts(b)];
+  const places = x.places + y.places;
+  const digits = (x.digits * y.digits).toString().padStart(places + 1, "0");
+  const product = trimmed(places ? `${digits.slice(0, -places)}.${digits.slice(-places)}` : digits);
+  return positive(product) ? product : null;
+}
+
+const PLAN_NUMBERS = ["quantity", "entry_price", "stop_price"] as const;
+export type PlannedTrade = Pick<JournalForm, "direction" | (typeof PLAN_NUMBERS)[number]>;
+
+/** The journal page with a calculated plan filled in. A value the journal cannot hold is left out, never rounded. */
+export function journalLinkOf(plan: { side: string; quantity: string }, form: { entry_price: string; stop_price: string; contract_multiplier: string }): string {
+  const query = new URLSearchParams({ direction: plan.side });
+  const values = { quantity: multiplyDecimals(plan.quantity, form.contract_multiplier.trim()) ?? "", entry_price: form.entry_price.trim(), stop_price: form.stop_price.trim() };
+  for (const name of PLAN_NUMBERS) if (positive(values[name])) query.set(name, values[name]);
+  return `/trade-journal?${query}`;
+}
+
+/** The plan in a page address, or null. An address is typed text: what is not a plain number is dropped. */
+export function plannedTradeOf(query: Record<string, string | string[] | undefined>): PlannedTrade | null {
+  if (query.direction !== "LONG" && query.direction !== "SHORT") return null;
+  const read = (name: string) => { const value = query[name]; return typeof value === "string" && positive(value) ? value : ""; };
+  return { direction: query.direction, quantity: read("quantity"), entry_price: read("entry_price"), stop_price: read("stop_price") };
+}
+
 /** The request for a filled form, or every field that still needs attention. */
 export function buildTrade(form: JournalForm, today: string): { payload: Record<string, unknown> } | { problems: Partial<Record<JournalField, string>> } {
   const text = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()])) as JournalForm;
