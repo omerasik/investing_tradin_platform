@@ -212,12 +212,12 @@ def _recursive(
     return output
 
 
-def _ema(values: Sequence[Decimal], period: int) -> list[Decimal | None]:
+def ema_line(values: Sequence[Decimal], period: int) -> list[Decimal | None]:
     alpha = Decimal(2) / (period + 1)
     return _recursive(values, period, lambda previous, value: ema_next(previous, value, alpha))
 
 
-def _wilder(values: Sequence[Decimal], period: int) -> list[Decimal | None]:
+def wilder_line(values: Sequence[Decimal], period: int) -> list[Decimal | None]:
     return _recursive(values, period, lambda previous, value: _wilder_next(previous, value, period))
 
 
@@ -235,11 +235,11 @@ def _run_lines(spec: IndicatorSpecV1, bars: Sequence[IndicatorBarV1]) -> _Raw:
     if spec.kind is IndicatorKind.SMA:
         return {"sma": simple_moving_average(closes, period)}
     if spec.kind is IndicatorKind.EMA:
-        return {"ema": _ema(closes, period)}
+        return {"ema": ema_line(closes, period)}
     if spec.kind is IndicatorKind.RSI:
         changes = [after - before for before, after in pairwise(closes)]
-        gains = _wilder([max(change, _ZERO) for change in changes], period)
-        losses = _wilder([max(-change, _ZERO) for change in changes], period)
+        gains = wilder_line([max(change, _ZERO) for change in changes], period)
+        losses = wilder_line([max(-change, _ZERO) for change in changes], period)
         rsi: list[Decimal | None] = [None]
         for gain, loss in zip(gains, losses, strict=True):
             # Past the warm-up a ``None`` here means neither side moved (see ``compute_indicator_v1``).
@@ -247,16 +247,16 @@ def _run_lines(spec: IndicatorSpecV1, bars: Sequence[IndicatorBarV1]) -> _Raw:
         return {"rsi": rsi}
     if spec.kind is IndicatorKind.MACD:
         fast, slow, signal_period = spec.periods
-        macd = _difference(_ema(closes, fast), _ema(closes, slow))
+        macd = _difference(ema_line(closes, fast), ema_line(closes, slow))
         signal: list[Decimal | None] = [None] * min(slow - 1, len(bars))
-        signal += _ema([value for value in macd if value is not None], signal_period)
+        signal += ema_line([value for value in macd if value is not None], signal_period)
         return {"macd": macd, "signal": signal, "histogram": _difference(macd, signal)}
     if spec.kind is IndicatorKind.ATR:
         ranges = [
             max(bar.high - bar.low, abs(bar.high - before.close), abs(bar.low - before.close))
             for before, bar in pairwise(bars)
         ]
-        return {"atr": [None, *_wilder(ranges, period)]}
+        return {"atr": [None, *wilder_line(ranges, period)]}
     if spec.kind is IndicatorKind.BOLLINGER and spec.multiplier is not None:
         middle = simple_moving_average(closes, period)
         upper: list[Decimal | None] = []
@@ -393,6 +393,8 @@ __all__ = [
     "TechnicalIndicatorError",
     "Unavailable",
     "compute_indicator_v1",
+    "ema_line",
     "ema_next",
     "parse_indicator_spec_v1",
+    "wilder_line",
 ]
