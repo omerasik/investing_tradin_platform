@@ -180,6 +180,7 @@ from .security import (
     risk_reviewer_operator,
 )
 from .signal_engine import DetailedSignalStatus
+from .strategy_builder_v1 import strategy_builder_router_v1
 from .strategy_lab_read_model_v1 import (
     StrategyLabBreakEvenDistributionView,
     StrategyLabHeatmapView,
@@ -1101,6 +1102,10 @@ def build_app(
             raise HTTPException(status_code=503, detail="Chart candles unavailable.") from error
 
     app.include_router(chart_indicator_router_v1(
+        operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
+        research_root=lambda: app.state.research_data_root,
+    ))
+    app.include_router(strategy_builder_router_v1(
         operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
         research_root=lambda: app.state.research_data_root,
     ))

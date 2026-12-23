@@ -401,7 +401,8 @@ def _judge(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLedgerV1, s
     merged = []
     for item in campaign.hypotheses:
         walk = WalkForwardV1.empty(blocks=TEST_BLOCKS_V1, folds=campaign.folds)
-        best, counts, samples = (-np.inf, -1), np.zeros(3, dtype=np.int64), []
+        counts: Array = np.zeros(3, dtype=np.int64)
+        best, samples = (-np.inf, -1), []
         for chunk in ledger.chunks(campaign, item.key):
             maxima = np.maximum(maxima, chunk["maxima"])
             moments += chunk["sharpe_moments"]
@@ -544,7 +545,7 @@ def _exact_timing(run: RuleRunV1, fraction: float, market: float, bars: int) -> 
     values = [float(value) for value in bar_returns_v1(run)] if not run.ruined else [-1.0]
     returns[:len(values)] = values
     held[:len(run.held)] = run.held
-    owner = (np.arange(bars) * TEST_BLOCKS_V1) // bars
+    owner: Array = (np.arange(bars) * TEST_BLOCKS_V1) // bars
     return np.asarray(np.bincount(owner, returns - market * fraction * held, minlength=TEST_BLOCKS_V1))
 
 

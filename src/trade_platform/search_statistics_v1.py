@@ -93,8 +93,7 @@ class MaxTestV1:
             return out
         y = y - y.mean(axis=0)  # the world without an edge
         scale = np.sqrt(self.blocks * (y * y).mean(axis=0))
-        out = (self._weights @ (y / scale)).max(axis=1)
-        return out
+        return np.asarray((self._weights @ (y / scale)).max(axis=1))
 
     def p_values(self, scores: Array, maxima: Array) -> Array:
         """Share of draws that reach a score; never zero, because the draws are finite."""
