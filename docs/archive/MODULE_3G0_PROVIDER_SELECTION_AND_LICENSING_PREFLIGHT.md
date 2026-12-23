@@ -4,9 +4,9 @@ Status: **research / design / documentation only**. No provider account was
 created, no terms were accepted, no credential was supplied, no provider
 endpoint was called, and no real market-data provider is activated by this
 module. The platform remains paper-only; live trading remains disabled.
-Companion to [MODULE_3F_POSTGRES_HISTORICAL_BARS_AND_DATA_HEALTH_WORKER.md](MODULE_3F_POSTGRES_HISTORICAL_BARS_AND_DATA_HEALTH_WORKER.md),
-[DATA_PROVIDER_MATRIX.md](DATA_PROVIDER_MATRIX.md) and
-[DATA_SOURCE_ACTIVATION_PACKAGES.md](DATA_SOURCE_ACTIVATION_PACKAGES.md), which
+Companion to [MODULE_3F_POSTGRES_HISTORICAL_BARS_AND_DATA_HEALTH_WORKER.md](../MODULE_3F_POSTGRES_HISTORICAL_BARS_AND_DATA_HEALTH_WORKER.md),
+[DATA_PROVIDER_MATRIX.md](../DATA_PROVIDER_MATRIX.md) and
+[DATA_SOURCE_ACTIVATION_PACKAGES.md](../DATA_SOURCE_ACTIVATION_PACKAGES.md), which
 this module extends rather than replaces.
 
 This document records the outcome of evaluating three real market-data
@@ -29,8 +29,8 @@ fundamental/valuation intelligence; deterministic independent risk; and a
 paper → broker sandbox → shadow → separately-authorized live progression.
 Investment and trading systems may share data/intelligence, but their
 capital, policies, risk and execution authority remain separated (see
-[RISK_MANAGEMENT_POLICY.md](RISK_MANAGEMENT_POLICY.md),
-[EXECUTION_POLICY.md](EXECUTION_POLICY.md)). This has two direct consequences
+[RISK_MANAGEMENT_POLICY.md](../RISK_MANAGEMENT_POLICY.md),
+[EXECUTION_POLICY.md](../EXECUTION_POLICY.md)). This has two direct consequences
 for provider selection:
 
 1. The platform is not a hobbyist/personal tool. Any candidate whose
@@ -95,7 +95,7 @@ agreement, and nothing here authorizes a signature or a purchase.
   data within 30 days of subscription termination. This platform's data
   architecture is built on **immutable, permanent raw capture**
   (`historical_raw_observations`, append-only, no delete/update path — see
-  [DATA_ARCHITECTURE.md](DATA_ARCHITECTURE.md)) specifically so that sealed
+  [DATA_ARCHITECTURE.md](../DATA_ARCHITECTURE.md)) specifically so that sealed
   research datasets remain reproducible indefinitely and survivorship-bias
   evidence is never silently lost. A provider whose contract requires
   deleting historical data after a bounded window, or on termination, is
@@ -139,7 +139,7 @@ agreement, and nothing here authorizes a signature or a purchase.
   Belgian/EU availability, a complete redistribution schedule, an
   SLA, or a final invoiced price for this operator's specific usage pattern.
   Per the existing selection gate in
-  [DATA_PROVIDER_MATRIX.md](DATA_PROVIDER_MATRIX.md#selection-and-pilot-gates),
+  [DATA_PROVIDER_MATRIX.md](../DATA_PROVIDER_MATRIX.md#selection-and-pilot-gates),
   a written quote and rights schedule remain required before any purchase.
 
 ## 4. Selected first provider (subject to owner approval)
@@ -149,8 +149,8 @@ in §5, using its usage-based historical-data purchase path rather than a
 monthly subscription. This is **not an activation** — see §9. This
 recommendation is consistent with, and formalizes, the "Recommended" ranking
 Databento already held in the pre-existing
-[DATA_PROVIDER_MATRIX.md](DATA_PROVIDER_MATRIX.md) and
-[DATA_SOURCE_ACTIVATION_PACKAGES.md](DATA_SOURCE_ACTIVATION_PACKAGES.md)
+[DATA_PROVIDER_MATRIX.md](../DATA_PROVIDER_MATRIX.md) and
+[DATA_SOURCE_ACTIVATION_PACKAGES.md](../DATA_SOURCE_ACTIVATION_PACKAGES.md)
 technical evaluations from 2026-08-16; this module adds Twelve Data to the
 comparison and confirms the same conclusion holds.
 
@@ -290,7 +290,7 @@ Key points this mapping makes explicit:
 - When Module 3G is separately approved: the Databento API key is held only
   in the operator's external secret store (matching the existing pattern for
   every other external credential in this codebase — see
-  [SECURITY_MODEL.md](SECURITY_MODEL.md)). The repository and CI configuration
+  [SECURITY_MODEL.md](../SECURITY_MODEL.md)). The repository and CI configuration
   record only a **secret reference name**, never a value.
 - `AuthorizedHistoricalSource.authorization_reference` (already a required,
   validated field in `historical_market_data.py`) is the auditable link
@@ -299,8 +299,8 @@ Key points this mapping makes explicit:
   controls, not a copy of contract text or a credential.
 - No credential of any kind is placed in frontend code, logs, or committed
   configuration, consistent with the existing rule in
-  [MASTER_ROADMAP.md](MASTER_ROADMAP_HISTORY.md) (RQ-024) and
-  [SECURITY_MODEL.md](SECURITY_MODEL.md).
+  [MASTER_ROADMAP.md](../MASTER_ROADMAP_HISTORY.md) (RQ-024) and
+  [SECURITY_MODEL.md](../SECURITY_MODEL.md).
 
 ## 8. Rate-limit strategy, retry/backoff, and raw-data retention
 
@@ -400,7 +400,7 @@ recommendation in §4.
    (e.g. 10–25 US equities/ETFs spanning at least one rename, one split, one
    cash dividend, and one delisted security if the plan's data supports it) —
    per the existing acceptance checklist in
-   [DATA_SOURCE_ACTIVATION_PACKAGES.md](DATA_SOURCE_ACTIVATION_PACKAGES.md#non-negotiable-acceptance-checks-after-approval).
+   [DATA_SOURCE_ACTIVATION_PACKAGES.md](../DATA_SOURCE_ACTIVATION_PACKAGES.md#non-negotiable-acceptance-checks-after-approval).
 6. **Wire the OHLCV bridge** from `normalize()`'s validated output into
    `ingest_from_provider()`/`PostgresHistoricalBarStore`, as mapped in §6, so
    the Module 3F Data Health job evaluates real data for the first time.

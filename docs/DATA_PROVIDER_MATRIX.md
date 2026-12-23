@@ -98,7 +98,7 @@ buy, license, select or activate their providers.
 Update 2026-09-06 (Module 3G.0): Twelve Data was added to this comparison and
 a first provider was **recommended** (Databento) for a bounded US
 equities/ETF vertical slice, pending explicit owner approval. See
-[MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md](MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md)
+[MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md](archive/MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md)
 for the full comparison matrix, licensing findings, architecture mapping and
 proposed (not started) Module 3G implementation plan. This update changes no
 conclusion below; it formalizes the "Recommended" ranking Databento already

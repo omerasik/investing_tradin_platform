@@ -51,7 +51,7 @@ on this endpoint previously returned a *hardcoded constant string* —
 of whether the underlying rebalance candidate was synthetic or (hypothetically) real. This
 is the exact "Tech Debt 1: dishonest evidence classification" defect pattern documented in
 `docs/MODULE_2B2_RESEARCH_WORKSPACES.md` and already fixed there for
-strategies/experiments/scorecards/signals, and in `docs/MODULE_2B3_RISK_REGIME_PORTFOLIO.md`
+strategies/experiments/scorecards/signals, and in `docs/archive/MODULE_2B3_RISK_REGIME_PORTFOLIO.md`
 for covariance `provider_backed` — but it had never been applied to investment portfolios.
 It now resolves through `classify_research_evidence_from_markers()`, scanning the account
 id, persisted `limitations` text, and the candidate's instrument weight keys for a positive

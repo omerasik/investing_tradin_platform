@@ -23,7 +23,7 @@ contracts, R-series definitions and owner gates below retain their original
 meaning. This replaces the earlier delivery assumption that private historical
 recovery or the next performance campaign must precede terminal work. It does
 not authorize a new acquisition, a promotion, a holdout opening or execution.
-[Cloud recovery baseline](CLOUD_RECOVERY_2026_12.md) remains the evidence and
+[Cloud recovery baseline](archive/CLOUD_RECOVERY_2026_12.md) remains the evidence and
 operations reference, including its access and billing checks.
 
 ### Starting position
@@ -618,7 +618,7 @@ RQ matrix below:
 This section records scope, not new status claims: every RQ row below keeps
 its own evidence-gated status, and nothing here promotes any capability to
 `VERIFIED`. See
-[MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md](MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md)
+[MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md](archive/MODULE_3G0_PROVIDER_SELECTION_AND_LICENSING_PREFLIGHT.md)
 for the first concrete step toward the real-data portion of this north star
 (a research/documentation-only provider recommendation, pending owner
 approval — no provider is activated).
@@ -627,7 +627,7 @@ Sub-module status toward the first real-data vertical slice: **3G.1a**
 (disabled-by-default Databento adapter), **3G.1b** (OHLCV bridge into
 `PostgresHistoricalBarStore`) and **3G.1b.1** (multi-interval Data Health
 correctness) are merged and exact-main verified. **3G.1c**
-([pilot readiness and activation gates](MODULE_3G1C_PILOT_READINESS_AND_ACTIVATION_GATES.md))
+([pilot readiness and activation gates](archive/MODULE_3G1C_PILOT_READINESS_AND_ACTIVATION_GATES.md))
 makes that path operationally ready for a real pilot without activating
 anything. **3G.1d Phase 1** (read-only cost/metadata preflight tooling),
 **3G.1e**/**3G.1e.1** (pilot instrument master onboarding and its
@@ -654,7 +654,7 @@ No fixture in either path has been relabelled as real-market evidence.
 ## Multi-asset instrument authority (NEXT-02)
 
 **3H.1** ([futures contract, margin and continuous-series
-authority](MODULE_3H1_FUTURES_CONTRACT_AUTHORITY.md)) extends the existing
+authority](archive/MODULE_3H1_FUTURES_CONTRACT_AUTHORITY.md)) extends the existing
 `ProfessionalInstrument` master with five sibling tables (migration
 `20260907_0041`) rather than adding columns to `professional_instruments` or
 creating a second instrument authority. It adds series/root identity, tick
@@ -666,7 +666,7 @@ closed pending NEXT-03. All contract data is fixture data; no exchange was
 contacted.
 
 **3H.2** ([crypto instrument, funding-convention and venue-rule
-authority](MODULE_3H2_CRYPTO_INSTRUMENT_AUTHORITY.md)) completes NEXT-02 with
+authority](archive/MODULE_3H2_CRYPTO_INSTRUMENT_AUTHORITY.md)) completes NEXT-02 with
 three further sibling tables (migration `20260907_0042`): first-class SPOT /
 PERPETUAL / DATED_FUTURE semantics, venue as part of instrument identity,
 base/quote/settlement asset separation, linear/inverse/quanto coherence
@@ -744,7 +744,7 @@ hot/cold tiers, checksummed manifests and a replay interface — and must not be
 forced into the current low-cardinality immutable evidence tables.
 
 **3I.1** ([futures settlement and open-interest
-authority](MODULE_3I1_FUTURES_SETTLEMENT_OPEN_INTEREST.md)) extends the
+authority](archive/MODULE_3I1_FUTURES_SETTLEMENT_OPEN_INTEREST.md)) extends the
 existing pipeline in place (migration `20260907_0043`): no second source
 registry, dataset registry, Data Health system or observation envelope. Two new
 observation kinds carry their canonical normalized value in typed payload
@@ -773,7 +773,7 @@ price, open-interest figure and contract date remains fixture data, no exchange
 or provider was contacted, and it grants no data or trading authority.
 
 **3I.2** ([crypto funding, mark/index and cross-asset open-interest
-authority](MODULE_3I2_CRYPTO_FUNDING_MARK_INDEX_OPEN_INTEREST.md)) extends the
+authority](archive/MODULE_3I2_CRYPTO_FUNDING_MARK_INDEX_OPEN_INTEREST.md)) extends the
 same pipeline again (migration `20260907_0044`), with no second source
 registry, dataset registry, Data Health system, observation envelope — or
 open-interest system. Four new kinds carry typed canonical payloads:
@@ -821,7 +821,7 @@ remains fixture data, no crypto venue or data provider was contacted, and it
 grants no data or trading authority.
 
 **3I.3** ([deterministic futures term-structure
-derivation](MODULE_3I3_FUTURES_TERM_STRUCTURE.md)) is FUTURES ONLY: crypto has
+derivation](archive/MODULE_3I3_FUTURES_TERM_STRUCTURE.md)) is FUTURES ONLY: crypto has
 `MARK_PRICE`/`INDEX_PRICE` but no first-class settlement-price authority, so a
 crypto curve remains a later, separately reviewed module rather than a silent
 extension. A term structure is derived evidence, not raw market data — no new
@@ -858,7 +858,7 @@ value remains fixture data, no exchange or data provider was contacted, and
 it grants no data or trading authority.
 
 **3J.0** ([generalized Feature Authority subject
-identity](MODULE_3J0_FEATURE_SUBJECT_IDENTITY.md), migration `20260908_0046`)
+identity](archive/MODULE_3J0_FEATURE_SUBJECT_IDENTITY.md), migration `20260908_0046`)
 is **identity infrastructure only** — no derivative feature (curve slope,
 carry, curvature, contango/backwardation, roll yield, funding basis,
 open-interest change) is computed here. The durable Feature Authority
@@ -1228,7 +1228,7 @@ orchestration) has not been started.
 Module 3J.2b.2b (Proposal: Professional Validation Semantics for OPEN→OPEN
 Basis Research) is a **docs-only architecture proposal — owner reviewed
 (PR #123); not implemented, not started.** See
-[MODULE_3J2B2B_PROPOSAL_OPEN_TO_OPEN_PROFESSIONAL_VALIDATION.md](MODULE_3J2B2B_PROPOSAL_OPEN_TO_OPEN_PROFESSIONAL_VALIDATION.md)
+[MODULE_3J2B2B_PROPOSAL_OPEN_TO_OPEN_PROFESSIONAL_VALIDATION.md](archive/MODULE_3J2B2B_PROPOSAL_OPEN_TO_OPEN_PROFESSIONAL_VALIDATION.md)
 for the full audit of every existing validation primitive
 (`run_purged_walk_forward`, `evaluate_capacity`,
 `evaluate_slippage_sensitivity`, `evaluate_latency_sensitivity`,
@@ -2641,7 +2641,7 @@ not permission to enable live trading.
 ## Cycle 181 evidence
 
 - Objective: preserve and publish the completed professional audit before implementation.
-- Files: docs/PROFESSIONAL_PLATFORM_AUDIT_AND_MASTER_PLAN.md.
+- Files: docs/archive/PROFESSIONAL_PLATFORM_AUDIT_AND_MASTER_PLAN.md.
 - Acceptance evidence: the document was reviewed for credentials, tokens and machine-specific paths, committed as 2cebc26, pushed to main, and GitHub Actions [verify run 31858948703](https://github.com/omerasik/investing_tradin_platform/actions/runs/31858948703) passed. The run applied PostgreSQL migrations, executed all 265 Python tests without skips, completed scoped Ruff/mypy/Bandit, dependency audit, SBOM generation, secret-file guard, TypeScript, Next production build and dashboard smoke verification.
 - Risk/security: the published document contains no credential or local user path. It explicitly preserves the live-disabled boundary and does not claim alpha, profitability, P0 completion or production readiness.
 - Status: VERIFIED.

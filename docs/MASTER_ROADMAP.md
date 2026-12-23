@@ -1,12 +1,12 @@
 # Master Roadmap
 
 The one canonical plan for this product: where it stands, what is missing, the order of work and when a
-phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses updated at `d1bf1c2` the same day.
+phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses and counts updated 2026-12-23.
 
 - What is being worked on now: [`current-phase.yaml`](current-phase.yaml).
 - Requirement IDs (RQ-xxx), the previous delivery plan (phases 1A to 4) and all per-cycle evidence:
   [`MASTER_ROADMAP_HISTORY.md`](MASTER_ROADMAP_HISTORY.md), kept verbatim. Module docstrings and issues
-  that cite "the consolidated delivery plan" mean that file.
+  that cite "the consolidated delivery plan" mean that file. Records of finished modules are in [`archive/`](archive/).
 - Update this file in the PR that changes a status. Do not add another roadmap or per-phase reports.
 
 This plan authorizes no provider call, spending, deployment, production migration, holdout opening or
@@ -15,15 +15,15 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 122,000 lines of Python in 234 modules, 31 terminal pages and 70 migrations. The hosted terminal
+The code is about 130,000 lines of Python in 258 modules, 47 terminal pages and 76 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
 result from a real source is available in it.
 
 | Finding | Evidence |
 | :--- | :--- |
 | Data, not features, is the main blocker | Screener, fundamentals, valuation, portfolio valuation and campaigns all work on fixtures and wait for the same few source decisions |
-| The hosted release is behind `main` | Schema pins name `0068`, head is `0072`; the hosted API is read-only, so My portfolios cannot be used there and stars stay in the browser (`docs/DEPLOYMENT_RUNBOOK.md`) |
-| Much code has no user path | 54 modules (about 26,600 lines, after 11 were removed) are reached by no service entry point and no script, including the prop firm rulebook, opportunity cards and risk contribution |
+| The hosted release is behind `main` | Schema pins name `0068`, head is `0076`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
+| Much code has no user path | 24 modules (about 9,000 lines) are reached by no service entry point, script or deployment file, including the prop firm rulebook, opportunity cards and risk contribution |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | No net result, no opened holdout, no forward observation. Nothing here may be called profitable |
 
@@ -35,9 +35,9 @@ Status describes the whole target module, not whether some code exists.
 | :--- | :--- | :--- | :--- |
 | A Market data | PARTIALLY COMPLETE, sources BLOCKED | Provenance, sealing, PIT storage, two clocks, quality checks, Bybit path, adapters for Alpha Vantage and SEC | Admitted equity, FX and macro sources; corporate actions feed; incremental daily ingestion |
 | B Market intelligence | NOT STARTED (macro core and regime engine exist, fixtures only) | PIT macro store, regime engine | Overview, macro dashboard, calendars, breadth, sectors |
-| C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, PIT filings, theses | Real filings, DCF and reverse DCF with declared assumptions, comparables, ownership filings |
+| C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, real filings of 20 companies (local only), DCF and reverse DCF with typed assumptions, theses | Filings on the hosted system (D3), comparables, ownership filings |
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list, saved screens | Price and technical filters, history |
-| E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration | FX; time-weighted return; verified valuation; risk views |
+| E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration, several currencies, rebalancing, stress test | Time-weighted return and verified valuation (D2); correlation and factor risk |
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay and drawn lines, up to four charts side by side, technical indicators, trade explorer, trade planner, trade journal | Saved chart layouts, price alerts (need live data) |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison | More families, portfolio strategies, a builder |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
@@ -46,7 +46,7 @@ Status describes the whole target module, not whether some code exists.
 | K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline); challenge odds page with typed rules | Storage and page of a rulebook, a named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
-| N Opportunities | PARTIALLY COMPLETE | Review queue, card contract with thesis, invalidation, expiry | Card storage and page, real evidence, outcome tracking |
+| N Opportunities | PARTIALLY COMPLETE | Review queue; idea log with evidence, counterargument, expiry and outcome; how often the owner was right | Real evidence and outcomes from price history (D2) |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
 | P Alerts and automation | PARTIALLY COMPLETE | Outbox, scheduler, inert rule plans, daily summary page with open problems and data age | Price alerts, once a price source is updated (D2 or D3) |
 | Q UI and UX | PARTIALLY COMPLETE, all pages redesigned (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | Saved workspaces |
@@ -330,7 +330,7 @@ The product is complete when all gates pass on the hosted system with real data:
 | Investing | Gates P1 and P2 |
 | Research | Gate P3, reproduced from its manifest on a clean machine |
 | Risk | Every limit has a test that a missing input blocks; kill switch drill passes |
-| Speed | 95 % of page loads under 2 seconds when warm, measured on hosted |
+| Speed | 95 % of page loads under 2 seconds when warm, measured on hosted. Locally on demo data (2026-12-23, 32 pages, one load each): main content within 0.3 seconds, no visible layout shift, 165 to 182 KB of script |
 | Reliability | 30 days without a lost write; restore drill passed within the last 90 days |
 | Repository | CI green, no unowned module, this file current |
 

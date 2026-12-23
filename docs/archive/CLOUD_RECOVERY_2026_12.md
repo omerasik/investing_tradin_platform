@@ -27,7 +27,7 @@ The modular Python API and Next dashboard share PostgreSQL authorities via Alemb
   research-only dataset. Record its own provenance and identity. Archived
   trades cannot recover first-party arrival times or prior study receipts.
 - **Historical recovery continues when a source becomes available.** The
-  [private recovery runbook](LITE_HOSTED_READINESS.md) still governs admission,
+  [private recovery runbook](../LITE_HOSTED_READINESS.md) still governs admission,
   independent restore, canonical reconciliation and smoke. Use an admitted
   host if one becomes available. Opening an old database or transferring
   private data requires the owner's separate authorization. Development and
@@ -56,7 +56,7 @@ Buckets**, and **Billing & Cost Management → Cost Analysis / Limits, Quotas an
 Usage**. Share a sanitized summary of the existing A1 shape and state, total
 boot/block provisioned GiB and attached archive volume status, private bucket and
 backup sizes/dates, current A1/storage costs and remaining included allowance.
-The historical limits in the [OCI runbook](../deploy/oci/README.md) are planning
+The historical limits in the [OCI runbook](../../deploy/oci/README.md) are planning
 inputs. If a surviving backup is confirmed, arrange narrowly scoped read-only
 access through an approved connection. No keys, URLs containing credentials,
 or object payloads are needed for the inventory decision. A1 reclamation and

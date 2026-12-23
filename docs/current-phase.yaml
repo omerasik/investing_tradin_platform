@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-22
+updated: 2026-12-23
 
 # Phase naming. The delivery order is MASTER_ROADMAP.md: P0 to P4 (owner-directed
 # 2026-12-22). The `status` keys below use the previous plan's names (1A to 4, in
@@ -91,24 +91,15 @@ data_reality: >-
 
 # Exactly one active implementation task. Change it only on owner direction.
 active_task:
-  id: P1-UX-REDESIGN
+  id: P1-P2-OWNER-DECISIONS
   goal: >-
-    MASTER_ROADMAP.md section 4, "Redesign of the user interface". UX-A (design foundation, navigation,
-    Home, Learn, Settings, System status), UX-B (research pages) and UX-C (portfolio pages, watch list
-    page, chart page) are merged (PR #397, PR #399, PR #401). P1-7 (chart indicators) and P1-8 (trade
-    planner) are done (PR #396). So are the saved watch list of P1-1 and P1-4 (portfolio income, fees
-    and splits), PR #400, and the money-weighted return of P1-5 (PR #403). P1-2 (SEC filings of 20
-    companies) runs against local databases (PR #406); P1-2b added
-    line items to it (PR #408). The first slices of P2, a valuation calculator
-    (PR #413) and a rebalancing plan (PR #416), are merged. UX-D, the strategy pages,
-    comes in four parts: the record pages (PR #402), the strategy lab (PR #404), candidate
-    review (PR #405) and the trade pages (PR #407). UX-E, the data and system pages, is
-    done (PR #409). P1-9: the daily summary is built; price alerts wait
-    for a price source that is updated (D2 or D3). P1-6: one total for portfolios of
-    several currencies (migration 0073).
+    The slices of MASTER_ROADMAP.md sections 3 and 4 that need no owner decision are built: P0-1 to P0-5, the
+    redesign UX-A to UX-E, P1-1, P1-2 (local), P1-4, P1-6 to P1-8, the daily summary of P1-9, and from P2 the valuation
+    calculator, rebalancing, stress test, trade journal, challenge odds, liquidation price, idea log, chart replay,
+    drawn lines and charts side by side. Next is whatever an owner decision unblocks: D2 (prices), D3 (hosted
+    release; checklist in DEPLOYMENT_RUNBOOK.md), D4 (campaign), D5 and D6 (risk limits, prop firm).
   scope: >-
-    web/ and its read-only models in src/trade_platform; P1-9 adds one module. P0-1 to P0-5 are merged (PR #393, PR #395).
-    P0-6 waits for owner decision D3.
+    Set with the decision. Fixes for the open findings in section 3 of MASTER_ROADMAP.md stay in scope.
   in_flight_elsewhere: none.
 
 # Roadmap P3 input. Blocked on owner decision D4.

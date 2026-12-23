@@ -1327,14 +1327,13 @@ approved slippage and remaining account/risk gates are still required. Implement
 v1 approval contracts cannot represent all those decisions; a declaration alone
 does not implement them. None of these requirements is fulfilled by this example.
 
-## V1 hosted release checklist: `20261020_0067` → `20261022_0070` (prepared 2026-12-21; nothing executed on hosted)
+## V1 hosted release checklist: `20261020_0067` → `20261028_0076` (extended 2026-12-23; nothing executed on hosted)
 
 Extends the `20261021_0068` preflight pack and the `0068` / `0069` migration runbooks above; it does not repeat them.
-The repository head has since moved to `20261028_0076` (`0071`: `personal_watchlist_events`;
-`0072`: entry types and the split ratio of `personal_portfolio_transactions`; `0073`: `personal_exchange_rates`;
-`0074`: `personal_trade_journal_revisions`; `0075`: `personal_saved_screen_events`; `0076`: `personal_idea_revisions`).
-This checklist stops at `0070` and must be extended before use: all six tables in the counts and grants, and a rule
-for their writes.
+Every step only adds: `0068` two ledger tables, `0069` one, `0070` four portfolio tables, `0071` `personal_watchlist_events`,
+`0072` two columns and wider checks on `personal_portfolio_transactions` (empty on hosted), `0073` `personal_exchange_rates`,
+`0074` `personal_trade_journal_revisions`, `0075` `personal_saved_screen_events`, `0076` `personal_idea_revisions`.
+All nine steps were rehearsed one by one on an empty local PostgreSQL 16 database.
 The hosted revision `20261020_0067` is inferred from the last successful `deploy-cloudrun` run (49630737088,
 2026-12-15, source `f22f806`, whose Lite reader required exactly that revision). Batch B re-verifies it.
 
@@ -1342,29 +1341,28 @@ The hosted revision `20261020_0067` is inferred from the last successful `deploy
 
 | # | Blocker | Evidence | Needed |
 | --- | --- | --- | --- |
-| 1 | Hosted composition cannot serve Portfolio | `create_lite_app` passes no `personal_portfolio` (GET returns 503), its middleware refuses every non-GET (403), and `lite_reader` is SELECT-only | Code PR: writer DSN setting, store wiring, a POST exception limited to `/personal-portfolios*`, and a fail-closed writer-session check |
-| 2 | Schema pins | `terminal_lite_v1.py`, `scripts/terminal_lite_research.py`, `deploy/cloudrun/acquire_phase1b.py` pin `20261021_0068`; head is `20261022_0070` | Re-pin in one change. **Do not dispatch `deploy-cloudrun` from current main**: it cannot become ready on `0067` or `0070` |
+| 1 | Hosted composition cannot serve the personal pages | `create_lite_app` passes no personal store (portfolio, watch list, exchange rates, journal, saved screens, ideas: GET returns 503), its middleware refuses every non-GET (403), and `lite_reader` is SELECT-only | Code PR: writer DSN setting, store wiring, a POST exception limited to the personal routes, and a fail-closed writer-session check |
+| 2 | Schema pins | `terminal_lite_v1.py`, `scripts/terminal_lite_research.py`, `deploy/cloudrun/acquire_phase1b.py` pin `20261021_0068`; head is `20261028_0076` | Re-pin in one change. **Do not dispatch `deploy-cloudrun` from current main**: it cannot become ready on `0067` or `0076` |
 | 3 | No hosted data to accept against | Hosted data is the synthetic fixture and Bybit BTCUSDT: no experiment or trade ledger; Portfolio BUY needs a `COMMON_STOCK`/`ETF` master row; Fundamentals needs admitted PIT filings | Owner decision: accept "unavailable" states only, or separately authorize data loading. No hosted equity onboarding procedure exists in this runbook or `deploy/cloudrun/README.md` |
-| 4 | View credential becomes a write credential | `/api/personal-portfolios` forwards any authenticated dashboard session with the server operator token | Owner acceptance, or a separate write credential, decided before blocker 1 is coded |
+| 4 | View credential becomes a write credential | Each personal route of the dashboard (`/api/personal-portfolios` and the others) forwards any authenticated dashboard session with the server operator token | Owner acceptance, or a separate write credential, decided before blocker 1 is coded |
 
-Blockers 1 and 2 touch shared files: start them after the Stock Screener PR merges. If that PR adds a migration,
-the target revision, pins and migration commands here change.
+A migration merged after `0076` changes the target revision, pins and commands here.
 
 ### Pin and smoke updates (the code PR)
 
 - `"20261021_0068"` → target in `src/trade_platform/terminal_lite_v1.py`, `scripts/terminal_lite_research.py`,
   `deploy/cloudrun/acquire_phase1b.py`, `tests/test_terminal_lite_research.py`, `tests/terminal_lite_acceptance.py`,
   and the expected output in `deploy/cloudrun/README.md` section 2.
-- `deploy/cloudrun/smoke.py`: add `/portfolios` and `/instruments/<id>/fundamentals` to `PROTECTED_PAGES`,
-  `/api/personal-portfolios` to `PROTECTED_API`, and an authenticated `GET` of `/personal-portfolios`.
+- `deploy/cloudrun/smoke.py`: add the personal pages and `/instruments/<id>/fundamentals` to `PROTECTED_PAGES`, their
+  dashboard routes to `PROTECTED_API`, and an authenticated `GET` of each personal route.
 
 ### Portfolio database privileges
 
 `lite_reader` needs no new grant if the migrating role is the bootstrap owner (default privileges). It can then read
-the private portfolio tables, so the dashboard login protects them.
+the private personal tables, so the dashboard login protects them.
 
-The writer is a separate login. The set below was run against PostgreSQL 16 with the store: create, list, deposit,
-buy, valuation, view and void all succeeded. `UPDATE (name)` exists only because `SELECT … FOR UPDATE` requires it;
+The writer is a separate login. With exactly this set, the PostgreSQL tests of all six personal stores pass on a local
+PostgreSQL 16; the only refusal is a migration test that creates its own database. `UPDATE (name)` exists only because `SELECT … FOR UPDATE` requires it;
 the immutable trigger still refuses an `UPDATE`, and `DELETE` is denied. Without it every transaction write fails.
 Run after migration, with owner `PG*` variables loaded as in Batch D2 (`dsn_env`) and unset afterwards:
 
@@ -1376,9 +1374,12 @@ CREATE ROLE portfolio_writer LOGIN PASSWORD :'pw' NOSUPERUSER NOCREATEDB NOCREAT
 GRANT CONNECT ON DATABASE trade_terminal_lite TO portfolio_writer;
 GRANT USAGE ON SCHEMA public TO portfolio_writer;
 GRANT SELECT ON personal_portfolios, personal_portfolio_transactions, personal_portfolio_transaction_voids,
-  personal_portfolio_valuations, professional_instruments, professional_instrument_lifecycle_events TO portfolio_writer;
+  personal_portfolio_valuations, personal_watchlist_events, personal_exchange_rates, personal_trade_journal_revisions,
+  personal_saved_screen_events, personal_idea_revisions,
+  professional_instruments, professional_instrument_lifecycle_events TO portfolio_writer;
 GRANT INSERT ON personal_portfolios, personal_portfolio_transactions, personal_portfolio_transaction_voids,
-  personal_portfolio_valuations TO portfolio_writer;
+  personal_portfolio_valuations, personal_watchlist_events, personal_exchange_rates, personal_trade_journal_revisions,
+  personal_saved_screen_events, personal_idea_revisions TO portfolio_writer;
 GRANT UPDATE (name) ON personal_portfolios TO portfolio_writer;
 ALTER ROLE portfolio_writer SET statement_timeout = '5s';
 SQL
@@ -1437,28 +1438,34 @@ PYTHONPATH=src python -m alembic current                                # must p
 PYTHONPATH=src python -m alembic upgrade 20261021_0068
 PYTHONPATH=src python -m alembic upgrade 20261021_0069
 PYTHONPATH=src python -m alembic upgrade 20261022_0070
+PYTHONPATH=src python -m alembic upgrade 20261023_0071
+PYTHONPATH=src python -m alembic upgrade 20261024_0072
+PYTHONPATH=src python -m alembic upgrade 20261025_0073
+PYTHONPATH=src python -m alembic upgrade 20261026_0074
+PYTHONPATH=src python -m alembic upgrade 20261027_0075
+PYTHONPATH=src python -m alembic upgrade 20261028_0076
 unset POSTGRES_DSN
 D="$(gcloud secrets versions access latest --secret=lite-reader-dsn | dsn_env)" && eval "$D"; unset D
 psql -wAtX -c "SELECT version_num FROM alembic_version" \
-  -c "SELECT t, has_table_privilege(current_user,t,'SELECT'), has_table_privilege(current_user,t,'INSERT'), (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=t::regclass AND NOT g.tgisinternal) FROM unnest(array['backtest_trade_ledgers','backtest_trades','experiment_benchmark_associations','personal_portfolios','personal_portfolio_transactions','personal_portfolio_transaction_voids','personal_portfolio_valuations']) t" \
-  -c "SELECT (SELECT count(*) FROM backtest_trade_ledgers)+(SELECT count(*) FROM backtest_trades)+(SELECT count(*) FROM experiment_benchmark_associations)+(SELECT count(*) FROM personal_portfolios)+(SELECT count(*) FROM personal_portfolio_transactions)+(SELECT count(*) FROM personal_portfolio_transaction_voids)+(SELECT count(*) FROM personal_portfolio_valuations)"
+  -c "SELECT t, has_table_privilege(current_user,t,'SELECT'), has_table_privilege(current_user,t,'INSERT'), (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=t::regclass AND NOT g.tgisinternal) FROM unnest(array['backtest_trade_ledgers','backtest_trades','experiment_benchmark_associations','personal_portfolios','personal_portfolio_transactions','personal_portfolio_transaction_voids','personal_portfolio_valuations','personal_watchlist_events','personal_exchange_rates','personal_trade_journal_revisions','personal_saved_screen_events','personal_idea_revisions']) t" \
+  -c "SELECT (SELECT count(*) FROM backtest_trade_ledgers)+(SELECT count(*) FROM backtest_trades)+(SELECT count(*) FROM experiment_benchmark_associations)+(SELECT count(*) FROM personal_portfolios)+(SELECT count(*) FROM personal_portfolio_transactions)+(SELECT count(*) FROM personal_portfolio_transaction_voids)+(SELECT count(*) FROM personal_portfolio_valuations)+(SELECT count(*) FROM personal_watchlist_events)+(SELECT count(*) FROM personal_exchange_rates)+(SELECT count(*) FROM personal_trade_journal_revisions)+(SELECT count(*) FROM personal_saved_screen_events)+(SELECT count(*) FROM personal_idea_revisions)"
 unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOPTIONS PGCONNECT_TIMEOUT
 ```
-Expected: `20261022_0070`, seven rows ending `|t|f|1`, then `0`. Then repeat the D2 drill with
-`--expected-revision 20261022_0070` and the dump named `post-release.dump`; this is the fresh-restore check of the
+Expected: `20261028_0076`, twelve rows ending `|t|f|1`, then `0`. Then repeat the D2 drill with
+`--expected-revision 20261028_0076` and the dump named `post-release.dump`; this is the fresh-restore check of the
 `0068` and `0069` runbooks, at the final revision.
 
 **After migration, in this order.** (1) Dispatch `deploy-cloudrun` with the SHA that is current main. (2) Create
 `portfolio_writer` (section above). (3) Create its secret, grant the runtime service account access and attach it with
 `gcloud run services update --update-secrets`; `deploy-cloudrun` changes only the image. The code PR must supply the
-step 3 commands, and its image must start without the writer DSN (Portfolio unavailable) for this order to work. The
+step 3 commands, and its image must start without the writer DSN (personal pages unavailable) for this order to work. The
 old revision fails on its next database reconnect after migration, until step 1 is ready.
 
 ### Rollback prerequisites
 
 - Record the serving revision name and image digest before migrating (Batch A). The Artifact Registry policy keeps the
   2 newest versions, so a second later push can remove the rollback image.
-- A `0067` image refuses a `0070` database. Either fix forward, or restore the D2 dump into a new Neon project with an
+- A `0067` image refuses a `0076` database. Either fix forward, or restore the D2 dump into a new Neon project with an
   empty database named `trade_terminal_lite` (a branch copies the migrated database and its roles).
 - The D2 restore omits roles and grants. Recreate the reader with `bootstrap_hosted_db.py` **from a checkout of
   `f22f806`**: the script runs `alembic upgrade head`, so a newer checkout would re-migrate the restored database.
@@ -1479,15 +1486,15 @@ gcloud run services update-traffic trade-terminal --region="$REGION" --to-revisi
 ```
 Traffic then stays on that revision; a later deploy needs `update-traffic --to-latest`. The new secret version counts
 toward the 6 free versions until the old one is disabled.
-- Once portfolio rows exist, take a new dump before any restore; rows written after the last dump are lost.
-- `alembic downgrade` from `0070` drops the portfolio tables. Do not run it on hosted.
+- Once personal rows exist, take a new dump before any restore; rows written after the last dump are lost.
+- `alembic downgrade` from `0076` drops the personal tables with their records. Do not run it on hosted.
 
 ### Resource constraints (provider limits are unverified here; confirm in the consoles)
 
 | Resource | Configured or recorded | Release effect |
 | --- | --- | --- |
 | Cloud Run | 1 vCPU, 1 GiB, min 0, max 1, concurrency 20, timeout 60 s | No new service or job |
-| Neon Free | 0.5 GB, autosuspend; last recorded console reading 51.77 MB | Seven small empty tables; the store opens one new connection per operation |
+| Neon Free | 0.5 GB, autosuspend; last recorded console reading 51.77 MB | Twelve small empty tables (about 0.4 MB with indexes); the store opens one new connection per operation |
 | Secret Manager | 4 of 6 free versions | +1 for the writer DSN |
 | Artifact Registry | 2 newest kept, older than 7 days deleted | One more image |
 | Google Free Trial | Ends 2027-03-11; no upgrade | Plan shutdown or export before that date |
@@ -1503,4 +1510,6 @@ toward the 6 free versions until the old one is disabled.
 5. **Portfolio (needs blockers 1, 3, 4):** create a portfolio, deposit, buy, sell, void with replacement, enter a price.
    Check: cash and holdings reconcile by hand; price is labelled user-provided and unverified; totals are unavailable
    while any holding lacks a price; a repeated submit does not duplicate. Rows are permanent: name it as a test.
-6. No `severity>=ERROR` revision logs in the following hour, and Neon storage re-read.
+6. **Other personal pages (same blockers):** star and unstar an instrument; save and remove a screen; enter an exchange
+   rate; record, change and remove one journal trade and one idea. Each shows its history and survives a reload.
+7. No `severity>=ERROR` revision logs in the following hour, and Neon storage re-read.
