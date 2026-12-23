@@ -1,4 +1,5 @@
 import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, type PortfolioView } from "./personal-portfolio";
+import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
 import { resolveDashboardWorkspaceReferences, type DiscoveredWorkspaceReferences, type ResolvedDashboardWorkspace } from "../dashboard-workspace";
 import {
@@ -1905,6 +1906,13 @@ export async function getPersonalPortfolio(ctx: WorkspaceContext, portfolioId: s
   if (result.state !== "AVAILABLE") return result as EvidenceResult<PortfolioView>;
   const checked = validatePortfolioView(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Portfolio evidence refused: ${checked.reason}` };
+}
+
+export async function getCombinedPortfolios(ctx: WorkspaceContext, currency: string): Promise<EvidenceResult<CombinedPortfolios>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/personal-portfolios-combined?currency=${encodeURIComponent(currency)}`), ctx.protectedApi, "Personal portfolio authority is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<CombinedPortfolios>;
+  const checked = validateCombined(result.value, currency);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Combined total refused: ${checked.reason}` };
 }
 
 export async function getPersonalPortfolioInstruments(ctx: WorkspaceContext): Promise<EvidenceResult<{ instrument_id: string; symbol: string; instrument_type: string; currency: string }[]>> {

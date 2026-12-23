@@ -22,9 +22,9 @@ export async function post(body: Record<string, unknown>): Promise<{ ok: true; j
   } catch { return { ok: false, message: "The portfolio service did not answer. Nothing was confirmed as saved; check the history before trying again." }; }
 }
 
-const INPUT = "ui h-9 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-fg";
+export const INPUT = "ui h-9 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-fg";
 
-function Field({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
+export function Field({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
     <label className={cn("ui flex min-w-0 flex-col gap-1 text-xs font-medium text-fg-muted", className)}>
       {label}
@@ -34,7 +34,7 @@ function Field({ label, hint, className, children }: { label: string; hint?: str
   );
 }
 
-function Problem({ children, testId }: { children: string | null; testId?: string }) {
+export function Problem({ children, testId }: { children: string | null; testId?: string }) {
   return children ? <p role="alert" className="ui m-0 text-sm text-negative-fg" data-testid={testId}>{children}</p> : null;
 }
 
@@ -57,7 +57,7 @@ export function CreatePortfolio({ onDone, onCancel }: { onDone: (id: string) => 
         <Field label="Portfolio name"><input className={INPUT} value={name} maxLength={120} placeholder="Long-term savings" onChange={(e) => setName(e.target.value)} data-testid="portfolio-name" /></Field>
         <Field label="Base currency"><input className={INPUT} value={ccy} maxLength={3} placeholder="USD" onChange={(e) => setCcy(e.target.value.toUpperCase())} data-testid="portfolio-currency" /></Field>
       </div>
-      <p className="ui m-0 text-xs text-fg-muted">Every amount is kept in this currency and nothing is converted. It cannot be changed later.</p>
+      <p className="ui m-0 text-xs text-fg-muted">Every amount is kept in this currency. It cannot be changed later. For money in another currency, create another portfolio.</p>
       <Problem testId="create-error">{err}</Problem>
       <div className="flex gap-2">
         <button className={buttonClass({ variant: "primary" })} disabled={busy} type="submit" data-testid="create-portfolio">{busy ? "Creating…" : "Create portfolio"}</button>

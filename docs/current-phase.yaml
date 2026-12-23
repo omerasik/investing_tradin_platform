@@ -103,8 +103,9 @@ active_task:
     a rebalance planner is in review. UX-D, the strategy pages,
     comes in four parts: the record pages (PR #402), the strategy lab (PR #404), candidate
     review (PR #405) and the trade pages (PR #407). UX-E, the data and system pages, is
-    done (PR #409). P1-9: the daily summary is built; price alerts are next
-    and need a migration.
+    done (PR #409). P1-9: the daily summary is built; price alerts wait
+    for a price source that is updated (D2 or D3). P1-6: one total for portfolios of
+    several currencies (migration 0073).
   scope: >-
     web/ and its read-only models in src/trade_platform; P1-9 adds one module. P0-1 to P0-5 are merged (PR #393, PR #395).
     P0-6 waits for owner decision D3.

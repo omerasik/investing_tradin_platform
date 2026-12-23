@@ -90,6 +90,7 @@ export const SECTIONS: readonly NavSection[] = [
         id: "portfolios", label: "Portfolios", summary: "Your holdings, transactions and profit or loss",
         pages: [
           { href: "/portfolios", label: "Portfolios", description: "Your holdings, transactions and profit or loss", keywords: ["holdings", "transactions", "my portfolio", "tracking", "allocation"] },
+          { href: "/portfolios/total", label: "All portfolios", description: "What your portfolios are worth together, in one currency", keywords: ["currency", "exchange rate", "fx", "net worth", "total", "combined"] },
           { href: "/portfolios/rebalance", label: "Rebalance", description: "What to buy or sell to reach the percentages you want", keywords: ["target weights", "contribution", "invest new money", "allocation", "drift"] },
         ],
       },
