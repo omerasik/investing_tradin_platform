@@ -96,7 +96,13 @@ export const SECTIONS: readonly NavSection[] = [
         ],
       },
       single("watchlist", "/watchlist", "Watchlist", "Instruments you are following", ["watch list", "or-9", "alerts", "favourites"]),
-      single("trade-planner", "/trade-planner", "Trade planner", "Position size, stop loss, target gain and costs from your own numbers", ["position size", "stop", "target", "reward to risk", "calculator"]),
+      {
+        id: "trade-planner", label: "Trade planner", summary: "Position size, stop loss, target gain and costs from your own numbers",
+        pages: [
+          { href: "/trade-planner", label: "Trade planner", description: "Position size, stop loss, target gain and costs from your own numbers", keywords: ["position size", "stop", "target", "reward to risk", "calculator"] },
+          { href: "/trade-planner/challenge", label: "Challenge odds", description: "How often your trading would pass a prop firm challenge", keywords: ["prop firm", "funded account", "evaluation", "drawdown", "daily loss", "probability"] },
+        ],
+      },
       single("trade-journal", "/trade-journal", "Trade journal", "Your own trades, why you made them and what they brought", ["log", "diary", "win rate", "statistics", "profit factor", "review"]),
     ],
   },

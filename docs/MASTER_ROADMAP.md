@@ -43,7 +43,7 @@ Status describes the whole target module, not whether some code exists.
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Content-addressed trials, deduplication, benchmarked evaluator, walk-forward | A queue with resume, multi-worker proof with a database, adaptive search, a campaign on real data |
 | J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits | Margin and liquidation; risk of ruin; portfolio risk page on real holdings |
-| K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline) | Storage, API, page, challenge simulation, a named firm |
+| K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline); challenge odds page with typed rules | Storage and page of a rulebook, a named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
 | N Opportunities | PARTIALLY COMPLETE | Review queue, card contract with thesis, invalidation, expiry | Card storage and page, real evidence, outcome tracking |
@@ -153,7 +153,7 @@ assumption is typed by the owner. A company page hands over the free cash flow a
 annual report (`us-gaap-concept-map-v3`). Comparables wait for prices (D2).
 
 Valuation with owner-declared assumptions (DCF, reverse DCF, scenarios, comparables); opportunity cards with
-storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge simulation;
+storage, page and outcome tracking; prop firm center on the existing rulebook, with challenge odds (done);
 portfolio risk on real holdings (correlation, factor exposure); macro dashboard from vintage data; economic and
 earnings calendars where a free source exists; multi-chart layouts, drawing and replay; Form 4 and 13F evidence.
 
@@ -170,6 +170,11 @@ trades made elsewhere. A correction is a new version, and a plan changed or a tr
 Figures are per currency; the win rate comes with its 95 % range, because few trades prove little. One entry and one
 exit price per trade; no link to the instrument master or a broker file yet. A calculated plan of the trade planner
 opens the journal form filled in; the owner corrects it to the real fill and saves.
+
+Done: challenge odds (`challenge_odds_v1`, page Challenge odds next to the trade planner). The owner types the rules of a
+challenge and the own results; the page shows how often the target comes before a loss limit, calculated exactly and not
+simulated. It covers fixed and trailing loss limits and a daily limit on closed trades. No firm's rules are stored;
+that waits for D6.
 
 **Gate P2:** every opportunity shows its evidence, risks, invalidation and expiry, and past ones can be
 audited, including those that failed. A prop firm profile cites its source document and date.
