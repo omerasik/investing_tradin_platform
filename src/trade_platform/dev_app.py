@@ -21,6 +21,7 @@ from .personal_trade_journal_v1 import PostgresPersonalTradeJournalV1
 from .personal_watchlist_v1 import PostgresPersonalWatchlistV1
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
 from .security import InMemoryRateLimiter, OperatorAuthenticator
+from .strategy_log_v1 import PostgresStrategyLogV1
 from .terminal_paper_prices_v1 import terminal_paper_prices_from_environment_v1
 
 
@@ -64,6 +65,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
         personal_trade_journal=PostgresPersonalTradeJournalV1(db),
         personal_saved_screens=PostgresPersonalSavedScreensV1(db),
         personal_idea_log=PostgresPersonalIdeaLogV1(db),
+        strategy_log=PostgresStrategyLogV1(db),
         capture_archive_root=Path(capture_root) if capture_root else default_archive_root(),
         universe_capture_archive_root=(
             Path(universe_root) if universe_root else default_archive_root().parent / "capture-universe-r1b"

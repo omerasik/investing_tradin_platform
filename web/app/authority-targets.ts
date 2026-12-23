@@ -42,6 +42,7 @@ const studyBreakEvenPath = new RegExp(`^/operator-dashboard/strategy-lab/studies
 const studyRobustnessPath = new RegExp(`^/operator-dashboard/strategy-lab/studies/${studyUuid}/robustness$`);
 const studyRobustnessKeys = new Set(["metric"]);
 const personalIdeaPath = new RegExp(`^/personal-ideas/${studyUuid}$`);
+const strategyLogPath = new RegExp(`^/strategy-log/${studyUuid}$`);
 const personalJournalTradePath = new RegExp(`^/personal-trade-journal/${studyUuid}$`);
 const terminalWalkForwardPath = /^\/operator-dashboard\/research-terminal\/walk-forward\/[0-9a-f]{64}$/;
 const terminalCandidatePath = new RegExp(`^/operator-dashboard/research-terminal/candidates/${studyUuid}/${studyUuid}$`);
@@ -103,6 +104,7 @@ const queryTargets: Record<string, { allowed: string[]; required?: string[] }> =
   "/operator-dashboard/daily-summary": { allowed: ["day"] },
   "/personal-portfolios-combined": { allowed: ["currency"] },
   "/personal-ideas": { allowed: ["limit", "offset"] },
+  "/strategy-log": { allowed: ["limit", "offset"] },
   "/personal-trade-journal": { allowed: ["limit", "offset"] },
   "/operator-dashboard/sre-overview": { allowed: ["service_version_id"] },
   "/operator-dashboard/strategy-lab/studies": { allowed: ["limit", "offset", "strategy_family", "instrument"] },
@@ -129,7 +131,7 @@ export function allowedAuthorityTarget(target: string): boolean {
   if (bare && parameterlessTargets.has(parsed.pathname)) return true;
   if (bare && exactUuidPath.test(parsed.pathname)) return true;
   if (bare && personalPortfolioViewPath.test(parsed.pathname)) return true;
-  if (bare && (personalJournalTradePath.test(parsed.pathname) || personalIdeaPath.test(parsed.pathname))) return true;
+  if (bare && (personalJournalTradePath.test(parsed.pathname) || personalIdeaPath.test(parsed.pathname) || strategyLogPath.test(parsed.pathname))) return true;
   if (parsed.pathname === "/personal-portfolios/instruments") {
     return [...parsed.searchParams.keys()].every((key) => personalPortfolioKeys.has(key));
   }

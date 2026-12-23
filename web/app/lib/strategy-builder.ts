@@ -148,10 +148,69 @@ export function buildStrategyRequest(form: BuilderForm, chosen?: Record<string, 
   };
 }
 
+/** A part of 1 as a percentage, exactly: "0.125" is "12.5". The reverse of ``partOfOne``. */
+export function percentOf(part: string): string {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(part);
+  if (!match) return part;
+  const digits = (match[2] ?? "").padEnd(2, "0");
+  const text = `${match[1]}${digits.slice(0, 2)}.${digits.slice(2)}`;
+  return text.replace(/^0+(?=\d)/, "").replace(/\.?0*$/, (end) => (end.startsWith(".") ? "" : end));
+}
+
+/** The form of a stored request, so that it can be changed and tested again; null when the form cannot show these rules. */
+export function builderFormOf(request: unknown): BuilderForm | null {
+  if (!isObj(request) || !isObj(request.strategy) || !isObj(request.costs)) return null;
+  const { strategy, costs } = request;
+  const { features, parameters, exits, sizing } = strategy;
+  if (!isObj(features) || !isObj(parameters) || !isObj(exits) || !isObj(sizing) || (Array.isArray(strategy.constraints) && strategy.constraints.length > 0)) return null;
+  let known = true;
+  const typed = (raw: unknown, change = (text: string) => text): string => {
+    if (raw === null || raw === undefined) return "";
+    if (typeof raw !== "string") { known = false; return ""; }
+    if (!raw.startsWith("$")) return change(raw);
+    const parameter = parameters[raw.slice(1)];
+    if (isObj(parameter) && texts(parameter.values)) return parameter.values.map(change).join(", ");
+    known = false;
+    return "";
+  };
+  const sideOf = (raw: unknown): Side => {
+    if (typeof raw !== "string") { known = false; return side("number"); }
+    if (BAR_FIELDS.has(raw)) return side(raw);
+    const use = features[raw];
+    if (!isObj(use)) return side("number", typed(raw));
+    const signal = signalOf(String(use.kind));
+    if (!signal) { known = false; return side("number"); }
+    return side(String(use.kind), ...signal.lengths.map((length) => typed(use[length])));
+  };
+  const ruleOf = (raw: unknown): RuleForm => {
+    if (raw === null) return rule();
+    const join = isObj(raw) && Array.isArray(raw.any) ? "any" : "all";
+    const parts: unknown[] = isObj(raw) && Array.isArray(raw[join]) ? (raw[join] as unknown[]) : [raw];
+    return { join, conditions: parts.map((part) => {
+      if (isObj(part) && typeof part.op === "string") return when(sideOf(part.left), part.op, sideOf(part.right));
+      known = false;
+      return EMPTY_CONDITION;
+    }) };
+  };
+  const text = (raw: unknown) => (typeof raw === "string" ? raw : "");
+  const shorts = strategy.short_entry !== null;
+  const form: BuilderForm = {
+    ...emptyBuilder(text(request.series), text(request.timeframe)), shorts,
+    long_entry: ruleOf(strategy.long_entry), long_exit: ruleOf(strategy.long_exit), ...(shorts ? { short_entry: ruleOf(strategy.short_entry), short_exit: ruleOf(strategy.short_exit) } : {}),
+    stop_loss_percent: typed(exits.stop_loss_percent), take_profit_percent: typed(exits.take_profit_percent), trailing_stop_percent: typed(exits.trailing_stop_percent),
+    max_holding_bars: typed(exits.max_holding_bars), cooldown_bars: typed(strategy.cooldown_bars),
+    sizing: sizing.kind === "risk" ? "risk" : "share", share_percent: typed(sizing.fraction, percentOf), risk_percent: typed(sizing.risk_percent),
+    capital: text(request.capital), check_percent: text(request.check_percent),
+    fee_percent: text(costs.fee_percent), half_spread_percent: text(costs.half_spread_percent), slippage_percent: text(costs.slippage_percent),
+    long_carry_percent_per_year: text(costs.long_carry_percent_per_year), short_carry_percent_per_year: shorts ? text(costs.short_carry_percent_per_year) : "",
+  };
+  return known ? form : null;
+}
+
 export type Measures = Record<string, string | number | null>;
 export type StrategyTest = {
   version: string; authority: string; strategy_hash: string; variant_hash: string; words: Record<Slot, string>;
-  data: { label: string; timeframe: string; tier_ceiling: string; candles: number; warm_up: number; gaps: number; partial_candles: number; candles_sha256: string;
+  data: { label: string; market: string; timeframe: string; tier_ceiling: string; candles: number; warm_up: number; gaps: number; partial_candles: number; candles_sha256: string;
     build_from: string; build_to: string; check_from: string | null; check_to: string | null };
   chosen: Record<string, string>; versions: { point: Record<string, string>; net_return: string; max_drawdown: string; trades: number; sharpe: string | null }[];
   build: Measures; build_hold: Measures; check: Measures | null; check_hold: Measures | null;
@@ -162,7 +221,7 @@ export type StrategyTest = {
 
 const PRICE = /^\d+(\.\d+)?$/;
 const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
-const measures = (value: unknown): value is Measures => isObj(value) && dec(value.net_return) && dec(value.max_drawdown) && dec(value.net_profit)
+export const measures = (value: unknown): value is Measures => isObj(value) && dec(value.net_return) && dec(value.max_drawdown) && dec(value.net_profit)
   && typeof value.trades === "number" && typeof value.bars === "number" && Object.values(value).every((item) => item === null || typeof item === "number" || dec(item));
 
 /** Refuses an answer that is not research only, whose parts do not belong together, or that lacks its limits. */

@@ -37,6 +37,7 @@ The hash covers everything that can change a result. The name and the note are n
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -173,6 +174,33 @@ class ResolvedStrategyV1:
     @property
     def variant_hash(self) -> str:
         return variant_hash_v1(self.strategy_hash, self.parameters)
+
+    @property
+    def rules_hash(self) -> str:
+        """When this variant trades, whatever document it came from: rules, exits and pause, not the size of a position.
+
+        Two documents that write the same rules with other names, parameters or order of conditions share it.
+        """
+        def text(value: Decimal | None) -> str | None:
+            return None if value is None else format(value.normalize(), "f")
+
+        def operand(item: OperandV1) -> list[Any]:
+            return [item.source, item.bar_field, None if item.feature is None else [item.feature[0], list(item.feature[1])], text(item.times)]
+
+        def rule(raw: ResolvedRuleV1 | None) -> Any:
+            if raw is None:
+                return None
+            if raw[0] == "cmp":
+                return ["cmp", raw[1], operand(raw[2]), operand(raw[3])]
+            if raw[0] == "not":
+                return ["not", rule(raw[1])]
+            parts = sorted({json.dumps(rule(part)) for part in raw[1]})
+            return json.loads(parts[0]) if len(parts) == 1 else [raw[0], parts]
+
+        return identity_hash_v1({
+            "long_entry": rule(self.long_entry), "long_exit": rule(self.long_exit), "short_entry": rule(self.short_entry),
+            "short_exit": rule(self.short_exit), "stop_loss": text(self.stop_loss), "take_profit": text(self.take_profit),
+            "trailing_stop": text(self.trailing_stop), "max_holding_bars": self.max_holding_bars, "cooldown_bars": self.cooldown_bars})
 
     def features(self) -> tuple[FeatureKeyV1, ...]:
         found: dict[FeatureKeyV1, None] = {}

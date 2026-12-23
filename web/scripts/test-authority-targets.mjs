@@ -62,6 +62,8 @@ const requested = [
   "/personal-trade-journal?limit=50&offset=0",
   "/personal-ideas?limit=50&offset=0",
   `/personal-ideas/${uuid}`,
+  "/strategy-log?limit=50&offset=0",
+  `/strategy-log/${uuid}`,
   `/personal-trade-journal/${uuid}`,
   "/operator-dashboard/daily-summary?day=2026-12-01",
   "/operator-dashboard/sre-overview",

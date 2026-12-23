@@ -180,7 +180,7 @@ from .security import (
     risk_reviewer_operator,
 )
 from .signal_engine import DetailedSignalStatus
-from .strategy_builder_v1 import strategy_builder_router_v1
+from .strategy_builder_v1 import StrategyTesterV1, strategy_builder_router_v1
 from .strategy_lab_read_model_v1 import (
     StrategyLabBreakEvenDistributionView,
     StrategyLabHeatmapView,
@@ -190,6 +190,7 @@ from .strategy_lab_read_model_v1 import (
     StrategyLabTrialDetailView,
     StrategyLabTrialPage,
 )
+from .strategy_log_v1 import PostgresStrategyLogV1, strategy_log_router_v1
 from .strategy_promotion import SQLitePromotionLedger
 from .strategy_validation import SQLiteStrategyRegistry, StrategyRunCard, StrategyValidationError
 from .trade_planner_api_v1 import trade_planner_router
@@ -469,6 +470,7 @@ def build_app(
     personal_trade_journal: PostgresPersonalTradeJournalV1 | None = None,
     personal_saved_screens: PostgresPersonalSavedScreensV1 | None = None,
     personal_idea_log: PostgresPersonalIdeaLogV1 | None = None,
+    strategy_log: PostgresStrategyLogV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -517,6 +519,7 @@ def build_app(
     app.state.personal_trade_journal = personal_trade_journal
     app.state.personal_saved_screens = personal_saved_screens
     app.state.personal_idea_log = personal_idea_log
+    app.state.strategy_log = strategy_log
     app.include_router(trade_planner_router)
     app.include_router(challenge_odds_router)
     app.include_router(liquidation_price_router)
@@ -1105,10 +1108,10 @@ def build_app(
         operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
         research_root=lambda: app.state.research_data_root,
     ))
-    app.include_router(strategy_builder_router_v1(
-        operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
-        research_root=lambda: app.state.research_data_root,
-    ))
+    strategy_tester = StrategyTesterV1(series_ref=chart_series_ref, research_root=lambda: app.state.research_data_root)
+    app.include_router(strategy_builder_router_v1(operator=protected_operator, queries=dashboard_queries, tester=strategy_tester))
+    app.include_router(strategy_log_router_v1(
+        operator=protected_operator, writer=data_steward_operator, queries=dashboard_queries, tester=strategy_tester))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)
     def dashboard_chart_series_bars(

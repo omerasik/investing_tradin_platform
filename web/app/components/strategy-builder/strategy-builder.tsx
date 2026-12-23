@@ -9,19 +9,24 @@ import { Choice } from "../ui/choice";
 import { inputClass, NumberField } from "../ui/number-field";
 import { Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 import { RuleEditor } from "./rule-editor";
+import { SaveTest } from "../strategy-log/save-test";
+import { FoundNotice } from "../strategy-log/found-notice";
+import { findSavedTests, type FoundTests } from "../../lib/strategy-log";
 import { TestResult } from "./test-result";
 
 export type BuilderSeries = { id: string; name: string; source: string; synthetic: boolean; timeframes: string[]; chart: string };
 const TIMEFRAMES: Record<string, string> = { "1m": "1 minute", "1h": "1 hour", "4h": "4 hours", "1d": "1 day" };
 
 /** Rules on the left, what they would have done on the right. The result disappears as soon as one input changes. */
-export function StrategyBuilder({ series }: { series: BuilderSeries[] }) {
-  const [form, setForm] = useState<BuilderForm>(() => emptyBuilder(series.length === 1 ? series[0].id : "", ""));
+export function StrategyBuilder({ series, initial }: { series: BuilderSeries[]; initial?: BuilderForm }) {
+  const [form, setForm] = useState<BuilderForm>(() => initial ?? emptyBuilder(series.length === 1 ? series[0].id : "", ""));
+  const [found, setFound] = useState<{ request: string; tests: FoundTests | "UNREADABLE"; asked: boolean } | null>(null);
   const [answered, setAnswered] = useState<{ request: string; answer: CalculationAnswer<StrategyTest> } | null>(null);
   const [busy, setBusy] = useState(false);
   const built = buildStrategyRequest(form);
   const request = JSON.stringify(built.body);
   const answer = answered?.request === request ? answered.answer : null;
+  const earlier = found?.request === request ? found : null;
   const market = series.find((item) => item.id === form.series);
   const reasons = answer?.kind === "REFUSED" ? answer.reasons : [];
   const set = <K extends keyof BuilderForm>(key: K, value: BuilderForm[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -34,8 +39,18 @@ export function StrategyBuilder({ series }: { series: BuilderSeries[] }) {
     <RuleEditor id={slot} title={title} rule={form[slot]} problems={reasons.filter((r) => r.field?.split(".")[0] === slot).map((r) => readable(r.message, built.words))} onChange={(rule) => set(slot, rule)} />
   );
 
+  // Rules that were rejected before stop here once, with the reason. Every other test runs at once and names its earlier ones.
+  const start = async () => {
+    setBusy(true);
+    const tests = await findSavedTests(built.body.strategy);
+    const asked = tests !== "UNREADABLE" && tests.tests.some((test) => test.verdict === "REJECTED");
+    setFound({ request, tests, asked });
+    if (asked) { setAnswered(null); setBusy(false); return; }
+    await run();
+  };
   const run = async (chosen?: Record<string, string>) => {
     setBusy(true);
+    setFound((old) => (old ? { ...old, asked: false } : old));
     let next: CalculationAnswer<StrategyTest>;
     try {
       const body = chosen ? JSON.stringify(buildStrategyRequest(form, chosen).body) : request;
@@ -49,7 +64,7 @@ export function StrategyBuilder({ series }: { series: BuilderSeries[] }) {
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
-      <form className="grid min-w-0 gap-5" aria-label="Strategy" onSubmit={(event) => { event.preventDefault(); void run(); }}>
+      <form className="grid min-w-0 gap-5" aria-label="Strategy" onSubmit={(event) => { event.preventDefault(); if (!busy) void start(); }}>
         <Panel title="Prices">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="min-w-0">
@@ -121,7 +136,11 @@ export function StrategyBuilder({ series }: { series: BuilderSeries[] }) {
       </form>
 
       <Panel title="Result" className="min-w-0 xl:sticky xl:top-4" bodyClassName="p-0" aria-live="polite" aria-busy={busy}>
-        {answer?.kind === "RESULT" ? <TestResult test={answer.value} words={built.words} synthetic={market?.synthetic ?? false} busy={busy} onChoose={(point) => void run(point)} />
+        {earlier ? <div className="p-4 pb-0"><FoundNotice found={earlier.tests} asked={earlier.asked} busy={busy} onContinue={() => void run()} /></div> : null}
+        {answer?.kind === "RESULT" ? <>
+          <TestResult test={answer.value} words={built.words} synthetic={market?.synthetic ?? false} busy={busy} onChoose={(point) => void run(point)} />
+          <SaveTest key={answer.value.variant_hash + answer.value.data.candles_sha256 + request} body={buildStrategyRequest(form, answer.value.chosen).body} test={answer.value} />
+        </> : earlier?.asked ? <div className="pb-4" />
           : <div className="p-4">
             {answer?.kind === "REFUSED" ? (
               <StateNotice tone="warning" title="This cannot be tested yet" role="alert">
