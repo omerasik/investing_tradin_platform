@@ -173,7 +173,8 @@ test.describe("Application shell and navigation", () => {
     await page.goto("/system");
     await expect(page.locator('[data-part="live-trading"]')).toContainText("Off");
     // A part without a source says so. It is never shown as working.
-    await expect(page.locator('[data-part="kill-switch"]')).toContainText("Not connected");
+    await expect(page.locator('[data-part="ci-build"]')).toContainText("Not connected");
+    await expect(page.locator('[data-part="kill-switch"]')).toContainText(/O(n|ff)/);
     const targets = await page.locator("[data-part] a").evaluateAll((links) => [...new Set(links.map((link) => link.getAttribute("href")!))]);
     expect(targets.length).toBeGreaterThanOrEqual(9);
     for (const target of targets) {

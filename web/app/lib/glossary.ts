@@ -30,7 +30,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   { id: "concentration", term: "Concentration", group: "Portfolio and risk", definition: "How much depends on a few holdings. A high value means one bad outcome hurts the whole portfolio." },
   { id: "drawdown", term: "Drawdown", group: "Portfolio and risk", definition: "The fall from a previous high to a later low. Maximum drawdown is the worst one in the period." },
   { id: "position-size", term: "Position size", group: "Portfolio and risk", definition: "How much you buy. Sizing from the distance to your stop keeps the loss on any one trade known in advance." },
-  { id: "kill-switch", term: "Kill switch", group: "Portfolio and risk", definition: "A control that stops new simulated orders at once. The dashboard shows its state and cannot change it." },
+  { id: "kill-switch", term: "Emergency stop", group: "Portfolio and risk", definition: "A control that stops new simulated orders at once, also called a kill switch. The dashboard shows its state and cannot change it." },
 
   { id: "backtest", term: "Backtest", group: "Strategy testing", definition: "Running a strategy's rules over past data. A good result is necessary, not sufficient: rules can fit the past by luck." },
   { id: "overfitting", term: "Overfitting", group: "Strategy testing", definition: "Tuning rules until they fit past noise. The more variants you try, the more likely the best one is luck." },

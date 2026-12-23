@@ -182,7 +182,7 @@ export type SreOverview = {
   state: EvidenceStatus; service_version_id: string; subsystem: string; version: string; environment: string; deployment_status: string;
   postgres_state: string; provider_state: string; ingestion_checkpoint_freshness: string; dataset_freshness: string; feature_freshness: string;
   research_job_health: string; signal_freshness: string; risk_status: string; reconciliation_status: string; backup_restore_status: string;
-  kill_switch_state: string; dependencies: { dependency: string; status: string; checked_at: string; latency_ms: string | null; reason: string | null }[];
+  dependencies: { dependency: string; status: string; checked_at: string; latency_ms: string | null; reason: string | null }[];
   slos: { slo_policy_version_id: string; name: string; indicator: string; target: string; target_state: "TARGET"; window_seconds: number;
     measured_value: string | null; measured_state: string; window_start: string | null; window_end: string | null; claim_status: string | null }[];
   incidents: { incident_id: string; severity: string; subsystem: string; opened_at: string; acknowledged_at: string | null;

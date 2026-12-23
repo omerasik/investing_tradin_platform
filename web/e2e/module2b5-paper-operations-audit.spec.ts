@@ -66,7 +66,7 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await expect(page).toHaveURL(/\/operations/);
     await expect(page.getByRole("heading", { name: "Operations", level: 1 })).toBeVisible();
 
-    for (const name of ["Services", "Targets", "Incidents", "Recovery drills"]) {
+    for (const name of ["Emergency stop", "Services", "Targets", "Incidents", "Recovery drills"]) {
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     }
 
@@ -79,8 +79,9 @@ test.describe("Module 2B-5 Paper OMS, Operations & Audit Workspaces", () => {
     await expect(page.getByText("They are not proof of how a real outage would go.", { exact: false })).toBeVisible();
 
     // A part without a recorded check is named, not shown as working.
-    await expect(page.getByRole("region", { name: "Summary" })).toContainText("No check recorded");
-    await expect(page.getByText(/^No check is recorded for: .*emergency stop/)).toBeVisible();
+    await expect(page.getByText(/^No check is recorded for: .*reconciliation/)).toBeVisible();
+    // The stop is read from its own log. Other tests may have left one active, so either answer is right; "not known" is not.
+    await expect(page.locator("#stop")).toContainText(/No stop is active\.|What is stopped/);
 
     // No mutation controls (acknowledge/resolve/override) anywhere on this page.
     await expect(page.getByRole("button", { name: /acknowledge|resolve|override|bypass/i })).toHaveCount(0);

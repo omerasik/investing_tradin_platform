@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { getRiskDecisions, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
+import { getRiskDecisions, getCommandCenterEvidence, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { FILTER_FIELD, FILTER_INPUT, FILTER_LABEL, FilterBar } from "../../components/filter-bar";
 import { Pagination } from "../../components/pagination";
 import { PaperRiskStrip } from "../../components/paper-risk-strip";
+import { emergencyStop } from "../../lib/emergency-stop";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { SearchField } from "../../components/search-field";
 import { StateNotice, TechnicalDetails } from "../../components/ui/panel";
@@ -39,8 +40,8 @@ export default async function RiskPage({ searchParams }: {
   const offset = Number(params?.offset ?? 0) || 0;
 
   const ctx = await getWorkspaceContext();
-  const [operations, discovery] = await Promise.all([
-    getSreEvidence(ctx),
+  const [command, operations, discovery] = await Promise.all([
+    getCommandCenterEvidence(ctx), getSreEvidence(ctx),
     getRiskDecisions(ctx, { ...filters, approved: flag(filters.approved), has_reservation: flag(filters.has_reservation), limit: 20, offset }),
   ]);
   const platform = operations.state === "AVAILABLE" ? operations.value : undefined;
@@ -56,7 +57,7 @@ export default async function RiskPage({ searchParams }: {
       <WorkspaceToolbar title="Risk decisions" asOf={ctx.evidenceTime}
         subtitle="Every paper order is checked against fixed limits first. This is the record of what was allowed or refused, and why. No decision can be overridden here." />
 
-      <PaperRiskStrip killSwitchState={platform?.kill_switch_state} riskStatus={platform?.risk_status} />
+      <PaperRiskStrip stop={emergencyStop(command)} riskStatus={platform?.risk_status} />
 
       <FilterBar resetHref="/risk" ariaLabel="Risk decision filters" groups={[
         { id: "filter-risk-approved", name: "approved", label: "Decision", defaultValue: filters.approved ?? "ALL",

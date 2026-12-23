@@ -28,6 +28,7 @@ import { Sparkline } from "../../components/ui/sparkline";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { EVIDENCE_CLASS_LABEL, EVIDENCE_CLASS_SHORT, evidenceClass, type EvidenceClass } from "../../lib/evidence-class";
 import { formatPrice, readableTimestamp } from "../../lib/format-decimal";
+import { emergencyStop, stopWords } from "../../lib/emergency-stop";
 import { SPARK_DAYS, marketDay, type MarketDay } from "../../lib/home";
 import { INTRO_COOKIE, parseIntroHidden } from "../../lib/preferences";
 import { WATCHLIST_COOKIE } from "../../lib/research-screener";
@@ -268,9 +269,15 @@ async function Attention({ ctx }: { ctx: WorkspaceContext }) {
   if (cadence.state === "AVAILABLE" && cadence.value.some((entry) => entry.overdue)) {
     items.push({ key: "cadence", text: "Scheduled data collection is overdue", href: "/data-health" });
   }
+  const stop = emergencyStop(command);
+  if (stop.state === "on") {
+    items.push({ key: "stop", text: `The emergency stop is on: ${stop.stops.map((item) => stopWords(item.scope)).join("; ")}`, href: "/operations#stop" });
+  }
   if (command.state === "AVAILABLE") for (const entry of command.value.states) {
     const kind = statusMeaning(entry.status).kind;
-    if (kind === "error" || kind === "stale") items.push({ key: entry.id, text: `${entry.id.replaceAll("-", " ")}: ${statusMeaning(entry.status).label.toLowerCase()}`, href: "/system" });
+    if (entry.id === "kill-switch") {
+      if (kind === "error") items.push({ key: "stop", text: "It could not be checked whether the emergency stop is on", href: "/operations#stop" });
+    } else if (kind === "error" || kind === "stale") items.push({ key: entry.id, text: `${entry.id.replaceAll("-", " ")}: ${statusMeaning(entry.status).label.toLowerCase()}`, href: "/system" });
   }
   const storage = command.state === "AVAILABLE" ? command.value.states.find((entry) => entry.id === "database-authority") : undefined;
   const unread = [alerts.state !== "AVAILABLE" ? "alerts" : null, command.state !== "AVAILABLE" ? "platform status" : null].filter(Boolean);

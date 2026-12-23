@@ -1,13 +1,15 @@
 import React from "react";
 import Link from "next/link";
-import { getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
+import { getCommandCenterEvidence, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import type { SreOverview } from "../../operator-contracts";
 import { Facts, Missing, When } from "../../components/browse";
 import { DataTable } from "../../components/data-table";
+import { StopState } from "../../components/paper-risk-strip";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { StatusPill } from "../../components/ui/badge";
 import { Panel, StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
+import { emergencyStop, stopWords, type EmergencyStop } from "../../lib/emergency-stop";
 import { formatShare } from "../../lib/format-decimal";
 import { codeWords } from "../../lib/status-language";
 
@@ -20,7 +22,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PARTS: [name: string, words: string[]][] = [
   ["database", ["postgres", "database"]], ["data provider", ["provider"]], ["data import", ["ingestion"]], ["datasets", ["dataset"]],
   ["features", ["feature"]], ["research jobs", ["research", "strategy"]], ["signals", ["signal"]], ["risk", ["risk"]],
-  ["reconciliation", ["reconciliation"]], ["emergency stop", ["kill-switch", "kill switch"]],
+  ["reconciliation", ["reconciliation"]],
 ];
 
 /** A record that is an audit entry opens there. Any other reference is shown as recorded. */
@@ -52,7 +54,6 @@ function Overview({ data, incident }: { data: SreOverview; incident?: string }) 
         <Facts items={[
           { label: "Open incidents", value: data.incidents.length ? open : "None recorded" },
           { label: "Services with problems", value: data.dependencies.length ? `${failing} of ${data.dependencies.length} checked` : <Missing>Nothing checked yet</Missing> },
-          { label: "Emergency stop", value: unchecked.includes("emergency stop") ? <Missing>No check recorded</Missing> : <Health status={data.kill_switch_state} /> },
           { label: "Newest recovery drill", value: data.failure_drills[0] ? <StatusPill status={data.failure_drills[0].passed ? "PASSED" : "FAILED"} /> : <Missing>No drill recorded</Missing> },
           { label: "Newest backup test", value: data.backup_restore_status === "UNAVAILABLE" ? <Missing>No test recorded</Missing> : <StatusPill status={data.backup_restore_status} /> },
           { label: "Service", value: `${data.subsystem}, version ${data.version}` },
@@ -147,19 +148,39 @@ function Overview({ data, incident }: { data: SreOverview; incident?: string }) 
   );
 }
 
+/** What is stopped now, from the log that paper decisions obey. */
+function Stops({ stop }: { stop: EmergencyStop }) {
+  return (
+    <Panel title="Emergency stop" id="stop" className="mb-5" actions={<StopState stop={stop} />}
+      description="Stops new paper orders at once. This page shows it and cannot switch it.">
+      {stop.state === "on" ? (
+        <DataTable caption="Active stops" captionHidden ariaLabel="Active stops" className="mb-0">
+          <thead><tr><th scope="col">What is stopped</th><th scope="col">Switched on</th><th scope="col">By</th></tr></thead>
+          <tbody>{stop.stops.map((item) => (
+            <tr key={item.scope}><th scope="row" title={item.scope}>{stopWords(item.scope)}</th><td><When value={item.switchedOnAt} /></td><td>{item.actor}</td></tr>
+          ))}</tbody>
+        </DataTable>
+      ) : (
+        <p className="ui m-0 text-sm text-fg-muted">{stop.state === "off" ? "No stop is active. New paper orders still have to pass the risk checks." : "It is not known whether a stop is active."}</p>
+      )}
+    </Panel>
+  );
+}
+
 /** Whether the services behind the platform work: checks, targets, incidents and drills. Read-only. */
 export default async function OperationsPage({ searchParams }: { searchParams?: Promise<{ incident?: string }> }) {
   const incident = (await searchParams)?.incident?.trim() || undefined;
   const ctx = await getWorkspaceContext();
-  const result = await getSreEvidence(ctx);
+  const [command, result] = await Promise.all([getCommandCenterEvidence(ctx), getSreEvidence(ctx)]);
   const data = result.state === "AVAILABLE" ? result.value : undefined;
   return (
     <div className="workspace-container">
       <WorkspaceToolbar title="Operations" subtitle="Whether the services behind the platform work, and what happened when they did not." asOf={ctx.evidenceTime} />
+      <Stops stop={emergencyStop(command)} />
       {data ? <Overview data={data} incident={incident} />
         : result.state === "EMPTY" ? <StateNotice title="No service is recorded yet">Checks, targets and incidents appear here once a service is registered.</StateNotice>
           : <StateNotice tone="warning" title="The state of the services could not be read">{unreadText(result)} It is not known whether they work.</StateNotice>}
-      <ProvenancePanel source="PostgreSQL: sre_service_versions and its checks, targets, incidents and drills" recordId={data?.service_version_id} version={data?.version} asOf={ctx.evidenceTime}
+      <ProvenancePanel source="PostgreSQL: kill_switch_events; sre_service_versions and its checks, targets, incidents and drills" recordId={data?.service_version_id} version={data?.version} asOf={ctx.evidenceTime}
         limitations={["Read-only: incidents, drills and the emergency stop cannot be changed here.", "Measured values and drills are engineering evidence, not a promise about production."]} />
     </div>
   );
