@@ -34,6 +34,7 @@ from .backtest_trade_ledger_v1 import (
 from .backtest_trade_ledger_v1 import (
     EXECUTION_MODEL_VERSION_V1 as TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1,
 )
+from .daily_summary_v1 import DailySummaryView, read_daily_summary_v1
 from .evidence_catalog_v1 import EvidenceCatalogView, read_evidence_catalog_v1
 from .experiment_benchmark_association_v1 import load_benchmark_input_v1
 from .fundamentals_market_evidence_v1 import (
@@ -3317,6 +3318,10 @@ class PostgresOperatorDashboardQueries:
                 last_changed_at=max((row[3] for row in latest), default=None),
             )
         return self._read(operation)
+
+    def daily_summary(self, *, now: datetime, day: date | None = None) -> DailySummaryView:
+        """What needs a person, how old the data is and what one day recorded (see daily_summary_v1)."""
+        return self._read(lambda cursor: read_daily_summary_v1(cursor, now=now, day=day))
 
     def command_summaries(self) -> list[AuthoritySummary]:
         """Concise latest-record links; underlying workspaces remain authoritative."""

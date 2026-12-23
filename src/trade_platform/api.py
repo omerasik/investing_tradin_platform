@@ -17,6 +17,7 @@ from .agent_research import AgentResearchError, AgentResearchOutput, SQLiteAgent
 from .audit import AuditEvent, AuditStore, SQLiteAuditStore
 from .chart_indicators_v1 import chart_indicator_router_v1
 from .config import PlatformConfig
+from .daily_summary_v1 import DailySummaryView
 from .evidence_catalog_v1 import (
     CaptureAvailabilityView,
     EvidenceCatalogView,
@@ -614,6 +615,16 @@ def build_app(
             raise HTTPException(status_code=404, detail="Dashboard evidence not found.") from error
         except DashboardQueryError as error:
             raise HTTPException(status_code=503, detail="Dashboard evidence unavailable.") from error
+
+    @app.get("/operator-dashboard/daily-summary", response_model=DailySummaryView)
+    def dashboard_daily_summary(
+        day: date | None = Query(default=None), _: None = Depends(protected_operator),
+        queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        now = datetime.now(timezone.utc)
+        if day is not None and day > now.date():
+            raise HTTPException(status_code=422, detail="The day has not come yet.")
+        return read_dashboard(lambda: queries.daily_summary(now=now, day=day))
 
     @app.get("/operator-dashboard/workspace-references", response_model=DashboardWorkspaceReferences)
     def dashboard_workspace_references(

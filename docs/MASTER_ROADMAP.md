@@ -48,7 +48,7 @@ Status describes the whole target module, not whether some code exists.
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
 | N Opportunities | PARTIALLY COMPLETE | Review queue, card contract with thesis, invalidation, expiry | Card storage and page, real evidence, outcome tracking |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
-| P Alerts and automation | NOT STARTED for the user | Outbox, scheduler, inert rule plans | In-app inbox, price and freshness alerts, daily report |
+| P Alerts and automation | PARTIALLY COMPLETE | Outbox, scheduler, inert rule plans, daily summary page with open problems and data age | Price alerts |
 | Q UI and UX | PARTIALLY COMPLETE, all pages redesigned (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | Saved workspaces |
 | R Infrastructure | PARTIALLY COMPLETE | CI (8 to 14 min), keyless deploy, supply-chain checks, restore drill | A release that matches `main`, scheduled backups, monitoring |
 
@@ -122,7 +122,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | P1-6 | Multi-currency portfolios | Each rate has a source and date; missing rate blocks the total |
 | P1-7 | Technical indicators on the chart: SMA, EMA, RSI, MACD, ATR, Bollinger, session VWAP | DONE. Computed on the server; warm-up shown as unavailable; parity with an independent exact calculation |
 | P1-8 | Trade planner: position size, stop, target, reward to risk, cost | DONE. Pure calculation, no order object, every input supplied by the user |
-| P1-9 | In-app alerts and a daily summary: price, data age, failed jobs | Each alert names its evidence; no duplicates after restart |
+| P1-9 | In-app alerts and a daily summary: price, data age, failed jobs. The daily summary with stops, incidents, jobs, data checks, alerts and data age is built. Price alerts are open: they need a table for the prices the user sets, so a migration | Each alert names its evidence; no duplicates after restart |
 | P1-10 | Fewer pages and instrument search. Search and the new areas are in UX-A; merging pages continues in UX-B to UX-E | Any instrument in two actions; pages without real data leave the main navigation |
 
 #### Redesign of the user interface (owner-directed 2026-12-22)
