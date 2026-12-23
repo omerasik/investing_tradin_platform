@@ -1,0 +1,26 @@
+{
+  "schema": "sec-company-list-v1",
+  "min_filing_date": "2020-01-01",
+  "companies": [
+    {"symbol": "AAPL", "venue": "XNAS", "cik": "0000320193", "listing_date": "1980-12-12"},
+    {"symbol": "ABBV", "venue": "XNYS", "cik": "0001551152", "listing_date": "2013-01-02"},
+    {"symbol": "ABNB", "venue": "XNAS", "cik": "0001559720", "listing_date": "2020-12-10"},
+    {"symbol": "AMZN", "venue": "XNAS", "cik": "0001018724", "listing_date": "1997-05-15"},
+    {"symbol": "COST", "venue": "XNAS", "cik": "0000909832", "listing_date": "1985-12-05"},
+    {"symbol": "CRM", "venue": "XNYS", "cik": "0001108524", "listing_date": "2004-06-23"},
+    {"symbol": "CSCO", "venue": "XNAS", "cik": "0000858877", "listing_date": "1990-02-16"},
+    {"symbol": "GOOGL", "venue": "XNAS", "cik": "0001652044", "listing_date": "2004-08-19"},
+    {"symbol": "INTC", "venue": "XNAS", "cik": "0000050863", "listing_date": "1971-10-13"},
+    {"symbol": "JPM", "venue": "XNYS", "cik": "0000019617", "listing_date": "2001-01-02"},
+    {"symbol": "KO", "venue": "XNYS", "cik": "0000021344", "listing_date": "1919-09-05"},
+    {"symbol": "MA", "venue": "XNYS", "cik": "0001141391", "listing_date": "2006-05-25"},
+    {"symbol": "META", "venue": "XNAS", "cik": "0001326801", "listing_date": "2012-05-18"},
+    {"symbol": "MSFT", "venue": "XNAS", "cik": "0000789019", "listing_date": "1986-03-13"},
+    {"symbol": "NFLX", "venue": "XNAS", "cik": "0001065280", "listing_date": "2002-05-23"},
+    {"symbol": "NVDA", "venue": "XNAS", "cik": "0001045810", "listing_date": "1999-01-22"},
+    {"symbol": "PYPL", "venue": "XNAS", "cik": "0001633917", "listing_date": "2015-07-20"},
+    {"symbol": "TSLA", "venue": "XNAS", "cik": "0001318605", "listing_date": "2010-06-29"},
+    {"symbol": "UBER", "venue": "XNYS", "cik": "0001543151", "listing_date": "2019-05-10"},
+    {"symbol": "V", "venue": "XNYS", "cik": "0001403161", "listing_date": "2008-03-19"}
+  ]
+}

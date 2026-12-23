@@ -244,6 +244,12 @@ class FakeFundamentalStore:
         del source_id, instrument_id, form_type, reporting_period_end
         return None
 
+    def latest_accepted_at_for_reporting_period(
+        self, source_id: object, instrument_id: str, form_type: str, reporting_period_end: date,
+    ) -> datetime | None:
+        del source_id, instrument_id, form_type, reporting_period_end
+        return None
+
     def ingest(self, filing: FundamentalFiling, facts: tuple[object, ...]) -> None:
         self.ingested.append((filing, facts))
         self._by_accession[filing.filing_id] = filing
@@ -475,6 +481,24 @@ class SecEdgarClientTests(unittest.TestCase):
             client = SecEdgarClient(user_agent="Test App test@example.com")
             with self.assertRaises(SecRequestError):
                 client.get_submissions("0000320193")
+
+    def test_interrupted_body_raises_request_error(self) -> None:
+        from http.client import IncompleteRead
+
+        for failure in (TimeoutError(), ConnectionResetError(), IncompleteRead(b"x")):
+            with self.subTest(type(failure).__name__), patch("trade_platform.sec_edgar.urlopen") as mock_urlopen:
+                mock_urlopen.return_value.__enter__.return_value.read.side_effect = failure
+                client = SecEdgarClient(user_agent="Test App test@example.com")
+                with self.assertRaises(SecRequestError):
+                    client.get_submissions("0000320193")
+
+    def test_only_the_sec_data_host_is_contacted(self) -> None:
+        with patch("trade_platform.sec_edgar.urlopen") as mock_urlopen:
+            client = SecEdgarClient(user_agent="Test App test@example.com")
+            for url in ("https://example.com/x.json", "http://data.sec.gov/x.json", "https://data.sec.gov.example.com/x"):
+                with self.assertRaises(SecEdgarError):
+                    client.fetch(url)
+            mock_urlopen.assert_not_called()
 
 
 if __name__ == "__main__":
