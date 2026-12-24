@@ -16,9 +16,9 @@ What the log is for
 * *Prices wear out.* A check on prices that already served to choose rules is no check. ``earlier_tests_on_check`` counts
   the saved tests of other rules on the same market that had already used some part of the check period. Removed tests
   count too, because removing one does not unsee it. Tests that were never saved are unknown and cannot be counted.
-* *The best of many rankings looks skilled.* The luck test of a rotation is meant for one try. :func:`luck_with_tries_v1`
-  multiplies its chance by the number of different rotations saved on the same prices (Bonferroni): an upper limit that
-  holds however alike the tries are. A pair and rules for one market have no luck test and are not counted.
+* *The best of many tries looks skilled.* The luck test of a rotation or a pair is meant for one try.
+  :func:`luck_with_tries_v1` multiplies its chance by the number of different ones saved on the same prices (Bonferroni):
+  an upper limit that holds however alike the tries are. Rules for one market have no luck test and are not counted.
 """
 
 from __future__ import annotations
@@ -156,7 +156,7 @@ def earlier_tests_on_check(test: StrategyTestRevision, others: Iterable[Strategy
 
 
 def luck_with_tries_v1(test: StrategyTestRevision, everything: Iterable[StrategyTestRevision]) -> dict[str, Any] | None:
-    """How likely the best of all rotations saved on these prices does this well by luck, at most; ``None`` without a luck test.
+    """How likely the best of all rotations and pairs saved on these prices does this well by luck, at most; ``None`` without a luck test.
 
     Later tries count as well: whoever picks one of them has chosen from all.
     """

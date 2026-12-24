@@ -207,6 +207,8 @@ def parse_report_v1(text: str) -> dict[str, Any]:
         raise ReportRefused("report_is_too_large")
     try:
         raw = json.loads(text, object_pairs_hook=_once, parse_constant=_no_constant)
+        if "\\u0000" in json.dumps(raw, ensure_ascii=False).encode().decode():  # half a character fails here; no database keeps either
+            raise ValueError("text_that_cannot_be_stored")
     except (ValueError, RecursionError) as error:
         raise ReportRefused("report_is_not_json") from error
     if not isinstance(raw, dict) or raw.get("schema") != REPORT_SCHEMA:

@@ -59,10 +59,10 @@ export function SavedTestDetail({ history }: { history: SavedTestHistory }) {
           <p className="ui m-0 text-xs text-fg-muted">First part: {at(data.build_from)} to {at(data.build_to)}.{data.check_from ? ` Check part: ${at(data.check_from)} to ${at(data.check_to)}.` : ""}{!result.kind && result.versions > 1 ? ` This is one of ${result.versions} versions that were compared.` : ""}</p>
           <StateNotice tone={test.earlier_tests_on_check === 0 ? "neutral" : "warning"} title="What the check is worth"><span data-testid="check-worth">{checkWords(test)}</span></StateNotice>
           {result.kind && result.luck && luck ? (
-            <StateNotice tone={luck.tries === 1 ? "neutral" : "warning"} title="Does the ranking help?"><span data-testid="luck-worth">
-              With wrong scores, {result.luck.as_good} of {result.luck.runs} runs did at least as well.{" "}
-              {luck.tries === 1 ? `A ranking without any skill gets this far in about ${formatShare(luck.chance, 0)} of cases. No other rotation was saved on these prices.`
-                : `You saved ${luck.tries} different rotations on these prices. The best of so many gets this far without any skill in up to ${formatShare(luck.chance, 0)} of cases.`} Tries you did not save are not known here.
+            <StateNotice tone={luck.tries === 1 ? "neutral" : "warning"} title={result.kind === "pair" ? "Does the ratio come back?" : "Does the ranking help?"}><span data-testid="luck-worth">
+              {result.kind === "pair" ? "With the same price moves in a random order" : "With wrong scores"}, {result.luck.as_good} of {result.luck.runs} runs did at least as well.{" "}
+              {luck.tries === 1 ? `${result.kind === "pair" ? "A ratio that never comes back" : "A ranking without any skill"} gets this far in about ${formatShare(luck.chance, 0)} of cases. No other rotation or pair was saved on these prices.`
+                : `You saved ${luck.tries} different rotations or pairs on these prices. The best of so many gets this far without any skill in up to ${formatShare(luck.chance, 0)} of cases.`} Tries you did not save are not known here.
             </span></StateNotice>
           ) : null}
           {result.notes.length ? <ul className="ui m-0 flex list-disc flex-col gap-1 pl-4 text-sm text-fg-muted">{result.notes.map((note) => <li key={note}>{note}</li>)}</ul> : null}

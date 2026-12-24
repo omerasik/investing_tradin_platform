@@ -66,7 +66,8 @@ test("a rotation and a pair are built, refused and tested", async ({ page }) => 
   await markets.nth(3).uncheck();
   await page.getByTestId("run-test").click();
   await expect(result).toBeVisible();
-  await expect(page.getByTestId("markets-luck")).toHaveCount(0);
+  await expect(page.getByTestId("markets-luck")).toContainText("the same price moves of both markets came in a random order.");
+  await expect(page.getByTestId("markets-days")).toHaveCount(0);
   await expect(page.getByTestId("markets-table").getByRole("row")).toHaveCount(3);
   await look(page, "markets-pair");
 });
@@ -109,7 +110,7 @@ test("a saved rotation is found again, counted and tried under evaluation rules"
   await look(page, "markets-saved-list");
   await page.getByRole("link", { name: NAME, exact: true }).click();
   await expect(page.getByTestId("test-settings")).toContainText("Closing price is above Average price (50)");
-  await expect(page.getByTestId("luck-worth")).toContainText(/You saved \d+ different rotations on these prices/);
+  await expect(page.getByTestId("luck-worth")).toContainText(/You saved \d+ different rotations or pairs on these prices/);
   await expect(page.getByTestId("builder-comparison")).toContainText("Equal parts");
   await look(page, "markets-saved");
   await page.getByTestId("open-evaluation").click();

@@ -91,7 +91,12 @@ class AnswerTests(unittest.TestCase):
     def test_a_pair(self) -> None:
         two = [view("A", random_bars(300, 1)), view("B", random_bars(300, 2))]
         body = answer(two, pair(length="20"))
-        self.assertEqual((body["kind"], body["luck"], body["other_days"], body["data"]["warm_up"]), ("pair", None, [], 19))
+        self.assertEqual((body["kind"], body["luck"]["runs"], body["other_days"], body["data"]["warm_up"]), ("pair", 99, [], 19))
+        self.assertGreater(Decimal(body["luck"]["chance"]), Decimal("0.05"))
+        self.assertIn(f"With the same price moves in a random order, {body['luck']['as_good']} of 99 runs did at least as well. "
+                      "The ratio has not shown that it comes back to its average.", body["notes"])
+        with patch.object(page, "MAX_WORK_HERE_V1", 4 * 600 * 25):  # the ratio is worked out again in every run
+            self.assertEqual(answer(two, pair(length="20"))["luck"]["runs"], 25)
         self.assertGreater(body["build"]["trades"], 5)
         with self.assertRaisesRegex(RuleStrategyRefused, "a_pair_needs_two"):
             answer(markets(), pair())
