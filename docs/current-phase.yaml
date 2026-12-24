@@ -105,9 +105,9 @@ active_task:
     P2-1 values a portfolio at every recorded close and gives its time-weighted return (personal_portfolio_history_v1), checked on real prices on 2026-12-24.
     P2-2 shows which holding makes the ups and downs (personal_portfolio_risk_v1); factor exposure needs a source.
     P3-8 compares trades from the journal with a saved test (strategy_watch_v1, rule in strategy_fade_v1).
-    P3-6 has its engine part: dated funding (funding_series_v1) in both engines and in the campaigns, no archive yet.
+    P3-6 has its engine part: dated funding (funding_series_v1) in both engines and in the campaigns; the Binance archive of BTC, ETH and SOL is read (binance_vision_um_history_v1).
     For shares, 2026-08-20 to 2026-12-23 has been seen and is no holdout; the crypto holdout stays closed.
-    Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D4 (campaign), D5 and D6.
+    Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D4 (own fee rates, for the first campaign), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.
   in_flight_elsewhere: none.

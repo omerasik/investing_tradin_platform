@@ -4,13 +4,16 @@
     python scripts/alpha_discovery.py run --research-root DIR --series HASH --timeframe 1h --ledger discovery.sqlite \\
         --validation-percent P --fee-percent P --half-spread-percent P --slippage-percent P --long-carry P --short-carry P \\
         --alpha A --minimum-trades N --maximum-overfit P --minimum-neighbours P --cost-stress X
+    python scripts/alpha_discovery.py run --binance-root DIR --symbol BTCUSDT --first 2020-01 --last 2026-07 --timeframe 4h ...
     python scripts/alpha_discovery.py calibrate --markets 40 --edges 0,0.1,0.2
     python scripts/alpha_discovery.py benchmark --sizes 1000,10000,100000
 
 ``run`` reads the catalogued research windows only, so holdout cut, hash checks and claim ceiling are those of the chart.
 Costs and gates are required: this script knows none. ``--funding FILE`` replaces the flat holding costs, which must then
 be zero, by a published funding history: a CSV file with the columns ``at,rate,price,interval_seconds``, times in ISO 8601
-with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. The ledger remembers how often a market was searched, so keep one
+with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. With ``--binance-root`` the
+prices and their funding come from the files that ``scripts/binance_history.py`` stored, and the holding costs must be zero
+too. The ledger remembers how often a market was searched, so keep one
 ledger per research effort. The report is RESEARCH_ONLY and admits nothing.
 
 ``calibrate`` and ``benchmark`` use generated markets and say so in their output. ``calibrate`` runs whole campaigns on
@@ -27,7 +30,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from multiprocessing import get_context
 from pathlib import Path
@@ -45,6 +48,11 @@ from trade_platform.alpha_discovery_v1 import (
     warm_up_v1,
 )
 from trade_platform.alpha_hypotheses_v1 import HypothesisV1, library_v1
+from trade_platform.binance_vision_um_history_v1 import (
+    SYMBOLS_V1,
+    BinanceHistoryError,
+    market_history_v1,
+)
 from trade_platform.funding_series_v1 import (
     FundingSeriesError,
     FundingSeriesV1,
@@ -239,9 +247,14 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     markets = commands.add_parser("markets")
     markets.add_argument("--research-root", type=Path, required=True)
     run = commands.add_parser("run")
-    run.add_argument("--research-root", type=Path, required=True)
-    for name in ("series", "timeframe"):
-        run.add_argument(f"--{name}", required=True)
+    source = run.add_mutually_exclusive_group(required=True)
+    source.add_argument("--research-root", type=Path)
+    source.add_argument("--binance-root", type=Path)
+    run.add_argument("--series", help="with --research-root")
+    run.add_argument("--symbol", choices=SYMBOLS_V1, help="with --binance-root")
+    for name in ("first", "last"):
+        run.add_argument(f"--{name}", type=lambda text: date.fromisoformat(f"{text}-01"), help="month, with --binance-root")
+    run.add_argument("--timeframe", required=True)
     run.add_argument("--ledger", type=Path, required=True)
     for name in ("validation-percent", "fee-percent", "half-spread-percent", "slippage-percent", "long-carry", "short-carry", "cost-stress"):
         run.add_argument(f"--{name}", type=Decimal if name in ("validation-percent", "cost-stress") else str, required=True)
@@ -264,7 +277,12 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         command.add_argument("--bars", type=int, default=3_700)
     for command in (run, calibration, ladder):
         command.add_argument("--workers", type=int, default=4)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == "run":
+        needed, other = (("series",), ("symbol", "first", "last")) if args.binance_root is None else (("symbol", "first", "last"), ("series", "funding"))
+        if any(getattr(args, name) is None for name in needed) or any(getattr(args, name) is not None for name in other):
+            parser.error("--research-root goes with --series, --binance-root with --symbol, --first and --last and without --funding")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -279,14 +297,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "benchmark":
         print(json.dumps(benchmark([int(s) for s in args.sizes.split(",")], args.bars, args.workers, args.instruments), indent=1))
         return 0
-    bars, market, incomplete = read_bars(args.research_root, args.series, args.timeframe)
+    if args.binance_root is None:
+        bars, market, incomplete = read_bars(args.research_root, args.series, args.timeframe)
+        funding = None if args.funding is None else read_funding(args.funding)
+    else:
+        try:
+            history = market_history_v1(args.binance_root, args.symbol, args.first, args.last, timeframe=args.timeframe)
+        except (BinanceHistoryError, FundingSeriesError, RuleStrategyEngineError) as error:
+            raise SystemExit(f"The stored prices cannot be used: {error}") from error
+        bars, market, incomplete, funding = history.bars, f"{args.symbol} perpetual, Binance", history.incomplete_bars, history.funding
+        print(json.dumps({"files_hash": history.files_hash, "missing_hours": history.missing_hours, "odd_funding_intervals": history.odd_intervals}), file=sys.stderr)
     try:
         costs = parse_costs_v1({
             "fee_percent": args.fee_percent, "half_spread_percent": args.half_spread_percent, "slippage_percent": args.slippage_percent,
             "long_carry_percent_per_year": args.long_carry, "short_carry_percent_per_year": args.short_carry})
     except RuleStrategyRefused as refused:
         raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
-    funding = None if args.funding is None else read_funding(args.funding)
     gates = GatesV1(args.alpha, args.minimum_trades, args.maximum_overfit, args.minimum_neighbours, args.cost_stress)
     declared = campaign(bars, library_v1(), market=market, synthetic=False, costs=costs, gates=gates,
                         validation_percent=args.validation_percent, variants=args.variants, seed=args.seed, draws=args.draws, incomplete_bars=incomplete,

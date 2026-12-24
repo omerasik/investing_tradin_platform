@@ -49,7 +49,7 @@ only days inside the scope window and no file carries holdout bars.
 
 Rights (owner confirmation required; this is a recorded reading, not legal advice)
 -------------------------------------------------------------------------------
-:data:`RIGHTS_V1` records the Binance Vision Dataset Terms v1.0 (last updated
+:data:`RIGHTS_V1` is the reading of an older text; the terms approved on 2026-12-24 are in ``binance_vision_um_history_v1``. It records the Binance Vision Dataset Terms v1.0 (last updated
 2026-08-26) as read on 2026-12-15, with the SHA-256 of the text read. CC BY-NC-SA 4.0
 (clause 3.1); permitted uses include "algorithmic historical backtesting for purely
 personal non-production research" (4.1); live proprietary trading execution, commercial

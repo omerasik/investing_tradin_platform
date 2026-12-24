@@ -8,11 +8,12 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
+from tests import test_binance_vision_um_history_v1 as fixtures
 from tests import test_instrument_chart_v1 as chart_fixtures
 from trade_platform.research_data_plane_v1 import ResearchFrameStoreV1
 
@@ -71,6 +72,21 @@ class ScriptTests(unittest.TestCase):
         at = command.index("--long-carry") + 1
         with self.assertRaisesRegex(SystemExit, "holding_cost_counted_twice"):
             alpha_discovery.main([*command[:at], "1", *command[at + 1:]])
+
+    def test_stored_binance_files_bring_their_own_funding(self) -> None:
+        binance = self.root / "binance"
+        fixtures.store(binance, date(2026, 6, 1), date(2026, 7, 1))
+        report, months = self.root / "report.json", ["--symbol", "BTCUSDT", "--first", "2026-06", "--last", "2026-07"]
+        command = ["run", "--binance-root", str(binance), *months, "--timeframe", "1h", "--ledger", str(self.root / "l.sqlite"),
+                   "--variants", "2", "--workers", "1", "--report", str(report), *ASSUMPTIONS]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            alpha_discovery.main(command)
+        found = json.loads(report.read_text(encoding="utf-8"))
+        self.assertEqual((found["market"], found["data"], found["authority"]), ("BTCUSDT perpetual, Binance", "RECORDED", "RESEARCH_ONLY"))
+        self.assertEqual(found["declaration"]["funding"], fixtures.history(binance, date(2026, 6, 1), date(2026, 7, 1)).funding.content_hash)
+        for wrong in ([*command, "--funding", "x.csv"], [*command, "--series", "x"], [*command, "--research-root", "x"], [c for c in command if c not in months[:2]]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                alpha_discovery.main(wrong)
 
     def test_a_negative_fee_is_refused(self) -> None:
         wrong = [{"0.05": "-0.05"}.get(value, value) for value in ASSUMPTIONS]
