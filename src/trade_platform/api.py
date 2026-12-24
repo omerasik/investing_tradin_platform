@@ -184,6 +184,7 @@ from .security import (
     research_operator,
     risk_reviewer_operator,
 )
+from .share_price_chart_v1 import SharePriceChartView
 from .share_prices_v1 import SharePriceShelfV1
 from .signal_engine import DetailedSignalStatus
 from .strategy_builder_v1 import StrategyTesterV1, strategy_builder_router_v1
@@ -734,6 +735,18 @@ def build_app(
         return read_dashboard(lambda: queries.screener(
             as_of=instant, query=query, asset_class=asset_class, filters=parsed_filters, sort=parsed_sort,
             instrument_ids=tuple(instrument_id), limit=limit, offset=offset))
+
+    @app.get("/operator-dashboard/share-price-chart", response_model=SharePriceChartView)
+    def dashboard_share_price_chart(
+        instrument_id: str = Query(min_length=1, max_length=240),
+        as_of: datetime | None = Query(default=None, description="Timezone-aware instant; default now."),
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Recorded daily prices of one share or fund, split-adjusted, read from the licensed store and never stored."""
+        if as_of is not None and (as_of.tzinfo is None or as_of.utcoffset() is None):
+            raise HTTPException(status_code=422, detail="as_of_must_be_timezone_aware")
+        instant = as_of if as_of is not None else datetime.now(timezone.utc)
+        return read_dashboard(lambda: queries.share_price_chart(instrument_id=instrument_id, as_of=instant))
 
     @app.get("/operator-dashboard/fundamentals/{instrument_id:path}", response_model=FundamentalsWorkspaceView)
     def dashboard_fundamentals(

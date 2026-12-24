@@ -204,6 +204,17 @@ const INSTRUMENT_ROWS = [
   instrumentRow(FUNDAMENTALS_CRYPTO, "FIXBTC", "CRYPTO"),
 ];
 
+// The chart fixture is real share_price_chart_v1 output over invented prices (generate_share_price_fixture.py).
+function sharePriceResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
+  if (url.pathname !== "/operator-dashboard/share-price-chart") return undefined;
+  if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
+  const chart = JSON.parse(readFileSync(join(FIXTURES, "share-price-chart.json"), "utf8")) as Json;
+  const id = url.searchParams.get("instrument_id");
+  if (id === FUNDAMENTALS_EQUITY_PRICED && url.searchParams.get("as_of") === null) return { status: 200, body: chart };
+  const reason = id === FUNDAMENTALS_EQUITY_PRICED ? "NO_PRICE_KNOWN_AT_THIS_DATE" : "NO_RECORDED_PRICE_OF_THIS_SHARE";
+  return { status: 200, body: { ...chart, instrument_id: id, state: "UNAVAILABLE", reason, currency: null, provider: null, invented: null, bars: [], ranges: [], splits: [], missing: [] } };
+}
+
 function instrumentsResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
   const fundamentals = /^\/operator-dashboard\/fundamentals\/(.+)$/.exec(url.pathname);
   const detail = /^\/operator-dashboard\/instruments\/(.+)$/.exec(url.pathname);
@@ -300,7 +311,7 @@ export async function startStubApi(): Promise<StubApi> {
     if (screenerReply) return send(screenerReply.status, screenerReply.body);
     const indicatorReply = chartIndicatorsResponse(url);
     if (indicatorReply) return send(indicatorReply.status, indicatorReply.body);
-    const instrumentReply = instrumentsResponse(url, mode);
+    const instrumentReply = sharePriceResponse(url, mode) ?? instrumentsResponse(url, mode);
     if (instrumentReply) return send(instrumentReply.status, instrumentReply.body);
     const explorerReply = explorerResponse(url, mode);
     if (explorerReply) return send(explorerReply.status, explorerReply.body);

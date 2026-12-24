@@ -67,6 +67,7 @@ const parameterlessTargets = new Set([
 ]);
 
 const queryTargets: Record<string, { allowed: string[]; required?: string[] }> = {
+  "/operator-dashboard/share-price-chart": { allowed: ["instrument_id", "as_of"], required: ["instrument_id"] },
   "/operator-dashboard/screener": { allowed: ["query", "asset_class", "filter", "sort", "instrument_id", "as_of", "limit", "offset"] },
   "/operator-dashboard/instruments": { allowed: ["query", "asset_class", "lifecycle_status", "limit", "offset"] },
   "/operator-dashboard/historical-datasets": { allowed: ["limit", "offset"] },

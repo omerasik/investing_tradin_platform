@@ -97,7 +97,9 @@ function palette() {
 }
 
 /** "7 May 2026, 05:00 UTC" for a reader; the exact instant stays in the tooltip. */
-const readable = (iso: string) => readableTimestamp(iso)?.text ?? iso;
+const withTime = (iso: string) => readableTimestamp(iso)?.text ?? iso;
+const dayOnly = (iso: string) => withTime(iso).split(",")[0];
+const dayLabel = (time: number) => new Date(time * 1000).toISOString().slice(0, 10);
 
 const TOOL = "ui inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-fg-muted hover:bg-surface-2 hover:text-fg [&_svg]:size-4";
 
@@ -115,6 +117,7 @@ export function MarketChart({
   replayable = false,
   compact = false,
   drawingSeries,
+  daily = false,
 }: {
   points: MarketChartPoint[];
   /** Server-calculated lines, one value or one reason per point (already checked against these points). */
@@ -129,7 +132,11 @@ export function MarketChart({
   compact?: boolean;
   /** Offers to draw lines, kept in this browser under this name. */
   drawingSeries?: string;
+  /** One candle is one trading day of an exchange: days are shown without a time, and nights and weekends are no gaps. */
+  daily?: boolean;
 }) {
+  const readable = daily ? dayOnly : withTime;
+  const label = daily ? dayLabel : utcLabel;
   const figure = useRef<HTMLElement>(null);
   const sliderId = useId();
   const container = useRef<HTMLDivElement>(null);
@@ -177,8 +184,8 @@ export function MarketChart({
           vertLine: { color: colors.crosshair, labelBackgroundColor: colors.border },
           horzLine: { color: colors.crosshair, labelBackgroundColor: colors.border },
         },
-        localization: { timeFormatter: (time: Time) => utcLabel(time as number) },
-        timeScale: { timeVisible: stepSeconds === null || stepSeconds < 86_400, secondsVisible: false, borderColor: colors.border, rightOffset: 4 },
+        localization: { timeFormatter: (time: Time) => label(time as number) },
+        timeScale: { timeVisible: !daily && (stepSeconds === null || stepSeconds < 86_400), secondsVisible: false, borderColor: colors.border, rightOffset: 4 },
         rightPriceScale: { borderColor: colors.border, scaleMargins: { top: 0.08, bottom: 0.24 } },
       });
       chartRef.current = chart;
@@ -336,7 +343,7 @@ export function MarketChart({
       disposed = true;
       cleanup?.();
     };
-  }, [points, stepSeconds, byTime, annotations, indicators]);
+  }, [points, stepSeconds, byTime, annotations, indicators, daily, label]);
 
   const cutoff = replay === null ? null : seconds(points[Math.min(replay, points.length - 1)].open_at);
   useEffect(() => {
@@ -420,7 +427,7 @@ export function MarketChart({
             </span>
           ) : (
             <>
-              <span className="text-fg-muted" title={shown.close_at ? `${utcLabel(seconds(shown.open_at))} to ${utcLabel(seconds(shown.close_at))}` : utcLabel(seconds(shown.open_at))}>
+              <span className="text-fg-muted" title={shown.close_at ? `${label(seconds(shown.open_at))} to ${label(seconds(shown.close_at))}` : label(seconds(shown.open_at))}>
                 <span className="sr-only">{hovered === null ? (replay === null ? "Last candle in view" : "Newest candle of the replay") : "Candle under the pointer"}, opened </span>{readable(shown.open_at)}
               </span>
               <span>Open <span className="text-fg">{decimalText(shown.open)}</span></span>
@@ -513,7 +520,7 @@ export function MarketChart({
             ...indicators.map((item) => `${indicatorTitle(item)} ${item.lines.map((line) => `${item.lines.length > 1 ? `${line.name} ` : ""}${line.values[shownIndex] === null ? "unavailable" : formatPrice(line.values[shownIndex])}`).join(", ")}`)].join("; ")} />
       </div>
       <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3 pb-2 text-2xs text-fg-subtle">
-        <span>Drag to move, scroll or pinch to zoom. All times UTC.</span>
+        <span>Drag to move, scroll or pinch to zoom. {daily ? "One candle is one trading day." : "All times UTC."}</span>
         {/* The library's NOTICE attribution (Apache-2.0 §4(d)) and the required link, since attributionLogo is off. */}
         <span>
           TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.{" "}

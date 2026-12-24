@@ -165,6 +165,12 @@ class FundamentalsWorkspacePostgresTests(unittest.TestCase):
         self.assertEqual(client.get("/operator-dashboard/fundamentals/US:XNAS:NOPE", headers=headers).status_code, 404)
         self.assertEqual(client.post(path, headers=headers).status_code, 405)
         self.assertEqual(client.get(path, headers=headers).status_code, 200)  # default as_of = now
+        chart, asked = "/operator-dashboard/share-price-chart", {"instrument_id": self.equity.instrument_id}
+        self.assertEqual(client.get(chart, params=asked).status_code, 401)
+        body = client.get(chart, params=asked, headers=headers).json()
+        self.assertEqual((body["version"], body["state"], body["reason"]), ("share-price-chart-v1", "UNAVAILABLE", "SHARE_PRICES_NOT_CONNECTED"))
+        self.assertEqual(client.get(chart, params={**asked, "as_of": "2026-06-01T00:00:00"}, headers=headers).status_code, 422)
+        self.assertEqual(client.get(chart, params={"instrument_id": "US:XNAS:NOPE"}, headers=headers).status_code, 404)
 
 
 if __name__ == "__main__":
