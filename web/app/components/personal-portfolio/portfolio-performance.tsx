@@ -3,7 +3,7 @@ import { DataTable } from "../data-table";
 import { Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 import { Term } from "../ui/tip";
 import { cn } from "../../lib/cn";
-import { formatPercent, formatRatio, readableTimestamp, signOf, subtractDecimal } from "../../lib/format-decimal";
+import { formatPercent, formatPrice, formatRatio, readableTimestamp, signOf, subtractDecimal, trimDecimal } from "../../lib/format-decimal";
 import { problemWords, unavailableWords, type Performance, type PortfolioPerformance } from "../../lib/portfolio-performance";
 
 const day = (value: string) => readableTimestamp(`${value}T00:00:00Z`)?.text ?? value;
@@ -60,6 +60,30 @@ function Figures({ p, currency }: { p: Performance; currency: string }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function AtTheClose({ p, currency }: { p: Performance; currency: string }) {
+  if (p.holdings.length === 0) return null;
+  const unknown = <span className="text-fg-muted" aria-label="Not known">–</span>;
+  return (
+    <DataTable caption={`Holdings at the close of ${day(p.source.last)}`} testId="closes-table" className="mb-0">
+      <thead><tr>
+        <th scope="col">Holding</th><th scope="col" className="!text-right">Quantity</th><th scope="col" className="!text-right">Close</th>
+        <th scope="col" className="!text-right">Value ({currency})</th><th scope="col" className="!text-right">Against what it cost</th>
+      </tr></thead>
+      <tbody>
+        {p.holdings.map((row) => (
+          <tr key={row.symbol}>
+            <th scope="row" className="font-semibold">{row.symbol}</th>
+            <td className="num text-right">{trimDecimal(row.quantity)}</td>
+            <td className="num text-right" title={row.close ?? undefined}>{formatPrice(row.close) ?? <span className="text-fg-muted">No price</span>}</td>
+            <td className="num text-right" title={row.value ?? undefined}>{formatRatio(row.value) ?? unknown}</td>
+            <td className="num text-right" title={row.gain ?? undefined}>{row.gain === null ? unknown : <span className={toneOf(row.gain)}>{signOf(row.gain) === "positive" ? "+" : ""}{formatRatio(row.gain)}</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </DataTable>
   );
 }
 
@@ -134,6 +158,7 @@ export function PortfolioPerformancePanel({ result, problem }: { result: Portfol
           {p.problem ? <div data-testid="performance-problem" title={p.problem.code}><StateNotice tone="warning" title="No return yet" role="status">{problemWords(p.problem, day)}</StateNotice></div> : null}
           <Figures p={p} currency={result.currency} />
           {p.period_return !== null && p.start && p.end ? <GrowthLine days={p.days} from={p.start} to={p.end} /> : null}
+          <AtTheClose p={p} currency={result.currency} />
           <Funds p={p} />
           <Notes p={p} currency={result.currency} />
           <DayByDay p={p} currency={result.currency} />

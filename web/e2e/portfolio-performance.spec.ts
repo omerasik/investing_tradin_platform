@@ -48,24 +48,37 @@ test("a portfolio on recorded closing prices: refused split, return, fund, gaps"
   await expect(panel.getByTestId("funds-table").getByRole("row", { name: /ZZFLAT/ })).toContainText("0.00%");
   await expect(panel.getByTestId("performance-notes")).toContainText("Your entries began before the recorded prices.");
   await expect(panel.getByTestId("growth-line")).toBeVisible();
+  await expect(panel.getByTestId("closes-table").getByRole("row", { name: /ZZHIST/ })).toContainText("200");
   await panel.getByText("Day by day").click();
   await expect(panel.getByTestId("days-table").getByRole("row")).toHaveCount(61);
 
-  // A deposit changes the value and not the return.
+  // One holding and no cash: it makes all of the movement.
+  const risk = page.getByTestId("risk");
+  await expect(risk.getByTestId("risk-table").getByRole("row")).toHaveCount(2);
+  await expect(risk.getByTestId("risk-table").getByRole("row", { name: /ZZHIST/ })).toContainText("100.00%");
+  await expect(risk.getByTestId("risk-volatility")).toContainText("%");
+  await expect(risk.getByTestId("risk-worst")).toContainText("No losing day");
+
+  // Money that stays in cash lowers what the portfolio earns from then on, and shows as a holding that does not move.
   const before = await panel.getByTestId("time-return").textContent();
   await add("DEPOSIT", splitDay, { amount: "5000" });
   await page.reload();
   await expect(panel.getByTestId("closing-value")).toContainText("USD");
-  expect(await panel.getByTestId("time-return").textContent()).not.toBe(before); // idle cash dilutes it: cash is part of the portfolio
-  const audit = await new AxeBuilder({ page }).include('[data-testid="performance"]').analyze();
+  expect(await panel.getByTestId("time-return").textContent()).not.toBe(before);
+  await expect(risk.getByTestId("risk-table").getByRole("row", { name: /Cash/ })).toContainText("0.00%");
+  const audit = await new AxeBuilder({ page }).include('[data-testid="performance"]').include('[data-testid="risk"]').analyze();
   expect(audit.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
   await panel.screenshot({ path: `${SHOTS}/performance.png` });
+  await risk.screenshot({ path: `${SHOTS}/risk.png` });
   await page.setViewportSize({ width: 390, height: 844 });
   await panel.screenshot({ path: `${SHOTS}/performance-narrow.png` });
+  await risk.screenshot({ path: `${SHOTS}/risk-narrow.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   // A holding without recorded prices leaves the days empty from its purchase on.
   await add("BUY", splitDay, { instrument_id: "E2E:ZZSTK", quantity: "1", price: "10", fee: "0" });
   await page.reload();
   await expect(panel.getByTestId("performance-problem")).toContainText("no recorded price of ZZSTK");
+  await expect(panel.getByTestId("closes-table").getByRole("row", { name: /ZZSTK/ })).toContainText("No price");
+  await expect(risk.getByTestId("risk-problem")).toContainText("ZZSTK");
 });

@@ -1,9 +1,12 @@
 """The performance of a portfolio through the API: ledger in PostgreSQL, prices in a store with invented answers."""
 import json
 import os
+import statistics
 import tempfile
 import unittest
 from datetime import UTC, date, datetime
+from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -53,23 +56,25 @@ class PerformanceApiTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name) / "prices"
 
-    def fill(self):
+    def fill(self, first=FIRST, close=lambda index: 100, currency="usd"):
+        days = nyse_session_days_v1(first, LAST)
+
         def get(url):
             parts, fund = urlsplit(url), "FUND" in url
             symbol = "FUND" if fund else self.symbol
             if parts.path.startswith("/v3/"):
                 return json.dumps({"status": "OK", "results": {
                     "ticker": symbol, "market": "stocks", "primary_exchange": "ARCX" if fund else "XNAS", "type": "ETF" if fund else "CS",
-                    "cik": None if fund else "0000000042", "composite_figi": "BBG" + symbol[:4], "currency_name": "usd",
+                    "cik": None if fund else "0000000042", "composite_figi": "BBG" + symbol[:4], "currency_name": currency,
                     "list_date": "1999-01-04", "name": symbol}}).encode()
             if parts.path.startswith("/v2/"):
-                rows = [{"o": 100, "h": 121, "l": 100, "c": 110 if fund else 121 if day == LAST else 100, "v": 10,
-                         "t": int(datetime(day.year, day.month, day.day, tzinfo=NEW_YORK_V1).timestamp()) * 1000} for day in DAYS]
+                rows = [{"o": 100, "h": 121, "l": 100, "c": 110 if fund else 121 if day == LAST else close(index), "v": 10,
+                         "t": int(datetime(day.year, day.month, day.day, tzinfo=NEW_YORK_V1).timestamp()) * 1000} for index, day in enumerate(days)]
                 return json.dumps({"ticker": symbol, "adjusted": False, "status": "OK", "results": rows}).encode()
             return b'{"status": "OK", "results": []}'
         store = PriceStoreV1(self.root)
         store.begin(terms_accepted_on=date(2026, 12, 13), today=NOW.date(), invented=True)
-        fetch_shares_v1((ShareV1(self.symbol, "XNAS", "0000000042"), ShareV1("FUND", "ARCX", None)), FIRST, LAST, get, store, clock=lambda: NOW)
+        fetch_shares_v1((ShareV1(self.symbol, "XNAS", "0000000042"), ShareV1("FUND", "ARCX", None)), first, LAST, get, store, clock=lambda: NOW)
 
     def client(self, root, role=OperatorRole.OPERATOR):
         app = build_app(config=PlatformConfig(), authenticator=OperatorAuthenticator(TOKEN, role=role),
@@ -101,6 +106,43 @@ class PerformanceApiTests(unittest.TestCase):
         self.assertEqual(got["funds"], [{"symbol": "FUND", "period_return": "0.10000000"}])
         self.assertEqual((got["problem"], got["entries_after_the_end"], got["dividends_entered"], got["dividends_listed"]), (None, 0, "0.00000000", "0.00000000"))
 
+        self.assertEqual((body["risk"]["problem"], body["risk"]["sessions"], body["risk"]["sessions_needed"]),
+                         ({"code": "TOO_FEW_SESSIONS", "symbol": self.symbol}, len(DAYS) - 1, 60))
+
+    def test_what_drives_the_ups_and_downs(self):
+        self.fill(first=date(2025, 6, 2), close=lambda index: 100 + index % 2 * 10)
+        client = self.client(self.root)
+        body = client.get(self.portfolio(client, *self.bought())).json()
+        risk = body["risk"]
+        # 5 at 121 and 500 in cash: 605 of 1105. The window is the last 365 days, not the whole record.
+        self.assertEqual([(row["symbol"], row["weight"], row["part"]) for row in risk["rows"]],
+                         [(self.symbol, "0.54751131", "1.00000000"), (None, "0.45248869", "0.00000000")])
+        self.assertEqual((risk["problem"], risk["first"], risk["last"], risk["left_out"], risk["closest"]), (None, "2025-12-04", str(LAST), 0, None))
+        self.assertEqual(risk["sessions"], len(nyse_session_days_v1(date(2025, 12, 4), LAST)) - 1)
+        self.assertEqual(risk["worst_return"], str(round(Decimal("-0.0909090909") * 605 / 1105, 8)))
+        closes = [100 + index % 2 * 10 for index, day in enumerate(nyse_session_days_v1(date(2025, 6, 2), LAST)) if day >= date(2025, 12, 4)][:-1] + [121]
+        daily = statistics.pstdev((after / before - 1) * 605 / 1105 for before, after in pairwise(closes))
+        self.assertAlmostEqual(float(risk["volatility"]), daily * len(nyse_session_days_v1(date(2025, 12, 5), LAST)) ** 0.5, places=7)
+        split = {"transaction_type": "SPLIT", "trade_date": str(DAYS[2]), "instrument_id": self.iid, "split_new": 2, "split_old": 1}
+        both = client.get(self.portfolio(client, *self.bought(), split)).json()
+        refused = both["risk"]
+        self.assertEqual(both["performance"]["holdings"], [])
+        self.assertEqual(body["performance"]["holdings"], [{"symbol": self.symbol, "quantity": "5.00000000", "cost": "500.00000000", "close": "121.00000000",
+                                                            "value": "605.00000000", "gain": "105.00000000"}])
+        self.assertEqual((refused["problem"], refused["rows"]), ({"code": "SPLIT_UNKNOWN_TO_THE_SOURCE", "symbol": self.symbol}, []))
+        later = {"transaction_type": "SELL", "trade_date": "2026-12-07", "instrument_id": self.iid, "quantity": "5", "price": "1", "fee": "0"}
+        unchanged = client.get(self.portfolio(client, *self.bought(), later)).json()
+        self.assertEqual((unchanged["risk"], unchanged["performance"]["holdings"]), (risk, body["performance"]["holdings"]))
+        sold = {**later, "trade_date": str(LAST)}
+        self.assertEqual(client.get(self.portfolio(client, *self.bought(), sold)).json()["risk"]["problem"], {"code": "NOTHING_HELD", "symbol": None})
+
+    def test_a_share_in_another_currency_has_no_price_here(self):
+        self.fill(currency="cad")
+        client = self.client(self.root)
+        body = client.get(self.portfolio(client, *self.bought())).json()
+        self.assertEqual((body["performance"]["problem"]["code"], body["risk"]["problem"]), ("NO_PRICE", {"code": "NO_PRICE", "symbol": self.symbol}))
+        self.assertEqual([(row["quantity"], row["close"], row["value"], row["gain"]) for row in body["performance"]["holdings"]], [("5.00000000", None, None, None)])
+
     def test_a_voided_entry_does_not_count(self):
         self.fill()
         client = self.client(self.root)
@@ -114,7 +156,7 @@ class PerformanceApiTests(unittest.TestCase):
         client = self.client(None)
         path = self.portfolio(client, *self.bought())
         body = client.get(path).json()
-        self.assertEqual((body["unavailable_reason"], body["performance"]), ("SHARE_PRICES_NOT_CONNECTED", None))
+        self.assertEqual((body["unavailable_reason"], body["performance"], body["risk"]), ("SHARE_PRICES_NOT_CONNECTED", None, None))
         self.assertEqual(self.client(self.root).get(path).json()["unavailable_reason"], "SHARE_PRICES_NOT_READABLE")
         self.fill()
         filled = self.client(self.root)

@@ -13,6 +13,7 @@ import { codeWords } from "../../lib/status-language";
 import { TRANSACTION_TYPES, reasonLabel, tradeTotal, type PortfolioSummary, type PortfolioView } from "../../lib/personal-portfolio";
 import type { PortfolioPerformance } from "../../lib/portfolio-performance";
 import { PortfolioPerformancePanel } from "./portfolio-performance";
+import { PortfolioRiskPanel } from "./portfolio-risk";
 import { CreatePortfolio, PriceForm, TransactionForm, VoidForm, type Instrument } from "./portfolio-forms";
 
 const typeLabel = (type: string) => TRANSACTION_TYPES.find((t) => t.type === type)?.label ?? codeWords(type);
@@ -194,7 +195,7 @@ function History({ view, onDone }: { view: PortfolioView; onDone: () => void }) 
   );
 }
 
-function Limits({ view, measured }: { view: PortfolioView; measured: boolean }) {
+function Limits({ view, measured }: { view: PortfolioView; measured: string[] }) {
   const s = view.snapshot;
   return (
     <TechnicalDetails summary="How this is worked out, and what is missing">
@@ -204,7 +205,7 @@ function Limits({ view, measured }: { view: PortfolioView; measured: boolean }) 
         <li>Return on your money is the one steady rate that turns your deposits and withdrawals into today&apos;s value. A yearly rate is shown only after a full year.</li>
         <li>A split changes the quantity and keeps the cost. A price from before the split is not used after it.</li>
         <li>A price you enter is used only to value a holding. &quot;How it went&quot; never uses it: it takes recorded closing prices.</li>
-        {s.unavailable_metrics.filter((m) => !(measured && ["time_weighted_return", "max_drawdown"].includes(m.metric))).map((m) => <li key={m.metric} title={m.reason}>{codeWords(m.metric)}: {reasonLabel(m.reason)}</li>)}
+        {s.unavailable_metrics.filter((m) => !measured.includes(m.metric)).map((m) => <li key={m.metric} title={m.reason}>{codeWords(m.metric)}: {reasonLabel(m.reason)}</li>)}
       </ul>
       <p className="mb-0 mt-2 text-xs">Method <code>{s.cost_basis_convention}</code>, evidence <code>{view.evidence_classification}</code></p>
     </TechnicalDetails>
@@ -259,8 +260,9 @@ export function PortfolioWorkspace({ portfolios, selectedId, view, viewProblem, 
             <Panel title={<Term id="allocation" align="start">Allocation</Term>}><Allocation view={view} /></Panel>
           </div>
           {view.transactions.length > 0 ? <PortfolioPerformancePanel result={performance} problem={performanceProblem} /> : null}
+          {performance?.risk && view.transactions.length > 0 ? <PortfolioRiskPanel risk={performance.risk} /> : null}
           <Panel title="Transactions" description="Amount is what a trade cost or brought in after its fee. Nothing is ever deleted: a voided row stays, with its reason." bodyClassName="p-0"><History view={view} onDone={refresh} /></Panel>
-          <Limits view={view} measured={performance?.performance?.period_return != null} />
+          <Limits view={view} measured={[...(performance?.performance?.period_return != null ? ["time_weighted_return", "max_drawdown"] : []), ...(performance?.risk?.volatility != null ? ["volatility"] : [])]} />
         </React.Fragment>
       ) : null}
     </div>
