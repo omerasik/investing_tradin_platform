@@ -381,7 +381,7 @@ Passing all six supports a decision. It does not promise a return.
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
 | D4 | Source chosen: Binance Vision. On 2026-12-24 the owner approved the Binance conditions asked about (the Dataset Terms, version 1.1 of 2026-12-21, for personal research, and that the Binance Terms of Use allow the use from the country of residence) and chose maker orders. The owner has no Binance account (2026-12-24), so the standard rates count: 0.02 % maker, 0.05 % taker, as two independent sites report them; Binance's own table could not be opened from here. Slippage and unfilled maker orders are visible scenarios, not decisions | P3 |
 | D5 | Partly decided 2026-12-24 by the owner: 1 % of the account at risk per trade, 10 % maximum drawdown. Open: the daily limit (it follows the account type of D6) and the size of the account | Risk limits on real holdings, paper money results |
-| D6 | Firm chosen 2026-12-24 by the owner: FTMO. Open: the account type, and the rules from the firm's own pages with date and version. Search summaries name several programs with different daily limits and changes in October and December 2026, so no figure is taken over from them | Prop firm center |
+| D6 | Firm chosen 2026-12-24 by the owner: FTMO. Rules read the same day from [its own page](https://ftmo.com/en/trading-objectives/), after the owner allowed the address; see below. Open: which of the programs, and the size of the account | Prop firm center |
 | D7 | Decided under the owner's delegation of 2026-12-22: both are removed | Done with P0-5 and section 6 |
 | D8 | DECIDED 2026-12-24: prices that must be deleted when their licence ends may be used for the price ratios of the company pages and the screener if they are read when a page is shown and never stored (`READ_WHEN_SHOWN`, `share_price_evidence_v1`). Stored evidence still refuses them. The reading of Massive's terms gets old after 90 days (2027-03-24); then the ratios are refused until the terms were read again. Price to sales and to book take the number of shares from the balance sheet, because the cover page dates it differently and the facts table cannot hold that date. On real data of 21 companies: price to earnings 17, to sales 14, to book 14, EV/EBITDA none: it needs every part of debt by name, and no company reports them all | Comparables, the price part of P2-3 |
 
@@ -414,6 +414,21 @@ Forward tracking, declared 2026-12-24 before its first day (identity `f598f9634c
 from 2027-01-01 are collected, the first decision falls at the close of 2027-01-29, and there is one judgement, after 2027-01-29 to 2029-01-27, at a
 level of 5 %. If the rule stays as good as in its second window, that shows it in about 1 of 4 cases. Prices from 2026-08-20 to 2026-12-31 are neither
 read nor shown. Days from 2027-01-01 are used up by this tracking and can be no unseen final test of another idea on these three markets.
+
+**FTMO, read 2026-12-24.** Percentages are parts of the starting capital. Limits count open losses, swaps and commissions; the day starts at 00:00 CE(S)T
+and the daily limit is counted from the balance at that moment. Falling *below* a limit breaks it.
+
+| Program | Profit target | Daily loss | Maximum loss | Other |
+| :--- | :--- | :--- | :--- | :--- |
+| 2-Step Standard | 10 %, then 5 % | 5 % | 10 %, fixed | 4 trading days in each phase |
+| 2-Step Swing, bought from 2026-12-17 in selected countries | 10 %, then 6 % | 3 % | 10 %, fixed | 4 trading days; which countries is only shown at checkout. Elsewhere as Standard |
+| 1-Step | 10 % | 3 % | 10 %, follows the highest balance at midnight | Best day at most 50 % of the total profit (orders from 2026-10-12) |
+| Instant | none | 3 % | 10 %, follows the highest balance of closed trades at once | Best day at most 30 % of the total profit before a payout |
+
+Programs may be traded by own software, up to 200 orders at a time and 2,000 positions a day. In the evaluation, news and weekends are free; on a funded Standard
+account they are restricted, on Swing they are not. Not readable from here: leverage, commission and swap of crypto.
+With 1 % at risk per trade, a strategy *without any edge* passes the 2-Step in about 36 of 100 cases and the 1-Step in about 41 (independent trades, losses never
+larger than planned). Passing is therefore no evidence for a strategy; it must be shown on unseen prices first.
 
 Always separate approvals: production migration, deployment, paid services, accepting terms, credentials,
 irreversible data operations, opening the holdout, and anything touching real money.
