@@ -13,7 +13,7 @@ const id = "0b8f6f0e-1111-4222-8333-444455556666";
 const m = { net_return: "0.1", max_drawdown: "0.05", net_profit: "100", trades: 2, bars: 70, sharpe: null };
 const revision = (change = {}) => ({ test_id: id, revision: 1, status: "OPEN", name: "A", verdict: null, reason: null, next_question: null, void_reason: null, recorded_at: "2026-01-01T00:00:00Z", ...change });
 const result = (change = {}) => ({ authority: "RESEARCH_ONLY", data: {}, words: {}, chosen: {}, build: m, build_hold: m, check: m, check_hold: m, notes: [], versions: 1, ...change });
-const saved = (change = {}, inner = {}) => ({ ...revision(), tested_at: "2026-01-01T00:00:00Z", request: {}, result: result(inner), earlier_tests_on_check: 0, ...change });
+const saved = (change = {}, inner = {}) => ({ ...revision(), tested_at: "2026-01-01T00:00:00Z", request: {}, result: result(inner), earlier_tests_on_check: 0, luck_with_tries: null, ...change });
 const log = (tests, change = {}) => ({ version: "strategy-log-v1", total: tests.length, rejected: 0, kept: 0, offset: 0, limit: 50, tests, ...change });
 const reason = (answer) => (answer.ok ? "ok" : answer.reason);
 
@@ -38,6 +38,24 @@ const request = { capital: "1000", check_percent: "30", costs: { fee_percent: "0
   strategy: { short_entry: null, cooldown_bars: "0", exits: { stop_loss_percent: "$v2", take_profit_percent: null, trailing_stop_percent: null, max_holding_bars: null }, sizing: { kind: "fraction", fraction: "0.5" } } };
 assert.deepEqual(lib.settingsOf(saved({ request }, { chosen: { v2: "5" } })), [["Stop loss", "5%"], ["Part of the account per trade", "50%"], ["Starting amount", "1000"], ["Kept for the check", "30%"],
   ["Fee per trade", "0.05%"], ["Half the spread", "0%"], ["Slippage", "0.02%"], ["Yearly cost of holding", "0%"]]);
+
+// A test over several markets: its own two sides, its settings in words, and a chance only together with its tries.
+const several = (inner = {}, change = {}) => saved({ luck_with_tries: { tries: 2, chance: "0.0400" }, ...change }, { kind: "rotation", chosen: undefined, versions: undefined, build_hold: undefined, check_hold: undefined,
+  build_simple: { ...m, net_return: "0.3" }, check_simple: m, luck: { runs: 99, as_good: 1, chance: "0.0200" }, markets: [{ name: "A", tier_ceiling: "T0_SYNTHETIC", net: "1" }, { name: "B", tier_ceiling: "T1", net: "2" }], ...inner });
+for (const [row, expected] of [
+  [several(), "ok"], [several({ luck: null }, { luck_with_tries: null }), "ok"], [several({}, { luck_with_tries: null }), "TEST_LUCK_INVALID"], [several({}, { luck_with_tries: { tries: 0, chance: "0" } }), "TEST_LUCK_INVALID"],
+  [saved({ luck_with_tries: { tries: 1, chance: "0.1" } }), "TEST_LUCK_INVALID"], [several({ markets: [] }), "TEST_KIND_INVALID"], [several({ kind: "other" }), "TEST_KIND_INVALID"], [several({ build_simple: undefined }), "TEST_RESULT_INVALID"],
+  [several({ check: null }), "TEST_CHECK_INVALID"], [saved({}, { versions: undefined }), "TEST_KIND_INVALID"],
+]) assert.equal(reason(lib.validateStrategyLog(log([row]))), expected);
+assert.deepEqual([lib.marketsOf(several()), lib.isGenerated(several()), lib.partsOf(several()).other, lib.partsOf(several()).build_hold.net_return, lib.partsOf(saved()).other], ["A, B", true, "Equal parts", "0.3", "Buy and hold"]);
+assert.deepEqual([lib.marketsOf(saved({}, { data: { market: "X" } })), lib.isGenerated(saved({}, { data: { tier_ceiling: "T1" } }))], ["X", false]);
+const markets = require(path.join(__dirname, "..", "app/lib/market-strategies.ts"));
+const typed = { ...markets.emptyMarketsForm(), markets: ["a", "b"], invested_percent: "90", capital: "1000", check_percent: "30", fee_percent: "0.05", half_spread_percent: "0", slippage_percent: "0", long_carry_percent_per_year: "0" };
+const settings = (change) => Object.fromEntries(lib.settingsOf(several({}, { request: markets.buildMarketsRequest({ ...typed, ...change }) })));
+assert.deepEqual(settings({ long_count: "1" }), { "Ranked by": "Price change (%)", Over: "30 candles", "Buys the markets with": "the highest rank", Held: "1 market", "Held down to rank": "3", "Candles between two decisions": "7",
+  "Fewest markets to rank": "4", "Money for each market": "The same", "Part of the account invested": "90%", "Starting amount": "1000", "Kept for the check": "30%", "Fee per trade": "0.05%", "Half the spread": "0%", Slippage: "0%", "Yearly cost of holding": "0%" });
+assert.equal(Object.fromEntries(lib.settingsOf(several({ words: { long: "close is above sma(50)" } }, { request: markets.buildMarketsRequest({ ...typed, average_length: "50" }) })))["Buys only while"], "Closing price is above Average price (50)");
+assert.deepEqual([settings({ kind: "pair", short_carry_percent_per_year: "3" })["Open at a distance of"], settings({ kind: "pair", short_carry_percent_per_year: "3" })["Yearly cost of a short"]], ["2 standard deviations", "3%"]);
 
 // A log that cannot be read is never "no earlier test".
 (async () => {

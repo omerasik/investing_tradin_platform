@@ -62,6 +62,7 @@ from .rule_strategy_v1 import (
     ResolvedRuleV1,
     RuleStrategyRefused,
     parse_rule_strategy_v1,
+    rule_identity_v1,
 )
 from .strategy_lab_study_v1 import identity_hash_v1
 from .trade_planner_v1 import PlanReason, read_number
@@ -201,6 +202,17 @@ class MultiMarketStrategyV1:
     document: Mapping[str, Any] = field(repr=False)  # canonical, without name and note
     plan: RotationV1 | PairV1
     content_hash: str
+
+    @property
+    def rules_hash(self) -> str:
+        """What this strategy holds and when, whatever its features are called and however much of the account it uses."""
+        plan = self.plan
+        if isinstance(plan, PairV1):
+            return identity_hash_v1({"pair": [plan.length, _text(plan.enter_at), _text(plan.leave_at), _text(plan.give_up_at), plan.max_holding_bars]})
+        sides = [None if side is None else [side.count, side.keep, rule_identity_v1(side.only_if)] for side in (plan.long, plan.short)]
+        return identity_hash_v1({"rotation": [
+            [plan.score[0], list(plan.score[1])], plan.prefer_highest, *sides, plan.volatility_length, plan.every_bars, plan.offset_bars,
+            plan.minimum_markets]})
 
 
 _COMMON: Final = frozenset({"schema", "name", "note", "kind", "invested"})

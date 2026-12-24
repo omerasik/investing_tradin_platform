@@ -21,14 +21,7 @@ from typing import Any, Final
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .instrument_chart_v1 import (
-    CHART_TIMEFRAMES_V1,
-    MAX_CHART_CANDLES_V1,
-    ChartCandlesView,
-    ChartSeriesRefView,
-    ChartTimeframeUnavailable,
-    read_chart_candles_v1,
-)
+from .instrument_chart_v1 import CHART_TIMEFRAMES_V1, ChartCandlesView, ChartSeriesRefView
 from .multi_market_engine_v1 import (
     CHOSEN_LATER,
     MULTI_MARKET_ENGINE_VERSION_V1,
@@ -56,13 +49,15 @@ from .strategy_builder_v1 import (
     account_curve_v1,
     bars_from_candles_v1,
     before_the_holdout_v1,
+    candles_hash_v1,
     data_notes_v1,
     price_ceiling_v1,
+    read_test_candles_v1,
     shown_measures_v1,
     shown_v1,
     strategy_refusal_v1,
 )
-from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
+from .strategy_lab_study_v1 import identity_hash_v1
 from .trade_planner_v1 import PlanReason, read_number
 
 MULTI_MARKET_BUILDER_VERSION_V1: Final = "multi-market-builder-v1"
@@ -82,7 +77,12 @@ def _name(view: ChartCandlesView) -> str:
     return view.series.instrument or view.series.label
 
 
-def _panel(views: Sequence[ChartCandlesView]) -> MarketPanelV1:
+def markets_hash_v1(views: Sequence[ChartCandlesView]) -> str:
+    """The identity of all tested candles, whatever the order of the markets. A saved test keeps it."""
+    return identity_hash_v1({"markets": sorted([view.series.manifest_hash, candles_hash_v1(view)] for view in views)})
+
+
+def panel_from_candles_v1(views: Sequence[ChartCandlesView]) -> MarketPanelV1:
     names = [_name(view) for view in views]
     twice = sorted({name for name in names if names.count(name) > 1})
     if twice:
@@ -160,7 +160,7 @@ def build_multi_market_test_v1(views: Sequence[ChartCandlesView], strategy: Mult
         raise _refuse("a_pair_needs_two", "markets", "A pair needs exactly two markets.")
     cut_views = [before_the_holdout_v1(view) for view in views]
     try:
-        panel = _panel([view for view, _ in cut_views])
+        panel = panel_from_candles_v1([view for view, _ in cut_views])
     except RuleStrategyEngineError as error:
         raise _refuse("markets_do_not_fit", "markets", "The candles of these markets do not start at the same times.") from error
     start = _first_decision(panel, strategy)
@@ -211,7 +211,8 @@ def build_multi_market_test_v1(views: Sequence[ChartCandlesView], strategy: Mult
         "words": {side: describe_rule_v1(document, document[side]["only_if"])
                   for side in ("long", "short") if document.get(side) and document[side]["only_if"] is not None},
         "markets": markets,
-        "data": {"candles": panel.size, "warm_up": start,
+        "data": {"candles": panel.size, "warm_up": start, "timeframe": views[0].timeframe,
+                 "candles_sha256": markets_hash_v1([view for view, _ in cut_views]),
                  "build_from": panel.slots[start].isoformat(), "build_to": (panel.slots[cut - 1] + step).isoformat(),
                  "check_from": panel.slots[cut].isoformat() if check_percent else None,
                  "check_to": (panel.slots[-1] + step).isoformat() if check_percent else None},
@@ -283,7 +284,7 @@ class MultiMarketTesterV1:
         if not self._places.acquire(blocking=False):
             raise HTTPException(status_code=429, detail="Other strategy tests are still running. Try again in a moment.")
         try:
-            views = [_read(item, root, str(request.timeframe)) for item in series]
+            views = [read_test_candles_v1(item, root, str(request.timeframe)) for item in series]
             return build_multi_market_test_v1(views, strategy, costs, capital=capital, check_percent=check)
         except RuleStrategyRefused as refused:
             raise strategy_refusal_v1(refused.reasons) from refused
@@ -291,16 +292,6 @@ class MultiMarketTesterV1:
             raise HTTPException(status_code=503, detail="The candles cannot be tested as recorded.") from error
         finally:
             self._places.release()
-
-
-def _read(series: ChartSeriesRefView, root: Path, timeframe: str) -> ChartCandlesView:
-    try:
-        return read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1,
-                                     end=UNTOUCHED_HOLDOUT_BOUNDARY_V1)
-    except ChartTimeframeUnavailable as error:
-        raise HTTPException(status_code=404, detail="Chart timeframe unavailable for this series.") from error
-    except Exception as error:
-        raise HTTPException(status_code=503, detail="Chart candles unavailable.") from error
 
 
 def multi_market_builder_router_v1(*, operator: Callable[..., Any], queries: Callable[..., Any],

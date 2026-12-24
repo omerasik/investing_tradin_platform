@@ -32,9 +32,23 @@ if (process.argv.includes("--print")) { // for a check of these requests against
   process.exit(0);
 }
 
+// A stored request comes back as the same form and the same request; what the form cannot say is not opened with a part missing.
+const costs = { fee_percent: "0.05", half_spread_percent: "0", slippage_percent: "0.02", long_carry_percent_per_year: "1" };
+const typed = { ...empty, ...costs, markets: ["a", "b"], timeframe: "1h", invested_percent: "90", capital: "1000", check_percent: "30" };
+for (const change of [{}, { prefer: "lowest", weighting: "inverse_volatility", volatility_length: "20" }, { average_length: "50" }, { shorts: true, short_count: "1", short_keep: "2", average_length: "50", short_carry_percent_per_year: "2" }]) {
+  const form = { ...typed, ...change };
+  assert.deepEqual(lib.marketsFormOf(lib.buildMarketsRequest(form)), form);
+}
+const pairForm = { ...typed, kind: "pair", give_up_at: "4", max_holding_bars: "", short_carry_percent_per_year: "2" };
+assert.deepEqual(lib.marketsFormOf(lib.buildMarketsRequest(pairForm)), pairForm);
+const stored = lib.buildMarketsRequest(typed);
+for (const change of [{ rebalance: { every_bars: "7", offset_bars: "2" } }, { long: null }, { long: { ...stored.strategy.long, only_if: { left: "close", op: ">", right: "5" } } }, { features: { score: { kind: "return_percent", length: "30" }, x: { kind: "sma", length: "3" } } }, { kind: "other" }])
+  assert.equal(lib.marketsFormOf({ ...stored, strategy: { ...stored.strategy, ...change } }), null);
+assert.equal(lib.marketsFormOf({ ...stored, markets: undefined }), null);
+
 const m = (change = {}) => ({ net_return: "0.1", max_drawdown: "0.05", net_profit: "100", trades: 3, bars: 70, sharpe: null, ...change });
 const body = (change = {}) => ({
-  authority: "RESEARCH_ONLY", kind: "rotation", data: {}, words: {}, highest_exposure: "1", build: m(), build_simple: m({ trades: 9 }), check: m({ bars: 30 }), check_simple: m({ bars: 30 }),
+  authority: "RESEARCH_ONLY", kind: "rotation", data: { candles_sha256: "0".repeat(64) }, words: {}, highest_exposure: "1", build: m(), build_simple: m({ trades: 9 }), check: m({ bars: 30 }), check_simple: m({ bars: 30 }),
   markets: [{ name: "A", series: "a", net: "60", trades: 2, notes: [] }, { name: "B", series: "b", net: "40", trades: 1, notes: [] }],
   luck: { runs: 99, as_good: 4, chance: "0.05", sharpe: "1", typical_sharpe: "0", typical_net_return: "0" }, other_days: [{ offset_bars: 0, net_return: "0.1", own: true }],
   curve: [{ at: "2026-01-01T00:00:00+00:00", strategy: "1", hold: "1" }], trades: [{ market: "A", net: "1" }], notes: [], limitations: ["x"], ...change });
@@ -42,7 +56,7 @@ const check = (change, asked = ["b", "a"]) => { const result = lib.validateMarke
 assert.equal(check({}), "ok");
 assert.equal(check({ luck: null, other_days: [], check: null, check_simple: null }), "ok");
 for (const [change, reason] of [
-  [{ authority: "LIVE" }, "TEST_CLAIMS_AUTHORITY"], [{ kind: "other" }, "TEST_BODY_INVALID"], [{ build_simple: m({ bars: 71 }) }, "TEST_RESULT_INVALID"], [{ check: null }, "TEST_CHECK_INVALID"],
+  [{ authority: "LIVE" }, "TEST_CLAIMS_AUTHORITY"], [{ kind: "other" }, "TEST_BODY_INVALID"], [{ data: {} }, "TEST_CANDLES_UNKNOWN"], [{ build_simple: m({ bars: 71 }) }, "TEST_RESULT_INVALID"], [{ check: null }, "TEST_CHECK_INVALID"],
   [{ markets: [{ name: "A", series: "a", net: "60", trades: 3, notes: [] }] }, "TEST_OF_OTHER_MARKETS"], [{ build: m({ trades: 4 }) }, "TEST_TRADES_DO_NOT_ADD_UP"],
   [{ luck: { ...body().luck, as_good: 100 } }, "TEST_LUCK_INVALID"], [{ other_days: [{}] }, "TEST_DAYS_INVALID"], [{ curve: [] }, "TEST_CURVE_INVALID"], [{ limitations: [] }, "TEST_LIMITATIONS_MISSING"],
 ]) assert.equal(check(change), reason);

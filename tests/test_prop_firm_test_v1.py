@@ -18,8 +18,19 @@ from fastapi.testclient import TestClient
 
 from tests import test_strategy_builder_v1 as single
 from tests.rule_strategy_fixtures import document, random_bars
+from tests.test_multi_market_engine_v1 import pair, rotation
+from trade_platform import multi_market_builder_v1
 from trade_platform import prop_firm_test_v1 as page
 from trade_platform.instrument_chart_v1 import ChartCandlesView, ChartCandleView
+from trade_platform.multi_market_builder_v1 import (
+    build_multi_market_test_v1,
+    panel_from_candles_v1,
+)
+from trade_platform.multi_market_engine_v1 import (
+    SURVIVORS_V1,
+    parse_multi_market_strategy_v1,
+    run_multi_market_v1,
+)
 from trade_platform.prop_firm_rulebook_v1 import (
     NOT_IN_RULEBOOK,
     RULE_FIELDS_V1,
@@ -136,7 +147,7 @@ def saved(view: ChartCandlesView, check: str = "30", chosen: dict[str, str] | No
 
 
 def answer(view: ChartCandlesView, days: int = 5, check: str = "30", chosen: dict[str, str] | None = None, **rules: Any) -> dict[str, Any]:
-    return page.prop_firm_test_v1(view, *saved(view, check, chosen), parsed(**rules), days=days)
+    return page.prop_firm_test_v1([view], *saved(view, check, chosen), parsed(**rules), days=days)
 
 
 class AnswerTests(unittest.TestCase):
@@ -205,16 +216,98 @@ class AnswerTests(unittest.TestCase):
             self.assertEqual([(reason.code, reason.field) for reason in caught.exception.reasons], [(code, field)])
         asked, result = saved(self.view)
         with self.assertRaisesRegex(page.PropFirmTestRefused, "candles_changed_since_the_test"):
-            page.prop_firm_test_v1(candles(seed=5), asked, result, parsed(), days=5)
+            page.prop_firm_test_v1([candles(seed=5)], asked, result, parsed(), days=5)
 
     def test_the_holdout_stays_closed(self) -> None:
         late = candles(20, end=UNTOUCHED_HOLDOUT_BOUNDARY_V1 + timedelta(days=2))
         asked, result = saved(late)
         with patch.object(page, "run_rule_strategy_v1", wraps=page.run_rule_strategy_v1) as engine:
-            body = page.prop_firm_test_v1(late, asked, result, parsed(), days=2)
+            body = page.prop_firm_test_v1([late], asked, result, parsed(), days=2)
         self.assertLessEqual(max(call.args[0].close_at[-1] for call in engine.call_args_list), UNTOUCHED_HOLDOUT_BOUNDARY_V1)
         self.assertTrue(any("later candles were left out" in note for note in body["notes"]))
         self.assertEqual(result["data"]["candles_sha256"], candles_hash_v1(late.model_copy(update={"candles": late.candles[:-48]})))
+
+
+MARKETS = {"allowed_instruments": ["A", "B", "C"], "maximum_leverage": NOT_IN_RULEBOOK}
+
+
+def several(days: int = 40, end: datetime | None = None) -> list[ChartCandlesView]:
+    return [market(name, candles(days, seed, end=end)) for name, seed in (("C", 1), ("A", 2), ("B", 3))]
+
+
+def market(name: str, view: ChartCandlesView) -> ChartCandlesView:
+    return view.model_copy(update={"series": view.series.model_copy(update={"instrument": name, "manifest_hash": name.lower() * 64})})
+
+
+def saved_markets(views: list[ChartCandlesView], strategy: dict[str, Any] | None = None, check: str = "30") -> tuple[dict[str, Any], dict[str, Any]]:
+    asked = {"strategy": strategy or rotation(), "costs": single.COSTS, "markets": [view.series.manifest_hash for view in views], "timeframe": "1h"}
+    with patch.object(multi_market_builder_v1, "LUCK_RUNS_V1", 19):  # the luck test plays no part here
+        return asked, build_multi_market_test_v1(views, parse_multi_market_strategy_v1(asked["strategy"]), page.parse_costs_v1(single.COSTS),
+                                                 capital=Decimal(1000), check_percent=Decimal(check))
+
+
+class SeveralMarketsTests(unittest.TestCase):
+    views = several()
+
+    def answer(self, views: list[ChartCandlesView], strategy: dict[str, Any] | None = None, days: int = 5, **rules: Any) -> dict[str, Any]:
+        return page.prop_firm_test_v1(views, *saved_markets(views, strategy), parsed(**{**MARKETS, **rules}), days=days)
+
+    def test_every_first_day_is_a_run_of_the_engine_with_an_empty_account(self) -> None:
+        body, (asked, result) = self.answer(self.views), saved_markets(self.views)
+        self.assertEqual((body["data"]["market"], body["variant_hash"], body["every"]), ("A, B, C", result["strategy_hash"], 1))
+        self.assertEqual([part["from"] for part in body["parts"]], [result["data"]["build_from"], result["data"]["check_from"]])
+        # The outcomes again, from the engine and the rules alone: only a total loss limit that never moves and a target.
+        plain = {name: NOT_IN_RULEBOOK for name in ("daily_loss", "minimum_trading_days")}
+        rules = {**plain, "maximum_drawdown": {"kind": "STATIC", "amount": "300", "peak_basis": "BALANCE", "measured_on": "EQUITY", "lock": "NO_LOCK"},
+                 "profit_target": {"amount": "200", "measured_on": "EQUITY"}}
+        part = self.answer(self.views, **rules)["parts"][0]
+        panel, strategy = panel_from_candles_v1(self.views), parse_multi_market_strategy_v1(asked["strategy"])
+        seen = set()
+        for attempt in part["attempts"]:
+            first, book = panel.slots.index(datetime.fromisoformat(attempt["started_at"])), []
+            run_multi_market_v1(panel, strategy, page.parse_costs_v1(single.COSTS), capital=Decimal(10_000), start=first, stop=first + 121, book=book)
+            expected = "STILL_OPEN"
+            for bar in book[:120]:
+                equity = bar.equity.quantize(Decimal("0.01"))
+                if equity <= 9_700 or equity >= 10_200:
+                    expected = DRAWDOWN if equity <= 9_700 else TARGET
+                    break
+            self.assertEqual(attempt["at_closes"]["outcome"], expected)
+            seen.add(expected)
+        self.assertGreater(len(seen), 1)
+
+    def test_parts_markets_and_limits(self) -> None:
+        body = self.answer(self.views)
+        later = [view.model_copy(deep=True) for view in self.views]
+        for view in later:
+            for candle in view.candles[-200:]:
+                candle.open = candle.high = candle.low = candle.close = "500"
+        self.assertEqual(self.answer(later)["parts"][0], body["parts"][0])
+        self.assertNotEqual(self.answer(later)["parts"][1], body["parts"][1])
+        self.assertIn(SURVIVORS_V1, body["limitations"])
+        self.assertEqual(body["limitations"][-1], "These prices are generated. They say nothing about a market.")
+        self.assertEqual(page.prop_firm_test_v1(self.views[::-1], *saved_markets(self.views), parsed(**MARKETS), days=5), body)
+        two = self.answer(self.views[:2], pair(length="20", enter_at="1", leave_at="0.2"))
+        self.assertEqual((two["data"]["market"], len(two["parts"])), ("A, C", 2))
+        with self.assertRaises(page.PropFirmTestRefused) as caught:
+            self.answer(self.views, allowed_instruments=["A"])
+        self.assertEqual(caught.exception.reasons[0].message, "These rules do not allow every market of this test: B, C.")
+
+    def test_one_changed_market_stops_the_test_and_work_counts_every_market(self) -> None:
+        asked, result = saved_markets(self.views)
+        changed = [*self.views[:2], market("B", candles(seed=9))]
+        with self.assertRaisesRegex(page.PropFirmTestRefused, "candles_changed_since_the_test"):
+            page.prop_firm_test_v1(changed, asked, result, parsed(**MARKETS), days=5)
+        with patch.object(page, "MAX_CANDLE_RUNS_V1", 4_500):
+            one, three = answer(self.views[0], allowed_instruments=NOT_IN_RULEBOOK)["every"], self.answer(self.views)["every"]
+        self.assertEqual((one, three), (1, 3))
+
+    def test_the_holdout_stays_closed(self) -> None:
+        late = several(20, end=UNTOUCHED_HOLDOUT_BOUNDARY_V1 + timedelta(days=2))
+        with patch.object(page, "run_multi_market_v1", wraps=page.run_multi_market_v1) as engine:
+            body = self.answer(late, days=2)
+        self.assertLessEqual(max(call.args[0].slots[-1] for call in engine.call_args_list), UNTOUCHED_HOLDOUT_BOUNDARY_V1 - timedelta(hours=1))
+        self.assertIn("A: 48 later candles were left out. They are kept closed for one final test.", body["notes"])
 
 
 class RouteTests(unittest.TestCase):
@@ -243,6 +336,16 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual((response.json()["rulebook"]["source"]["selected_by"], response.json()["rulebook"]["fictional"]), ("somebody", False))
         self.assertTrue(self.post(source=INVENTED).json()["rulebook"]["fictional"])
+
+    def test_a_test_over_several_markets_reads_each_of_them(self) -> None:
+        views = {view.series.manifest_hash: view for view in several()}
+        app = FastAPI()
+        app.include_router(page.prop_firm_test_router_v1(operator=lambda: "somebody", queries=lambda: None, series_ref=lambda item, _: views[item].series,
+                                                         research_root=lambda: self.root, places=self.places, saved=lambda *_: saved_markets(list(views.values()))))
+        self.api = TestClient(app)
+        with patch.object(page, "read_test_candles_v1", side_effect=lambda series, *_: views[series.manifest_hash]):
+            response = self.post(rules={**RULES, **MARKETS})
+        self.assertEqual((response.status_code, response.json()["data"]["market"]), (200, "A, B, C"), response.text)
 
     def test_everything_missing_is_named_at_once(self) -> None:
         response = self.api.post("/prop-firm/test", json={})

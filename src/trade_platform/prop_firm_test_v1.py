@@ -1,8 +1,8 @@
 """A saved strategy test under the rules of a trading evaluation, while the reader waits.
 
 ``RESEARCH_ONLY``. It calculates and stores nothing. The strategy, its costs and its prices are those of a saved test
-(``strategy_log_v1``); the rules are typed by the reader and become one ``prop_firm_rulebook_v1``; the days are tried by
-``prop_firm_simulation_v1``.
+(``strategy_log_v1``), on one market or on several with one account. The rules are typed by the reader and become one
+``prop_firm_rulebook_v1``. The days are tried by ``prop_firm_simulation_v1``.
 
 * No rule has a default. What is not typed is asked for by name, and "the document has no such rule" is an own answer.
 * Rules of a firm need the address, the version and the reading date of its document. Invented rules are marked
@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -27,6 +28,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .instrument_chart_v1 import CHART_TIMEFRAMES_V1, ChartCandlesView, ChartSeriesRefView
+from .multi_market_builder_v1 import markets_hash_v1, panel_from_candles_v1
+from .multi_market_engine_v1 import (
+    SURVIVORS_V1,
+    LinesV1,
+    parse_multi_market_strategy_v1,
+    run_multi_market_v1,
+)
 from .prop_firm_rulebook_v1 import (
     FICTIONAL_PREFIX,
     NOT_IN_RULEBOOK,
@@ -54,6 +62,7 @@ from .prop_firm_simulation_v1 import (
     PropFirmSimulationRefused,
     PropFirmSimulationV1,
     ReadingV1,
+    RunnerV1,
     simulate_prop_firm_v1,
 )
 from .rule_strategy_engine_v1 import (
@@ -77,7 +86,8 @@ from .trade_planner_v1 import PlanReason, read_number
 
 PROP_FIRM_TEST_VERSION_V1: Final = "prop-firm-test-v1"
 MAX_DAYS_V1: Final = 1_000
-MAX_CANDLE_RUNS_V1: Final = 150_000  # first days x candles of a window; a few seconds of exact arithmetic
+MAX_CANDLE_RUNS_V1: Final = 150_000  # first days x candles of a window x markets; a few seconds of exact arithmetic
+SYNTHETIC_TIER_V1: Final = "T0_SYNTHETIC"  # one generated market is enough to make a result about no market
 _MAX_MARKETS: Final = 200
 _ATTEMPTS_SHOWN: Final = 200
 _FEW_WINDOWS: Final = 10  # below this the answer adds a note; nothing is decided by it
@@ -287,7 +297,7 @@ def _part(name: str, found: PropFirmSimulationV1, begin: datetime, end: datetime
 
 def _said(refused: PropFirmSimulationRefused, days: int) -> PropFirmTestRefused:
     if refused.code == "market_not_allowed":
-        return _refuse(refused.code, "allowed_instruments", f"These rules do not allow the market of this test: {refused.detail}.")
+        return _refuse(refused.code, "allowed_instruments", f"These rules do not allow every market of this test: {refused.detail.replace(',', ', ')}.")
     if refused.code == "candles_cross_the_daily_reset":
         return _refuse(refused.code, "daily_reset_local_time", (
             "A candle of this test runs across the time at which a new trading day begins, so its days cannot be told apart. "
@@ -297,51 +307,83 @@ def _said(refused: PropFirmSimulationRefused, days: int) -> PropFirmTestRefused:
     return _refuse(refused.code, None, "This cannot be calculated.")
 
 
-def prop_firm_test_v1(view: ChartCandlesView, asked: Mapping[str, Any], result: Mapping[str, Any], rulebook: PropFirmRulebookV1, *,
-                      days: int) -> dict[str, Any]:
-    """The chosen version of a saved test (``asked`` and ``result`` as stored) from every possible first day of both parts."""
-    view, left_out = before_the_holdout_v1(view)
-    data = result["data"]
-    if candles_hash_v1(view) != data["candles_sha256"]:
-        raise _refuse("candles_changed_since_the_test", "test_id", "The prices changed since this test was saved. Run it again in the builder and save it.")
-    bars, step = bars_from_candles_v1(view), timedelta(seconds=CHART_TIMEFRAMES_V1[view.timeframe])
-    strategy, costs = parse_rule_strategy_v1(asked["strategy"]).resolve(result["chosen"]), parse_costs_v1(asked["costs"])
-    start = bars.open_at.index(datetime.fromisoformat(data["build_from"]))
-    cut = bars.size if data["check_from"] is None else bars.open_at.index(datetime.fromisoformat(data["check_from"]))
-    lines: dict[FeatureKeyV1, LineV1] = {}
+@dataclass(frozen=True, slots=True)
+class _Tested:
+    """What a saved test traded, ready to be run again from any candle."""
+
+    markets: list[str]
+    opens: Sequence[datetime]
+    runner: RunnerV1
+    identity: str
+    notes: list[str]
+    limitations: tuple[str, ...] = ()
+
+
+def _one_market(view: ChartCandlesView, left_out: int, asked: Mapping[str, Any], result: Mapping[str, Any]) -> _Tested:
+    bars, costs = bars_from_candles_v1(view), parse_costs_v1(asked["costs"])
+    strategy, lines = parse_rule_strategy_v1(asked["strategy"]).resolve(result["chosen"]), dict[FeatureKeyV1, LineV1]()
 
     def runner(first: int, stop: int, capital: Decimal) -> list[AccountBarV1]:
         book: list[AccountBarV1] = []
         run_rule_strategy_v1(bars, strategy, costs, capital=capital, start=first, stop=stop, lines=lines, book=book)
         return book
 
-    parts = [("build", start, cut), *([("check", cut, bars.size)] if cut < bars.size else [])]
+    return _Tested([view.series.instrument or view.series.label], bars.open_at, runner, strategy.variant_hash,
+                   data_notes_v1(sum(not c.complete for c in view.candles), bars.size, left_out))
+
+
+def _several_markets(views: Sequence[tuple[ChartCandlesView, int]], asked: Mapping[str, Any]) -> _Tested:
+    panel, costs = panel_from_candles_v1([view for view, _ in views]), parse_costs_v1(asked["costs"])
+    strategy, lines = parse_multi_market_strategy_v1(asked["strategy"]), LinesV1()
+
+    def runner(first: int, stop: int, capital: Decimal) -> list[AccountBarV1]:
+        book: list[AccountBarV1] = []
+        run_multi_market_v1(panel, strategy, costs, capital=capital, start=first, stop=stop, lines=lines, book=book)
+        return book
+
+    notes = [f"{view.series.instrument or view.series.label}: {note}" for view, left_out in views
+             for note in data_notes_v1(sum(not c.complete for c in view.candles), len(view.candles), left_out)]
+    return _Tested([item.name for item in panel.markets], panel.slots, runner, strategy.content_hash, notes, (SURVIVORS_V1,))
+
+
+def prop_firm_test_v1(views: Sequence[ChartCandlesView], asked: Mapping[str, Any], result: Mapping[str, Any], rulebook: PropFirmRulebookV1, *,
+                      days: int) -> dict[str, Any]:
+    """The chosen version of a saved test (``asked`` and ``result`` as stored) from every possible first day of both parts."""
+    known, data = [before_the_holdout_v1(view) for view in views], result["data"]
+    several = "markets" in asked
+    if (markets_hash_v1([view for view, _ in known]) if several else candles_hash_v1(known[0][0])) != data["candles_sha256"]:
+        raise _refuse("candles_changed_since_the_test", "test_id", "The prices changed since this test was saved. Run it again in the builder and save it.")
+    tested = _several_markets(known, asked) if several else _one_market(*known[0], asked, result)
+    timeframe, tiers = known[0][0].timeframe, sorted({view.series.tier_ceiling for view in views})
+    opens, step = tested.opens, timedelta(seconds=CHART_TIMEFRAMES_V1[timeframe])
+    start, size = opens.index(datetime.fromisoformat(data["build_from"])), len(opens)
+    cut = size if data["check_from"] is None else opens.index(datetime.fromisoformat(data["check_from"]))
+    parts = [("build", start, cut), *([("check", cut, size)] if cut < size else [])]
     window = days * timedelta(days=1) // step
     starts = sum(max(0, stop - first - window) for _, first, stop in parts) * step // timedelta(days=1)
-    every = max(1, -(-starts * window // MAX_CANDLE_RUNS_V1))
+    every = max(1, -(-starts * window * len(views) // MAX_CANDLE_RUNS_V1))
     shown: list[dict[str, Any]] = []
     not_checked: tuple[str, ...] = ()
     limitations: tuple[str, ...] = ()
     notes: list[str] = []
     for name, first, stop in parts:
         try:
-            found = simulate_prop_firm_v1(rulebook, bars.open_at, step, runner, markets=[view.series.instrument or view.series.label], days=days,
-                                          first=first, stop=stop, every=every)
+            found = simulate_prop_firm_v1(rulebook, opens, step, tested.runner, markets=tested.markets, days=days, first=first, stop=stop, every=every)
         except PropFirmSimulationRefused as refused:
             if name == "check" and refused.code == "no_whole_window":
                 notes.append(f"The check part is too short for {days} trading days, so only the first part is shown.")
                 continue
             raise _said(refused, days) from refused
         not_checked, limitations = found.not_checked, found.limitations
-        shown.append(_part(name, found, bars.open_at[first], bars.close_at[stop - 1]))
+        shown.append(_part(name, found, opens[first], opens[stop - 1] + step))
     return {
         "version": PROP_FIRM_TEST_VERSION_V1, "simulation": PROP_FIRM_SIMULATION_VERSION_V1, "authority": "RESEARCH_ONLY",
         "rulebook": rulebook.payload(), "days": days, "every": every,
-        "data": {"market": data["market"], "timeframe": view.timeframe, "tier_ceiling": view.series.tier_ceiling, "candles_sha256": data["candles_sha256"]},
-        "variant_hash": strategy.variant_hash, "parts": shown,
-        "notes": [*_notes(shown, rulebook, every, not_checked), *notes, *data_notes_v1(sum(not c.complete for c in view.candles), bars.size, left_out)],
-        "limitations": ["The rules of the strategy were chosen on the first part, so its result flatters them.", *limitations,
-                        *price_ceiling_v1(view.series.tier_ceiling)],
+        "data": {"market": ", ".join(tested.markets), "timeframe": timeframe, 
+                 "tier_ceiling": SYNTHETIC_TIER_V1 if SYNTHETIC_TIER_V1 in tiers else tiers[0], "candles_sha256": data["candles_sha256"]},
+        "variant_hash": tested.identity, "parts": shown, "notes": [*_notes(shown, rulebook, every, not_checked), *notes, *tested.notes],
+        "limitations": ["The rules of the strategy were chosen on the first part, so its result flatters them.", *tested.limitations, *limitations,
+                        *dict.fromkeys(line for tier in tiers for line in price_ceiling_v1(tier))],
     }
 
 
@@ -413,13 +455,14 @@ def prop_firm_test_router_v1(*, operator: Callable[..., Any], queries: Callable[
         if reasons or test_id is None or rulebook is None:
             raise prop_firm_refusal_v1(reasons)
         asked, result = saved(request, test_id)
-        series, root = series_ref(str(asked["series"]), dashboard), research_root()
+        chosen, root = [series_ref(str(item), dashboard) for item in asked.get("markets") or [asked["series"]]], research_root()
         if root is None:
             raise HTTPException(status_code=503, detail="Research data plane is not configured.")
         if not places.acquire(blocking=False):
             raise HTTPException(status_code=429, detail="Other strategy tests are still running. Try again in a moment.")
         try:
-            return prop_firm_test_v1(read_test_candles_v1(series, root, str(asked["timeframe"])), asked, result, rulebook, days=days)
+            views = [read_test_candles_v1(series, root, str(asked["timeframe"])) for series in chosen]
+            return prop_firm_test_v1(views, asked, result, rulebook, days=days)
         except (PropFirmTestRefused, RuleStrategyRefused) as refused:
             raise prop_firm_refusal_v1(refused.reasons) from refused
         except RuleStrategyEngineError as error:

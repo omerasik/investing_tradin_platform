@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { formatPercent, readableTimestamp } from "../../lib/format-decimal";
-import { testHref, verdictWord, type FoundTests } from "../../lib/strategy-log";
+import { marketsOf, testHref, verdictWord, type FoundTests } from "../../lib/strategy-log";
 import { Button } from "../ui/button";
 import { StateNotice } from "../ui/panel";
 
@@ -15,7 +15,7 @@ export function FoundNotice({ found, asked, busy, onContinue }: { found: FoundTe
         {found.tests.map((test) => (
           <li key={test.test_id}>
             <Link href={testHref(test.test_id)} className="font-medium">{test.name}</Link>
-            <span className="block text-xs text-fg-muted">{verdictWord(test.verdict)}. {test.result.data.market}, {test.result.data.timeframe}, {readableTimestamp(test.tested_at)?.text}. Shown version: {formatPercent(test.result.build.net_return as string)} in the first part.</span>
+            <span className="block text-xs text-fg-muted">{verdictWord(test.verdict)}. {marketsOf(test)}, {test.result.data.timeframe}, {readableTimestamp(test.tested_at)?.text}. Shown version: {formatPercent(test.result.build.net_return as string)} in the first part.</span>
             {test.reason ? <span className="block whitespace-pre-wrap break-words">{test.reason}</span> : null}
           </li>
         ))}

@@ -1,8 +1,9 @@
-import { isObj } from "./rebalance";
-import { measures, percentOf, type StrategyTest } from "./strategy-builder";
+import type { MarketsTest } from "./market-strategies";
+import { dec, isObj } from "./rebalance";
+import { measures, percentOf, ruleWords, signalOf, type Measures, type StrategyTest } from "./strategy-builder";
 import { count, type Checked } from "./trade-journal";
 
-/** Saved strategy tests: what was tried, what came out and what the reader decided. The result is the server's own. */
+/** Saved strategy tests on one market or on several: what was tried, what came out and what the reader decided. The result is the server's own. */
 export const LOG_VERSION = "strategy-log-v1";
 export const LOG_PAGE_SIZE = 50;
 
@@ -11,8 +12,13 @@ export type TestRevision = {
   test_id: string; revision: number; status: "OPEN" | "CLOSED" | "VOIDED"; name: string; verdict: Verdict | null; reason: string | null;
   next_question: string | null; void_reason: string | null; recorded_at: string;
 };
-export type SavedResult = Pick<StrategyTest, "authority" | "words" | "chosen" | "build" | "build_hold" | "check" | "check_hold" | "notes" | "data" | "strategy_hash" | "variant_hash"> & { versions: number };
-export type SavedTest = TestRevision & { tested_at: string; request: Record<string, unknown>; result: SavedResult; earlier_tests_on_check: number | null };
+export type OneMarket = Pick<StrategyTest, "authority" | "words" | "chosen" | "build" | "build_hold" | "check" | "check_hold" | "notes" | "data" | "strategy_hash" | "variant_hash"> & { versions: number; kind?: undefined };
+export type SeveralMarkets = Pick<MarketsTest, "authority" | "kind" | "words" | "build" | "build_simple" | "check" | "check_simple" | "notes" | "data" | "strategy_hash" | "luck"> & {
+  markets: Pick<MarketsTest["markets"][number], "name" | "series" | "tier_ceiling" | "net" | "trades">[];
+};
+export type SavedTest = TestRevision & {
+  tested_at: string; request: Record<string, unknown>; result: OneMarket | SeveralMarkets; earlier_tests_on_check: number | null; luck_with_tries: { tries: number; chance: string } | null;
+};
 export type StrategyLog = { total: number; rejected: number; kept: number; offset: number; limit: number; tests: SavedTest[] };
 export type SavedTestHistory = { test: SavedTest; revisions: TestRevision[] };
 export type FoundTests = { total: number; tests: SavedTest[] };
@@ -20,6 +26,13 @@ export type FoundTests = { total: number; tests: SavedTest[] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (text: string): boolean => UUID.test(text);
 export const testHref = (id: string): string => `/strategy-lab/saved/${id}`;
+/** The names of the tested markets. */
+export const marketsOf = ({ result }: Pick<SavedTest, "result">): string => (result.kind ? result.markets.map((item) => item.name).join(", ") : result.data.market);
+export const isGenerated = ({ result }: Pick<SavedTest, "result">): boolean => (result.kind ? result.markets.some((item) => item.tier_ceiling === "T0_SYNTHETIC") : result.data.tier_ceiling === "T0_SYNTHETIC");
+/** Both parts next to what the same money would have done without the rules. */
+export const partsOf = ({ result }: Pick<SavedTest, "result">): { other: string; build: Measures; build_hold: Measures; check: Measures | null; check_hold: Measures | null } => (result.kind
+  ? { other: "Equal parts", build: result.build, build_hold: result.build_simple, check: result.check, check_hold: result.check_simple }
+  : { other: "Buy and hold", build: result.build, build_hold: result.build_hold, check: result.check, check_hold: result.check_hold });
 const optional = (value: unknown) => value === null || typeof value === "string";
 
 function badRevision(row: unknown): string | null {
@@ -34,10 +47,16 @@ function badTest(row: unknown): string | null {
   const problem = badRevision(row);
   if (problem || !isObj(row)) return problem ?? "TEST_IDENTITY_INVALID";
   const { result } = row;
-  if (!isObj(result) || !isObj(result.data) || !isObj(result.words) || !isObj(result.chosen) || !isObj(row.request) || typeof row.tested_at !== "string") return "TEST_BODY_INVALID";
+  if (!isObj(result) || !isObj(result.data) || !isObj(result.words) || !isObj(row.request) || typeof row.tested_at !== "string") return "TEST_BODY_INVALID";
   if (result.authority !== "RESEARCH_ONLY") return "TEST_CLAIMS_AUTHORITY";
-  if (!measures(result.build) || !measures(result.build_hold) || !count(result.versions) || !Array.isArray(result.notes)) return "TEST_RESULT_INVALID";
-  if (result.check === null ? result.check_hold !== null : !measures(result.check) || !measures(result.check_hold)) return "TEST_CHECK_INVALID";
+  const several = result.kind === "rotation" || result.kind === "pair";
+  if (several ? !Array.isArray(result.markets) || result.markets.length < 2 || !result.markets.every((item) => isObj(item) && typeof item.name === "string" && dec(item.net)) : result.kind !== undefined || !isObj(result.chosen) || !count(result.versions)) return "TEST_KIND_INVALID";
+  const [hold, checkHold] = several ? [result.build_simple, result.check_simple] : [result.build_hold, result.check_hold];
+  if (!measures(result.build) || !measures(hold) || !Array.isArray(result.notes)) return "TEST_RESULT_INVALID";
+  if (result.check === null ? checkHold !== null : !measures(result.check) || !measures(checkHold)) return "TEST_CHECK_INVALID";
+  // A chance is only worth something together with the number of tries.
+  const luck = row.luck_with_tries;
+  if (several && result.luck !== null ? !isObj(luck) || !count(luck.tries) || !luck.tries || !dec(luck.chance) : luck !== null) return "TEST_LUCK_INVALID";
   // How often the check prices had been used is known exactly when there is a check.
   if ((row.earlier_tests_on_check === null) !== (result.check === null) || (row.earlier_tests_on_check !== null && !count(row.earlier_tests_on_check))) return "TEST_USE_INVALID";
   return null;
@@ -96,7 +115,9 @@ export function logRefusal(detail: unknown): string {
 /** Exits, size, costs and amount of the saved version, in words. What was not used is left out; costs always show, also when 0. */
 export function settingsOf(test: SavedTest): [string, string][] {
   const { strategy, costs, capital, check_percent } = test.request;
-  if (!isObj(strategy) || !isObj(strategy.exits) || !isObj(strategy.sizing) || !isObj(costs)) return [];
+  if (!isObj(strategy) || !isObj(costs)) return [];
+  if (test.result.kind) return marketSettings(strategy, costs, capital, check_percent, test.result.words);
+  if (!isObj(strategy.exits) || !isObj(strategy.sizing)) return [];
   const { exits, sizing } = strategy; const chosen = test.result.chosen;
   const value = (raw: unknown): string | null => (typeof raw !== "string" ? null : raw.startsWith("$") ? chosen[raw.slice(1)] ?? null : raw);
   const share = value(sizing.fraction); const pause = value(strategy.cooldown_bars);
@@ -104,11 +125,36 @@ export function settingsOf(test: SavedTest): [string, string][] {
     ["Stop loss", value(exits.stop_loss_percent), "%"], ["Profit target", value(exits.take_profit_percent), "%"], ["Trailing stop", value(exits.trailing_stop_percent), "%"],
     ["Longest holding time", value(exits.max_holding_bars), " candles"], ["Pause after a trade", pause === "0" ? null : pause, " candles"],
     ["Part of the account per trade", share === null ? null : percentOf(share), "%"], ["Loss at the stop", value(sizing.risk_percent), "% of the account"],
-    ["Starting amount", value(capital), ""], ["Kept for the check", value(check_percent), "%"],
-    ["Fee per trade", value(costs.fee_percent), "%"], ["Half the spread", value(costs.half_spread_percent), "%"], ["Slippage", value(costs.slippage_percent), "%"],
-    ["Yearly cost of holding", value(costs.long_carry_percent_per_year), "%"], ["Yearly cost of a short", strategy.short_entry === null ? null : value(costs.short_carry_percent_per_year), "%"],
+    ...moneyRows(costs, capital, check_percent, strategy.short_entry !== null),
   ];
-  return rows.flatMap(([label, text, unit]) => (text === null ? [] : [[label, `${text}${unit}`] as [string, string]]));
+  return worded(rows);
+}
+
+type Row = [string, string | null, string];
+const plain = (raw: unknown): string | null => (typeof raw === "string" ? raw : null);
+const worded = (rows: Row[]): [string, string][] => rows.flatMap(([label, text, unit]) => (text === null ? [] : [[label, `${text}${unit}`] as [string, string]]));
+const moneyRows = (costs: Record<string, unknown>, capital: unknown, check: unknown, shorts: boolean): Row[] => [
+  ["Starting amount", plain(capital), ""], ["Kept for the check", plain(check), "%"],
+  ["Fee per trade", plain(costs.fee_percent), "%"], ["Half the spread", plain(costs.half_spread_percent), "%"], ["Slippage", plain(costs.slippage_percent), "%"],
+  ["Yearly cost of holding", plain(costs.long_carry_percent_per_year), "%"], ["Yearly cost of a short", shorts ? plain(costs.short_carry_percent_per_year) : null, "%"],
+];
+
+function marketSettings(strategy: Record<string, unknown>, costs: Record<string, unknown>, capital: unknown, check: unknown, words: SeveralMarkets["words"]): [string, string][] {
+  const part = (raw: unknown): Record<string, unknown> => (isObj(raw) ? raw : {});
+  const pair = strategy.kind === "pair"; const { long, short } = strategy; const score = part(strategy.score); const signal = part(part(strategy.features)[String(score.feature)]);
+  const offset = plain(part(strategy.rebalance).offset_bars); const weighting = part(strategy.weighting);
+  const side = (raw: unknown, held: string): Row[] => (isObj(raw) ? [[held, plain(raw.count), raw.count === "1" ? " market" : " markets"], [`${held} down to rank`, plain(raw.keep), ""]] : []);
+  const rules: Row[] = pair ? [
+    ["Candles for the usual ratio", plain(strategy.length), ""], ["Open at a distance of", plain(strategy.enter_at), " standard deviations"], ["Close at a distance of", plain(strategy.leave_at), ""],
+    ["Give up at a distance of", plain(strategy.give_up_at), ""], ["Longest holding time", plain(strategy.max_holding_bars), " candles"],
+  ] : [
+    ["Ranked by", signalOf(String(signal.kind))?.label ?? plain(signal.kind), ""], ["Over", plain(signal.length), " candles"], ["Buys the markets with", score.prefer === "lowest" ? "the lowest rank" : "the highest rank", ""],
+    ...side(long, "Held"), ["Buys only while", words.long ? ruleWords(words.long, {}) : null, ""], ...side(short, "Sold short"), ["Sells short only while", words.short ? ruleWords(words.short, {}) : null, ""],
+    ["Candles between two decisions", plain(part(strategy.rebalance).every_bars), ""], ["First decision after", offset === "0" ? null : offset, " candles"],
+    ["Fewest markets to rank", plain(strategy.minimum_markets), ""], ["Money for each market", weighting.kind === "equal" ? "The same" : `Less for restless ones, over ${plain(weighting.length)} candles`, ""],
+  ];
+  const invested = plain(strategy.invested);
+  return worded([...rules, ["Part of the account invested", invested === null ? null : percentOf(invested), "%"], ...moneyRows(costs, capital, check, pair || isObj(short))]);
 }
 
 /** What the check of a saved test is worth. */

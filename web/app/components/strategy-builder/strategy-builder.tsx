@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { cn } from "../../lib/cn";
 import { readCalculationAnswer, type CalculationAnswer } from "../../lib/rebalance";
-import { buildStrategyRequest, emptyBuilder, EXAMPLES, readable, SIGNALS, validateStrategyTest, type BuilderForm, type Slot, type StrategyTest } from "../../lib/strategy-builder";
+import { buildStrategyRequest, emptyBuilder, EXAMPLES, readable, ruleWords, SIGNALS, validateStrategyTest, type BuilderForm, type Slot, type StrategyTest } from "../../lib/strategy-builder";
 import { Button } from "../ui/button";
 import { Choice } from "../ui/choice";
 import { inputClass, NumberField } from "../ui/number-field";
@@ -139,7 +139,8 @@ export function StrategyBuilder({ series, initial }: { series: BuilderSeries[]; 
         {earlier ? <div className="p-4 pb-0"><FoundNotice found={earlier.tests} asked={earlier.asked} busy={busy} onContinue={() => void run()} /></div> : null}
         {answer?.kind === "RESULT" ? <>
           <TestResult test={answer.value} words={built.words} synthetic={market?.synthetic ?? false} busy={busy} onChoose={(point) => void run(point)} />
-          <SaveTest key={answer.value.variant_hash + answer.value.data.candles_sha256 + request} body={buildStrategyRequest(form, answer.value.chosen).body} test={answer.value} />
+          <SaveTest key={answer.value.variant_hash + answer.value.data.candles_sha256 + request} body={buildStrategyRequest(form, answer.value.chosen).body} candles={answer.value.data.candles_sha256}
+            name={ruleWords(answer.value.words.long_entry === "never" ? answer.value.words.short_entry : answer.value.words.long_entry, answer.value.chosen)} />
         </> : earlier?.asked ? <div className="pb-4" />
           : <div className="p-4">
             {answer?.kind === "REFUSED" ? (

@@ -162,7 +162,7 @@ class MarketsRouteTests(unittest.TestCase):
 
     def test_two_markets_are_read_and_tested(self) -> None:
         two = iter([view("A", random_bars(200, 1)), view("B", random_bars(200, 2))] * 3)
-        with patch.object(page, "read_chart_candles_v1", side_effect=lambda *_, **__: next(two)):
+        with patch.object(page, "read_test_candles_v1", side_effect=lambda *_: next(two)):
             client = self.app.client()
             for _ in range(3):  # more often than tests may run at once: the places are given back
                 response = client.post(self.URL, json=self.body(), headers=self.HEADERS)

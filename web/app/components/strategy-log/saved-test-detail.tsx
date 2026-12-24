@@ -3,8 +3,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { readableTimestamp } from "../../lib/format-decimal";
-import { checkWords, logRefusal, settingsOf, verdictWord, type SavedTestHistory } from "../../lib/strategy-log";
+import { formatShare, readableTimestamp } from "../../lib/format-decimal";
+import { checkWords, logRefusal, marketsOf, partsOf, settingsOf, verdictWord, type SavedTestHistory } from "../../lib/strategy-log";
 import { DataTable } from "../data-table";
 import { RemoveItem } from "../revision-log";
 import { Comparison, RuleList } from "../strategy-builder/test-result";
@@ -17,7 +17,9 @@ const at = (value: string | null) => readableTimestamp(value)?.text ?? "";
 export function SavedTestDetail({ history }: { history: SavedTestHistory }) {
   const router = useRouter();
   const { test, revisions } = history;
-  const { result } = test; const { data } = result;
+  const { result, luck_with_tries: luck } = test; const { data } = result; const parts = partsOf(test);
+  const identities = result.kind ? [["Strategy", result.strategy_hash], ["Candles", data.candles_sha256], ...result.markets.map((item) => [item.name, `${item.series} (${item.tier_ceiling})`])]
+    : [["Strategy", result.strategy_hash], ["Version", result.variant_hash], ["Candles", data.candles_sha256], ["Evidence ceiling", result.data.tier_ceiling]];
   const [mode, setMode] = useState<"DECIDE" | "REMOVE" | null>(null);
   const done = () => { setMode(null); router.refresh(); };
   return (
@@ -37,7 +39,7 @@ export function SavedTestDetail({ history }: { history: SavedTestHistory }) {
       ) : (
         <div className="flex flex-wrap gap-2">
           {test.status !== "VOIDED" ? <Button variant="primary" onClick={() => setMode("DECIDE")} data-testid="test-decide">{test.verdict ? "Change the decision" : "Decide"}</Button> : null}
-          <Link href={`/strategy-lab/builder?from=${test.test_id}`} className={buttonClass()} data-testid="open-in-builder">Open in the builder</Link>
+          <Link href={`/strategy-lab/${result.kind ? "markets" : "builder"}?from=${test.test_id}`} className={buttonClass()} data-testid="open-in-builder">Open in the builder</Link>
           {test.status !== "VOIDED" ? <Link href={`/strategy-lab/evaluation?test=${test.test_id}`} className={buttonClass()} data-testid="open-evaluation">Try under prop firm rules</Link> : null}
           {test.status !== "VOIDED" ? <Button variant="ghost" onClick={() => setMode("REMOVE")} data-testid="test-remove">Remove</Button> : null}
         </div>
@@ -48,22 +50,29 @@ export function SavedTestDetail({ history }: { history: SavedTestHistory }) {
           {test.next_question ? <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">What to ask next</h3><p className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{test.next_question}</p></div> : null}
         </div>
       </Panel>
-      <Panel title="What was tested" description={`${data.market}, candles of ${data.timeframe}. Tested ${at(test.tested_at)}.`} bodyClassName="p-0">
+      <Panel title="What was tested" description={`${marketsOf(test)}, candles of ${data.timeframe}. Tested ${at(test.tested_at)}.`} bodyClassName="p-0">
         <div className="grid gap-3 p-4">
-          <RuleList words={result.words} chosen={result.chosen} />
+          {result.kind ? null : <RuleList words={result.words} chosen={result.chosen} />}
           <dl className="ui m-0 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4" data-testid="test-settings">
             {settingsOf(test).map(([label, value]) => <div key={label} className="min-w-0"><dt className="ui text-xs text-fg-muted">{label}</dt><dd className="ui num m-0 mt-0.5 text-sm text-fg">{value}</dd></div>)}
           </dl>
-          <p className="ui m-0 text-xs text-fg-muted">First part: {at(data.build_from)} to {at(data.build_to)}.{data.check_from ? ` Check part: ${at(data.check_from)} to ${at(data.check_to)}.` : ""}{result.versions > 1 ? ` This is one of ${result.versions} versions that were compared.` : ""}</p>
+          <p className="ui m-0 text-xs text-fg-muted">First part: {at(data.build_from)} to {at(data.build_to)}.{data.check_from ? ` Check part: ${at(data.check_from)} to ${at(data.check_to)}.` : ""}{!result.kind && result.versions > 1 ? ` This is one of ${result.versions} versions that were compared.` : ""}</p>
           <StateNotice tone={test.earlier_tests_on_check === 0 ? "neutral" : "warning"} title="What the check is worth"><span data-testid="check-worth">{checkWords(test)}</span></StateNotice>
+          {result.kind && result.luck && luck ? (
+            <StateNotice tone={luck.tries === 1 ? "neutral" : "warning"} title="Does the ranking help?"><span data-testid="luck-worth">
+              With wrong scores, {result.luck.as_good} of {result.luck.runs} runs did at least as well.{" "}
+              {luck.tries === 1 ? `A ranking without any skill gets this far in about ${formatShare(luck.chance, 0)} of cases. No other rotation was saved on these prices.`
+                : `You saved ${luck.tries} different rotations on these prices. The best of so many gets this far without any skill in up to ${formatShare(luck.chance, 0)} of cases.`} Tries you did not save are not known here.
+            </span></StateNotice>
+          ) : null}
           {result.notes.length ? <ul className="ui m-0 flex list-disc flex-col gap-1 pl-4 text-sm text-fg-muted">{result.notes.map((note) => <li key={note}>{note}</li>)}</ul> : null}
         </div>
-        <Comparison test={result} />
+        <Comparison test={parts} other={parts.other} />
         <div className="p-4">
           <p className="ui m-0 mb-3 text-xs text-fg-muted">A saved test admits no strategy, and nothing is traded. Open it in the builder to see its account and trades again.</p>
           <TechnicalDetails>
             <dl className="ui m-0 grid gap-1 break-all text-xs">
-              {[["Strategy", result.strategy_hash], ["Version", result.variant_hash], ["Candles", data.candles_sha256], ["Evidence ceiling", data.tier_ceiling]].map(([label, value]) => <div key={label}><dt className="inline text-fg-subtle">{label}: </dt><dd className="m-0 inline font-mono">{value}</dd></div>)}
+              {identities.map(([label, value]) => <div key={label}><dt className="inline text-fg-subtle">{label}: </dt><dd className="m-0 inline font-mono">{value}</dd></div>)}
             </dl>
           </TechnicalDetails>
         </div>

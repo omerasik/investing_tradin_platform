@@ -6,6 +6,8 @@ order. The name, the decision, its reason and the next question are typed by the
 * Saving runs the test again on the server and stores that answer. The browser sends only the rules, the costs and the
   hash of the candles it showed. When the candles are no longer the same, nothing is saved.
 * Rules and result never change afterwards. Every version of the decision stays (``personal_revision_log_v1``).
+* A test holds one market (``strategy_builder_v1``) or several (``multi_market_builder_v1``). Both are in one log, because
+  they use up the same prices.
 
 What the log is for
 -------------------
@@ -14,19 +16,25 @@ What the log is for
 * *Prices wear out.* A check on prices that already served to choose rules is no check. ``earlier_tests_on_check`` counts
   the saved tests of other rules on the same market that had already used some part of the check period. Removed tests
   count too, because removing one does not unsee it. Tests that were never saved are unknown and cannot be counted.
+* *The best of many rankings looks skilled.* The luck test of a rotation is meant for one try. :func:`luck_with_tries_v1`
+  multiplies its chance by the number of different rotations saved on the same prices (Bonferroni): an upper limit that
+  holds however alike the tries are. A pair and rules for one market have no luck test and are not counted.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, ClassVar, Final, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from .multi_market_builder_v1 import MultiMarketTesterV1, MultiMarketTestRequest
+from .multi_market_engine_v1 import MULTI_MARKET_SCHEMA_V1, parse_multi_market_strategy_v1
 from .persistence import PostgresDatabase
 from .personal_portfolio_ledger_v1 import USER_PROVIDED_UNVERIFIED
 from .personal_revision_log_v1 import (
@@ -53,6 +61,10 @@ MAX_FOUND: Final = 5
 _RESULT_KEYS: Final = ("version", "engine", "authority", "strategy_hash", "variant_hash", "words", "chosen", "build", "build_hold",
                        "check", "check_hold", "notes")
 _REQUEST_KEYS: Final = ("series", "timeframe", "costs", "capital", "check_percent", "chosen")
+_MARKETS_RESULT_KEYS: Final = ("version", "engine", "authority", "strategy_hash", "kind", "words", "data", "build", "build_simple", "check",
+                               "check_simple", "highest_exposure", "luck", "other_days", "notes")
+_MARKETS_REQUEST_KEYS: Final = ("markets", "timeframe", "costs", "capital", "check_percent")
+_MARKET_KEYS: Final = ("name", "series", "tier_ceiling", "net", "trades")
 
 Verdict = Literal["REJECTED", "KEPT"]
 
@@ -95,6 +107,13 @@ def tried_rules_v1(strategy: RuleStrategyV1) -> list[str]:
     return sorted({strategy.resolve(point).rules_hash for point in points if strategy.admissible(point)})
 
 
+def tried_document_v1(raw: Mapping[str, Any]) -> list[str]:
+    """The fingerprints of a declaration for one market or for several."""
+    if raw.get("schema") == MULTI_MARKET_SCHEMA_V1:
+        return [parse_multi_market_strategy_v1(raw).rules_hash]
+    return tried_rules_v1(parse_rule_strategy_v1(raw))
+
+
 def tested_content_v1(request: StrategyTestRequest, answer: Mapping[str, Any], **typed: Any) -> StrategyTestContent:
     """What is stored of a test: everything needed to run it again, and its figures without curve and trades."""
     strategy = parse_rule_strategy_v1(request.strategy or {})
@@ -104,21 +123,52 @@ def tested_content_v1(request: StrategyTestRequest, answer: Mapping[str, Any], *
                 "tried": tried_rules_v1(strategy)}, **typed)
 
 
+def tested_markets_content_v1(request: MultiMarketTestRequest, answer: Mapping[str, Any], **typed: Any) -> StrategyTestContent:
+    """The same for a test over several markets."""
+    strategy = parse_multi_market_strategy_v1(request.strategy or {})
+    document = {**strategy.document, "name": "", "note": ""}
+    return StrategyTestContent(
+        request={"strategy": document, **{key: getattr(request, key) for key in _MARKETS_REQUEST_KEYS}},
+        result={**{key: answer[key] for key in _MARKETS_RESULT_KEYS}, "markets": [{key: item[key] for key in _MARKET_KEYS} for item in answer["markets"]],
+                "tried": [strategy.rules_hash]}, **typed)
+
+
+def _markets(result: Mapping[str, Any]) -> set[str]:
+    return {item["name"] for item in result["markets"]} if "markets" in result else {result["data"]["market"]}
+
+
+def _uses(result: Mapping[str, Any], markets: set[str], start: str, end: str) -> bool:
+    """Whether a saved test used prices of one of these markets between two times, in either of its parts."""
+    data = result["data"]
+    # Stored times share one format in UTC, but the text of two of them is not a safe order.
+    first, last, begin, stop = (datetime.fromisoformat(text) for text in (data["build_from"], data["check_to"] or data["build_to"], start, end))
+    return not markets.isdisjoint(_markets(result)) and first < stop and last > begin
+
+
 def earlier_tests_on_check(test: StrategyTestRevision, others: Iterable[StrategyTestRevision]) -> int | None:
     """Saved tests of other rules that had already used prices of this check period; ``None`` without a check."""
-    data, tried = test.content.result["data"], set(test.content.result["tried"])
+    result = test.content.result
+    data, tried, markets = result["data"], set(result["tried"]), _markets(result)
     if data["check_from"] is None:
         return None
+    return sum(other.recorded_at < test.recorded_at and _uses(other.content.result, markets, data["check_from"], data["check_to"])
+               and not tried.issuperset(other.content.result["tried"]) for other in others if other.item_id != test.item_id)
 
-    def used_before(other: StrategyTestRevision) -> bool:
-        theirs = other.content.result["data"]
-        # Stored times share one format in UTC, but the text of two of them is not a safe order.
-        start, end = (datetime.fromisoformat(text) for text in (theirs["build_from"], theirs["check_to"] or theirs["build_to"]))
-        return (other.recorded_at < test.recorded_at and theirs["market"] == data["market"]
-                and start < datetime.fromisoformat(data["check_to"]) and end > datetime.fromisoformat(data["check_from"])
-                and not tried.issuperset(other.content.result["tried"]))
 
-    return sum(used_before(other) for other in others if other.item_id != test.item_id)
+def luck_with_tries_v1(test: StrategyTestRevision, everything: Iterable[StrategyTestRevision]) -> dict[str, Any] | None:
+    """How likely the best of all rotations saved on these prices does this well by luck, at most; ``None`` without a luck test.
+
+    Later tries count as well: whoever picks one of them has chosen from all.
+    """
+    result = test.content.result
+    if result.get("luck") is None:
+        return None
+    data, tried = result["data"], set(result["tried"])
+    for other in everything:
+        theirs = other.content.result
+        if theirs.get("luck") is not None and _uses(theirs, _markets(result), data["build_from"], data["build_to"]):
+            tried.update(theirs["tried"])
+    return {"tries": len(tried), "chance": str(min(Decimal(1), Decimal(result["luck"]["chance"]) * len(tried)))}
 
 
 class PostgresStrategyLogV1(PostgresRevisionLog[StrategyTestContent]):
@@ -157,6 +207,7 @@ class SavedStrategyTestView(StrategyTestView):
     request: dict[str, Any]
     result: dict[str, Any]
     earlier_tests_on_check: int | None
+    luck_with_tries: dict[str, Any] | None
 
 
 class StrategyLogView(BaseModel):
@@ -189,10 +240,11 @@ def _fields(row: StrategyTestRevision) -> dict[str, Any]:
             "reason": content.reason, "next_question": content.next_question, "void_reason": row.void_reason, "recorded_at": row.recorded_at}
 
 
-def _saved(current: StrategyTestRevision, first: StrategyTestRevision, everything: Iterable[StrategyTestRevision]) -> SavedStrategyTestView:
+def _saved(current: StrategyTestRevision, first: StrategyTestRevision, everything: Sequence[StrategyTestRevision]) -> SavedStrategyTestView:
     result = {key: value for key, value in first.content.result.items() if key != "tried"}
     return SavedStrategyTestView(**_fields(current), tested_at=first.recorded_at, request=first.content.request, result=result,
-                                 earlier_tests_on_check=earlier_tests_on_check(first, everything))
+                                 earlier_tests_on_check=earlier_tests_on_check(first, everything),
+                                 luck_with_tries=luck_with_tries_v1(first, everything))
 
 
 class _Typed(BaseModel):
@@ -207,9 +259,17 @@ class _Typed(BaseModel):
                 "next_question": typed_words(self.next_question)}
 
 
-class SaveTestRequest(StrategyTestRequest, _Typed):
+class _Shown(_Typed):
     #: Of the answer the operator saw.
     candles_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class SaveTestRequest(StrategyTestRequest, _Shown):
+    """A test on one market."""
+
+
+class SaveMarketsTestRequest(MultiMarketTestRequest, _Shown):
+    """A test over several markets."""
 
 
 class DecideTestRequest(_Typed):
@@ -244,7 +304,7 @@ def saved_test_v1(request: Request, test_id: UUID) -> tuple[Mapping[str, Any], M
 
 
 def strategy_log_router_v1(*, operator: Callable[..., Any], writer: Callable[..., Any], queries: Callable[..., Any],
-                           tester: StrategyTesterV1) -> APIRouter:
+                           tester: StrategyTesterV1, markets_tester: MultiMarketTesterV1) -> APIRouter:
     """The protected routes. Reading needs ``operator``, writing ``writer``; both are the app's own guards."""
     router = APIRouter()
 
@@ -280,7 +340,7 @@ def strategy_log_router_v1(*, operator: Callable[..., Any], writer: Callable[...
     def find(request: FindTestRequest, _: None = Depends(operator), log: PostgresStrategyLogV1 = Depends(store)) -> FoundTestsView:
         """Saved tests that already tried one of these versions. It stores nothing."""
         try:
-            wanted = set(tried_rules_v1(parse_rule_strategy_v1(request.strategy)))
+            wanted = set(tried_document_v1(request.strategy))
         except RuleStrategyRefused as refused:
             raise strategy_refusal_v1(refused.reasons) from refused
         tests, everything = listed(log)
@@ -288,14 +348,16 @@ def strategy_log_router_v1(*, operator: Callable[..., Any], writer: Callable[...
         return FoundTestsView(total=len(found), tests=[_saved(current, first, everything) for current, first in found[:MAX_FOUND]])
 
     @router.post("/strategy-log", response_model=StrategyTestView)
-    def save(request: SaveTestRequest, subject: str = Depends(writer), dashboard: Any = Depends(queries),
+    def save(request: SaveTestRequest | SaveMarketsTestRequest, subject: str = Depends(writer), dashboard: Any = Depends(queries),
              log: PostgresStrategyLogV1 = Depends(store)) -> StrategyTestView:
-        answer = tester(request, dashboard)
+        answer = markets_tester(request, dashboard) if isinstance(request, SaveMarketsTestRequest) else tester(request, dashboard)
 
         def record() -> StrategyTestRevision:
             if answer["data"]["candles_sha256"] != request.candles_sha256:
                 raise RevisionConflict("candles_changed_since_the_test")
-            return log.record(tested_content_v1(request, answer, **request.typed()), idempotency_key=request.idempotency_key, actor=subject)
+            content = (tested_markets_content_v1(request, answer, **request.typed()) if isinstance(request, SaveMarketsTestRequest)
+                       else tested_content_v1(request, answer, **request.typed()))
+            return log.record(content, idempotency_key=request.idempotency_key, actor=subject)
 
         return StrategyTestView(**_fields(call(record)))
 
@@ -320,8 +382,11 @@ __all__ = [
     "PostgresStrategyLogV1",
     "StrategyTestContent",
     "earlier_tests_on_check",
+    "luck_with_tries_v1",
     "saved_test_v1",
     "strategy_log_router_v1",
     "tested_content_v1",
+    "tested_markets_content_v1",
+    "tried_document_v1",
     "tried_rules_v1",
 ]
