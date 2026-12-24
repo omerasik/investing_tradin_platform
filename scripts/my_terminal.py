@@ -1,8 +1,9 @@
 """Your own terminal on this computer, with real filings and prices. One command:
 
-    python scripts/my_terminal.py                 start it (the first start prepares everything and asks three questions)
+    python scripts/my_terminal.py                 start it (the first start prepares everything and asks a few questions)
     python scripts/my_terminal.py --add QQQ       follow one more US company or fund
     python scripts/my_terminal.py --sources       answer the questions about the data sources again
+    python scripts/my_terminal.py --password      choose another password
 
 Needs Python 3.12 or newer, Node.js 20 or newer and Docker Desktop. Everything it keeps is in ``~/.trade_platform/my-terminal``
 (settings, prices, filings, backups) and in the Docker volume of its database. The terminal can be opened from this computer only.
@@ -111,19 +112,43 @@ def ask_sources(settings):
             say(f"\nThat did not work: {str(error).replace('_', ' ')}. Once more, please.")
 
 
-def own_settings(ask: bool):
+def ask_password(settings):
+    """The person chooses it, so it never has to be shown."""
+    from trade_platform.own_terminal_v1 import (
+        MIN_PASSWORD_V1,
+        OwnTerminalError,
+        new_settings_v1,
+        with_password_v1,
+    )
+    say(f"\nChoose a password to sign in to your terminal, with at least {MIN_PASSWORD_V1} characters. Use one that you use nowhere else.\n"
+        "It stays invisible while you type.")
+    while True:
+        password = getpass.getpass("   Password: ")
+        if password != getpass.getpass("   Once more: "):
+            say("   The two were different. Once more, please.")
+            continue
+        try:
+            return new_settings_v1(password) if settings is None else with_password_v1(settings, password)
+        except OwnTerminalError:
+            say(f"   It needs at least {MIN_PASSWORD_V1} characters and no space at the start or end.")
+
+
+def own_settings(ask: bool, new_password: bool = False):
     from trade_platform.own_terminal_v1 import (
         OwnTerminalError,
         load_settings_v1,
-        new_settings_v1,
         save_settings_v1,
     )
     try:
         settings = load_settings_v1(SETTINGS)
     except OwnTerminalError as error:
         stop(f"{SETTINGS} cannot be read ({error}). It holds the password of your database, so it is not replaced.")
-    if settings is None or ask:
-        settings = ask_sources(settings or new_settings_v1())
+    first = settings is None
+    if first or new_password:
+        settings = ask_password(settings)
+    if first or ask:
+        settings = ask_sources(settings)
+    if first or ask or new_password:
         save_settings_v1(SETTINGS, settings)
     return settings
 
@@ -351,7 +376,7 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
             if time.monotonic() > until or any(part.poll() is not None for part in parts.values()):
                 stop(f"The terminal did not come up. {HOME / 'api.log'} and {HOME / 'site.log'} say why.")
             time.sleep(0.5)
-        say(f"\n  Your terminal:  {origin}\n  Password:       {settings.password}\n\n  Prices and filings are refreshed by themselves"
+        say(f"\n  Your terminal:  {origin}\n  Sign in with the password that you chose.\n\n  Prices and filings are refreshed by themselves"
             f" ({HOME / 'refresh.log'}).\n  Leave this window open. Ctrl+C ends the terminal.\n")
         if open_browser:
             webbrowser.open(origin)
@@ -384,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--add", metavar="SYMBOL", help="follow one more US company or fund")
     parser.add_argument("--sources", action="store_true", help="answer the questions about the data sources again")
+    parser.add_argument("--password", action="store_true", help="choose another password")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
     parser.add_argument("--refresh", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--database", metavar="VARIABLE", help="use the PostgreSQL of this computer that this environment variable names, without Docker "
@@ -398,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
             stop("The database must be on this computer.")
     if args.refresh:
         return refresh()
-    settings = own_settings(args.sources)
+    settings = own_settings(args.sources, args.password)
     if not args.database:
         say("Starting the database...")
         DSN = start_database(settings)

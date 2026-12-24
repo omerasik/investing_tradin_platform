@@ -15,14 +15,14 @@ python scripts/my_terminal.py
 ```
 
 It needs [Docker Desktop](https://www.docker.com/products/docker-desktop) (running), [Python 3.12 or newer](https://www.python.org/downloads/),
-[Node.js 20 or newer](https://nodejs.org/) and pnpm (`npm install --global pnpm`). The first start takes a few minutes and asks three questions: a mail
+[Node.js 20 or newer](https://nodejs.org/) and pnpm (`npm install --global pnpm`). The first start takes a few minutes and asks you to choose a password, and then three questions: a mail
 address that the SEC wants to have from every program, your own key of the free Massive plan, and the day on which you accepted Massive's terms. Then the
-browser opens and the window shows your password. Ctrl+C ends everything.
+browser opens. Ctrl+C in the window ends everything.
 
 - **Prices** come by themselves after each trading day and **filings** once a day, while the terminal runs. The free price plan allows five requests a
   minute, so the first 21 shares take about 22 minutes. `refresh.log` says what was read and what failed.
 - **More shares:** `python scripts/my_terminal.py --add QQQ` follows one more US company or fund.
-- **Other answers:** `python scripts/my_terminal.py --sources` asks the three questions again.
+- **Other answers:** `python scripts/my_terminal.py --sources` asks the three questions again, `--password` lets you choose another password.
 - **Your data** is in `.trade_platform/my-terminal` in your home folder and in the Docker volume `my-trade-terminal_my_terminal_pgdata`. The
   database is copied to `backups` there before every start; the newest 14 copies stay. Copy that folder to another disk now and then.
 - When your agreement with Massive ends, its prices must be deleted: `python scripts/share_prices.py purge --store <that folder>/share-prices`.

@@ -41,6 +41,7 @@ from .sec_fundamentals_refresh_v1 import LIST_SCHEMA, parse_company_list_v1
 
 SETTINGS_SCHEMA_V1: Final = "own-terminal-settings-v1"
 LIST_SCHEMA_V1: Final = "own-terminal-list-v1"
+MIN_PASSWORD_V1: Final = 10
 #: Filings are looked up again after this time.
 FILINGS_EVERY_V1: Final = timedelta(hours=20)
 #: What could not be read is asked for again after this time.
@@ -71,7 +72,7 @@ class SettingsV1:
     database_password: str
     operator_token: str
     session_secret: str
-    password: str  # to sign in to the terminal
+    password: str  # to sign in to the terminal, chosen by the person
     sec_contact: str = ""
     massive_key: str = ""
     massive_terms_accepted_on: str = ""
@@ -80,8 +81,14 @@ class SettingsV1:
         return "SettingsV1(...)"  # nothing of it belongs in a log
 
 
-def new_settings_v1() -> SettingsV1:
-    return SettingsV1(secrets.token_hex(24), secrets.token_hex(32), secrets.token_hex(32), secrets.token_urlsafe(12))
+def new_settings_v1(password: str) -> SettingsV1:
+    return with_password_v1(SettingsV1(secrets.token_hex(24), secrets.token_hex(32), secrets.token_hex(32), ""), password)
+
+
+def with_password_v1(settings: SettingsV1, password: str) -> SettingsV1:
+    if len(password) < MIN_PASSWORD_V1 or password != password.strip() or not password.isprintable():
+        raise OwnTerminalError(f"password_needs_{MIN_PASSWORD_V1}_characters")
+    return replace(settings, password=password)
 
 
 def load_settings_v1(path: Path) -> SettingsV1 | None:
@@ -248,6 +255,7 @@ def filings_due_v1(receipt: Path, companies_sha256: str, now: datetime) -> bool:
 
 __all__ = [
     "DEFAULT_FUNDS_V1", "FundV1", "OwnListV1", "OwnTerminalError", "SettingsV1", "add_v1", "company_list_v1", "filings_due_v1", "load_list_v1",
-    "load_settings_v1", "new_settings_v1", "prices_due_v1", "register_funds_v1", "save_list_v1", "save_settings_v1", "shares_v1", "with_sources_v1",
+    "load_settings_v1", "new_settings_v1", "prices_due_v1", "register_funds_v1", "save_list_v1", "save_settings_v1", "shares_v1", "with_password_v1",
+    "with_sources_v1",
     "write_private_v1",
 ]

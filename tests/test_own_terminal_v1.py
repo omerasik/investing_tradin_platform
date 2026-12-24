@@ -31,11 +31,13 @@ from trade_platform.own_terminal_v1 import (
     save_list_v1,
     save_settings_v1,
     shares_v1,
+    with_password_v1,
     with_sources_v1,
 )
 from trade_platform.persistence import PostgresDatabase
 
 ROOT = Path(__file__).resolve().parents[1]
+CHOSEN = "chosen by hand"  # pragma: allowlist secret
 DELIVERED = (ROOT / "scripts" / "sec_companies.json").read_bytes()
 TODAY = date(2026, 12, 14)
 NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)  # a Monday; the last finished session is Friday the 11th
@@ -56,18 +58,22 @@ class Folder(unittest.TestCase):
 
 class SettingsTests(Folder):
     def test_secrets_are_random_private_and_never_shown(self) -> None:
-        path, first = self.folder / "new" / "settings.json", new_settings_v1()
+        path, first = self.folder / "new" / "settings.json", new_settings_v1(CHOSEN)
         self.assertIsNone(load_settings_v1(path))
         save_settings_v1(path, first)
         self.assertEqual(load_settings_v1(path), first)
-        self.assertEqual(len({first.database_password, first.operator_token, first.session_secret, first.password, new_settings_v1().password}), 5)
+        self.assertEqual(len({first.database_password, first.operator_token, first.session_secret, new_settings_v1(CHOSEN).operator_token}), 4)
+        self.assertEqual(first.password, CHOSEN)
+        for bad in ("", "too short", " with a space at the start", "with a\nline"):
+            with self.subTest(bad), self.assertRaisesRegex(OwnTerminalError, "password"):
+                new_settings_v1(bad)
         self.assertNotIn(first.password, repr(first))
         if os.name != "nt":
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_a_damaged_file_is_refused_and_not_replaced(self) -> None:
         path = self.folder / "settings.json"
-        save_settings_v1(path, new_settings_v1())
+        save_settings_v1(path, new_settings_v1(CHOSEN))
         whole = json.loads(path.read_text())
         for bad in ("{", "[]", "{}", json.dumps({**whole, "schema": "other"}), json.dumps({**whole, "database_password": ""}),
                     json.dumps({**whole, "more": "x"}), json.dumps({**whole, "massive_key": 5})):
@@ -77,7 +83,7 @@ class SettingsTests(Folder):
             self.assertEqual(path.read_text(), bad)
 
     def test_the_price_key_needs_the_day_of_acceptance(self) -> None:
-        empty = new_settings_v1()
+        empty = new_settings_v1(CHOSEN)
         self.assertEqual(with_sources_v1(empty, today=TODAY), empty)
         for accepted, code in (("", "missing"), ("yes", "missing"), ("2026-12-15", "future")):
             with self.subTest(accepted), self.assertRaisesRegex(OwnTerminalError, code):
@@ -179,10 +185,14 @@ class ScriptTests(Folder):
         path = self.folder / "settings.json"
         with mock.patch.object(self.script, "SETTINGS", path), mock.patch.object(self.script, "say"), \
                 mock.patch("builtins.input", side_effect=["me@example.com", "", "me@example.com", "2020-01-02"]) as asked, \
-                mock.patch.object(self.script.getpass, "getpass", return_value="abc"):
+                mock.patch.object(self.script.getpass, "getpass", side_effect=["short", "short", CHOSEN, "other", CHOSEN, CHOSEN, "abc", "abc"]):
             first = self.script.own_settings(False)  # the day was left out once, so it asks again
+            self.assertEqual((first.password, first.massive_key), (CHOSEN, "abc"))
             self.assertEqual((first.sec_contact, first.massive_terms_accepted_on, asked.call_count), ("me@example.com", "2020-01-02", 4))
             self.assertEqual(self.script.own_settings(False), first)
+        with mock.patch.object(self.script, "SETTINGS", path), mock.patch.object(self.script, "say"), \
+                mock.patch.object(self.script.getpass, "getpass", return_value="another one"):
+            self.assertEqual(self.script.own_settings(False, True), with_password_v1(first, "another one"))
 
     def test_the_site_is_built_again_only_for_other_sources(self) -> None:
         web = self.folder / "web"
