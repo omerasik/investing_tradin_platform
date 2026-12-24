@@ -9,8 +9,8 @@ const CENTS = "0.01"; // the smallest unit of money; the page says so
 type Answered = "" | "YES" | "NO";
 export type RulesForm = Record<
   "test_id" | "days" | "firm" | "program" | "document_url" | "document_version" | "retrieved_on" | "initial_balance" | "currency" | "time_zone" | "daily_reset_local_time"
-  | "daily_loss_amount" | "daily_loss_reference" | "drawdown_amount" | "drawdown_kind" | "target_amount" | "minimum_trading_days" | "maximum_leverage" | "allowed_instruments" | "news" | "weekend", string>
-  & Record<"touching" | "has_daily_loss" | "daily_loss_open" | "has_drawdown" | "drawdown_open" | "peak_open" | "drawdown_lock" | "has_target" | "target_open" | "has_minimum_days" | "has_leverage" | "has_markets", Answered>
+  | "daily_loss_amount" | "daily_loss_reference" | "drawdown_amount" | "drawdown_kind" | "target_amount" | "best_day_share_percent" | "minimum_trading_days" | "maximum_leverage" | "allowed_instruments" | "news" | "weekend", string>
+  & Record<"touching" | "has_daily_loss" | "daily_loss_open" | "has_drawdown" | "drawdown_open" | "peak_open" | "drawdown_lock" | "has_target" | "target_open" | "has_best_day" | "has_minimum_days" | "has_leverage" | "has_markets", Answered>
   & { source: "" | "FICTIONAL_FIXTURE" | "FIRM_PUBLISHED_DOCUMENT" };
 
 /** Nothing about a firm is filled in: every rule is the reader's own answer. */
@@ -18,7 +18,7 @@ export function emptyRulesForm(testId = ""): RulesForm {
   return {
     test_id: testId, days: "", source: "", firm: "", program: "", document_url: "", document_version: "", retrieved_on: "", initial_balance: "", currency: "", time_zone: "", daily_reset_local_time: "", touching: "",
     has_daily_loss: "", daily_loss_amount: "", daily_loss_reference: "", daily_loss_open: "", has_drawdown: "", drawdown_amount: "", drawdown_kind: "", drawdown_open: "", peak_open: "", drawdown_lock: "",
-    has_target: "", target_amount: "", target_open: "", has_minimum_days: "", minimum_trading_days: "", has_leverage: "", maximum_leverage: "", has_markets: "", allowed_instruments: "", news: "", weekend: "",
+    has_target: "", target_amount: "", target_open: "", has_best_day: "", best_day_share_percent: "", has_minimum_days: "", minimum_trading_days: "", has_leverage: "", maximum_leverage: "", has_markets: "", allowed_instruments: "", news: "", weekend: "",
   };
 }
 
@@ -42,6 +42,7 @@ export function buildRulesRequest(form: RulesForm): Record<string, unknown> {
         lock: fixed ? "NO_LOCK" : form.drawdown_lock === "" ? undefined : form.drawdown_lock === "YES" ? "LOCK_AT_INITIAL_BALANCE" : "NO_LOCK",
       }),
       profit_target: rule(form.has_target, { amount: text(form.target_amount), measured_on: basis(form.target_open) }),
+      best_day_share_percent: rule(form.has_best_day, text(form.best_day_share_percent)),
       minimum_trading_days: rule(form.has_minimum_days, text(form.minimum_trading_days)), maximum_leverage: rule(form.has_leverage, text(form.maximum_leverage)),
       allowed_instruments: rule(form.has_markets, form.allowed_instruments.split(",").map((name) => name.trim()).filter(Boolean)),
       news_event_restriction: text(form.news), weekend_restriction: text(form.weekend),

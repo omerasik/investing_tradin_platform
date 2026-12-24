@@ -117,7 +117,7 @@ test("a saved rotation is found again, counted and tried under evaluation rules"
   await expect(page.getByTestId("test_id").locator("option:checked")).toContainText(NAME);
   await page.getByTestId("source-fictional_fixture").check();
   for (const [id, value] of Object.entries({ days: "5", initial_balance: "10000", currency: "usd", daily_reset_local_time: "00:00", time_zone: "UTC" })) await page.getByTestId(id).fill(value);
-  for (const id of ["has_daily_loss-no", "has_drawdown-no", "touching-yes", "has_target-yes", "target_open-yes", "has_minimum_days-no", "has_leverage-no", "has_markets-no"]) await page.getByTestId(id).check();
+  for (const id of ["has_daily_loss-no", "has_drawdown-no", "touching-yes", "has_target-yes", "target_open-yes", "has_best_day-no", "has_minimum_days-no", "has_leverage-no", "has_markets-no"]) await page.getByTestId(id).check();
   await page.getByTestId("target_amount").fill("300");
   await page.getByTestId("news").selectOption("NOT_IN_RULEBOOK");
   await page.getByTestId("weekend").selectOption("NOT_IN_RULEBOOK");

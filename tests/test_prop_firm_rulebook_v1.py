@@ -420,6 +420,22 @@ class RestrictionTests(unittest.TestCase):
                          (RuleOutcomeV1.UNRESOLVED, ("RESTRICTION_WINDOWS_NOT_DECLARED_COMPLETE",)))
 
 
+class BestDayTests(unittest.TestCase):
+    def test_a_rulebook_that_does_not_state_it_keeps_its_identity(self) -> None:
+        # Written before the rule existed: saved rulebooks must stay what they were.
+        self.assertEqual(rulebook().content_hash, "8b670add0ecd9dfe88309b7eddcb98d27cb4f3c12801c9732339546e3736fd51")  # pragma: allowlist secret
+        self.assertEqual(rulebook(best_day_share_percent=None).content_hash, rulebook().content_hash)
+        self.assertEqual(len({rulebook(best_day_share_percent=value).content_hash for value in (None, "NOT_IN_RULEBOOK", D(50), D(30))}), 4)
+        self.assertEqual(rulebook(best_day_share_percent=D("50.0")).payload()["rules"]["best_day_share_percent"], "50")
+
+    def test_wrong_values_are_refused_and_the_evaluator_says_that_it_does_not_judge_it(self) -> None:
+        for value, code in ((50, "_type"), (D(0), ""), (D(101), "_above_100")):
+            with self.subTest(value=value), self.assertRaisesRegex(PropFirmRulebookError, f"best_day_share_percent{code}"):
+                rulebook(best_day_share_percent=value)
+        item = evaluate(rulebook(best_day_share_percent=D(50)), timeline(start())).progress_item("best_day_share_percent")
+        self.assertEqual((item.state, item.reasons), (ProgressStateV1.UNRESOLVED, ("BEST_DAY_SHARE_NOT_EVALUATED",)))
+
+
 class InputSafetyTests(unittest.TestCase):
     def test_look_ahead_and_malformed_inputs_are_refused(self) -> None:
         with self.assertRaisesRegex(PropFirmRulebookError, "snapshot_after_as_of_look_ahead"):

@@ -1,0 +1,24 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Checks of the forward tracking answer, loaded through the TypeScript transpiler. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+
+require.extensions[".ts"] = (module, file) => module._compile(
+  ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText, file);
+const { validateTracking } = require(path.join(__dirname, "..", "app/lib/forward-tracking.ts"));
+
+const declaration = { money: "VIRTUAL", hash: "a".repeat(64), declared_on: "2026-12-24", first_day: "2027-01-01", first_decision: "2027-01-29", markets: ["BTCUSDT"], costs: {}, judgement: { after: "2029-01-27" } };
+const market = { symbol: "BTCUSDT", next_position: "LONG", missing_days: [], position: "LONG", since: "2027-01-30", closed_trades: 0, net_return: "0.1", max_drawdown: "0", holding: "-0.1" };
+const together = { net_return: "0.1", with_double_costs: "0.09", max_drawdown: "0", holding: "-0.1", settled_net_return: null };
+const curve = ["2027-01-29", "2027-01-30"].map((day) => ({ day, rule: "1.00000000", holding: "1" }));
+const running = { state: "RUNNING", made_at: "x", through: "2027-01-30", settled: null, markets: [market], together, curve };
+const collecting = { state: "COLLECTING", made_at: "x", through: null, settled: null, markets: [], together: null, curve: [] };
+const body = (report, change = {}) => ({ version: "forward-tracking-v1", authority: "RESEARCH_ONLY", connected: true, declaration, report, ...change });
+for (const [value, expected] of [
+  [body(null), "ok"], [body(collecting), "ok"], [body(running), "ok"],
+  [body(null, { authority: "LIVE" }), "TRACKING_LABEL_INVALID"], [body(null, { declaration: { ...declaration, money: "REAL" } }), "TRACKING_DECLARATION_INVALID"],
+  [body({ ...collecting, together }), "TRACKING_RESULT_TOO_EARLY"], [body({ ...running, together: { ...together, net_return: 0.1 } }), "TRACKING_RESULT_INVALID"],
+  [body({ ...running, markets: [{ ...market, position: "UP" }] }), "TRACKING_MARKET_INVALID"], [body({ ...running, curve: curve.slice(1) }), "TRACKING_CURVE_INVALID"],
+]) { const answer = validateTracking(value); assert.equal(answer.ok ? "ok" : answer.reason, expected); }
+console.log("forward tracking: ok");

@@ -325,12 +325,16 @@ def _confirm(trial: TrialV1, markets: Sequence[TrialMarketV1], ledgers: Mapping[
 # ---------------------------------------------------------------------------
 
 
-def _rule(key: str, source: str, features: dict[str, Any], long: tuple[Any, Any], short: tuple[Any, Any] = (None, None)) -> FixedRuleV1:
+_WHOLE: Final = {"kind": "fraction", "fraction": "1"}
+
+
+def _rule(key: str, source: str, features: dict[str, Any], long: tuple[Any, Any], short: tuple[Any, Any] = (None, None), *,
+          stop: str | None = None, cooldown: str = "0", sizing: Mapping[str, str] = _WHOLE) -> FixedRuleV1:
     return FixedRuleV1(key, source, parse_rule_strategy_v1({
         "schema": RULE_STRATEGY_SCHEMA_V1, "name": key, "note": source, "features": features,
         "long_entry": long[0], "long_exit": long[1], "short_entry": short[0], "short_exit": short[1],
-        "exits": dict.fromkeys(("stop_loss_percent", "take_profit_percent", "trailing_stop_percent", "max_holding_bars")),
-        "cooldown_bars": "0", "sizing": {"kind": "fraction", "fraction": "1"}, "parameters": {}, "constraints": []}))
+        "exits": {"stop_loss_percent": stop, **dict.fromkeys(("take_profit_percent", "trailing_stop_percent", "max_holding_bars"))},
+        "cooldown_bars": cooldown, "sizing": dict(sizing), "parameters": {}, "constraints": []}))
 
 
 def _is(left: str, op: str, right: str) -> dict[str, str]:
@@ -361,6 +365,37 @@ def published_trend_rules_v1() -> tuple[FixedRuleV1, ...]:
     )
 
 
+def risk_sized_rules_v1(markets: int, risk_percent: Decimal) -> tuple[FixedRuleV1, ...]:
+    """Four rules with a stop for hourly bars, for an account that risks ``risk_percent`` of itself on each trade.
+
+    Every market gets an equal part of the money, so a rule risks ``markets`` times as much of its own part. The stop is
+    8 % away for every rule and market; a day passes after an exit before the next entry. Both are chosen, not searched.
+    """
+    hours = {name: str(days * 24) for name, days in (("ten", 10), ("twenty", 20), ("month", 28), ("eight_weeks", 55), ("ten_weeks", 70))}
+    sizing = {"kind": "risk", "risk_percent": format(risk_percent * markets, "f"), "max_fraction": "1"}
+
+    def rule(key: str, source: str, features: dict[str, Any], long: tuple[Any, Any], short: tuple[Any, Any]) -> FixedRuleV1:
+        return _rule(key, source, features, long, short, stop="8", cooldown="24", sizing=sizing)
+
+    def channel(key: str, entry: str, leave: str) -> FixedRuleV1:
+        return rule(key, "Channel breakouts (Donchian), here with a stop and a fixed risk.",
+                    {"top": {"kind": "highest", "length": entry}, "bottom": {"kind": "lowest", "length": entry},
+                     "exit_top": {"kind": "highest", "length": leave}, "exit_bottom": {"kind": "lowest", "length": leave}},
+                    (_is("close", ">", "top"), _is("close", "<", "exit_bottom")), (_is("close", "<", "bottom"), _is("close", ">", "exit_top")))
+
+    up, down = _is("move", ">", "0"), _is("move", "<", "0")
+    return (
+        rule("risk-momentum-28", "Momentum of four weeks (Liu and Tsyvinski, 2021), here with a stop and a fixed risk.",
+             {"move": {"kind": "return_percent", "length": hours["month"]}}, (up, down), (down, up)),
+        channel("risk-breakout-20-10", hours["twenty"], hours["ten"]),
+        channel("risk-breakout-55-20", hours["eight_weeks"], hours["twenty"]),
+        rule("risk-pullback-70", "A setback of three days within a trend of ten weeks. An idea without a published source.",
+             {"line": {"kind": "sma", "length": hours["ten_weeks"]}, "week": {"kind": "sma", "length": "168"}, "move": {"kind": "return_percent", "length": "72"}},
+             ({"all": [_is("close", ">", "line"), _is("move", "<", "-5")]}, _is("close", ">", "week")),
+             ({"all": [_is("close", "<", "line"), _is("move", ">", "5")]}, _is("close", "<", "week"))),
+    )
+
+
 __all__ = [
     "TRIAL_VERSION_V1",
     "FixedRuleV1",
@@ -369,5 +404,6 @@ __all__ = [
     "TrialV1",
     "declare_trial_v1",
     "published_trend_rules_v1",
+    "risk_sized_rules_v1",
     "run_trial_v1",
 ]

@@ -26,6 +26,7 @@ from .evidence_catalog_v1 import (
     PartitionStatusCacheV1,
     read_capture_availability_v1,
 )
+from .forward_tracking_v1 import forward_tracking_router_v1
 from .fundamentals import SQLiteFundamentalStore
 from .instrument_chart_v1 import (
     CHART_TIMEFRAMES_V1,
@@ -483,6 +484,7 @@ def build_app(
     universe_capture_archive_root: Path | None = None,
     research_data_root: Path | None = None,
     share_price_root: Path | None = None,
+    forward_tracking_root: Path | None = None,
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
     personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
@@ -536,6 +538,7 @@ def build_app(
     app.state.partition_status_cache = PartitionStatusCacheV1()
     app.state.research_data_root = research_data_root
     app.state.share_prices = SharePriceShelfV1(share_price_root)
+    app.state.forward_tracking_root = forward_tracking_root
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
@@ -1179,6 +1182,7 @@ def build_app(
         operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
         research_root=lambda: app.state.research_data_root, places=strategy_tester.places, saved=first_saved_version_v1))
     app.include_router(rulebook_log_router_v1(operator=protected_operator, writer=data_steward_operator))
+    app.include_router(forward_tracking_router_v1(operator=protected_operator))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)

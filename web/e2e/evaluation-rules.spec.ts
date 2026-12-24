@@ -38,7 +38,7 @@ test("a saved test is tried under the rules of an evaluation", async ({ page }) 
 
   await page.getByTestId("source-firm_published_document").check();
   for (const [id, value] of Object.entries({ days: "5", firm: "Example Firm", program: "One step 10k", document_url: "https://example.com/rules", document_version: "December 2026", retrieved_on: "2026-01-02", initial_balance: "10000", currency: "usd", daily_reset_local_time: "00:00", time_zone: "UTC" })) await page.getByTestId(id).fill(value);
-  for (const id of ["has_daily_loss-yes", "has_drawdown-yes", "touching-yes", "has_target-yes", "has_minimum_days-yes", "has_leverage-no", "has_markets-no"]) await page.getByTestId(id).check();
+  for (const id of ["has_daily_loss-yes", "has_drawdown-yes", "touching-yes", "has_target-yes", "has_best_day-no", "has_minimum_days-yes", "has_leverage-no", "has_markets-no"]) await page.getByTestId(id).check();
   await page.getByTestId("daily_loss_amount").fill("300");
   await page.getByTestId("daily_loss_reference").selectOption("START_OF_DAY_BALANCE");
   await page.getByTestId("daily_loss_open-yes").check();
@@ -107,6 +107,21 @@ test("a saved test is tried under the rules of an evaluation", async ({ page }) 
   await expect(result).toHaveCount(0);
   await page.getByTestId("run-rules").click();
   await expect(result).toContainText("Made-up rules");
+
+  // The rules of FTMO are filled in once the size is known; what its page does not say is still asked.
+  await page.getByTestId("initial_balance").fill("");
+  await page.getByTestId("ftmo_program").selectOption("1-step");
+  await expect(page.getByTestId("ftmo-note")).toContainText("Type the size of the account first.");
+  await page.getByTestId("initial_balance").fill("100000");
+  await page.getByTestId("ftmo_program").selectOption("1-step");
+  await expect(page.getByTestId("daily_loss_amount")).toHaveValue("3000");
+  await expect(page.getByTestId("best_day_share_percent")).toHaveValue("50");
+  await page.getByTestId("run-rules").click();
+  await expect(refused.getByRole("listitem")).toHaveText(["The highest leverage is missing."]);
+  await page.getByTestId("has_leverage-no").check();
+  await page.getByTestId("run-rules").click();
+  await expect(result).toContainText("FTMO, 1-Step, 100000.");
+  await look(page, "evaluation-rules-ftmo");
 
   // Longer than the prices, then a day that begins inside a candle's hour.
   await page.getByTestId("days").fill("300");

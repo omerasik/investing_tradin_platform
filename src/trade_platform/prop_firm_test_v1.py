@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .instrument_chart_v1 import ChartCandlesView, ChartSeriesRefView
 from .prop_firm_rulebook_v1 import (
+    BEST_DAY_V1,
     FICTIONAL_PREFIX,
     NOT_IN_RULEBOOK,
     RULE_FIELDS_V1,
@@ -77,6 +78,7 @@ LABELS_V1: Final[Mapping[str, str]] = {
     "limit_comparison": "Whether touching a limit already breaks it", "daily_loss": "The daily loss limit", "maximum_drawdown": "The total loss limit",
     "profit_target": "The profit target", "minimum_trading_days": "The minimum number of trading days", "allowed_instruments": "The markets you may trade",
     "maximum_leverage": "The highest leverage", "news_event_restriction": "The restriction around news", "weekend_restriction": "The restriction on weekends",
+    BEST_DAY_V1: "The largest share of the profit from one day",
 }
 _PARTS: Final[Mapping[str, tuple[str, ...]]] = {
     "daily_loss": ("amount", "reference", "measured_on"), "profit_target": ("amount", "measured_on"),
@@ -144,8 +146,11 @@ def _rule(name: str, raw: object, reasons: list[PlanReason]) -> object:
         return raw  # the rulebook itself refuses this for the rules that every firm must have
     if name in _PARTS:
         return _compound(name, raw, reasons)
-    if name in ("initial_balance", "money_quantum", "maximum_leverage"):
-        return read_number(raw, name, label, "positive", reasons)
+    if name in ("initial_balance", "money_quantum", "maximum_leverage", BEST_DAY_V1):
+        value = read_number(raw, name, label, "positive", reasons)
+        if name == BEST_DAY_V1 and value is not None and value > 100:
+            reasons.append(PlanReason("out_of_range", name, f"{label} cannot be more than 100 percent."))
+        return value
     if name == "limit_comparison":
         return _choice(LimitComparisonV1, raw, name, label, reasons)
     if name in ("news_event_restriction", "weekend_restriction"):
@@ -223,11 +228,11 @@ _REFUSED_BY_THE_RULEBOOK: Final[Mapping[str, tuple[str, str]]] = {
 def parse_rulebook_v1(rules: Mapping[str, Any], source: Mapping[str, Any], *, reader: str, today: date) -> PropFirmRulebookV1:
     """Typed rules as a rulebook with nothing missing. ``rules`` has the form of ``PropFirmRulebookV1.identity()["rules"]``."""
     reasons: list[PlanReason] = []
-    unknown = sorted(set(rules) - set(RULE_FIELDS_V1))
+    unknown = sorted(set(rules) - {*RULE_FIELDS_V1, BEST_DAY_V1})
     if unknown:
         reasons.append(PlanReason("rule_unknown", None, "The request names a rule that does not exist."))
     origin = _source(source, reader, today, reasons)
-    read = {name: _rule(name, rules.get(name), reasons) for name in RULE_FIELDS_V1}
+    read = {name: _rule(name, rules.get(name), reasons) for name in (*RULE_FIELDS_V1, BEST_DAY_V1)}
     if reasons or origin is None:
         raise PropFirmTestRefused(reasons)
     firm, program, version, cited = origin

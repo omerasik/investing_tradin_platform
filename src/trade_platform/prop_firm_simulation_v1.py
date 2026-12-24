@@ -42,6 +42,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any, Final
 
 from .prop_firm_rulebook_v1 import (
+    BEST_DAY_V1,
     NOT_IN_RULEBOOK,
     DailyLossRuleV1,
     DailyReferenceV1,
@@ -75,7 +76,7 @@ LIMITATIONS_V1: Final = (
     "This describes past prices and the rules as they were entered. It is not a firm's decision and no forecast.",
     "Neighboring first days share most of their candles. The number of separate windows says how much evidence there is.",
     "The account is kept in the currency of the prices. Another account currency would change the results.",
-    "Rules that the rulebook cannot express, such as consistency or a time limit for one trade, are not checked.",
+    "Rules that the rulebook cannot express, such as a time limit for one trade, are not checked.",
 )
 
 #: ``runner(start, stop, capital)``: the account during the candles ``[start, stop)``, begun empty at ``start``.
@@ -210,7 +211,9 @@ def simulate_prop_firm_v1(rulebook: PropFirmRulebookV1, opens: Sequence[datetime
         raise PropFirmSimulationRefused("no_whole_window")
     return PropFirmSimulationV1(
         rulebook.content_hash, days, separate, {name: ReadingV1(tuple(attempts)) for name, attempts in found.items()},
-        tuple(name for name in ("news_event_restriction", "weekend_restriction") if rules[name] != NOT_IN_RULEBOOK))
+        (*(name for name in ("news_event_restriction", "weekend_restriction") if rules[name] != NOT_IN_RULEBOOK),
+         # Without a target nothing says when the share is measured; a rulebook that is silent about it is not "no such rule".
+         *([BEST_DAY_V1] if (share := rules.get(BEST_DAY_V1)) is None or (share != NOT_IN_RULEBOOK and rules["profit_target"] == NOT_IN_RULEBOOK) else [])))
 
 
 def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountBarV1], clock: _Days, first_day: int, *,
@@ -222,6 +225,7 @@ def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountB
     drawdown = rules["maximum_drawdown"] if isinstance(rules["maximum_drawdown"], DrawdownRuleV1) else None
     target = rules["profit_target"] if isinstance(rules["profit_target"], ProfitTargetRuleV1) else None
     leverage = rules["maximum_leverage"] if isinstance(rules["maximum_leverage"], Decimal) else None
+    share = rules.get(BEST_DAY_V1) if isinstance(rules.get(BEST_DAY_V1), Decimal) else None
     needed = 0 if rules["minimum_trading_days"] == NOT_IN_RULEBOOK else rules["minimum_trading_days"]
 
     def money(value: Decimal) -> Decimal:
@@ -230,6 +234,7 @@ def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountB
     started = account[0].opened_at
     balance = equity = peak = reference = capital
     day, traded = first_day, set[int]()
+    morning, best_day = capital, Decimal(0)  # closed profit only, as the balance has it
 
     def ended(outcome: str, bar: AccountBarV1, value: Decimal | None = None, limit: Decimal | None = None) -> AttemptV1:
         return AttemptV1(started, outcome, day - first_day + 1, bar.closed_at, value, limit)
@@ -240,6 +245,7 @@ def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountB
         if today != day:
             # Between two candles nothing changes: a position never lasts over a hole.
             day = today
+            best_day, morning = max(best_day, balance - morning), balance
             reference = balance if daily is None or daily.reference is DailyReferenceV1.START_OF_DAY_BALANCE else max(balance, equity)
             if drawdown is not None and drawdown.kind is DrawdownKindV1.TRAILING_END_OF_DAY:
                 peak = max(peak, balance if drawdown.peak_basis is MoneyBasisV1.BALANCE else equity)
@@ -268,7 +274,9 @@ def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountB
             return ended(LOST, bar)
         if target is not None and len(traded) >= needed:
             measured = balance if target.measured_on is MoneyBasisV1.BALANCE else equity
-            if measured - capital >= target.amount:
+            # Too much of it on one day breaks nothing: the account goes on until the share is small enough.
+            even = share is None or max(best_day, balance - morning) * 100 <= share * (balance - capital)
+            if measured - capital >= target.amount and even:
                 return ended(TARGET, bar, measured, capital + target.amount)
     return AttemptV1(started, OPEN)
 

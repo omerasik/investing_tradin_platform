@@ -22,7 +22,9 @@ D-3A-2): a :attr:`RulebookSourceKindV1.FIRM_PUBLISHED_DOCUMENT` source must name
 document URL, version, retrieval date and the owner's selection. The only other source
 is :attr:`RulebookSourceKindV1.FICTIONAL_FIXTURE`, whose firm name must start with
 ``FICTIONAL`` and whose evaluations carry ``fictional: true``. No real firm's limits are
-encoded in this repository.
+encoded in this module and none is ever filled in by the server. The owner chose FTMO on
+2026-12-24; the page can write that firm's published numbers into its form, where the
+reader sees and can change every one (``web/app/lib/ftmo-programs.ts``).
 
 :mod:`trade_platform.account_policy_v1` keeps its ``prop_*`` OR-11 fields unchanged; a
 later slice binds an account policy to a rulebook version. Nothing here reinterprets
@@ -74,6 +76,10 @@ Rules
 * ``limit_comparison`` states whether touching a floor exactly is a breach;
 * profit target and minimum trading days are *progress*, reported separately, never a
   pass;
+* the largest share of the profit that one day may have (``best_day_share_percent``) came
+  later. A rulebook that does not state it keeps the identity it always had, and nobody may
+  read that as "no such rule". This evaluator reports it as ``UNRESOLVED``; the simulation
+  applies it;
 * allowed instruments (a fill in another instrument is a breach), maximum leverage
   (gross exposure over equity at a snapshot), and restriction windows (news events,
   weekends) whose instants are declared input evidence with a source reference. A
@@ -371,6 +377,8 @@ OPTIONAL_RULES_V1: Final = frozenset({
     "maximum_leverage", "news_event_restriction", "weekend_restriction",
 })
 RULE_FIELDS_V1: Final[tuple[str, ...]] = tuple(_RULE_TYPES)
+#: Added after rulebooks were saved: percent of the total profit. In the identity only if it is stated.
+BEST_DAY_V1: Final = "best_day_share_percent"
 
 
 def _missing_code(name: str) -> str:
@@ -400,7 +408,7 @@ class PropFirmRulebookV1:
         fictional = self.source.kind is RulebookSourceKindV1.FICTIONAL_FIXTURE
         if fictional != self.firm.startswith(FICTIONAL_PREFIX):
             raise PropFirmRulebookError("fictional_source_and_firm_name_prefix_must_agree")
-        unknown = set(self.rules) - set(RULE_FIELDS_V1)
+        unknown = set(self.rules) - set(RULE_FIELDS_V1) - {BEST_DAY_V1}
         if unknown:
             raise PropFirmRulebookError("unknown_rule_field:" + ",".join(sorted(unknown)))
         missing: list[str] = []
@@ -413,6 +421,13 @@ class PropFirmRulebookV1:
                     raise PropFirmRulebookError(f"{name}_cannot_be_not_in_rulebook")
             elif not isinstance(value, _RULE_TYPES[name]) or isinstance(value, bool):
                 raise PropFirmRulebookError(f"{name}_type")
+        best_day = self.rules.get(BEST_DAY_V1)
+        if best_day is not None and best_day != NOT_IN_RULEBOOK:
+            if not isinstance(best_day, Decimal):
+                raise PropFirmRulebookError(f"{BEST_DAY_V1}_type")
+            _positive(best_day, BEST_DAY_V1)
+            if best_day > 100:
+                raise PropFirmRulebookError(f"{BEST_DAY_V1}_above_100")
         self._check_values()
         object.__setattr__(self, "rules", dict(self.rules))
         object.__setattr__(self, "missing", tuple(missing))
@@ -477,7 +492,8 @@ class PropFirmRulebookV1:
             "program": self.program,
             "rulebook_version": self.rulebook_version,
             "source": self.source.payload(),
-            "rules": {name: self._rule_payload(name) for name in RULE_FIELDS_V1},
+            "rules": {name: self._rule_payload(name) for name in RULE_FIELDS_V1}
+            | ({} if self.rules.get(BEST_DAY_V1) is None else {BEST_DAY_V1: self._rule_payload(BEST_DAY_V1)}),
         }
 
     def payload(self) -> dict[str, Any]:
@@ -695,6 +711,7 @@ RESET_UNRESOLVED: Final = "DAILY_RESET_WALL_TIME_NONEXISTENT_OR_AMBIGUOUS"
 TIMELINE_INCOMPLETE: Final = "TIMELINE_NOT_DECLARED_COMPLETE"
 RESET_EQUITY_UNOBSERVED: Final = "EQUITY_AT_DAILY_RESET_NOT_OBSERVED"
 WINDOWS_INCOMPLETE: Final = "RESTRICTION_WINDOWS_NOT_DECLARED_COMPLETE"
+BEST_DAY_NOT_EVALUATED: Final = "BEST_DAY_SHARE_NOT_EVALUATED"
 EQUITY_NON_POSITIVE: Final = "EQUITY_NOT_POSITIVE_WITH_OPEN_EXPOSURE"
 ACCOUNT_BREACHED_BEFORE_TARGET: Final = "RULE_BREACHED_BEFORE_OR_AT_TARGET"
 
@@ -1002,10 +1019,14 @@ def _progress(rules: Mapping[str, Any], snapshots: Sequence[AccountSnapshotV1], 
                                           tuple(sorted(day_reasons)), observed))
         else:
             items.append(ProgressResultV1("minimum_trading_days", ProgressStateV1.NOT_REACHED, (), observed))
+
+    if rules.get(BEST_DAY_V1) not in (None, NOT_IN_RULEBOOK):
+        items.append(ProgressResultV1(BEST_DAY_V1, ProgressStateV1.UNRESOLVED, (BEST_DAY_NOT_EVALUATED,)))
     return tuple(items)
 
 
 __all__ = [
+    "BEST_DAY_V1",
     "CLAIM_V1",
     "EVALUATION_SCHEMA_VERSION_V1",
     "FICTIONAL_PREFIX",
