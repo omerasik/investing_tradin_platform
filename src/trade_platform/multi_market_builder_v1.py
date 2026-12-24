@@ -196,7 +196,7 @@ def build_multi_market_test_v1(views: Sequence[ChartCandlesView], strategy: Mult
         days = [{"offset_bars": day.offset_bars, "net_return": shown_v1(day.net_return), "own": day.offset_bars == plan.offset_bars}
                 for day in other_days_v1(panel, strategy, costs, capital=capital, at_most=OTHER_DAYS_V1, start=start, stop=cut)]
 
-    document, step = strategy.document, panel.step
+    document = strategy.document
     net = run.net_by_market()
     markets = []
     by_name = {_name(view): (view, left_out) for view, left_out in cut_views}
@@ -217,9 +217,9 @@ def build_multi_market_test_v1(views: Sequence[ChartCandlesView], strategy: Mult
         "markets": markets,
         "data": {"candles": panel.size, "warm_up": start, "timeframe": views[0].timeframe,
                  "candles_sha256": markets_hash_v1([view for view, _ in cut_views]),
-                 "build_from": panel.slots[start].isoformat(), "build_to": (panel.slots[cut - 1] + step).isoformat(),
+                 "build_from": panel.slots[start].isoformat(), "build_to": panel.closes[cut - 1].isoformat(),
                  "check_from": panel.slots[cut].isoformat() if check_percent else None,
-                 "check_to": (panel.slots[-1] + step).isoformat() if check_percent else None},
+                 "check_to": panel.closes[-1].isoformat() if check_percent else None},
         "costs": costs.payload(), "capital": shown_v1(capital),
         "build": build, "build_simple": build_simple, "check": check, "check_simple": check_simple,
         "highest_exposure": shown_v1(run.highest_exposure), "luck": luck, "other_days": days,
