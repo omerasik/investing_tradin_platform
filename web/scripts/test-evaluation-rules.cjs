@@ -1,0 +1,64 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Checks of the request and answer of the evaluation rules, loaded through the TypeScript transpiler. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+
+for (const extension of [".tsx", ".ts"]) require.extensions[extension] = (module, file) => module._compile(
+  ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, file);
+
+const lib = require(path.join(__dirname, "..", "app/lib/evaluation-rules.ts"));
+const read = (name) => fs.readFileSync(path.join(__dirname, "../../src/trade_platform", name), "utf8");
+
+// The rules and the ends are the server's own names.
+const book = read("prop_firm_rulebook_v1.py");
+const names = [.../_RULE_TYPES[^{]*\{([\s\S]*?)\n\}/.exec(book)[1].matchAll(/"([a-z_]+)":/g)].map(([, name]) => name);
+const empty = lib.emptyRulesForm();
+assert.deepEqual(Object.keys(lib.buildRulesRequest(empty).rules).sort(), [...names].sort());
+const engine = read("prop_firm_simulation_v1.py");
+const ends = [...engine.matchAll(/^(TARGET|DAILY|DRAWDOWN|LEVERAGE|LOST|OPEN|UNRESOLVED): Final = "([A-Z_]+)"/gm)].map(([, , value]) => value);
+assert.deepEqual(lib.OUTCOMES.map(([name]) => name).sort(), ends.sort());
+
+// Nothing is answered for the reader; only the smallest unit of money is stated.
+const sent = JSON.parse(JSON.stringify(lib.buildRulesRequest(empty)));
+assert.deepEqual(sent, { source: {}, rules: { money_quantum: "0.01" } });
+assert.equal(lib.emptyRulesForm("x").test_id, "x");
+
+const full = { ...empty, test_id: "t", days: " 30 ", source: "FICTIONAL_FIXTURE", firm: "ignored", initial_balance: "10000", currency: "usd", time_zone: "UTC", daily_reset_local_time: "00:00", touching: "YES",
+  has_daily_loss: "YES", daily_loss_amount: "400", daily_loss_reference: "START_OF_DAY_BALANCE", daily_loss_open: "YES", has_drawdown: "YES", drawdown_amount: "600", drawdown_kind: "TRAILING_INTRADAY", drawdown_open: "NO",
+  peak_open: "YES", drawdown_lock: "YES", has_target: "YES", target_amount: "800", target_open: "NO", has_minimum_days: "YES", minimum_trading_days: "3", has_leverage: "YES", maximum_leverage: "5", has_markets: "YES",
+  allowed_instruments: "A, B ,", news: "NO_FILLS_IN_WINDOW", weekend: lib.NO_RULE };
+const none = { has_daily_loss: "NO", has_drawdown: "NO", has_target: "NO", has_minimum_days: "NO", has_leverage: "NO", has_markets: "NO", news: lib.NO_RULE, touching: "NO" };
+const document = { source: "FIRM_PUBLISHED_DOCUMENT", firm: "Example", program: "One", document_url: "https://example.com/r", document_version: "1", retrieved_on: "2026-01-02" };
+if (process.argv.includes("--print")) { // for a check of these requests against the server's own reader
+  console.log(JSON.stringify([full, { ...full, ...none }, { ...full, ...document, drawdown_kind: "STATIC", peak_open: "", drawdown_lock: "" }].map(lib.buildRulesRequest)));
+  process.exit(0);
+}
+const request = lib.buildRulesRequest(full);
+assert.deepEqual([request.days, request.source, request.rules.currency], ["30", { kind: "FICTIONAL_FIXTURE" }, "USD"]);
+assert.deepEqual(request.rules.maximum_drawdown, { amount: "600", kind: "TRAILING_INTRADAY", measured_on: "BALANCE", peak_basis: "EQUITY", lock: "LOCK_AT_INITIAL_BALANCE" });
+assert.deepEqual([request.rules.allowed_instruments, request.rules.limit_comparison, request.rules.profit_target], [["A", "B"], "BREACH_AT_OR_BELOW_FLOOR", { amount: "800", measured_on: "BALANCE" }]);
+const without = lib.buildRulesRequest({ ...full, ...none }).rules;
+for (const name of ["daily_loss", "maximum_drawdown", "profit_target", "minimum_trading_days", "maximum_leverage", "allowed_instruments", "news_event_restriction"]) assert.equal(without[name], lib.NO_RULE, name);
+assert.equal(without.limit_comparison, "BREACH_BELOW_FLOOR");
+const fixed = lib.buildRulesRequest({ ...full, drawdown_kind: "STATIC", drawdown_lock: "YES" }).rules.maximum_drawdown;
+assert.deepEqual([fixed.lock, fixed.peak_basis], ["NO_LOCK", "BALANCE"], "a limit that never moves");
+
+const each = (value, change = {}) => ({ ...Object.fromEntries(ends.map((name) => [name, value])), ...change });
+const reading = (reached) => ({ counts: each(0, { TARGET_REACHED: reached, STILL_OPEN: 10 - reached }), shares: each("0", { TARGET_REACHED: String(reached / 10), STILL_OPEN: String((10 - reached) / 10) }), typical_days: each(null) });
+const end = { outcome: "STILL_OPEN", days: null };
+const part = (name, change = {}) => ({ name, first_days: 10, separate_windows: 2, readings: { at_closes: reading(4), inside_candles: reading(3) }, attempts: [{ started_at: "2026-01-01T00:00:00+00:00", at_closes: end, inside_candles: end }], ...change });
+const body = (change = {}) => ({ authority: "RESEARCH_ONLY", days: 30, every: 1, data: {}, parts: [part("build"), part("check")], notes: [], limitations: ["x"], rulebook: { fictional: false, source: { document_url: "https://example.com" } }, ...change });
+const check = (change, asked = { days: "30", fictional: false }) => { const result = lib.validateRulesTest(body(change), asked); return result.ok ? "ok" : result.reason; };
+assert.equal(check({}), "ok");
+assert.equal(check({ parts: [part("build")], rulebook: { fictional: true, source: { document_url: null } } }, { days: "30", fictional: true }), "ok");
+for (const [change, reason] of [
+  [{ authority: "LIVE" }, "RULES_CLAIM_AUTHORITY"], [{ rulebook: null }, "RULES_BODY_INVALID"], [{ days: 20 }, "RULES_OF_ANOTHER_REQUEST"], [{ rulebook: { fictional: true, source: {} } }, "RULES_OF_ANOTHER_REQUEST"],
+  [{ rulebook: { fictional: false, source: { document_url: "javascript:alert(1)" } } }, "RULES_WITHOUT_A_DOCUMENT"], [{ parts: [part("check")] }, "RULES_PARTS_INVALID"], [{ parts: [] }, "RULES_PARTS_INVALID"],
+  [{ parts: [part("build", { first_days: 11 })] }, "RULES_RESULT_INVALID"], [{ parts: [part("build", { attempts: [{ started_at: "x", at_closes: end, inside_candles: { outcome: "PASSED", days: 1 } }] })] }, "RULES_DAYS_INVALID"],
+  [{ limitations: [] }, "RULES_LIMITATIONS_MISSING"],
+]) assert.equal(check(change), reason);
+assert.deepEqual(lib.shareRange(part("build"), "TARGET_REACHED"), ["0.3", "0.4"]);
+assert.deepEqual(lib.shareRange(part("build"), "DAILY_LOSS"), ["0"]);
+console.log("evaluation rules: request and answer ok");

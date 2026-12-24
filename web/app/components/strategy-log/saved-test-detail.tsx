@@ -38,6 +38,7 @@ export function SavedTestDetail({ history }: { history: SavedTestHistory }) {
         <div className="flex flex-wrap gap-2">
           {test.status !== "VOIDED" ? <Button variant="primary" onClick={() => setMode("DECIDE")} data-testid="test-decide">{test.verdict ? "Change the decision" : "Decide"}</Button> : null}
           <Link href={`/strategy-lab/builder?from=${test.test_id}`} className={buttonClass()} data-testid="open-in-builder">Open in the builder</Link>
+          {test.status !== "VOIDED" ? <Link href={`/strategy-lab/evaluation?test=${test.test_id}`} className={buttonClass()} data-testid="open-evaluation">Try under prop firm rules</Link> : null}
           {test.status !== "VOIDED" ? <Button variant="ghost" onClick={() => setMode("REMOVE")} data-testid="test-remove">Remove</Button> : null}
         </div>
       )}

@@ -125,6 +125,7 @@ export const SECTIONS: readonly NavSection[] = [
           { href: "/strategy-lab/builder", label: "Builder", description: "Put rules together and test them on recorded prices", keywords: ["strategy builder", "backtest", "test a strategy", "rules", "create strategy"] },
           { href: "/strategy-lab/markets", label: "Several markets", description: "Test a rotation or a pair with one account on recorded prices", keywords: ["rotation", "relative strength", "momentum", "pair trading", "ranking", "multi market"] },
           { href: "/strategy-lab/saved", label: "Saved tests", description: "What you tried, what came out and why you rejected it", keywords: ["strategy log", "rejected", "history", "saved strategies", "tried"] },
+          { href: "/strategy-lab/evaluation", label: "Evaluation rules", description: "Try a saved strategy under the rules of a prop firm", keywords: ["prop firm", "funded account", "challenge", "drawdown", "daily loss", "profit target", "rulebook"] },
           { href: "/strategy-lab/searches", label: "Searches", description: "What automated searches tried, rejected and left to look at", keywords: ["discovery", "campaign", "alpha", "automated search", "hypotheses", "rejected"] },
           { href: "/terminal", label: "Candidate review", description: "One candidate from evidence to paper readiness", keywords: ["research terminal", "workflow", "compare", "validation", "readiness"] },
           { href: "/strategies", label: "Strategies", description: "Strategy definitions and versions", keywords: ["strategy laboratory"] },

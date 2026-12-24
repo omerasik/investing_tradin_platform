@@ -232,6 +232,17 @@ class FindTestRequest(BaseModel):
     strategy: dict[str, Any]
 
 
+def saved_test_v1(request: Request, test_id: UUID) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
+    """Request and result of a saved test as they were stored. A removed test is not found."""
+    log = request.app.state.strategy_log
+    if log is None:
+        raise HTTPException(status_code=503, detail="Strategy log unavailable.")
+    history = answered(lambda: log.history(test_id), unavailable="Strategy log unavailable.")
+    if history[-1].status == "VOIDED":
+        raise HTTPException(status_code=404, detail="test_was_removed")
+    return history[0].content.request, history[0].content.result
+
+
 def strategy_log_router_v1(*, operator: Callable[..., Any], writer: Callable[..., Any], queries: Callable[..., Any],
                            tester: StrategyTesterV1) -> APIRouter:
     """The protected routes. Reading needs ``operator``, writing ``writer``; both are the app's own guards."""
@@ -309,6 +320,7 @@ __all__ = [
     "PostgresStrategyLogV1",
     "StrategyTestContent",
     "earlier_tests_on_check",
+    "saved_test_v1",
     "strategy_log_router_v1",
     "tested_content_v1",
     "tried_rules_v1",

@@ -94,6 +94,12 @@ def before_the_holdout_v1(view: ChartCandlesView) -> tuple[ChartCandlesView, int
     return view.model_copy(update={"candles": kept}), left_out
 
 
+def candles_hash_v1(view: ChartCandlesView) -> str:
+    """The identity of the tested candles. A saved test keeps it."""
+    payload = [candle.model_dump(mode="json") for candle in view.candles]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
 def bars_from_candles_v1(view: ChartCandlesView) -> BarSeriesV1:
     if view.series.frame_kind not in CONTINUOUS_FRAME_KINDS_V1:
         raise RuleStrategyRefused([PlanReason("trading_hours_unknown", "series", (
@@ -193,7 +199,6 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         check_run = run_rule_strategy_v1(bars, variant, costs, capital=capital, start=cut, lines=lines)
         check, check_hold = shown_measures_v1(check_run), shown_measures_v1(buy_and_hold_v1(bars, costs, capital=capital, start=cut))
     partial = sum(not candle.complete for candle in view.candles)
-    payload = [candle.model_dump(mode="json") for candle in view.candles]
     names = ("net_return", "max_drawdown", "sharpe", "trades", "profit_factor", "trading_cost")
     listed = [{"point": p, **{name: shown_v1(measures_v1(r)[name]) for name in names}} for (p, _), r in zip(versions, runs, strict=True)]
     return {
@@ -203,7 +208,7 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         "data": {
             "series": view.series.manifest_hash, "market": view.series.instrument or view.series.label, "label": view.series.label, "timeframe": view.timeframe,
             "tier_ceiling": view.series.tier_ceiling, "candles": bars.size, "warm_up": start, "partial_candles": partial,
-            "holdout_candles_left_out": left_out, "gaps": len(set(bars.run_start)) - 1, "candles_sha256": hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
+            "holdout_candles_left_out": left_out, "gaps": len(set(bars.run_start)) - 1, "candles_sha256": candles_hash_v1(view),
             "build_from": bars.open_at[start].isoformat(), "build_to": bars.close_at[cut - 1].isoformat(),
             "check_from": bars.open_at[cut].isoformat() if check_percent else None,
             "check_to": bars.close_at[-1].isoformat() if check_percent else None,
@@ -322,15 +327,20 @@ class StrategyTesterV1:
             self.places.release()
 
 
-def _answer(series: ChartSeriesRefView, root: Path, timeframe: str, strategy: RuleStrategyV1, costs: CostAssumptionsV1,
-            capital: Decimal, check: Decimal, chosen: Mapping[str, str] | None) -> dict[str, Any]:
+def read_test_candles_v1(series: ChartSeriesRefView, root: Path, timeframe: str) -> ChartCandlesView:
+    """The candles every test of one series uses: the last ones before the holdout."""
     try:
-        view = read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1,
+        return read_chart_candles_v1(series, research_root=root, timeframe=timeframe, limit=MAX_CHART_CANDLES_V1,
                                      end=UNTOUCHED_HOLDOUT_BOUNDARY_V1)
     except ChartTimeframeUnavailable as error:
         raise HTTPException(status_code=404, detail="Chart timeframe unavailable for this series.") from error
     except Exception as error:
         raise HTTPException(status_code=503, detail="Chart candles unavailable.") from error
+
+
+def _answer(series: ChartSeriesRefView, root: Path, timeframe: str, strategy: RuleStrategyV1, costs: CostAssumptionsV1,
+            capital: Decimal, check: Decimal, chosen: Mapping[str, str] | None) -> dict[str, Any]:
+    view = read_test_candles_v1(series, root, timeframe)
     try:
         return build_strategy_test_v1(view, strategy, costs, capital=capital, check_percent=check, chosen=chosen)
     except RuleStrategyRefused as refused:
@@ -364,8 +374,10 @@ __all__ = [
     "bars_from_candles_v1",
     "before_the_holdout_v1",
     "build_strategy_test_v1",
+    "candles_hash_v1",
     "data_notes_v1",
     "price_ceiling_v1",
+    "read_test_candles_v1",
     "shown_measures_v1",
     "shown_v1",
     "strategy_builder_router_v1",
