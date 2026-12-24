@@ -11,10 +11,11 @@ import { Comparison, RuleList } from "../strategy-builder/test-result";
 import { Button, buttonClass } from "../ui/button";
 import { Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 import { DecisionFormView } from "./decision-form";
+import { StillWorking } from "./still-working";
 
 const at = (value: string | null) => readableTimestamp(value)?.text ?? "";
 
-export function SavedTestDetail({ history }: { history: SavedTestHistory }) {
+export function SavedTestDetail({ history, setups }: { history: SavedTestHistory; setups: readonly string[] | null }) {
   const router = useRouter();
   const { test, revisions } = history;
   const { result, luck_with_tries: luck } = test; const { data } = result; const parts = partsOf(test);
@@ -77,6 +78,7 @@ export function SavedTestDetail({ history }: { history: SavedTestHistory }) {
           </TechnicalDetails>
         </div>
       </Panel>
+      {test.status !== "VOIDED" ? <StillWorking testId={test.test_id} setups={setups} /> : null}
       <Panel title="History" description="Every version is kept. None can be edited or deleted." bodyClassName="p-0">
         <DataTable caption="Versions of the decision" captionHidden testId="test-history" className="mb-0 rounded-none border-0">
           <thead><tr><th scope="col">Saved (UTC)</th><th scope="col">Name</th><th scope="col">Decision</th></tr></thead>

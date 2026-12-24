@@ -292,15 +292,21 @@ class FindTestRequest(BaseModel):
     strategy: dict[str, Any]
 
 
-def saved_test_v1(request: Request, test_id: UUID) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
-    """Request and result of a saved test as they were stored. A removed test is not found."""
+def first_saved_version_v1(request: Request, test_id: UUID) -> StrategyTestRevision:
+    """A saved test as it was stored first. A removed test is not found."""
     log = request.app.state.strategy_log
     if log is None:
         raise HTTPException(status_code=503, detail="Strategy log unavailable.")
-    history = answered(lambda: log.history(test_id), unavailable="Strategy log unavailable.")
+    history: Sequence[StrategyTestRevision] = answered(lambda: log.history(test_id), unavailable="Strategy log unavailable.")
     if history[-1].status == "VOIDED":
         raise HTTPException(status_code=404, detail="test_was_removed")
-    return history[0].content.request, history[0].content.result
+    return history[0]
+
+
+def saved_test_v1(request: Request, test_id: UUID) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
+    """Request and result of a saved test as they were stored."""
+    first = first_saved_version_v1(request, test_id)
+    return first.content.request, first.content.result
 
 
 def strategy_log_router_v1(*, operator: Callable[..., Any], writer: Callable[..., Any], queries: Callable[..., Any],
