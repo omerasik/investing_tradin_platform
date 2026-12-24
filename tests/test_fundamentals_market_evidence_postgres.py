@@ -27,7 +27,10 @@ from trade_platform.historical_market_data import (
     PostgresHistoricalMarketDataPipeline,
     RawHistoricalObservation,
 )
-from trade_platform.operator_dashboard import PostgresOperatorDashboardQueries
+from trade_platform.operator_dashboard import (
+    DashboardObjectNotFound,
+    PostgresOperatorDashboardQueries,
+)
 from trade_platform.persistence import PostgresDatabase
 from trade_platform.pit_fundamentals import (
     AuthorizedFilingSource,
@@ -200,6 +203,22 @@ class FundamentalsMarketEvidencePostgresTests(unittest.TestCase):
         # The day before, the price was not here yet.
         _, early = self.recorded(fetched - timedelta(days=1), lambda: prices)
         self.assertEqual((early.market["state"], self.pe(early)["state"]), ("UNAVAILABLE", "UNAVAILABLE"))
+
+    def test_the_price_chart_reads_the_store_each_time(self) -> None:
+        fetched = datetime(2026, 12, 24, 23, tzinfo=UTC)
+        prices = price_set(symbol="FMEQ", first=date(2026, 12, 1), close=D("25"), fetched=fetched)
+        queries, _ = self.recorded(fetched, lambda: prices)
+        view = queries.share_price_chart(instrument_id=self.instrument.instrument_id, as_of=fetched)
+        self.assertEqual((view.state, view.symbol, view.bars[-1].close, len(view.bars)), ("AVAILABLE", "FMEQ", "25", 18))
+        with self.assertRaises(DashboardObjectNotFound):
+            queries.share_price_chart(instrument_id="US:XNAS:NOPE", as_of=fetched)
+
+        def unreadable():
+            raise SharePricesUnavailable("SHARE_PRICES_NOT_READABLE")
+        queries, _ = self.recorded(fetched, unreadable)
+        self.assertEqual(queries.share_price_chart(instrument_id=self.instrument.instrument_id, as_of=fetched).reason, "SHARE_PRICES_NOT_READABLE")
+        alone = PostgresOperatorDashboardQueries(self.database)
+        self.assertEqual(alone.share_price_chart(instrument_id=self.instrument.instrument_id, as_of=fetched).reason, "SHARE_PRICES_NOT_CONNECTED")
 
     def test_recorded_prices_do_not_replace_a_refused_stored_price(self) -> None:
         def unreadable():

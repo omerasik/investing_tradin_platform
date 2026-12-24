@@ -117,6 +117,11 @@ from .research_terminal_read_model_v1 import (
     read_walk_forward_report_v1,
     read_walk_forward_v1,
 )
+from .share_price_chart_v1 import (
+    SharePriceChartView,
+    share_price_chart_v1,
+    unavailable_chart_v1,
+)
 from .share_price_evidence_v1 import recorded_close_evidence_v1
 from .share_prices_v1 import SharePriceShelfV1, SharePricesUnavailable
 from .strategy_lab_read_model_v1 import (
@@ -2210,6 +2215,23 @@ class PostgresOperatorDashboardQueries:
             )
             return PerformanceAnalyticsView(experiment_id=experiment_id, evidence_classification=classification, **payload)
         return self._read(operation)
+
+    def share_price_chart(self, *, instrument_id: str, as_of: datetime) -> SharePriceChartView:
+        """The recorded daily prices of one share or fund, read from the licensed store each time (owner decision D8)."""
+        def operation(cursor: _Cursor) -> tuple[str, str]:
+            cursor.execute("SELECT canonical_symbol,venue FROM professional_instruments WHERE instrument_id=%s", (instrument_id,))
+            row = cursor.fetchone()
+            if row is None:
+                raise DashboardObjectNotFound("instrument_not_found")
+            return str(row[0]), str(row[1])
+        symbol, venue = self._read(operation)
+        if self._share_prices is None:
+            return unavailable_chart_v1(instrument_id, symbol, "SHARE_PRICES_NOT_CONNECTED")
+        try:
+            prices = self._share_prices.read()
+        except SharePricesUnavailable as error:
+            return unavailable_chart_v1(instrument_id, symbol, error.code)
+        return share_price_chart_v1(prices, instrument_id=instrument_id, symbol=symbol, venue=venue, as_of=as_of)
 
     def fundamentals_workspace(self, *, instrument_id: str, as_of: datetime) -> FundamentalsWorkspaceView:
         """Company fundamentals derived on read from admitted PIT filing facts (both clocks at ``as_of``)."""

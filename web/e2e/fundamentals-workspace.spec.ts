@@ -11,6 +11,7 @@ import { FUNDAMENTALS_CRYPTO, FUNDAMENTALS_EQUITY, FUNDAMENTALS_EQUITY_NO_FILING
 
 const viewToken = "review-stub-view-token"; // pragma: allowlist secret
 const FIXTURE = JSON.parse(readFileSync(join(__dirname, "support", "fixtures", "fundamentals.workspace.json"), "utf8"));
+const CHART = JSON.parse(readFileSync(join(__dirname, "support", "fixtures", "share-price-chart.json"), "utf8"));
 const SCREENSHOTS = "test-results/fundamentals-screens";
 const url = (id: string, query = "") => `/instruments/${encodeURIComponent(id)}/fundamentals${query}`;
 
@@ -61,6 +62,30 @@ test("values equal the server's exact text; fixture provenance is labelled, valu
   await expect(page.locator('[data-market-state="UNAVAILABLE"]').getByText("No verified price is available")).toBeVisible();
   await expect(page.getByTestId("provenance-table").getByText("Not a declared real source").first()).toBeVisible();
   await expect(page.getByTestId("filing-row")).toHaveCount(FIXTURE.current.filings.length);
+});
+
+test("the recorded prices are charted for the chosen range, and a missing chart says why", async ({ page }) => {
+  await signIn(page);
+  await page.goto(url(FUNDAMENTALS_EQUITY_PRICED));
+  const panel = page.getByTestId("share-price-panel");
+  await expect(panel.locator(".market-chart-canvas canvas").first()).toBeVisible();
+  await expect(panel).toContainText("(invented)");
+  const now = panel.getByTestId("share-price-now");
+  const [newest, all, months] = [CHART.bars.at(-1), CHART.ranges.at(-1), CHART.ranges[0]];
+  await expect(now.locator(`[title="Exact: ${newest.close} USD"]`)).toBeVisible();
+  await expect(now.locator(`[title="Exact: ${all.change}"]`)).toBeVisible();
+  await expect(panel.getByTestId("share-price-notes")).toContainText("Split 2 for 1 on 16 Nov 2026");
+  await expect(panel.getByTestId("share-price-notes")).toContainText("No price is recorded for 11 Dec 2026");
+  await panel.getByTestId("range-3M").click();
+  await expect(now.locator(`[title="Exact: ${months.change}"]`)).toBeVisible();
+  await expect(panel.getByTestId("chart-candle-slider")).toHaveAttribute("max", String(CHART.bars.filter((b: { day: string }) => b.day >= months.start).length - 1));
+  // A trading day has no time of day.
+  await expect(panel.locator(".market-chart-legend")).not.toContainText("UTC");
+  await page.goto(url(FUNDAMENTALS_EQUITY_PRICED, "?as_of=2026-06-01"));
+  await expect(page.getByTestId("share-price-reason")).toHaveAttribute("data-reason", "NO_PRICE_KNOWN_AT_THIS_DATE");
+  await page.goto(url(FUNDAMENTALS_CRYPTO));
+  await expect(page.getByTestId("fundamentals-unavailable")).toBeVisible();
+  await expect(page.getByTestId("share-price-reason")).toHaveCount(0);
 });
 
 test("restatement is shown only from its availability date", async ({ page }) => {
@@ -131,13 +156,16 @@ for (const theme of ["dark", "light"] as const) {
       await context.addCookies([{ name: "tip-theme", value: theme, url: baseURL! }]);
       await page.setViewportSize({ width, height });
       await signIn(page);
-      await page.goto(url(FUNDAMENTALS_EQUITY));
-      await expect(page.getByTestId("fundamentals-workspace")).toBeVisible();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow).toBeLessThanOrEqual(1); // wide tables scroll inside their own region, not the page
-      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-      expect(results.violations).toEqual([]);
-      await page.screenshot({ path: `${SCREENSHOTS}/fundamentals-${theme}-${name}.png`, fullPage: true });
+      for (const [shot, id] of [["fundamentals", FUNDAMENTALS_EQUITY], ["priced", FUNDAMENTALS_EQUITY_PRICED]]) {
+        await page.goto(url(id));
+        await expect(page.getByTestId("fundamentals-workspace")).toBeVisible();
+        if (shot === "priced") await expect(page.locator(".market-chart-canvas[aria-busy=false] canvas").first()).toBeVisible();
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(1); // wide tables scroll inside their own region, not the page
+        const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        expect(results.violations).toEqual([]);
+        await page.screenshot({ path: `${SCREENSHOTS}/${shot}-${theme}-${name}.png`, fullPage: shot === "fundamentals" });
+      }
     });
   }
 }
