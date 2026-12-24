@@ -154,11 +154,12 @@ class _Days:
 
 
 def simulate_prop_firm_v1(rulebook: PropFirmRulebookV1, opens: Sequence[datetime], step: timedelta, runner: RunnerV1, *,
-                          markets: Sequence[str], days: int, first: int = 0, stop: int | None = None) -> PropFirmSimulationV1:
+                          markets: Sequence[str], days: int, first: int = 0, stop: int | None = None,
+                          every: int = 1) -> PropFirmSimulationV1:
     """Try every trading day that begins at or after the candle ``first`` as the first day of an evaluation.
 
     ``opens`` are the opens of the candles ``runner`` counts in, ``step`` is their length. Candles before ``first`` only
-    warm the strategy up. No candle at or after ``stop`` is read.
+    warm the strategy up. No candle at or after ``stop`` is read. ``every`` tries only each n-th first day, to save time.
     """
     if rulebook.status is not RulebookStatusV1.CONFIGURED:
         raise PropFirmSimulationRefused("rulebook_incomplete", ",".join(rulebook.missing))
@@ -168,7 +169,7 @@ def simulate_prop_firm_v1(rulebook: PropFirmRulebookV1, opens: Sequence[datetime
     if not markets or outside:
         raise PropFirmSimulationRefused("market_not_allowed", ",".join(outside))
     end = len(opens) if stop is None else stop
-    if isinstance(days, bool) or not isinstance(days, int) or days < 1 or not 0 <= first < end <= len(opens):
+    if isinstance(days, bool) or not isinstance(days, int) or days < 1 or every < 1 or not 0 <= first < end <= len(opens):
         raise PropFirmSimulationRefused("window_invalid")
 
     clock = _Days(rules)
@@ -187,7 +188,7 @@ def simulate_prop_firm_v1(rulebook: PropFirmRulebookV1, opens: Sequence[datetime
     capital: Decimal = rules["initial_balance"]
     found: dict[str, list[AttemptV1]] = {AT_CLOSES: [], INSIDE_CANDLES: []}
     separate, free_from = 0, opens[first]
-    for index, day in begins:
+    for index, day in begins[::every]:
         # One candle more than the window: the engine closes every position at the end of a run, and that must not count.
         if day is None or not clock.inside(day, day + days):
             over = opens[index] + timedelta(days=days + 1)

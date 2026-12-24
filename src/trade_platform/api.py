@@ -129,6 +129,7 @@ from .portfolio_risk import (
     evaluate_portfolio,
 )
 from .postgres_paper_oms import PostgresPaperOms
+from .prop_firm_test_v1 import prop_firm_test_router_v1
 from .research import CostModel, ResearchValidationError, SQLiteExperimentStore, WalkForwardProtocol
 from .research_campaign_summary_read_v1 import ResearchCampaignSummaryPage
 from .research_candidate_comparison_v1 import MAX_STUDIES_V1 as COMPARISON_MAX_STUDIES_V1
@@ -191,7 +192,7 @@ from .strategy_lab_read_model_v1 import (
     StrategyLabTrialDetailView,
     StrategyLabTrialPage,
 )
-from .strategy_log_v1 import PostgresStrategyLogV1, strategy_log_router_v1
+from .strategy_log_v1 import PostgresStrategyLogV1, saved_test_v1, strategy_log_router_v1
 from .strategy_promotion import SQLitePromotionLedger
 from .strategy_searches_v1 import PostgresStrategySearchesV1, strategy_searches_router_v1
 from .strategy_validation import SQLiteStrategyRegistry, StrategyRunCard, StrategyValidationError
@@ -1119,6 +1120,9 @@ def build_app(
             series_ref=chart_series_ref, research_root=lambda: app.state.research_data_root, places=strategy_tester.places)))
     app.include_router(strategy_log_router_v1(
         operator=protected_operator, writer=data_steward_operator, queries=dashboard_queries, tester=strategy_tester))
+    app.include_router(prop_firm_test_router_v1(
+        operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
+        research_root=lambda: app.state.research_data_root, places=strategy_tester.places, saved=saved_test_v1))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)

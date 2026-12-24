@@ -15,11 +15,13 @@ from fastapi.testclient import TestClient
 
 from tests import test_instrument_chart_v1 as chart_fixtures
 from tests.rule_strategy_fixtures import document
+from tests.test_prop_firm_test_v1 import INVENTED, RULES
 from tests.test_strategy_builder_v1 import AVERAGE, COSTS
 from trade_platform.api import build_app
 from trade_platform.audit import SQLiteAuditStore
 from trade_platform.config import PlatformConfig
 from trade_platform.persistence import PersistenceError, PostgresDatabase
+from trade_platform.prop_firm_rulebook_v1 import NOT_IN_RULEBOOK
 from trade_platform.security import InMemoryRateLimiter, OperatorAuthenticator, OperatorRole
 from trade_platform.strategy_log_v1 import PostgresStrategyLogV1
 
@@ -113,6 +115,18 @@ class StrategyLogPostgresTests(unittest.TestCase):
         self.api.post(f"{URL}/{first['test_id']}/void", json={"expected_revision": 1, "reason": "Mistake", "idempotency_key": uuid4().hex})
         self.assertEqual(self.api.get(f"{URL}/{second['test_id']}").json()["test"]["earlier_tests_on_check"], 1)
         self.assertNotIn(first["test_id"], [row["test_id"] for row in self.api.get(URL, params={"limit": 100}).json()["tests"]])
+
+    def test_evaluation_rules_read_the_saved_test(self) -> None:
+        made = self.save()
+        body = {"test_id": made["test_id"], "days": "1", "source": INVENTED, "rules": {**RULES, "allowed_instruments": NOT_IN_RULEBOOK}}
+        answer = self.api.post("/prop-firm/test", json=body)
+        # The saved test was found and its candles are the same; its three hours hold no whole day.
+        self.assertEqual((answer.status_code, [r["code"] for r in answer.json()["detail"]["reasons"]]), (422, ["no_whole_window"]), answer.text)
+        self.assertEqual(self.api.post("/prop-firm/test", json={**body, "test_id": str(uuid4())}).status_code, 404)
+        self.api.post(f"{URL}/{made['test_id']}/void", json={"expected_revision": 1, "reason": "Mistake", "idempotency_key": uuid4().hex})
+        self.assertEqual(self.api.post("/prop-firm/test", json=body).status_code, 404)
+        self.assertEqual(self.client(configured=False).post("/prop-firm/test", json=body).status_code, 503)
+        self.assertEqual(TestClient(self.api.app).post("/prop-firm/test", json=body).status_code, 401)
 
     def test_refusals(self) -> None:
         seen = self.api.post("/strategy-builder/test", json=self.request_body()).json()["data"]["candles_sha256"]
