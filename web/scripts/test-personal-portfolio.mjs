@@ -15,10 +15,13 @@ const earned = (over = {}) => ({
 });
 const view = (over = {}, snapOver = {}) => ({
   schema_version: "personal-portfolio-v1", portfolio: { portfolio_id: "p", name: "n", base_currency: "USD", created_at: "x" },
-  snapshot: snap(snapOver), transactions: [], manual_valuations: [], evidence_classification: "USER_RECORDED_NOT_BROKER_VERIFIED",
+  snapshot: snap(snapOver), transactions: [], manual_valuations: [], recorded_prices: null, evidence_classification: "USER_RECORDED_NOT_BROKER_VERIFIED",
   money_weighted_return: earned(), ...over,
 });
+const recorded = { provider: "MASSIVE", invented: true, last: "2026-12-04", problems: [] };
+const held = (price_source) => ({ quantity: "1", average_cost: "1", cost_basis: "1", market_value: "1", unrealized_pnl: "0", price: "1", price_as_of: "2026-12-04", price_source });
 assert.equal(validatePortfolioView(view()).ok, true);
+assert.equal(validatePortfolioView(view({ recorded_prices: recorded }, { valuation_status: "COMPLETE_WITH_RECORDED_CLOSES", holdings: [held("RECORDED_CLOSE")] })).ok, true);
 for (const [name, body, reason] of [
   ["not object", null, "PORTFOLIO_BODY_NOT_AN_OBJECT"],
   ["schema", view({ schema_version: "x" }), "PORTFOLIO_SCHEMA_VERSION_UNSUPPORTED"],
@@ -30,6 +33,10 @@ for (const [name, body, reason] of [
   ["return without a figure or a reason", view({ money_weighted_return: earned({ period_return: null }) }), "PORTFOLIO_RETURN_INVALID"],
   ["annual rate below one year", view({ money_weighted_return: earned({ annual_return: "0.35000000" }) }), "PORTFOLIO_RETURN_INVALID"],
   ["return missing", view({ money_weighted_return: undefined }), "PORTFOLIO_RETURN_INVALID"],
+  ["recorded price without its source", view({}, { holdings: [held("RECORDED_CLOSE")] }), "PORTFOLIO_PRICE_SOURCE_UNSUPPORTED"],
+  ["recorded price of another day", view({ recorded_prices: { ...recorded, last: "2026-12-05" } }, { holdings: [held("RECORDED_CLOSE")] }), "PORTFOLIO_PRICE_SOURCE_UNSUPPORTED"],
+  ["recorded prices without their problems", view({ recorded_prices: { ...recorded, problems: null } }), "PORTFOLIO_RECORDED_PRICES_INVALID"],
+  ["recorded prices left out", view({ recorded_prices: undefined }), "PORTFOLIO_RECORDED_PRICES_INVALID"],
   ["verified-looking price source", view({}, { holdings: [{ quantity: "1", average_cost: "1", cost_basis: "1", market_value: "1", unrealized_pnl: "0", price: "1", price_source: "VERIFIED" }] }), "PORTFOLIO_PRICE_SOURCE_UNSUPPORTED"],
 ]) {
   const r = validatePortfolioView(body);

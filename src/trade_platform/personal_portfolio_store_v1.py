@@ -20,7 +20,9 @@ from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
 from .persistence import PostgresDatabase
+from .personal_portfolio_history_v1 import HistoryProblemV1, recorded_close_v1
 from .personal_portfolio_ledger_v1 import (
+    RECORDED_CLOSE,
     UNAVAILABLE_METRICS,
     USER_PROVIDED_UNVERIFIED,
     LedgerError,
@@ -37,6 +39,7 @@ from .personal_portfolio_ledger_v1 import (
     validate_transaction,
 )
 from .personal_portfolio_return_v1 import MoneyWeightedReturnV1, money_weighted_return_v1
+from .share_prices_v1 import SharePriceShelfV1, SharePricesUnavailable
 
 SCHEMA_VERSION = "personal-portfolio-v1"
 ELIGIBLE_INSTRUMENT_TYPES = ("COMMON_STOCK", "ETF")
@@ -117,6 +120,11 @@ class PostgresPersonalPortfolioStoreV1:
     def __init__(self, database: PostgresDatabase, *, clock: Callable[[], datetime] | None = None) -> None:
         self._db = database
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._share_prices: SharePriceShelfV1 | None = None
+
+    def use_share_prices(self, shelf: SharePriceShelfV1) -> None:
+        """Value holdings at the newest recorded close wherever no newer price was typed. Read each time, never stored."""
+        self._share_prices = shelf
 
     # ------------------------------------------------------------------ helpers
     @contextmanager
@@ -376,6 +384,33 @@ class PostgresPersonalPortfolioStoreV1:
             " ORDER BY instrument_id, as_of DESC, recorded_at DESC", (portfolio_id,))
         return [ManualValuationV1(r[0], r[1], str(r[2]), r[3], r[4]) for r in cursor.fetchall()]
 
+    def _valuations(self, cursor: Any, portfolio_id: UUID, active: Sequence[LedgerTransactionV1], state: LedgerStateV1,
+                    ) -> tuple[list[ManualValuationV1], list[ManualValuationV1], dict[str, Any] | None]:
+        """The prices to value with, the typed ones among them, and what the recorded source says. The newer day wins; on the same day the typed one."""
+        typed = self._latest_valuations(cursor, portfolio_id)
+        try:
+            prices = self._share_prices.read() if self._share_prices is not None else None
+        except SharePricesUnavailable:
+            prices = None
+        if prices is None:
+            return typed, typed, None
+        days = {v.instrument_id: v.as_of for v in typed}
+        held = sorted(p.instrument_id for p in state.positions if p.quantity > 0)
+        cursor.execute("SELECT instrument_id, canonical_symbol, venue FROM professional_instruments WHERE instrument_id=ANY(%s)", (held,))
+        recorded, problems = [], []
+        for instrument_id, symbol, venue in cursor.fetchall():
+            known = prices.instrument(str(symbol), str(venue))
+            if known is None or known.currency != state.base_currency:
+                continue
+            close = recorded_close_v1(instrument_id, active, known, prices.first, prices.last)
+            if isinstance(close, HistoryProblemV1):
+                problems.append({"code": close.code, "symbol": close.symbol, "day": close.day.isoformat() if close.day else None, "ratio": canonical(close.ratio)})
+            elif close is not None and (instrument_id not in days or days[instrument_id] < prices.last):
+                recorded.append(ManualValuationV1(instrument_id, close, known.currency, prices.last, RECORDED_CLOSE))
+        source = {"provider": prices.provider, "invented": prices.invented, "last": prices.last.isoformat(), "problems": problems}
+        used = {v.instrument_id for v in recorded}
+        return [*(v for v in typed if v.instrument_id not in used), *recorded], typed, source
+
     def values_in_transaction(self, cursor: Any) -> list[PersonalPortfolioValueV1]:
         """Every portfolio's own total, from the same ledger replay as :meth:`view`. The caller owns the transaction."""
         cursor.execute("SELECT portfolio_id, name, base_currency FROM personal_portfolios"
@@ -385,30 +420,31 @@ class PostgresPersonalPortfolioStoreV1:
             raise LedgerError("portfolio_count_exceeds_bound")
         values = []
         for portfolio_id, name, currency in rows:
-            state = replay_ledger_v1(str(currency), self._active_transactions(cursor, portfolio_id))
-            snapshot = build_snapshot_v1(state, self._latest_valuations(cursor, portfolio_id))
+            active = self._active_transactions(cursor, portfolio_id)
+            state = replay_ledger_v1(str(currency), active)
+            snapshot = build_snapshot_v1(state, self._valuations(cursor, portfolio_id, active, state)[0])
             values.append(PersonalPortfolioValueV1(
                 portfolio_id, str(name), str(currency), snapshot.total_value,
                 tuple(sorted({h.price_as_of for h in snapshot.holdings if h.price_as_of is not None}))))
         return values
 
     def _current(self, cursor: Any, portfolio_id: UUID) -> tuple[
-        dict[str, Any], list[LedgerTransactionV1], LedgerStateV1, list[ManualValuationV1], dict[str, str], PortfolioSnapshotV1,
+        dict[str, Any], list[LedgerTransactionV1], LedgerStateV1, list[ManualValuationV1], dict[str, str], PortfolioSnapshotV1, dict[str, Any] | None,
     ]:
         portfolio = self._portfolio_row(cursor, portfolio_id)
         active = self._active_transactions(cursor, portfolio_id)
         state = replay_ledger_v1(portfolio["base_currency"], active)
-        valuations = self._latest_valuations(cursor, portfolio_id)
+        valuations, typed, recorded = self._valuations(cursor, portfolio_id, active, state)
         cursor.execute("SELECT instrument_id, canonical_symbol FROM professional_instruments WHERE instrument_id IN"
                        " (SELECT instrument_id FROM personal_portfolio_transactions WHERE portfolio_id=%s"
                        "  AND instrument_id IS NOT NULL)", (portfolio_id,))
         symbols = {str(r[0]): str(r[1]) for r in cursor.fetchall()}
-        return portfolio, active, state, valuations, symbols, build_snapshot_v1(state, valuations, labels=symbols)
+        return portfolio, active, state, typed, symbols, build_snapshot_v1(state, valuations, labels=symbols), recorded
 
     def snapshot_with(self, portfolio_id: UUID, instrument_ids: Sequence[str]) -> tuple[PortfolioSnapshotV1, dict[str, str]]:
         """The current snapshot and the symbols of its instruments and of ``instrument_ids``, each checked as for a purchase."""
         with self._session(read_only=True) as cursor:
-            portfolio, _, _, _, symbols, snapshot = self._current(cursor, portfolio_id)
+            portfolio, _, _, _, symbols, snapshot, _ = self._current(cursor, portfolio_id)
             for instrument_id in instrument_ids:
                 symbols[instrument_id] = self._instrument(cursor, instrument_id, portfolio["base_currency"])[0]
             return snapshot, symbols
@@ -425,7 +461,7 @@ class PostgresPersonalPortfolioStoreV1:
     def view(self, portfolio_id: UUID) -> dict[str, Any]:
         """Portfolio, derived snapshot, full transaction history (with void status) and valuation inputs."""
         with self._session(read_only=True) as cursor:
-            portfolio, active, state, valuations, symbols, snapshot = self._current(cursor, portfolio_id)
+            portfolio, active, state, valuations, symbols, snapshot, recorded = self._current(cursor, portfolio_id)
             cursor.execute(
                 "SELECT t.transaction_id, t.sequence, t.transaction_type, t.trade_date, t.instrument_id, t.quantity,"
                 " t.price, t.fee, t.amount, t.currency, t.note, t.corrects_transaction_id, t.recorded_by, t.recorded_at,"
@@ -454,6 +490,7 @@ class PostgresPersonalPortfolioStoreV1:
                 "transactions": history, "manual_valuations": [
                     {"instrument_id": v.instrument_id, "symbol": symbols.get(v.instrument_id), "price": canonical(v.price),
                      "currency": v.currency, "as_of": v.as_of.isoformat(), "source": v.source} for v in valuations],
+                "recorded_prices": recorded,
                 "evidence_classification": "USER_RECORDED_NOT_BROKER_VERIFIED",
             }
 

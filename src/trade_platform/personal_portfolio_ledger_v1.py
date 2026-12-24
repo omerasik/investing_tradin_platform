@@ -47,6 +47,8 @@ from .portfolio_concentration_v1 import (
 CALCULATION_VERSION = "personal-portfolio-ledger-v2"
 COST_BASIS_CONVENTION = "WEIGHTED_AVERAGE_COST_FEES_CAPITALISED"
 USER_PROVIDED_UNVERIFIED = "USER_PROVIDED_UNVERIFIED"
+#: A close from the recorded share prices, joined when the portfolio is read. It is never stored with the portfolio.
+RECORDED_CLOSE = "RECORDED_CLOSE"
 CASH_ASSET_ID = "cash"
 MAX_TRANSACTIONS = 20_000
 MAX_SPLIT_TERM = 100_000
@@ -380,7 +382,7 @@ class PortfolioSnapshotV1:
     holdings_cost_basis: Decimal
     realized_pnl: Decimal
     # ``None`` + reason when any open position lacks a price; the valued subtotal is still reported.
-    valuation_status: str  # COMPLETE_USER_PROVIDED_UNVERIFIED | PARTIAL | NO_OPEN_POSITIONS
+    valuation_status: str  # COMPLETE_USER_PROVIDED_UNVERIFIED | COMPLETE_WITH_RECORDED_CLOSES | PARTIAL | NO_OPEN_POSITIONS
     unvalued_instruments: tuple[str, ...]
     valued_market_value: Decimal
     holdings_market_value: Decimal | None
@@ -410,14 +412,14 @@ def _asset_id(instrument_id: str) -> str:
 def build_snapshot_v1(
     state: LedgerStateV1, valuations: Sequence[ManualValuationV1], *, labels: dict[str, str] | None = None,
 ) -> PortfolioSnapshotV1:
-    """Derive the portfolio view from a replayed state and the *latest* manual valuation per instrument."""
+    """Derive the portfolio view from a replayed state and the *latest* valuation per instrument, typed or a recorded close."""
     labels = labels or {}
     latest: dict[str, ManualValuationV1] = {}
     for v in sorted(valuations, key=lambda v: v.as_of):
         if v.currency != state.base_currency:
             raise LedgerError("valuation_currency_must_equal_portfolio_base_currency_no_fx")
-        if v.source != USER_PROVIDED_UNVERIFIED:
-            raise LedgerError("valuation_source_must_be_user_provided_unverified")
+        if v.source not in (USER_PROVIDED_UNVERIFIED, RECORDED_CLOSE):
+            raise LedgerError("valuation_source_not_supported")
         latest[v.instrument_id] = v
     split_on = dict(state.last_split)
     outdated = {i for i, v in latest.items() if i in split_on and v.as_of < split_on[i]}
@@ -479,7 +481,9 @@ def build_snapshot_v1(
             except ConcentrationError as error:
                 conc_reason = f"CONCENTRATION_UNAVAILABLE:{error}"
     status = ("NO_OPEN_POSITIONS" if not open_positions
-              else "COMPLETE_USER_PROVIDED_UNVERIFIED" if complete else "PARTIAL")
+              else "PARTIAL" if not complete
+              else "COMPLETE_USER_PROVIDED_UNVERIFIED" if all(latest[p.instrument_id].source == USER_PROVIDED_UNVERIFIED for p in open_positions)
+              else "COMPLETE_WITH_RECORDED_CLOSES")
     return PortfolioSnapshotV1(
         state.base_currency, COST_BASIS_CONVENTION, state.cash, state.net_contributions, state.total_fees,
         tuple(views), holdings_cost, state.realized_pnl, status, unvalued, valued_total, holdings_mv, total,

@@ -10,7 +10,7 @@ import { Term } from "../ui/tip";
 import { cn } from "../../lib/cn";
 import { formatPercent, formatPrice, formatRatio, formatShare, readableTimestamp, signOf, trimDecimal } from "../../lib/format-decimal";
 import { codeWords } from "../../lib/status-language";
-import { TRANSACTION_TYPES, reasonLabel, tradeTotal, type PortfolioSummary, type PortfolioView } from "../../lib/personal-portfolio";
+import { RECORDED_CLOSE, TRANSACTION_TYPES, reasonLabel, tradeTotal, type PortfolioSummary, type PortfolioView } from "../../lib/personal-portfolio";
 import type { PortfolioPerformance } from "../../lib/portfolio-performance";
 import { PortfolioPerformancePanel } from "./portfolio-performance";
 import { PortfolioRiskPanel } from "./portfolio-risk";
@@ -38,6 +38,8 @@ function Amount({ value }: { value: string }) {
 function Overview({ view }: { view: PortfolioView }) {
   const s = view.snapshot;
   const earned = view.money_weighted_return;
+  const recorded = view.recorded_prices;
+  const usesRecorded = s.holdings.some((h) => h.price_source === RECORDED_CLOSE);
   const missing = s.holdings.filter((h) => h.price === null).map((h) => h.symbol);
   const facts: { label: React.ReactNode; value: React.ReactNode }[] = [
     { label: "Cash", value: <Amount value={s.cash} /> },
@@ -75,13 +77,18 @@ function Overview({ view }: { view: PortfolioView }) {
       {missing.length > 0 ? (
         <p className="ui m-0 px-5 pb-4 text-sm text-fg-muted">Enter a price for {missing.slice(0, 5).join(", ")}{missing.length > 5 ? ` and ${missing.length - 5} more` : ""} under Holdings to see what the portfolio is worth.</p>
       ) : null}
+      {recorded?.problems.length ? (
+        <p className="ui m-0 px-5 pb-4 text-sm text-fg-muted" data-testid="recorded-split">The recorded price of {recorded.problems.map((p) => p.symbol).join(", ")} is not used: your entries and the price source know different splits. See How it went below.</p>
+      ) : null}
       <dl className="ui m-0 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line-subtle px-5 py-4 md:grid-cols-4">
         {facts.map((fact, index) => (
           <div key={index} className="min-w-0"><dt className="ui text-xs text-fg-muted">{fact.label}</dt><dd className="ui m-0 mt-0.5 text-sm font-medium text-fg">{fact.value}</dd></div>
         ))}
       </dl>
       <p className="ui m-0 border-t border-line-subtle px-5 py-2.5 text-xs text-fg-muted" data-testid="evidence-note">
-        Amounts in {s.base_currency}. You entered these transactions and prices; they are not broker- or market-verified.
+        Amounts in {s.base_currency}. You entered these transactions{usesRecorded && recorded
+          ? `. Prices marked recorded are the closes of ${day(recorded.last)} from ${recorded.provider}${recorded.invented ? " (invented)" : ""}, not live prices`
+          : " and prices"}; they are not broker- or market-verified.
       </p>
     </section>
   );
@@ -95,7 +102,7 @@ function Holdings({ view, today, onDone }: { view: PortfolioView; today: string;
   return (
     <DataTable caption="Holdings" captionHidden testId="holdings-table" className="mb-0 rounded-none border-0">
       <thead><tr>
-        <th scope="col">Instrument</th><th scope="col" className="!text-right">Quantity</th><th scope="col" className="!text-right">Your price</th><th scope="col" className="!text-right">Value</th>
+        <th scope="col">Instrument</th><th scope="col" className="!text-right">Quantity</th><th scope="col" className="!text-right">Price</th><th scope="col" className="!text-right">Value</th>
         <th scope="col" className="!text-right">Gain or loss</th><th scope="col" className="!text-right">Share</th><th scope="col" className="!text-right">Average cost</th><th scope="col" className="!text-right">Cost</th>
       </tr></thead>
       <tbody>
@@ -106,7 +113,7 @@ function Holdings({ view, today, onDone }: { view: PortfolioView; today: string;
               <td className="num text-right">{trimDecimal(h.quantity)}</td>
               <td className="num whitespace-nowrap text-right">
                 <span className="inline-flex items-center justify-end gap-2">
-                  {h.price ? <span title={`${h.price}. Entered by you, unverified.`}>{formatPrice(h.price)}<span className="block text-xs text-fg-muted">{day(h.price_as_of)}</span></span> : view.snapshot.prices_before_split.includes(h.instrument_id) ? <span className="text-xs text-fg-muted">Older than the split</span> : null}
+                  {h.price ? <span title={`${h.price}. ${h.price_source === RECORDED_CLOSE ? "Recorded close." : "Entered by you, unverified."}`}>{formatPrice(h.price)}<span className="block text-xs text-fg-muted">{day(h.price_as_of)}, {h.price_source === RECORDED_CLOSE ? "recorded" : "yours"}</span></span> : view.snapshot.prices_before_split.includes(h.instrument_id) ? <span className="text-xs text-fg-muted">Older than the split</span> : null}
                   <button type="button" className={buttonClass({ size: "xs" })} aria-expanded={editing === h.instrument_id} data-testid={`price-${h.symbol}`}
                     aria-label={`${h.price ? "Update the" : "Enter"} price of ${h.symbol}`} onClick={() => setEditing(editing === h.instrument_id ? null : h.instrument_id)}>{h.price ? "Update" : "Enter price"}</button>
                 </span>

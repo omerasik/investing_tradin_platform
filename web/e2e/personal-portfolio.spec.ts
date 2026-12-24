@@ -233,7 +233,7 @@ test("plan the shares of a portfolio: every target is asked for, a plan adds up 
   const plan = page.getByTestId("rebalance-plan");
   await expect(plan).toContainText("14,000.00");
   await expect(page.getByTestId("plan-ZZSTK")).toContainText("Buy for 2,680.00");
-  await expect(page.getByTestId("plan-ZZSTK")).toContainText("14.88888888 at your price of 180");
+  await expect(page.getByTestId("plan-ZZSTK")).toContainText("14.88888888 at the price of 180");
   await expect(page.getByTestId("plan-ZZETF")).toContainText("Buy for 4,200.00");
   await expect(page.getByTestId("plan-ZZETF")).toContainText("Look up the price");
   await expect(page.getByTestId("plan-cash")).toContainText("20.00%");
@@ -245,7 +245,7 @@ test("plan the shares of a portfolio: every target is asked for, a plan adds up 
   await page.getByLabel("Whole units of ZZSTK only").check();
   await calculate.click();
   await expect(page.getByTestId("plan-ZZSTK")).toContainText("Sell for 1,620.00");
-  await expect(page.getByTestId("plan-ZZSTK")).toContainText("9 at your price");
+  await expect(page.getByTestId("plan-ZZSTK")).toContainText("9 at the price");
   await page.getByTestId("selling-no").check();
   await calculate.click();
   await expect(plan).toContainText("Buying alone does not reach every target");

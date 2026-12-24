@@ -38,7 +38,7 @@ function Now({ value, share }: { value: string; share: string | null }) {
 function Action({ row }: { row: RebalanceRow }) {
   const sign = signOf(row.trade_amount);
   if (sign !== "positive" && sign !== "negative") return <span className="text-fg-muted">Keep</span>;
-  const units = row.trade_quantity === null ? "Look up the price for a quantity" : `${trimDecimal(row.trade_quantity.replace("-", ""))} at your price of ${trimDecimal(row.price ?? "")}`;
+  const units = row.trade_quantity === null ? "Look up the price for a quantity" : `${trimDecimal(row.trade_quantity.replace("-", ""))} at the price of ${trimDecimal(row.price ?? "")}`;
   return (
     <span title={row.trade_amount}>
       <span className="block font-medium text-fg">{sign === "positive" ? "Buy" : "Sell"} for <span className="num">{money(row.trade_amount)}</span></span>
@@ -83,7 +83,7 @@ function Plan({ plan, selling }: { plan: RebalancePlan; selling: boolean }) {
         </tbody>
       </DataTable>
       <ul className="ui m-0 flex list-disc flex-col gap-1 border-t border-line-subtle py-3 pl-8 pr-4 text-xs text-fg-muted">
-        {oldest && newest ? <li>Your prices are of {day(oldest)}{oldest === newest ? "" : ` to ${day(newest)}`}. They are not market-verified.</li> : null}
+        {oldest && newest ? <li>The prices are of {day(oldest)}{oldest === newest ? "" : ` to ${day(newest)}`}. They are recorded closes or the ones you entered, not live prices.</li> : null}
         {plan.limitations.map((limit) => <li key={limit}>{limit}</li>)}
       </ul>
     </div>
@@ -127,7 +127,7 @@ export function RebalanceWorkspace({ view, instruments }: { view: PortfolioView;
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
       <form className="grid min-w-0 gap-5" aria-label="Rebalancing inputs" onSubmit={(event) => { event.preventDefault(); void calculate(); }}>
-        <Panel title="Your targets" description={total === null ? undefined : `${view.portfolio.name}, worth ${formatRatio(total)} ${currency} at the prices you entered. Type how much of it each line should make up, in percent.`} bodyClassName="p-0">
+        <Panel title="Your targets" description={total === null ? undefined : `${view.portfolio.name}, worth ${formatRatio(total)} ${currency} at its latest prices. Type how much of it each line should make up, in percent.`} bodyClassName="p-0">
           <DataTable caption="Targets" captionHidden className="mb-0 rounded-none border-0" testId="target-table">
             <thead><tr><th scope="col">Instrument</th><th scope="col" className="!text-right">Now</th><th scope="col" className="!text-right">Target</th><th scope="col" className="w-16 !whitespace-normal !px-2 !text-center">Whole units</th></tr></thead>
             <tbody>

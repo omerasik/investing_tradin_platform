@@ -109,6 +109,40 @@ class PerformanceApiTests(unittest.TestCase):
         self.assertEqual((body["risk"]["problem"], body["risk"]["sessions"], body["risk"]["sessions_needed"]),
                          ({"code": "TOO_FEW_SESSIONS", "symbol": self.symbol}, len(DAYS) - 1, 60))
 
+    def test_the_portfolio_is_worth_its_newest_recorded_close(self):
+        self.fill()
+        client = self.client(self.root)
+        url = self.portfolio(client, *self.bought()).removesuffix("/performance")
+        body = client.get(url).json()
+        held, snapshot = body["snapshot"]["holdings"][0], body["snapshot"]
+        self.assertEqual((held["price"], held["price_as_of"], held["price_source"]), ("121.00000000", str(LAST), "RECORDED_CLOSE"))
+        self.assertEqual((snapshot["total_value"], snapshot["total_pnl"], snapshot["valuation_status"]),
+                         ("1105.00000000", "105.00000000", "COMPLETE_WITH_RECORDED_CLOSES"))
+        self.assertEqual((body["recorded_prices"], body["manual_valuations"]),
+                         ({"provider": "MASSIVE", "invented": True, "last": str(LAST), "problems": []}, []))
+        with self.db.transaction() as c, c.cursor() as cur:
+            cur.execute("SELECT count(*) FROM personal_portfolio_valuations WHERE portfolio_id=%s", (url.rsplit("/", 1)[1],))
+            self.assertEqual(cur.fetchone(), (0,))  # read, never stored
+
+        def typed(price, as_of):
+            answer = client.post(f"{url}/valuations", json={"instrument_id": self.iid, "price": price, "as_of": str(as_of), "idempotency_key": uuid4().hex})
+            self.assertEqual(answer.status_code, 201, answer.text)
+            row = client.get(url).json()["snapshot"]["holdings"][0]
+            return row["price"], row["price_source"]
+        self.assertEqual(typed("90", DAYS[-2]), ("121.00000000", "RECORDED_CLOSE"))  # an older typed price does not hide it
+        self.assertEqual(typed("91", LAST), ("91.00000000", "USER_PROVIDED_UNVERIFIED"))  # of the same day the typed one counts
+        # Without a source everything is as before.
+        self.assertIsNone(self.client(None).get(url).json()["recorded_prices"])
+
+    def test_a_split_that_only_one_side_knows_keeps_the_recorded_price_out(self):
+        self.fill()
+        client = self.client(self.root)
+        split = {"transaction_type": "SPLIT", "trade_date": str(DAYS[2]), "instrument_id": self.iid, "split_new": 2, "split_old": 1}
+        body = client.get(self.portfolio(client, *self.bought(), split).removesuffix("/performance")).json()
+        self.assertEqual((body["snapshot"]["total_value"], body["snapshot"]["unvalued_instruments"]), (None, [self.iid]))
+        self.assertEqual(body["recorded_prices"]["problems"], [
+            {"code": "SPLIT_UNKNOWN_TO_THE_SOURCE", "symbol": self.symbol, "day": str(DAYS[2]), "ratio": "2.00000000"}])
+
     def test_what_drives_the_ups_and_downs(self):
         self.fill(first=date(2025, 6, 2), close=lambda index: 100 + index % 2 * 10)
         client = self.client(self.root)
