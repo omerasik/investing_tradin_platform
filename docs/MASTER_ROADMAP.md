@@ -1,7 +1,7 @@
 # Master Roadmap
 
 The one canonical plan for this product: where it stands, what is missing, the order of work and when a
-phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses and counts updated 2026-12-23.
+phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses and counts checked against the code on 2026-12-24.
 
 - What is being worked on now: [`current-phase.yaml`](current-phase.yaml).
 - Requirement IDs (RQ-xxx), the previous delivery plan (phases 1A to 4) and all per-cycle evidence:
@@ -14,18 +14,19 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 
 ## 1. Where the product stands
 
-**Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 137,000 lines of Python in 275 modules, 54 terminal pages and 79 migrations. The hosted terminal
+**Stage: a strong research and evidence engine with a terminal in front of it that runs on real data only where the owner starts it.**
+The code is about 141,000 lines of Python in 293 modules, 57 terminal pages and 80 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
-result from a real source is available in it.
+result from a real source is available in it. The own terminal (`scripts/my_terminal.py`) reads real filings and share prices; its first start on the
+owner's computer is still to come.
 
 | Finding | Evidence |
 | :--- | :--- |
-| Data, not features, is the main blocker | Screener, fundamentals, valuation, portfolio valuation and campaigns all work on fixtures and wait for the same few source decisions |
-| The hosted release is behind `main` | Schema pins name `0068`, head is `0078`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
-| Much code has no user path | 24 modules (about 9,000 lines) are reached by no service entry point, script or deployment file, including the prop firm rulebook, opportunity cards and risk contribution |
+| Data, not features, is the main blocker | Filings of 20 companies, two years of share prices and six years of BTC, ETH and SOL were read and work. They are not on the hosted terminal (D3) and not yet on the owner's computer (D2) |
+| The hosted release is behind `main` | Schema pins name `0068`, head is `0080`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
+| Much code has no user path | 23 modules (about 8,200 lines) are reached by no service entry point, script or deployment file, including opportunity cards, attribution and the investment backtest (P2-5) |
 | Execution and risk code had optimistic errors | Section 3 |
-| No strategy is admitted | No net result on real prices, no opened holdout, no forward observation. The discovery engine was tested on generated markets only. Nothing here may be called profitable |
+| No strategy is admitted | 977 ideas were tested on real BTC, ETH and SOL prices on 2026-12-24 and all rejected (P3-4). No opened holdout, no forward observation. Nothing here may be called profitable |
 
 ### Module status
 
@@ -33,13 +34,13 @@ Status describes the whole target module, not whether some code exists.
 
 | Module | Status | What works | What is missing |
 | :--- | :--- | :--- | :--- |
-| A Market data | PARTIALLY COMPLETE, sources BLOCKED | Provenance, sealing, PIT storage, two clocks, quality checks, Bybit path, adapters for Alpha Vantage and SEC | Admitted equity, FX and macro sources; corporate actions feed; incremental daily ingestion |
+| A Market data | PARTIALLY COMPLETE | Provenance, sealing, PIT storage, two clocks, quality checks; real SEC filings, share prices with splits and dividends (Massive), BTC, ETH and SOL with funding (Binance Vision) | FX and macro sources; daily prices on the owner's computer (D2) and on the hosted terminal (D3) |
 | B Market intelligence | NOT STARTED (macro core and regime engine exist, fixtures only) | PIT macro store, regime engine | Overview, macro dashboard, calendars, breadth, sectors |
 | C Investment research | PARTIALLY COMPLETE | Fundamentals workspace, ratio engine, real filings of 20 companies (local only), DCF and reverse DCF with typed assumptions, theses | Filings on the hosted system (D3), comparables, ownership filings |
 | D Screener | PARTIALLY COMPLETE (V1 merged, PR #392) | Fundamentals filters, comparison, missing data never zero, saved watch list, saved screens | Price and technical filters, history |
 | E Portfolio | PARTIALLY COMPLETE | Ledger with income, fees and splits, cost basis, P/L, money-weighted return, allocation, concentration, several currencies, rebalancing, stress test | Prices on the computer where the terminal is used; factor exposure |
-| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay and drawn lines, up to four charts side by side, technical indicators, trade explorer, trade planner, trade journal | Saved chart layouts, price alerts (need live data) |
-| G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison; strategies as data with 17 signals, a builder page that tests them on recorded prices, a log of saved tests with your decision, the same for strategies over several markets | Real prices to test on |
+| F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay and drawn lines, up to four charts side by side, technical indicators, trade explorer, trade planner, trade journal, price alerts on recorded closes | Saved chart layouts; crypto prices that renew themselves |
+| G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison; strategies as data with 17 signals, a builder page that tests them on recorded prices, a log of saved tests with your decision, the same for strategies over several markets | Funding in the builder page; the real crypto prices in the terminal |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger; exact rule engine with a compiled search kernel that must agree with it | Portfolio-level runs; a recorded funding history (the engine takes one since P3-6); historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Discovery campaigns: 324 declared hypotheses, search-wide test against luck, locked check window, every rejection kept, resume after a stop; measured up to 9,924,460 variants | First campaigns on real data ran on 2026-12-24: everything rejected (P3-4). Open: campaigns in the terminal |
 | J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits; liquidation price from typed numbers; how deep an account can fall at a typed risk per trade (`drawdown_odds_v1`, exact odds) | Portfolio risk page on real holdings |
@@ -48,7 +49,7 @@ Status describes the whole target module, not whether some code exists.
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
 | N Opportunities | PARTIALLY COMPLETE | Review queue; idea log with evidence, counterargument, expiry and outcome; how often the owner was right | Real evidence and outcomes from price history (D2) |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
-| P Alerts and automation | PARTIALLY COMPLETE | Outbox, scheduler, inert rule plans, daily summary page with open problems and data age | Price alerts, once a price source is updated (D2 or D3) |
+| P Alerts and automation | PARTIALLY COMPLETE | Outbox, scheduler, inert rule plans, daily summary page with open problems and data age | Alerts on crypto (D3); messages outside the terminal |
 | Q UI and UX | PARTIALLY COMPLETE, all pages redesigned (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | Saved workspaces |
 | R Infrastructure | PARTIALLY COMPLETE | CI (8 to 14 min), keyless deploy, supply-chain checks, restore drill | A release that matches `main`, scheduled backups, monitoring |
 
@@ -220,7 +221,7 @@ Objective: find out which rules survive costs, luck and unseen time, and say so 
 | ID | Slice | State | Needs | Accepted when | Risk | Size |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | P3-1 | Strategies as data: 17 signals, conditions, exits, sizing, parameter ranges (`rule_strategy_v1`), exact engine and compiled kernel | DONE | None | Kernel and exact engine agree on random strategies; changing later bars never changes earlier trades | High | Done |
-| P3-2 | Discovery campaigns: `alpha_discovery_v1`, `search_statistics_v1`, `scripts/alpha_discovery.py` | DONE on generated markets | None | Measured false-alarm rate at or below the declared one (0 of 60 markets without an edge at a declared 10 %); a stopped campaign ends with the same report | High | Done |
+| P3-2 | Discovery campaigns: `alpha_discovery_v1`, `search_statistics_v1`, `scripts/alpha_discovery.py` | DONE; used on real prices in P3-4 | None | Measured false-alarm rate at or below the declared one (0 of 60 markets without an edge at a declared 10 %); a stopped campaign ends with the same report | High | Done |
 | P3-3 | Strategy builder page | DONE | None | A beginner sees costs, the check part and buy-and-hold next to every result | Medium | Done |
 | P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns and five fixed rules DONE: declared, run, everything rejected, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
 | P3-5a | Saved tests (`strategy_log_v1`, migration `0077`): what was tried, why it was rejected, what to ask next; the builder stops at rules that were rejected before; each check states how often its prices were used | DONE | None | A rejected idea is found before it is tried again, also inside a range of values | Medium | Done |
