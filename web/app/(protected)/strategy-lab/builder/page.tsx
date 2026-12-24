@@ -2,27 +2,19 @@ import React from "react";
 import { getAllHistoricalDatasets, getChartSeriesCatalog, getSavedTest, getWorkspaceContext, unreadText } from "../../../lib/data-access";
 import { builderFormOf } from "../../../lib/strategy-builder";
 import { isUuid } from "../../../lib/strategy-log";
-import { isSyntheticTerminalFixture } from "../../../dashboard-config";
-import { syntheticSeriesPredicate } from "../../../lib/series-evidence";
-import { seriesRows } from "../../../components/chart/series-rows";
-import { StrategyBuilder, type BuilderSeries } from "../../../components/strategy-builder/strategy-builder";
+import { builderSeries } from "../../../components/strategy-builder/builder-series";
+import { StrategyBuilder } from "../../../components/strategy-builder/strategy-builder";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Strategy builder" };
 
-/** Markets that never close. The hours of other series are not recorded, and the server refuses them. */
-const CONTINUOUS = new Set(["T2_ARCHIVE_OHLCV_1M", "T4_OHLCV_1M"]);
-
 export default async function StrategyBuilderPage({ searchParams }: { searchParams?: Promise<{ from?: string | string[] }> }) {
   const from = (await searchParams)?.from;
   const ctx = await getWorkspaceContext();
   const [catalog, datasets, saved] = await Promise.all([getChartSeriesCatalog(ctx), getAllHistoricalDatasets(ctx), typeof from === "string" && isUuid(from) ? getSavedTest(ctx, from) : null]);
-  const items = catalog.state === "AVAILABLE" ? catalog.value.items.filter((item) => CONTINUOUS.has(item.frame_kind) && item.timeframes.length > 0) : [];
-  const known = datasets.state === "AVAILABLE" ? datasets.value.items : [];
-  const series: BuilderSeries[] = seriesRows(items, known, syntheticSeriesPredicate(known, isSyntheticTerminalFixture()), ctx.evidenceTime, (item) => `/chart?series=${item.manifest_hash}`)
-    .map((row) => ({ id: row.key, name: row.name, source: row.source, synthetic: row.syntheticFlag, timeframes: [...row.timeframes], chart: row.href }));
+  const series = builderSeries(catalog, datasets, ctx.evidenceTime);
   const form = saved?.state === "AVAILABLE" ? builderFormOf(saved.value.test.request) : null;
   // Prices that are gone cannot be chosen again; the reader picks others.
   const initial = form && (series.some((item) => item.id === form.series) ? form : { ...form, series: "", timeframe: "" });

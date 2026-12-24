@@ -85,7 +85,7 @@ def _closed() -> PlanReason:
         f"Prices after {UNTOUCHED_HOLDOUT_BOUNDARY_V1:%d %B %Y} are kept closed for one final test. No rule can be tried on them."))
 
 
-def _before_the_holdout(view: ChartCandlesView) -> tuple[ChartCandlesView, int]:
+def before_the_holdout_v1(view: ChartCandlesView) -> tuple[ChartCandlesView, int]:
     """The candles that may be tested, and how many were left out."""
     kept = [candle for candle in view.candles if candle.close_at <= UNTOUCHED_HOLDOUT_BOUNDARY_V1]
     left_out = len(view.candles) - len(kept)
@@ -111,13 +111,13 @@ def _text(value: Decimal | int | None) -> str | int | None:
     return format(value.normalize(), "f") if isinstance(value, Decimal) else value
 
 
-def _shown(value: Decimal | int | None) -> str | int | None:
+def shown_v1(value: Decimal | int | None) -> str | int | None:
     """A result to eight places, which is what the terminal reads. The engine keeps twelve."""
     return _text(value.quantize(_PLACES, rounding=ROUND_HALF_EVEN) if isinstance(value, Decimal) else value)
 
 
-def _measures(run: RuleRunV1) -> dict[str, Any]:
-    return {name: _shown(value) for name, value in measures_v1(run).items()}
+def shown_measures_v1(run: RuleRunV1) -> dict[str, Any]:
+    return {name: shown_v1(value) for name, value in measures_v1(run).items()}
 
 
 def _versions(strategy: RuleStrategyV1) -> list[tuple[dict[str, str], ResolvedStrategyV1]]:
@@ -156,7 +156,7 @@ def _notes(versions: int, build: Mapping[str, Any], build_hold: Mapping[str, Any
 def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
                            check_percent: Decimal, chosen: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Every version on the build part; the chosen one (without a choice: the first) also in detail and on the check part."""
-    view, left_out = _before_the_holdout(view)
+    view, left_out = before_the_holdout_v1(view)
     bars = bars_from_candles_v1(view)
     if strategy.cardinality > MAX_VERSIONS_V1 or strategy.cardinality * bars.size > MAX_WORK_V1:
         raise RuleStrategyRefused([PlanReason("too_many_versions", "strategy", (
@@ -186,16 +186,16 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
     at = 0 if chosen is None else next(i for i, (point, _) in enumerate(versions) if point == dict(chosen))
     point, variant = versions[at]
     run, hold = runs[at], buy_and_hold_v1(bars, costs, capital=capital, start=start, stop=cut)
-    build, build_hold = _measures(run), _measures(hold)
+    build, build_hold = shown_measures_v1(run), shown_measures_v1(hold)
     check = check_hold = None
     check_run: RuleRunV1 | None = None
     if check_percent:
         check_run = run_rule_strategy_v1(bars, variant, costs, capital=capital, start=cut, lines=lines)
-        check, check_hold = _measures(check_run), _measures(buy_and_hold_v1(bars, costs, capital=capital, start=cut))
+        check, check_hold = shown_measures_v1(check_run), shown_measures_v1(buy_and_hold_v1(bars, costs, capital=capital, start=cut))
     partial = sum(not candle.complete for candle in view.candles)
     payload = [candle.model_dump(mode="json") for candle in view.candles]
     names = ("net_return", "max_drawdown", "sharpe", "trades", "profit_factor", "trading_cost")
-    listed = [{"point": p, **{name: _shown(measures_v1(r)[name]) for name in names}} for (p, _), r in zip(versions, runs, strict=True)]
+    listed = [{"point": p, **{name: shown_v1(measures_v1(r)[name]) for name in names}} for (p, _), r in zip(versions, runs, strict=True)]
     return {
         "version": STRATEGY_BUILDER_VERSION_V1, "engine": ENGINE_VERSION_V1, "authority": "RESEARCH_ONLY",
         "strategy_hash": strategy.content_hash, "variant_hash": variant.variant_hash,
@@ -210,24 +210,24 @@ def build_strategy_test_v1(view: ChartCandlesView, strategy: RuleStrategyV1, cos
         },
         "costs": costs.payload(), "capital": _text(capital), "chosen": point, "versions": listed,
         "build": build, "build_hold": build_hold, "check": check, "check_hold": check_hold,
-        "years": [[year, _shown(value)] for year, value in yearly_returns_v1(run)],
+        "years": [[year, shown_v1(value)] for year, value in yearly_returns_v1(run)],
         "exits": dict(sorted(Counter(trade.exit_reason for trade in run.trades).items())),
-        "curve": _curve(run, hold),
+        "curve": account_curve_v1(run, hold),
         "trades": [
             {"direction": "LONG" if t.direction > 0 else "SHORT", "opened_at": t.opened_at.isoformat(), "closed_at": t.closed_at.isoformat(),
-             "entry_price": _text(t.entry_price), "exit_price": _text(t.exit_price), "net": _shown(t.net),
+             "entry_price": _text(t.entry_price), "exit_price": _text(t.exit_price), "net": shown_v1(t.net),
              "candles": t.bars_held, "exit_reason": t.exit_reason} for t in run.trades[-_TRADES_SHOWN:]],
-        "notes": [*_notes(len(versions), build, build_hold, check, run), *_data_notes(partial, bars.size, left_out)],
+        "notes": [*_notes(len(versions), build, build_hold, check, run), *data_notes_v1(partial, bars.size, left_out)],
         "limitations": [
             *LIMITATIONS_V1,
             "A result here is an idea to examine. It does not admit a strategy, and nothing is traded.",
             "The check part counts once. If you change the rules after seeing it, it is no longer a check.",
-            *_ceiling(view.series.tier_ceiling),
+            *price_ceiling_v1(view.series.tier_ceiling),
         ],
     }
 
 
-def _data_notes(partial: int, candles: int, left_out: int) -> list[str]:
+def data_notes_v1(partial: int, candles: int, left_out: int) -> list[str]:
     out = []
     if partial:
         out.append(f"{partial} of {candles} candles lack some of their minutes. Their highest and lowest price may be wrong.")
@@ -236,7 +236,7 @@ def _data_notes(partial: int, candles: int, left_out: int) -> list[str]:
     return out
 
 
-def _ceiling(tier: str) -> list[str]:
+def price_ceiling_v1(tier: str) -> list[str]:
     """What the prices themselves can support, in words. An unknown tier supports nothing."""
     if tier == "T4_FIRST_PARTY_CAPTURE":
         return []
@@ -245,7 +245,7 @@ def _ceiling(tier: str) -> list[str]:
     return ["It is not recorded when these prices became known. They describe the past and cannot prove what was possible then."]
 
 
-def _curve(run: RuleRunV1, hold: RuleRunV1) -> list[dict[str, Any]]:
+def account_curve_v1(run: RuleRunV1, hold: RuleRunV1) -> list[dict[str, Any]]:
     """The account at evenly spaced closes, the last one included."""
     count = len(run.equity)
     step = max(1, -(-count // _CURVE_POINTS))
@@ -288,7 +288,7 @@ class StrategyTesterV1:
 
     def __init__(self, *, series_ref: Callable[[str, Any], ChartSeriesRefView], research_root: Callable[[], Path | None]) -> None:
         self._series_ref, self._research_root = series_ref, research_root
-        self._places = BoundedSemaphore(MAX_AT_ONCE_V1)
+        self.places = BoundedSemaphore(MAX_AT_ONCE_V1)
 
     def __call__(self, request: StrategyTestRequest, dashboard: Any) -> dict[str, Any]:
         reasons: list[PlanReason] = []
@@ -314,12 +314,12 @@ class StrategyTesterV1:
         series, root = self._series_ref(request.series, dashboard), self._research_root()
         if root is None:
             raise HTTPException(status_code=503, detail="Research data plane is not configured.")
-        if not self._places.acquire(blocking=False):
+        if not self.places.acquire(blocking=False):
             raise HTTPException(status_code=429, detail="Other strategy tests are still running. Try again in a moment.")
         try:
             return _answer(series, root, str(request.timeframe), strategy, costs, capital, check, request.chosen)
         finally:
-            self._places.release()
+            self.places.release()
 
 
 def _answer(series: ChartSeriesRefView, root: Path, timeframe: str, strategy: RuleStrategyV1, costs: CostAssumptionsV1,
@@ -360,8 +360,14 @@ __all__ = [
     "STRATEGY_BUILDER_VERSION_V1",
     "StrategyTestRequest",
     "StrategyTesterV1",
+    "account_curve_v1",
     "bars_from_candles_v1",
+    "before_the_holdout_v1",
     "build_strategy_test_v1",
+    "data_notes_v1",
+    "price_ceiling_v1",
+    "shown_measures_v1",
+    "shown_v1",
     "strategy_builder_router_v1",
     "strategy_catalogue_v1",
     "strategy_refusal_v1",

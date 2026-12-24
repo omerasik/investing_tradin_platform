@@ -21,6 +21,7 @@ test("rules are built, refused, tested and compared", async ({ page }) => {
   await expect(refused).toContainText("The starting amount is missing.");
   await expect(page.getByTestId("fee_percent")).toHaveAttribute("aria-invalid", "true");
 
+  await page.getByTestId("series").selectOption({ label: await page.getByTestId("series").locator("option", { hasText: "ZZPERP" }).innerText() });
   await page.getByTestId("timeframe").selectOption("1h");
   for (const [id, value] of Object.entries({ capital: "10000", check_percent: "30", share_percent: "100", fee_percent: "0.05", half_spread_percent: "0.01", slippage_percent: "0.02", long_carry_percent_per_year: "0" })) await page.getByTestId(id).fill(value);
   await page.getByTestId("run-test").click();

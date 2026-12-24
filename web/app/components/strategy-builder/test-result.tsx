@@ -9,9 +9,9 @@ import { Button } from "../ui/button";
 import { StateNotice, TechnicalDetails } from "../ui/panel";
 import { AccountChart } from "./account-chart";
 
-const text = (value: string | number | null | undefined): string | null => (value === null || value === undefined ? null : String(value));
-const day = (value: string | null) => readableTimestamp(value)?.text ?? "";
-const tone = (value: string | null) => ({ positive: "text-positive-fg", negative: "text-negative-fg", zero: "" })[signOf(value) ?? "zero"];
+export const text = (value: string | number | null | undefined): string | null => (value === null || value === undefined ? null : String(value));
+export const day = (value: string | null) => readableTimestamp(value)?.text ?? "";
+export const tone = (value: string | null) => ({ positive: "text-positive-fg", negative: "text-negative-fg", zero: "" })[signOf(value) ?? "zero"];
 
 const ROWS: readonly [string, string, (value: string | null) => string | null][] = [
   ["Result after costs", "net_return", formatPercent],
@@ -35,11 +35,11 @@ export function RuleList({ words, chosen }: Pick<StrategyTest, "words" | "chosen
   );
 }
 
-export function Comparison({ test }: { test: Pick<StrategyTest, "build" | "build_hold" | "check" | "check_hold"> }) {
-  const columns: [string, Measures][] = [["Your rules", test.build], ["Buy and hold", test.build_hold]];
-  if (test.check && test.check_hold) columns.push(["Your rules", test.check], ["Buy and hold", test.check_hold]);
+export function Comparison({ test, other = "Buy and hold" }: { test: Pick<StrategyTest, "build" | "build_hold" | "check" | "check_hold">; other?: string }) {
+  const columns: [string, Measures][] = [["Your rules", test.build], [other, test.build_hold]];
+  if (test.check && test.check_hold) columns.push(["Your rules", test.check], [other, test.check_hold]);
   return (
-    <DataTable ariaLabel="Results next to buy and hold" className="mb-0 rounded-none border-x-0" testId="builder-comparison">
+    <DataTable ariaLabel={`Results next to ${other.toLowerCase()}`} className="mb-0 rounded-none border-x-0" testId="builder-comparison">
       <thead>
         <tr><td /><th scope="colgroup" colSpan={2} className="!text-right">First part</th>{test.check ? <th scope="colgroup" colSpan={2} className="!text-right">Check part</th> : null}</tr>
         <tr><th scope="col">After costs</th>{columns.map(([label], i) => <th key={i} scope="col" className="!text-right">{label}</th>)}</tr>

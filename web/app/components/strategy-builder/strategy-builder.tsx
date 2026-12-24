@@ -15,7 +15,7 @@ import { findSavedTests, type FoundTests } from "../../lib/strategy-log";
 import { TestResult } from "./test-result";
 
 export type BuilderSeries = { id: string; name: string; source: string; synthetic: boolean; timeframes: string[]; chart: string };
-const TIMEFRAMES: Record<string, string> = { "1m": "1 minute", "1h": "1 hour", "4h": "4 hours", "1d": "1 day" };
+export const TIMEFRAMES: Record<string, string> = { "1m": "1 minute", "1h": "1 hour", "4h": "4 hours", "1d": "1 day" };
 
 /** Rules on the left, what they would have done on the right. The result disappears as soon as one input changes. */
 export function StrategyBuilder({ series, initial }: { series: BuilderSeries[]; initial?: BuilderForm }) {
