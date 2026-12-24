@@ -6,13 +6,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from trade_platform.alpha_discovery_v1 import (
-    CampaignV1,
-    DiscoveryLedgerV1,
-    GatesV1,
-    bars_hash_v1,
-    run_campaign_v1,
-)
+from trade_platform.alpha_discovery_v1 import CampaignV1, DiscoveryLedgerV1, GatesV1, bars_hash_v1, run_campaign_v1
 from trade_platform.alpha_hypotheses_v1 import library_v1
 from trade_platform.funding_series_v1 import funding_series_v1
 from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
