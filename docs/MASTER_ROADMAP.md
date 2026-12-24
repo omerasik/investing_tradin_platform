@@ -325,7 +325,7 @@ earlier results, and an independent review of the money and time logic before me
 
 | ID | Objective | Starts when | Accepted when |
 | :--- | :--- | :--- | :--- |
-| P4-1 | Scheduled campaigns on new data | P3-4 done, D3 | A run nobody watched has the same report as one started by hand |
+| P4-1 | **Automatic strategy search** (owner-directed 2026-12-24, next to build): the own terminal builds new ideas from the parts of the library, searches them, judges them, moves a survivor to virtual tracking and shows a list of the best, without a person starting each step | P3-4 done. First on the owner's computer, so it does not wait for D3 | A run nobody watched has the same report as one started by hand. Every try is counted, and used time never becomes evidence. The search cannot change its gates, open the holdout or send an order |
 | P4-2 | Research assistant that reads the ledger and proposes hypotheses | A model budget | It only writes proposals. Text from documents is data, never an instruction. It cannot open a window, change a gate or start a trade |
 | P4-3 | More machines | A declared campaign takes longer than a night on one | Same report from one machine and from many |
 | P4-4 | Monitoring, scheduled backups, high availability | Hosted release in daily use | Restore drill and alarm drill pass |
