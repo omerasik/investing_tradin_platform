@@ -10,8 +10,8 @@ import { CHART_CANVAS, ChartFrame, LegendItem, useThemedChart, type ChartSetup }
 
 const palette = () => ({ strategy: themeColor("--accent", "#3b82f6"), hold: themeColor("--fg-subtle", "#8394a8") });
 
-/** The account under the rules next to buying and holding, at the closes the server sent. The numbers shown are its text. */
-export function AccountChart({ points }: { points: StrategyTest["curve"] }) {
+/** The account under the rules next to the simple alternative, at the closes the server sent. The numbers shown are its text. */
+export function AccountChart({ points, other = "Buy and hold" }: { points: StrategyTest["curve"]; other?: string }) {
   const [selected, setSelected] = useState(points.length - 1);
   const setup = useMemo<ChartSetup>(() => (chart, { LineSeries }) => {
     const colors = palette();
@@ -39,12 +39,12 @@ export function AccountChart({ points }: { points: StrategyTest["curve"] }) {
       legend={<>
         <LegendItem label="" value={at} />
         <LegendItem label="Your rules" line="accent" value={formatPrice(shown.strategy)} />
-        <LegendItem label="Buy and hold" line="dashed" value={formatPrice(shown.hold)} />
+        <LegendItem label={other} line="dashed" value={formatPrice(shown.hold)} />
       </>}
       slider={{ id: "account-slider", label: "Inspect a day", count: points.length, value: index, onChange: setSelected,
-        valueText: `${at}: your rules ${formatPrice(shown.strategy) ?? "unavailable"}, buy and hold ${formatPrice(shown.hold) ?? "unavailable"}` }}
+        valueText: `${at}: your rules ${formatPrice(shown.strategy) ?? "unavailable"}, ${other.toLowerCase()} ${formatPrice(shown.hold) ?? "unavailable"}` }}
       notes={<span>Account value at candle closes in the first part, after costs. Falls inside a candle are not visible.</span>}>
-      <div ref={container} className={CHART_CANVAS} role="img" aria-label="Account value under your rules and with buy and hold" aria-busy={!ready} />
+      <div ref={container} className={CHART_CANVAS} role="img" aria-label={`Account value: your rules and ${other.toLowerCase()}`} aria-busy={!ready} />
     </ChartFrame>
   );
 }

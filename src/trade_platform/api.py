@@ -49,6 +49,7 @@ from .investments import (
     materialize_fundamental_facts_authorized,
 )
 from .liquidation_price_api_v1 import liquidation_price_router
+from .multi_market_builder_v1 import MultiMarketTesterV1, multi_market_builder_router_v1
 from .observability import MetricsRegistry, StructuredEventLogger
 from .operational_alerts import (
     AlertError,
@@ -1113,6 +1114,9 @@ def build_app(
     ))
     strategy_tester = StrategyTesterV1(series_ref=chart_series_ref, research_root=lambda: app.state.research_data_root)
     app.include_router(strategy_builder_router_v1(operator=protected_operator, queries=dashboard_queries, tester=strategy_tester))
+    app.include_router(multi_market_builder_router_v1(
+        operator=protected_operator, queries=dashboard_queries, tester=MultiMarketTesterV1(
+            series_ref=chart_series_ref, research_root=lambda: app.state.research_data_root, places=strategy_tester.places)))
     app.include_router(strategy_log_router_v1(
         operator=protected_operator, writer=data_steward_operator, queries=dashboard_queries, tester=strategy_tester))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))

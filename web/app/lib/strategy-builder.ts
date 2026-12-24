@@ -220,7 +220,7 @@ export type StrategyTest = {
 };
 
 const PRICE = /^\d+(\.\d+)?$/;
-const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+export const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 export const measures = (value: unknown): value is Measures => isObj(value) && dec(value.net_return) && dec(value.max_drawdown) && dec(value.net_profit)
   && typeof value.trades === "number" && typeof value.bars === "number" && Object.values(value).every((item) => item === null || typeof item === "number" || dec(item));
 

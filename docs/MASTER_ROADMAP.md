@@ -15,7 +15,7 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 134,000 lines of Python in 270 modules, 52 terminal pages and 78 migrations. The hosted terminal
+The code is about 134,000 lines of Python in 271 modules, 53 terminal pages and 78 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
 result from a real source is available in it.
 
@@ -226,7 +226,7 @@ Objective: find out which rules survive costs, luck and unseen time, and say so 
 | P3-5a | Saved tests (`strategy_log_v1`, migration `0077`): what was tried, why it was rejected, what to ask next; the builder stops at rules that were rejected before; each check states how often its prices were used | DONE | None | A rejected idea is found before it is tried again, also inside a range of values | Medium | Done |
 | P3-5b | Search reports in the terminal (`strategy_searches_v1`, migration `0078`): candidates, rejections with reasons, used prices; a report is added as a file and checked for completeness, not for truth | DONE | None | Opening a search needs no script; two searches that did not count each other are named | Medium | Done |
 | P3-6 | Funding as a dated series in the engine | After P3-4 | Funding archive | Paid and received funding match the venue's published rate and time | High | 1 to 2 |
-| P3-7 | Rules over several markets: rotation, relative strength, pairs | Engine DONE (`multi_market_engine_v1`): one account, listing times, missing bars, long and short, equal parts as the simple alternative. Luck test DONE (`multi_market_luck_v1`): the same strategy with exchanged scores, and other rebalance days / page | Several real markets for a result | One account, shared capital, no market used before it was listed | High | 2 |
+| P3-7 | Rules over several markets: rotation, relative strength, pairs | DONE. Engine (`multi_market_engine_v1`): one account, listing times, missing bars, long and short, equal parts as the simple alternative. Luck test (`multi_market_luck_v1`): the same strategy with exchanged scores, and other rebalance days. Page "Several markets" (`multi_market_builder_v1`): rotation or pair on 2 to 12 recorded markets, nothing is saved / keeping tried rotations, a luck test for pairs | Several real markets for a result | One account, shared capital, no market used before it was listed | High | 2 |
 | P3-8 | Watching an admitted strategy fade: live results against the range expected from its test | After P3-4 | Paper observation | An alarm rule fixed beforehand, with its measured false-alarm rate | Medium | 1 to 2 |
 | P3-9 | Order-flow and order-book signals | Refused by name today | Recorded trades and depth, a deployed recorder (D3) | Never derived from candles | Medium | 3 to 5 |
 
@@ -261,7 +261,7 @@ terminal: **D3 → P0-6 and D2 → P1-3 → P2-1 → P2-3.** Both start with a d
 
 | Can run in parallel now, without a decision | Must be sequential |
 | :--- | :--- |
-| The page of P3-7, the generic part of P2-8 | Every migration: one open at a time (P2-8 needs one) |
+| The generic part of P2-8 | Every migration: one open at a time (P2-8 needs one) |
 | P2-7 after the terms are read | `api.py`, `operator_dashboard.py`, `styles.css`: one PR at a time |
 | Documentation and unused-code removal | Schema pin changes and hosted releases |
 
