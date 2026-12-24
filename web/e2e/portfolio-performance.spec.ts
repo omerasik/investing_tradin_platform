@@ -34,12 +34,18 @@ test("a portfolio on recorded closing prices: refused split, return, fund, gaps"
   await expect(problem).toContainText("ZZHIST was split on");
   await expect(problem).toContainText("2 new shares for each old one");
   await expect(panel.getByTestId("time-return")).toHaveCount(0);
+  await expect(page.getByTestId("recorded-split")).toContainText("The recorded price of ZZHIST is not used");
+  await expect(page.getByTestId("overview")).toContainText("Needs one more price");
   await panel.screenshot({ path: `${SHOTS}/performance-split.png` });
 
   const told = /split on (.+?) \(/.exec((await problem.textContent()) ?? "")?.[1] ?? "";
   const splitDay = new Date(`${told} UTC`).toISOString().slice(0, 10);
   await add("SPLIT", splitDay, { instrument_id: "E2E:ZZHIST", split_new: 2, split_old: 1 });
   await page.reload();
+  // Nothing was typed: the portfolio is worth its newest recorded close.
+  await expect(page.getByTestId("recorded-split")).toHaveCount(0);
+  await expect(page.getByTestId("holding-ZZHIST")).toContainText("recorded");
+  await expect(page.getByTestId("evidence-note")).toContainText("(invented), not live prices");
   // 59 rises of 1 % from the first close to the last.
   const growth = 1.01 ** 59;
   await expect(panel.getByTestId("time-return")).toContainText(`+${((growth - 1) * 100).toFixed(2)}%`);

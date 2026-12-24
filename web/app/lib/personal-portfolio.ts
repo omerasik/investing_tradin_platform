@@ -5,6 +5,7 @@
  * numbers, and the form builder only ever sends strings. A body that breaks the contract is refused whole.
  */
 export const PORTFOLIO_SCHEMA = "personal-portfolio-v1";
+export const RECORDED_CLOSE = "RECORDED_CLOSE";
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const CURRENCY = /^[A-Z]{3}$/;
 
@@ -34,7 +35,7 @@ export type PortfolioTransaction = {
 export type PortfolioSnapshot = {
   base_currency: string; cost_basis_convention: string; cash: string; net_contributions: string; total_fees: string;
   holdings: PortfolioHolding[]; holdings_cost_basis: string; realized_pnl: string;
-  valuation_status: "COMPLETE_USER_PROVIDED_UNVERIFIED" | "PARTIAL" | "NO_OPEN_POSITIONS";
+  valuation_status: "COMPLETE_USER_PROVIDED_UNVERIFIED" | "COMPLETE_WITH_RECORDED_CLOSES" | "PARTIAL" | "NO_OPEN_POSITIONS";
   unvalued_instruments: string[]; valued_market_value: string; holdings_market_value: string | null;
   total_value: string | null; unrealized_pnl: string | null; total_pnl: string | null;
   allocation: PortfolioAllocationRow[] | null; allocation_unavailable_reason: string | null;
@@ -58,6 +59,8 @@ export type PortfolioView = {
   portfolio: { portfolio_id: string; name: string; base_currency: string; created_at: string };
   snapshot: PortfolioSnapshot; transactions: PortfolioTransaction[];
   manual_valuations: { instrument_id: string; symbol: string | null; price: string; currency: string; as_of: string; source: string }[];
+  /** The newest recorded closes, joined when the portfolio is read. A holding whose split differs keeps its typed price. */
+  recorded_prices: { provider: string; invented: boolean; last: string; problems: { code: string; symbol: string; day: string | null; ratio: string | null }[] } | null;
   evidence_classification: string;
 };
 export type PortfolioSummary = { portfolio_id: string; name: string; base_currency: string; created_at: string };
@@ -86,14 +89,18 @@ export function validatePortfolioView(body: unknown): Checked<PortfolioView> {
     if (!dec(snap[k])) return { ok: false, reason: `PORTFOLIO_FIELD_INVALID:${k}` };
   for (const k of ["holdings_market_value", "total_value", "unrealized_pnl", "total_pnl"])
     if (!dec(snap[k], true)) return { ok: false, reason: `PORTFOLIO_FIELD_INVALID:${k}` };
-  if (!["COMPLETE_USER_PROVIDED_UNVERIFIED", "PARTIAL", "NO_OPEN_POSITIONS"].includes(String(snap.valuation_status))) return { ok: false, reason: "PORTFOLIO_VALUATION_STATUS_INVALID" };
+  if (!["COMPLETE_USER_PROVIDED_UNVERIFIED", "COMPLETE_WITH_RECORDED_CLOSES", "PARTIAL", "NO_OPEN_POSITIONS"].includes(String(snap.valuation_status))) return { ok: false, reason: "PORTFOLIO_VALUATION_STATUS_INVALID" };
   // A total must never exist without every price: a number here without a complete valuation is a contract break.
   if (snap.valuation_status === "PARTIAL" && (snap.total_value !== null || snap.unrealized_pnl !== null)) return { ok: false, reason: "PORTFOLIO_TOTAL_WITHOUT_COMPLETE_VALUATION" };
   if (!Array.isArray(snap.holdings) || !Array.isArray(body.transactions) || !Array.isArray(snap.unavailable_metrics) || !Array.isArray(snap.prices_before_split)) return { ok: false, reason: "PORTFOLIO_COLLECTION_MISSING" };
   for (const h of snap.holdings as unknown[]) {
     if (!isObj(h) || !dec(h.quantity) || !dec(h.average_cost) || !dec(h.cost_basis) || !dec(h.market_value, true) || !dec(h.unrealized_pnl, true) || !dec(h.price, true)) return { ok: false, reason: "PORTFOLIO_HOLDING_INVALID" };
-    if (h.price !== null && h.price_source !== "USER_PROVIDED_UNVERIFIED") return { ok: false, reason: "PORTFOLIO_PRICE_SOURCE_UNSUPPORTED" };
+    if (h.price !== null && h.price_source !== "USER_PROVIDED_UNVERIFIED" && !(h.price_source === RECORDED_CLOSE && isObj(body.recorded_prices) && h.price_as_of === body.recorded_prices.last))
+      return { ok: false, reason: "PORTFOLIO_PRICE_SOURCE_UNSUPPORTED" };
   }
+  const recorded = body.recorded_prices;
+  if (recorded !== null && (!isObj(recorded) || typeof recorded.provider !== "string" || typeof recorded.invented !== "boolean" || typeof recorded.last !== "string"
+    || !Array.isArray(recorded.problems) || recorded.problems.some((p) => !isObj(p) || typeof p.code !== "string" || typeof p.symbol !== "string"))) return { ok: false, reason: "PORTFOLIO_RECORDED_PRICES_INVALID" };
   for (const t of body.transactions as unknown[]) {
     if (!isObj(t) || typeof t.transaction_id !== "string" || !dec(t.fee) || !dec(t.amount, true) || !dec(t.quantity, true) || !dec(t.price, true)
       || (t.transaction_type === "SPLIT") !== (Number.isInteger(t.split_new) && Number.isInteger(t.split_old))) return { ok: false, reason: "PORTFOLIO_TRANSACTION_INVALID" };

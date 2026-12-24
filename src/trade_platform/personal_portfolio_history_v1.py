@@ -151,6 +151,28 @@ def portfolio_history_v1(currency: str, transactions: Sequence[LedgerTransaction
         return _measured(rows, from_first_entry, later, entered, listed)
 
 
+def recorded_close_v1(instrument_id: str, transactions: Sequence[LedgerTransactionV1], known: RecordedInstrumentV1,
+                      first: date, last: date) -> Decimal | HistoryProblemV1 | None:
+    """The close of ``last`` for what the ledger holds of one instrument; None when that day has no price.
+
+    A split between ``first`` and ``last`` that only one side knows is returned as the problem: the quantity and the close
+    would not belong together."""
+    mine = sorted((t for t in transactions if t.instrument_id == instrument_id),
+                  key=lambda t: (t.trade_date, t.transaction_type is not TransactionType.SPLIT, t.sequence))
+    entered = {t.trade_date for t in mine if t.transaction_type is TransactionType.SPLIT}
+    held: dict[str, Decimal] = {}
+    with localcontext(_ARITH):
+        for day in sorted({day for day in entered | set(known.splits) if first <= day <= last}):
+            held.clear()
+            for tx in mine:
+                if tx.trade_date < day:
+                    _hold(held, tx)
+            problem = _splits_differ(day, [tx for tx in mine if tx.trade_date == day], held, {instrument_id: known}, {instrument_id: known.symbol})
+            if problem is not None:
+                return problem
+    return known.closes.get(last)
+
+
 def _hold(held: dict[str, Decimal], tx: LedgerTransactionV1) -> None:
     """The quantity after ``tx``, in the steps of the ledger. The ledger has already accepted every entry."""
     if tx.instrument_id is None or tx.transaction_type is TransactionType.DIVIDEND:

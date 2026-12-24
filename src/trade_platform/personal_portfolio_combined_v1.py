@@ -43,6 +43,7 @@ from .personal_portfolio_store_v1 import (
     PostgresPersonalPortfolioStoreV1,
 )
 from .security import data_steward_operator
+from .share_prices_v1 import SharePriceShelfV1
 
 COMBINED_VERSION: Final = "personal-portfolio-combined-v1"
 MAX_SOURCE_NOTE: Final = 120
@@ -126,6 +127,9 @@ class PostgresCombinedPortfoliosV1:
         self._dsn = database.dsn
         self._clock = clock or (lambda: datetime.now(UTC))
         self._portfolios = PostgresPersonalPortfolioStoreV1(database)
+
+    def use_share_prices(self, shelf: SharePriceShelfV1) -> None:
+        self._portfolios.use_share_prices(shelf)
 
     @contextmanager
     def _session(self, *, read_only: bool = False) -> Iterator[Any]:

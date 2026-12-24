@@ -40,7 +40,7 @@ function Result({ result }: { result: StressResult }) {
       </DataTable>
       <ul className="ui m-0 flex list-disc flex-col gap-1 border-t border-line-subtle py-3 pl-8 pr-4 text-xs text-fg-muted">
         <li>Cash keeps its value: {formatRatio(result.cash)} {result.currency}.</li>
-        {oldest && newest ? <li>Your prices are of {day(oldest)}{oldest === newest ? "" : ` to ${day(newest)}`}. They are not market-verified.</li> : null}
+        {oldest && newest ? <li>The prices are of {day(oldest)}{oldest === newest ? "" : ` to ${day(newest)}`}. They are recorded closes or the ones you entered, not live prices.</li> : null}
         {result.limitations.map((limit) => <li key={limit}>{limit}</li>)}
       </ul>
     </div>
@@ -74,7 +74,7 @@ export function StressWorkspace({ view }: { view: PortfolioView }) {
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
       <form className="min-w-0" aria-label="Price changes" onSubmit={(event) => { event.preventDefault(); void calculate(); }}>
-        <Panel title="Your price changes" description={`${view.portfolio.name}, worth ${formatRatio(total)} ${currency} at the prices you entered. Type how much each price changes, in percent: -30 for a fall, 10 for a rise, 0 for no change.`} bodyClassName="p-0">
+        <Panel title="Your price changes" description={`${view.portfolio.name}, worth ${formatRatio(total)} ${currency} at its latest prices. Type how much each price changes, in percent: -30 for a fall, 10 for a rise, 0 for no change.`} bodyClassName="p-0">
           {holdings.length > 1 ? (
             <div className="flex flex-wrap items-end gap-3 px-4 py-4">
               <Field label="One change for all, in percent" className="w-44">

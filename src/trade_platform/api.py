@@ -533,6 +533,9 @@ def build_app(
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
     app.state.personal_portfolio_combined = personal_portfolio_combined
+    for portfolios in (personal_portfolio, personal_portfolio_combined):
+        if portfolios is not None:
+            portfolios.use_share_prices(app.state.share_prices)
     app.state.personal_trade_journal = personal_trade_journal
     app.state.personal_saved_screens = personal_saved_screens
     app.state.personal_idea_log = personal_idea_log

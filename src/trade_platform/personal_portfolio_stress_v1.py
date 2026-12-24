@@ -42,7 +42,7 @@ MAX_CHANGES: Final = 200
 
 LIMITATIONS: Final = (
     "The price changes are your own. This page does not say how likely they are.",
-    "The amounts start from the prices you entered. Trading costs and taxes are not included.",
+    "The amounts start from the latest prices, recorded or entered. Trading costs and taxes are not included.",
 )
 
 

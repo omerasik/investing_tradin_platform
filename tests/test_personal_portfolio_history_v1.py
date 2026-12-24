@@ -11,6 +11,7 @@ from trade_platform.personal_portfolio_history_v1 import (
     HistoryProblemV1,
     RecordedInstrumentV1,
     portfolio_history_v1,
+    recorded_close_v1,
 )
 from trade_platform.personal_portfolio_ledger_v1 import LedgerError
 from trade_platform.personal_portfolio_ledger_v1 import LedgerTransactionV1 as Tx
@@ -46,6 +47,33 @@ def run(book, instruments, days=WEEK):
 
 def started(amount="1000", qty="10", price="100", day=MON):
     return Book().add(T.DEPOSIT, day, amount=amount).add(T.BUY, day, "A", qty, price)
+
+
+class RecordedCloseTests(unittest.TestCase):
+    def close(self, book, known, first=MON, last=FRI):
+        found = recorded_close_v1("A", book.entries, known, first, last)
+        return (found.code, found.day, found.ratio) if isinstance(found, HistoryProblemV1) else found
+
+    def test_the_last_day_or_nothing(self):
+        self.assertEqual(self.close(started(), recorded(["100", "101", "102", "103", "104"])), D(104))
+        self.assertIsNone(self.close(started(), recorded(["100", "101", "102", "103", None])))  # an older close is not taken for it
+
+    def test_both_sides_have_to_know_a_split(self):
+        listed = recorded(["100", "100", "50", "50", "55"], splits={WED: "2"})
+        self.assertEqual(self.close(started(), listed), ("SPLIT_NOT_ENTERED", WED, D(2)))
+        self.assertEqual(self.close(started().add(T.SPLIT, WED, "A", new=2, old=1), listed), D(55))
+        self.assertEqual(self.close(started().add(T.SPLIT, WED, "A", new=3, old=1), listed), ("SPLIT_ENTERED_DIFFERENTLY", WED, D(2)))
+        self.assertEqual(self.close(started().add(T.SPLIT, THU, "A", new=2, old=1), listed), ("SPLIT_NOT_ENTERED", WED, D(2)))
+        unknown = started().add(T.SPLIT, WED, "A", new=2, old=1)
+        self.assertEqual(self.close(unknown, recorded(["100"] * 5)), ("SPLIT_UNKNOWN_TO_THE_SOURCE", WED, D(2)))
+
+    def test_only_splits_of_what_was_held_in_the_recorded_days_count(self):
+        listed = recorded(["100", "100", "50", "50", "55"], splits={WED: "2"})
+        self.assertEqual(self.close(started(day=WED, price="50"), listed), D(55))  # bought on the day, at the new price
+        sold = started().add(T.SELL, TUE, "A", "10", "100").add(T.BUY, THU, "A", "10", "50")
+        self.assertEqual(self.close(sold, listed), D(55))
+        before = started().add(T.SPLIT, TUE, "A", new=2, old=1)
+        self.assertEqual(self.close(before, recorded(["100"] * 5), first=WED), D(100))  # the source does not reach back so far
 
 
 class HandWorkedTests(unittest.TestCase):

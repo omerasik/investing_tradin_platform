@@ -183,7 +183,7 @@ class SnapshotTests(unittest.TestCase):
 
     def test_unverified_only_source(self):
         bad = ManualValuationV1("aapl", D(1), "USD", date(2026, 1, 9), "VERIFIED")
-        with self.assertRaisesRegex(LedgerError, "user_provided_unverified"):
+        with self.assertRaisesRegex(LedgerError, "valuation_source_not_supported"):
             build_snapshot_v1(self.state, [bad])
 
     def test_history_metrics_always_unavailable(self):

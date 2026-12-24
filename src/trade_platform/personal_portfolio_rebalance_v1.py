@@ -55,7 +55,7 @@ _SCALE: Final = 10**8
 LIMITATIONS: Final = (
     ("The only cost included is the percentage you typed. Fixed or minimum fees and taxes are not, and the "
      "difference between buying and selling prices only if your percentage covers it. Real amounts will differ."),
-    "The amounts use the prices you entered. Enter new prices before you act on them.",
+    "The amounts use the latest prices, recorded or entered. Check today's prices before you act on them.",
     "The targets are your own. This page does not say whether they suit you.",
 )
 
