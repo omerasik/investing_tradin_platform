@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { cn } from "../../lib/cn";
 import { formatPercent, readableTimestamp, signOf } from "../../lib/format-decimal";
-import { testHref, verdictWord, type SavedTest, type StrategyLog } from "../../lib/strategy-log";
+import { marketsOf, partsOf, testHref, verdictWord, type SavedTest, type StrategyLog } from "../../lib/strategy-log";
 import { DataTable } from "../data-table";
 import { buttonClass } from "../ui/button";
 import { Panel } from "../ui/panel";
@@ -14,14 +14,14 @@ export function Figure({ value }: { value: unknown }) {
 }
 
 function Row({ test }: { test: SavedTest }) {
-  const { result } = test;
+  const { result } = test; const parts = partsOf(test);
   return (
     <tr data-testid="saved-test">
-      <th scope="row" className="whitespace-normal"><Link href={testHref(test.test_id)} className="font-semibold">{test.name}</Link><span className="block text-2xs font-normal text-fg-muted">{result.data.market}, {result.data.timeframe}{result.versions > 1 ? `, 1 of ${result.versions} versions` : ""}</span></th>
+      <th scope="row" className="whitespace-normal"><Link href={testHref(test.test_id)} className="font-semibold">{test.name}</Link><span className="block text-2xs font-normal text-fg-muted">{marketsOf(test)}, {result.data.timeframe}{!result.kind && result.versions > 1 ? `, 1 of ${result.versions} versions` : ""}</span></th>
       <td className="whitespace-nowrap">{readableTimestamp(test.tested_at)?.text}</td>
       <td className="text-right"><Figure value={result.build.net_return} /></td>
-      <td className="text-right"><Figure value={result.check?.net_return} />{test.earlier_tests_on_check ? <span className="block text-2xs text-fg-muted">Prices used {test.earlier_tests_on_check} times before</span> : null}</td>
-      <td className="text-right"><Figure value={(result.check_hold ?? result.build_hold).net_return} /></td>
+      <td className="text-right"><Figure value={result.check?.net_return} />{test.earlier_tests_on_check ? <span className="block text-2xs text-fg-muted">Prices used {test.earlier_tests_on_check === 1 ? "once" : `${test.earlier_tests_on_check} times`} before</span> : null}</td>
+      <td className="text-right"><Figure value={(parts.check_hold ?? parts.build_hold).net_return} /><span className="block text-2xs text-fg-muted">{parts.other}</span></td>
       <td className="num text-right">{result.build.trades}</td>
       <td className="max-w-xs whitespace-normal">{verdictWord(test.verdict)}{test.reason ? <span className="block break-words text-xs text-fg-muted">{test.reason}</span> : null}</td>
     </tr>
@@ -42,7 +42,7 @@ export function SavedTests({ log }: { log: StrategyLog }) {
       <p className="ui m-0 max-w-[80ch] text-sm text-fg-muted" data-testid="log-summary">{log.total} saved {log.total === 1 ? "test" : "tests"}: {log.rejected} rejected, {log.kept} worth following up, {log.total - log.rejected - log.kept} not decided. The best of many tests always looks better than it is.</p>
       <Panel title="Saved tests" bodyClassName="p-0">
         <DataTable caption="Saved tests" captionHidden testId="saved-tests" className="mb-0 rounded-none border-0">
-          <thead><tr><th scope="col">Test</th><th scope="col">Tested (UTC)</th><th scope="col" className="!text-right">First part</th><th scope="col" className="!text-right">Check part</th><th scope="col" className="!text-right">Buy and hold</th><th scope="col" className="!text-right">Trades</th><th scope="col">Decision</th></tr></thead>
+          <thead><tr><th scope="col">Test</th><th scope="col">Tested (UTC)</th><th scope="col" className="!text-right">First part</th><th scope="col" className="!text-right">Check part</th><th scope="col" className="!text-right">Without rules</th><th scope="col" className="!text-right">Trades</th><th scope="col">Decision</th></tr></thead>
           <tbody>{log.tests.map((test) => <Row key={test.test_id} test={test} />)}</tbody>
         </DataTable>
         {log.total > log.limit ? (
@@ -55,7 +55,7 @@ export function SavedTests({ log }: { log: StrategyLog }) {
           </nav>
         ) : null}
       </Panel>
-      <p className="ui m-0 text-xs text-fg-muted">Results are after costs. Buy and hold is over the check part, or over the first part when no check was kept. A saved test admits no strategy and nothing is traded.</p>
+      <p className="ui m-0 text-xs text-fg-muted">Results are after costs. Without rules means buying and holding, or equal parts of several markets. It is over the check part, or over the first part when no check was kept. A saved test admits no strategy and nothing is traded.</p>
     </div>
   );
 }

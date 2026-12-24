@@ -1118,11 +1118,12 @@ def build_app(
     ))
     strategy_tester = StrategyTesterV1(series_ref=chart_series_ref, research_root=lambda: app.state.research_data_root)
     app.include_router(strategy_builder_router_v1(operator=protected_operator, queries=dashboard_queries, tester=strategy_tester))
-    app.include_router(multi_market_builder_router_v1(
-        operator=protected_operator, queries=dashboard_queries, tester=MultiMarketTesterV1(
-            series_ref=chart_series_ref, research_root=lambda: app.state.research_data_root, places=strategy_tester.places)))
+    markets_tester = MultiMarketTesterV1(
+        series_ref=chart_series_ref, research_root=lambda: app.state.research_data_root, places=strategy_tester.places)
+    app.include_router(multi_market_builder_router_v1(operator=protected_operator, queries=dashboard_queries, tester=markets_tester))
     app.include_router(strategy_log_router_v1(
-        operator=protected_operator, writer=data_steward_operator, queries=dashboard_queries, tester=strategy_tester))
+        operator=protected_operator, writer=data_steward_operator, queries=dashboard_queries, tester=strategy_tester,
+        markets_tester=markets_tester))
     app.include_router(prop_firm_test_router_v1(
         operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
         research_root=lambda: app.state.research_data_root, places=strategy_tester.places, saved=saved_test_v1))

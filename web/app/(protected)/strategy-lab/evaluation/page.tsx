@@ -6,12 +6,12 @@ import { buttonClass } from "../../../components/ui/button";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getRulebooks, getSavedTest, getStrategyLog, getWorkspaceContext, unreadText } from "../../../lib/data-access";
-import { isUuid, type SavedTest } from "../../../lib/strategy-log";
+import { isGenerated, isUuid, marketsOf, type SavedTest } from "../../../lib/strategy-log";
 
 export const metadata: Metadata = { title: "Evaluation rules" };
 export const dynamic = "force-dynamic";
 
-const option = ({ test_id: id, name, result: { data } }: SavedTest) => ({ id, label: `${name} (${data.market}, ${data.timeframe})`, market: data.market, synthetic: data.tier_ceiling === "T0_SYNTHETIC" });
+const option = (test: SavedTest) => ({ id: test.test_id, label: `${test.name} (${marketsOf(test)}, ${test.result.data.timeframe})`, market: marketsOf(test), synthetic: isGenerated(test) });
 
 /** What a saved strategy would have done under the rules of a prop firm's evaluation. */
 export default async function EvaluationRulesPage({ searchParams }: { searchParams?: Promise<{ test?: string }> }) {

@@ -5,6 +5,9 @@ import { cn } from "../../lib/cn";
 import { buildMarketsRequest, emptyMarketsForm, MAX_MARKETS, SCORES, validateMarketsTest, type MarketsForm, type MarketsTest } from "../../lib/market-strategies";
 import { readCalculationAnswer, type CalculationAnswer } from "../../lib/rebalance";
 import { SIGNALS } from "../../lib/strategy-builder";
+import { findSavedTests, type FoundTests } from "../../lib/strategy-log";
+import { FoundNotice } from "../strategy-log/found-notice";
+import { SaveTest } from "../strategy-log/save-test";
 import { Button } from "../ui/button";
 import { Choice } from "../ui/choice";
 import { inputClass, NumberField } from "../ui/number-field";
@@ -15,12 +18,15 @@ import { TIMEFRAMES, type BuilderSeries } from "./strategy-builder";
 const selectClass = cn(inputClass, "border-line font-sans");
 
 /** One account over several markets: rules on the left, the result next to equal parts on the right. It disappears as soon as one input changes. */
-export function MarketsBuilder({ series }: { series: BuilderSeries[] }) {
-  const [form, setForm] = useState<MarketsForm>(emptyMarketsForm);
+export function MarketsBuilder({ series, initial }: { series: BuilderSeries[]; initial?: MarketsForm }) {
+  const [form, setForm] = useState<MarketsForm>(() => initial ?? emptyMarketsForm());
+  const [found, setFound] = useState<{ request: string; tests: FoundTests | "UNREADABLE"; asked: boolean } | null>(null);
   const [answered, setAnswered] = useState<{ request: string; answer: CalculationAnswer<MarketsTest> } | null>(null);
   const [busy, setBusy] = useState(false);
-  const request = JSON.stringify(buildMarketsRequest(form));
+  const body = buildMarketsRequest(form);
+  const request = JSON.stringify(body);
   const answer = answered?.request === request ? answered.answer : null;
+  const earlier = found?.request === request ? found : null;
   const reasons = answer?.kind === "REFUSED" ? answer.reasons : [];
   const chosen = series.filter((item) => form.markets.includes(item.id));
   // Only lengths that every chosen market has can be tested.
@@ -37,8 +43,18 @@ export function MarketsBuilder({ series }: { series: BuilderSeries[] }) {
     return { ...f, markets, timeframe: series.every((item) => !markets.includes(item.id) || item.timeframes.includes(f.timeframe)) ? f.timeframe : "" };
   });
 
+  // Rules that were rejected before stop here once, with the reason. Every other test runs at once and names its earlier ones.
+  const start = async () => {
+    setBusy(true);
+    const tests = await findSavedTests(body.strategy);
+    const asked = tests !== "UNREADABLE" && tests.tests.some((test) => test.verdict === "REJECTED");
+    setFound({ request, tests, asked });
+    if (asked) { setAnswered(null); setBusy(false); return; }
+    await run();
+  };
   const run = async () => {
     setBusy(true);
+    setFound((old) => (old ? { ...old, asked: false } : old));
     let next: CalculationAnswer<MarketsTest>;
     try {
       const response = await fetch("/api/strategy-builder/markets", { method: "POST", headers: { "Content-Type": "application/json" }, body: request });
@@ -51,7 +67,7 @@ export function MarketsBuilder({ series }: { series: BuilderSeries[] }) {
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
-      <form className="grid min-w-0 gap-5" aria-label="Strategy over several markets" onSubmit={(event) => { event.preventDefault(); if (!busy) void run(); }}>
+      <form className="grid min-w-0 gap-5" aria-label="Strategy over several markets" onSubmit={(event) => { event.preventDefault(); if (!busy) void start(); }}>
         <Panel title="Markets" description="You choose these markets today. Markets that failed in the meantime are missing, so results look better than they were.">
           <div className="grid gap-4">
             <fieldset className="ui m-0 min-w-0 border-0 p-0" data-testid="markets">
@@ -132,7 +148,12 @@ export function MarketsBuilder({ series }: { series: BuilderSeries[] }) {
       </form>
 
       <Panel title="Result" className="min-w-0 xl:sticky xl:top-4" bodyClassName="p-0" aria-live="polite" aria-busy={busy}>
-        {answer?.kind === "RESULT" ? <MarketsResult test={answer.value} synthetic={chosen.some((item) => item.synthetic)} />
+        {earlier ? <div className="p-4 pb-0"><FoundNotice found={earlier.tests} asked={earlier.asked} busy={busy} onContinue={() => void run()} /></div> : null}
+        {answer?.kind === "RESULT" ? <>
+          <MarketsResult test={answer.value} synthetic={chosen.some((item) => item.synthetic)} />
+          <SaveTest key={answer.value.strategy_hash + answer.value.data.candles_sha256 + request} body={body} candles={answer.value.data.candles_sha256}
+            name={pair ? `Pair: ${answer.value.markets.map((item) => item.name).join(" against ")}` : `${SIGNALS[form.score as (typeof SCORES)[number]].label}, ${form.score_length} candles, ${form.long_count} of ${form.markets.length} markets`} />
+        </> : earlier?.asked ? <div className="pb-4" />
           : <div className="p-4">
             {answer?.kind === "REFUSED" ? (
               <StateNotice tone="warning" title="This cannot be tested yet" role="alert">

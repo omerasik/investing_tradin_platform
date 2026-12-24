@@ -1,5 +1,5 @@
 import { dec, isObj } from "./rebalance";
-import { measures, partOfOne, texts, type Measures, type StrategyTest } from "./strategy-builder";
+import { measures, partOfOne, percentOf, texts, type Measures, type StrategyTest } from "./strategy-builder";
 
 /** Strategies over several markets: turns the form into the declaration of the server and checks the answer. Nothing is calculated here. */
 
@@ -44,10 +44,37 @@ export function buildMarketsRequest(form: MarketsForm): Record<string, unknown> 
   };
 }
 
+/** The form of a stored request, so that it can be changed and tested again; null when the form cannot show these rules. */
+export function marketsFormOf(request: unknown): MarketsForm | null {
+  if (!isObj(request) || !texts(request.markets) || !isObj(request.strategy) || !isObj(request.costs)) return null;
+  const { strategy, costs } = request;
+  const text = (raw: unknown) => (typeof raw === "string" ? raw : "");
+  const part = (raw: unknown): Record<string, unknown> => (isObj(raw) ? raw : {});
+  const [features, score, long, short, weighting] = [strategy.features, strategy.score, strategy.long, strategy.short, strategy.weighting].map(part);
+  const shorts = isObj(strategy.short); const pair = strategy.kind === "pair"; const signal = part(features[text(score.feature)]);
+  const trend = part((isObj(long.only_if) ? long : short).only_if);
+  const form: MarketsForm = {
+    ...emptyMarketsForm(), markets: request.markets, timeframe: text(request.timeframe), kind: pair ? "pair" : "rotation",
+    ...(pair ? { pair_length: text(strategy.length), enter_at: text(strategy.enter_at), leave_at: text(strategy.leave_at), give_up_at: text(strategy.give_up_at), max_holding_bars: text(strategy.max_holding_bars) } : {
+      score: text(signal.kind), score_length: text(signal.length), prefer: score.prefer === "lowest" ? "lowest" as const : "highest" as const, long_count: text(long.count), long_keep: text(long.keep),
+      shorts, short_count: text(short.count), short_keep: text(short.keep), average_length: text(part(features[text(trend.right)]).length),
+      weighting: weighting.kind === "inverse_volatility" ? "inverse_volatility" as const : "equal" as const, volatility_length: text(weighting.length),
+      every_bars: text(part(strategy.rebalance).every_bars), minimum_markets: text(strategy.minimum_markets),
+    }),
+    invested_percent: percentOf(text(strategy.invested)), capital: text(request.capital), check_percent: text(request.check_percent),
+    ...Object.fromEntries(COSTS.map((key) => [key, text(costs[key])])), ...(pair || shorts ? {} : { short_carry_percent_per_year: "" }),
+  };
+  // Whatever this form cannot say would be lost without a word, so the rebuilt rules must be the stored ones.
+  return sorted(renamed(part(buildMarketsRequest(form).strategy))) === sorted(renamed(strategy)) ? form : null;
+}
+const sorted = (value: unknown): string => JSON.stringify(value, (_, item) => (isObj(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item));
+/** Without the name and the note, which change nothing. */
+const renamed = (strategy: Record<string, unknown>) => ({ ...strategy, name: "", note: "" });
+
 export type MarketsTest = {
   version: string; authority: string; strategy_hash: string; kind: "rotation" | "pair"; words: { long?: string; short?: string };
   markets: { name: string; series: string; label: string; candles: number; from: string; to: string; gaps: number; tier_ceiling: string; net: string; trades: number; notes: string[] }[];
-  data: Pick<StrategyTest["data"], "candles" | "warm_up" | "build_from" | "build_to" | "check_from" | "check_to">;
+  data: Pick<StrategyTest["data"], "candles" | "warm_up" | "build_from" | "build_to" | "check_from" | "check_to" | "timeframe" | "candles_sha256">;
   build: Measures; build_simple: Measures; check: Measures | null; check_simple: Measures | null; highest_exposure: string;
   luck: { runs: number; as_good: number; chance: string; sharpe: string; typical_sharpe: string; typical_net_return: string } | null;
   other_days: { offset_bars: number; net_return: string; own: boolean }[];
@@ -61,6 +88,7 @@ export function validateMarketsTest(body: unknown, asked: readonly string[]): { 
   const no = (reason: string) => ({ ok: false as const, reason });
   if (!isObj(body) || !isObj(body.data) || !isObj(body.words) || (body.kind !== "rotation" && body.kind !== "pair")) return no("TEST_BODY_INVALID");
   if (body.authority !== "RESEARCH_ONLY") return no("TEST_CLAIMS_AUTHORITY");
+  if (!/^[0-9a-f]{64}$/.test(String(body.data.candles_sha256))) return no("TEST_CANDLES_UNKNOWN");
   if (!measures(body.build) || !measures(body.build_simple) || body.build.bars !== body.build_simple.bars || !dec(body.highest_exposure)) return no("TEST_RESULT_INVALID");
   if (body.check === null ? body.check_simple !== null : !measures(body.check) || !measures(body.check_simple) || body.check.bars !== body.check_simple.bars) return no("TEST_CHECK_INVALID");
   const markets = Array.isArray(body.markets) ? body.markets : [];

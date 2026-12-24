@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from tests import test_instrument_chart_v1 as chart_fixtures
 from tests.rule_strategy_fixtures import document
+from tests.test_multi_market_engine_v1 import pair, rotation
 from tests.test_prop_firm_test_v1 import INVENTED, RULES
 from tests.test_strategy_builder_v1 import AVERAGE, COSTS
 from trade_platform.api import build_app
@@ -45,6 +46,8 @@ class StrategyLogPostgresTests(unittest.TestCase):
         self.series = chart_fixtures.ChartCandleTests._series(self, rows)  # type: ignore[arg-type]
         # The market is unique, so that saved tests of other test runs in a shared database are never counted here.
         self.series = self.series.model_copy(update={"instrument": f"T{uuid4().hex[:12]}"})
+        others = [chart_fixtures._row(chart_fixtures.START + timedelta(minutes=m), m * m % 11) for m in range(200)]
+        self.second = chart_fixtures.ChartCandleTests._series(self, others, instrument=f"T{uuid4().hex[:12]}")  # type: ignore[arg-type]
         self.api = self.client()
         self.made: list[str] = []
         self.addCleanup(self._remove)
@@ -57,7 +60,8 @@ class StrategyLogPostgresTests(unittest.TestCase):
 
     def client(self, role: OperatorRole = OperatorRole.OPERATOR, *, configured: bool = True) -> TestClient:
         queries = Mock()
-        queries.chart_series_ref.return_value = self.series
+        known = {item.manifest_hash: item for item in (self.series, self.second)}
+        queries.chart_series_ref.side_effect = lambda manifest, *_, **__: known[manifest]
         app = build_app(PlatformConfig(), SQLiteAuditStore(), OperatorAuthenticator(TOKEN, role=role), InMemoryRateLimiter(max_requests=500),
                         operator_dashboard_queries=queries, research_data_root=self.root,
                         strategy_log=PostgresStrategyLogV1(self.db) if configured else None)
@@ -115,6 +119,54 @@ class StrategyLogPostgresTests(unittest.TestCase):
         self.api.post(f"{URL}/{first['test_id']}/void", json={"expected_revision": 1, "reason": "Mistake", "idempotency_key": uuid4().hex})
         self.assertEqual(self.api.get(f"{URL}/{second['test_id']}").json()["test"]["earlier_tests_on_check"], 1)
         self.assertNotIn(first["test_id"], [row["test_id"] for row in self.api.get(URL, params={"limit": 100}).json()["tests"]])
+
+    def markets_body(self, **changes: Any) -> dict[str, Any]:
+        return {"markets": [self.series.manifest_hash, self.second.manifest_hash], "timeframe": "1m", "strategy": rotation(name="Mine"), "costs": COSTS,
+                "capital": "1000", "check_percent": "30", **changes}
+
+    def save_markets(self, **changes: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        body = self.markets_body(**changes)
+        shown = self.api.post("/strategy-builder/markets-test", json=body)
+        self.assertEqual(shown.status_code, 200, shown.text)
+        response = self.api.post(URL, json={**body, "name": "Rotation", "candles_sha256": shown.json()["data"]["candles_sha256"], "idempotency_key": uuid4().hex})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.made.append(response.json()["test_id"])
+        return response.json(), shown.json()
+
+    def test_a_test_over_several_markets_is_in_the_same_log(self) -> None:
+        single = self.save()
+        made, shown = self.save_markets()
+        test = self.api.get(f"{URL}/{made['test_id']}").json()["test"]
+        for key in ("kind", "build", "check", "build_simple", "check_simple", "data", "luck", "other_days", "strategy_hash", "notes"):
+            self.assertEqual(test["result"][key], shown[key])
+        self.assertNotIn("curve", test["result"])
+        self.assertEqual([item["name"] for item in test["result"]["markets"]], sorted([str(self.series.instrument), str(self.second.instrument)]))
+        # What was stored runs again as it is and gives the same answer.
+        self.assertEqual(self.api.post("/strategy-builder/markets-test", json=test["request"]).json(), shown)
+        self.assertEqual((test["earlier_tests_on_check"], test["luck_with_tries"]["tries"]), (1, 1))
+        self.assertEqual(float(test["luck_with_tries"]["chance"]), float(shown["luck"]["chance"]))
+        # The same rules under other names are found, and only they.
+        found = self.api.post(f"{URL}/find", json={"strategy": rotation(invested="0.4")}).json()
+        self.assertIn(made["test_id"], [row["test_id"] for row in found["tests"]])
+        self.assertNotIn(made["test_id"], [row["test_id"] for row in self.api.post(f"{URL}/find", json={"strategy": pair()}).json()["tests"]])
+        self.assertEqual(self.api.post(f"{URL}/find", json={"strategy": {"schema": "multi-market-strategy-v1"}}).status_code, 422)
+        # A second rotation makes the luck of both worth less, and a removed one still counts.
+        other, _ = self.save_markets(strategy=rotation(score={"feature": "move", "prefer": "lowest"}))
+        self.api.post(f"{URL}/{other['test_id']}/void", json={"expected_revision": 1, "reason": "Mistake", "idempotency_key": uuid4().hex})
+        self.assertEqual(self.api.get(f"{URL}/{made['test_id']}").json()["test"]["luck_with_tries"]["tries"], 2)
+        self.assertIsNone(self.api.get(f"{URL}/{single['test_id']}").json()["test"]["luck_with_tries"])
+        rules = {"test_id": made["test_id"], "days": "1", "source": INVENTED, "rules": {**RULES, "allowed_instruments": NOT_IN_RULEBOOK}}
+        answer = self.api.post("/prop-firm/test", json=rules)
+        self.assertEqual((answer.status_code, [r["code"] for r in answer.json()["detail"]["reasons"]]), (422, ["no_whole_window"]), answer.text)
+
+    def test_a_test_over_several_markets_is_refused_like_any_other(self) -> None:
+        base = {**self.markets_body(), "name": "A", "candles_sha256": "0" * 64, "idempotency_key": uuid4().hex}
+        changed = self.api.post(URL, json=base)
+        self.assertEqual((changed.status_code, changed.json()["detail"]), (409, "candles_changed_since_the_test"))
+        for change in ({"result": {}}, {"series": self.series.manifest_hash}, {"capital": None}, {"markets": [self.series.manifest_hash]}):
+            with self.subTest(change=change):
+                self.assertEqual(self.api.post(URL, json={**base, **change}).status_code, 422)
+        self.assertEqual(self.client(OperatorRole.VIEWER).post(URL, json=base).status_code, 403)
 
     def test_evaluation_rules_read_the_saved_test(self) -> None:
         made = self.save()
