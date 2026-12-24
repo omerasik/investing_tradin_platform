@@ -105,7 +105,8 @@ active_task:
     P2-1 values a portfolio at every recorded close and gives its time-weighted return (personal_portfolio_history_v1), checked on real prices on 2026-12-24.
     P2-2 shows which holding makes the ups and downs (personal_portfolio_risk_v1); factor exposure needs a source.
     P3-8 compares trades from the journal with a saved test (strategy_watch_v1, rule in strategy_fade_v1).
-    P3-4 ran its first campaigns on real prices on 2026-12-24 and rejected everything; the validation years stay unopened.
+    P3-4 ran its first campaigns on real prices on 2026-12-24 and rejected everything. Five fixed rules on three markets
+    together (fixed_rule_trial_v1) were rejected too; 2024-11-08 to 2026-07-31 is used now for all three.
     P3-6 has its engine part: dated funding (funding_series_v1) in both engines and in the campaigns; the Binance archive of BTC, ETH and SOL is read (binance_vision_um_history_v1).
     For shares, 2026-08-20 to 2026-12-23 has been seen and is no holdout; the crypto holdout stays closed.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.

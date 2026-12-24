@@ -256,7 +256,7 @@ def account_curve_v1(run: RuleRunV1, hold: RuleRunV1) -> list[dict[str, Any]]:
     step = max(1, -(-count // _CURVE_POINTS))
     picked: Sequence[int] = sorted({*range(0, count, step), count - 1})
     return [{"at": run.times[i].isoformat(), "strategy": _text(run.equity[i].quantize(Decimal("0.01"))),
-             "hold": _text(hold.equity[i].quantize(Decimal("0.01")))} for i in picked]
+             "hold": _text(hold.equity[min(i, len(hold.equity) - 1)].quantize(Decimal("0.01")))} for i in picked]  # a lost account stays lost
 
 
 def strategy_catalogue_v1() -> dict[str, Any]:

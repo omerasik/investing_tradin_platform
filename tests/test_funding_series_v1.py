@@ -191,6 +191,12 @@ class HandWorkedTests(unittest.TestCase):
         part = buy_and_hold_v1(bars, costs(), capital=D(1000), start=1, stop=3, funding=daily(4, d0_8="0.5", d1_8="0.01", d3_8="0.5"))
         self.assertEqual(part.equity, (D(990), D(990)))
 
+    def test_funding_can_use_up_the_account_of_a_holder(self) -> None:
+        bars = flat_bars(["100"] * 4)
+        held = buy_and_hold_v1(bars, costs(), capital=D(1000), funding=daily(4, d0_8="0.6", d1_8="0.6", d3_8="-0.9"))
+        self.assertEqual((held.equity, held.ruined, held.trades), ((D(400), D(0)), True, ()))
+        self.assertEqual(measures_v1(held)["net_return"], -1)
+
     def test_the_same_as_the_flat_rate_when_the_payments_are_level(self) -> None:
         bars = flat_bars(["100"] * 366)
         paid = funding([str(D("0.1") / 365 / 3)] * (3 * 366 + 1))

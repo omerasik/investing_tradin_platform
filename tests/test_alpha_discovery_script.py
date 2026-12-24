@@ -92,6 +92,22 @@ class ScriptTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 alpha_discovery.main(wrong)
 
+    def test_a_trial_of_fixed_rules_states_its_identity_and_refuses_a_short_history(self) -> None:
+        binance, ledger = self.root / "binance", self.root / "btc.sqlite"
+        fixtures.store(binance, date(2026, 6, 1), date(2026, 7, 1))
+        command = ["trial", "--binance-root", str(binance), "--market", "BTCUSDT", "2026-06", str(ledger), "--last", "2026-07",
+                   "--first-window", "2026-06-10", "2026-06-30", "--second-window", "2026-07-01", "2026-07-30", "--fee-percent", "0.02",
+                   "--half-spread-percent", "0", "--slippage-percent", "0.02", "--alpha", "0.1", "--minimum-trades", "50", "--cost-stress", "2"]
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            alpha_discovery.main([*command, "--declare-only"])
+        found = json.loads(output.getvalue())
+        self.assertEqual((found["markets"][0][0], len(found["rules"]), found["synthetic"]), ("BTCUSDT perpetual, Binance", 5, False))
+        self.assertFalse(ledger.exists())
+        with self.assertRaisesRegex(SystemExit, "too_short"):
+            alpha_discovery.main(command)
+        with self.assertRaisesRegex(SystemExit, "each market once"):
+            alpha_discovery.main([*command, "--market", "BTCUSDT", "2026-06", "other.sqlite"])
+
     def test_a_negative_fee_is_refused(self) -> None:
         wrong = [{"0.05": "-0.05"}.get(value, value) for value in ASSUMPTIONS]
         with self.assertRaisesRegex(SystemExit, "Fee must not be negative"):
