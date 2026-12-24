@@ -6,6 +6,31 @@ Private, safety-first investment intelligence and research platform.
 
 ---
 
+## Your own terminal
+
+One command starts the terminal on your computer with real company filings and share prices:
+
+```bash
+python scripts/my_terminal.py
+```
+
+It needs [Docker Desktop](https://www.docker.com/products/docker-desktop) (running), [Python 3.12 or newer](https://www.python.org/downloads/),
+[Node.js 20 or newer](https://nodejs.org/) and pnpm (`npm install --global pnpm`). The first start takes a few minutes and asks you to choose a password, and then three questions: a mail
+address that the SEC wants to have from every program, your own key of the free Massive plan, and the day on which you accepted Massive's terms. Then the
+browser opens. Ctrl+C in the window ends everything.
+
+- **Prices** come by themselves after each trading day and **filings** once a day, while the terminal runs. The free price plan allows five requests a
+  minute, so the first 21 shares take about 22 minutes. `refresh.log` says what was read and what failed.
+- **More shares:** `python scripts/my_terminal.py --add QQQ` follows one more US company or fund.
+- **Other answers:** `python scripts/my_terminal.py --sources` asks the three questions again, `--password` lets you choose another password.
+- **Your data** is in `.trade_platform/my-terminal` in your home folder and in the Docker volume `my-trade-terminal_my_terminal_pgdata`. The
+  database is copied to `backups` there before every start; the newest 14 copies stay. Copy that folder to another disk now and then.
+- When your agreement with Massive ends, its prices must be deleted: `python scripts/share_prices.py purge --store <that folder>/share-prices`.
+
+Only this computer can open it. It cannot place an order.
+
+---
+
 ## Quick Start (Local Development)
 
 ### 1. Prerequisites
@@ -21,7 +46,7 @@ cp .env.example .env
 *(Windows PowerShell: `Copy-Item .env.example .env`)*
 
 Default local credentials:
-- **Operator Dashboard Password / Secret**: `local-dev-operator-secret-token`
+- **Operator Dashboard Password / Secret**: `local-dev-view-password`
 - **Dashboard URL**: `http://localhost:3000`
 - **FastAPI Backend URL**: `http://localhost:8000`
 - **PostgreSQL Port**: `5439` (default chosen to avoid host 5432 port collisions)
@@ -88,7 +113,7 @@ Deployment-owned `web/dashboard.config.json` remains an optional override for
 pinning a specific authority record; it is not required for PostgreSQL
 Feature, Scorecard, Regime, Portfolio Construction, News, or SRE discovery.
 
-Once healthy, open `http://localhost:3000` in your browser. You will be redirected to the secure login page (`/login`). Sign in with your configured password (`local-dev-operator-secret-token`).
+Once healthy, open `http://localhost:3000` in your browser. You will be redirected to the secure login page (`/login`). Sign in with your configured password (`local-dev-view-password`).
 
 ---
 

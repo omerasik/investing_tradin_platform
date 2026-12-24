@@ -227,9 +227,10 @@ def _check_identity(company: CompanyV1, submissions: SecSubmissions) -> None:
     if submissions.cik10 != company.cik10:
         raise SecRefreshError("sec_response_is_for_another_company")
     listed = dict(zip(submissions.tickers, submissions.exchanges, strict=False))
-    if company.symbol not in listed:
+    symbol = company.symbol.replace(".", "-")  # the SEC writes the class of a share so: BRK-B
+    if symbol not in listed:
         raise SecRefreshError("sec_does_not_list_this_symbol_for_the_company")
-    if _VENUE_OF_EXCHANGE.get(listed[company.symbol]) != company.venue:
+    if _VENUE_OF_EXCHANGE.get(listed[symbol]) != company.venue:
         raise SecRefreshError("sec_lists_this_symbol_on_another_exchange")
 
 

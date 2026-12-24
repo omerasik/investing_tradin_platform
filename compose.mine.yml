@@ -1,0 +1,21 @@
+# The database of scripts/my_terminal.py. Reachable from this computer only; its data stays in the volume.
+name: my-trade-terminal
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: my_terminal
+      POSTGRES_USER: my_terminal
+      POSTGRES_PASSWORD: ${MY_TERMINAL_DB_PASSWORD:?set by scripts/my_terminal.py}
+    ports:
+      - "127.0.0.1:${MY_TERMINAL_DB_PORT:-5443}:5432"
+    volumes:
+      - my_terminal_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U my_terminal -d my_terminal"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: "no"
+volumes:
+  my_terminal_pgdata:
