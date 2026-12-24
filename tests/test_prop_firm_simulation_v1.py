@@ -229,6 +229,30 @@ class RuleTests(unittest.TestCase):
         open_gain = day_rows([("1000", "1100", "1100", "1000"), flat("1000")])
         self.assertEqual(follow(open_gain, profit_target=ProfitTargetRuleV1(D(100), BALANCE))[CLOSES].outcome, sim.OPEN)
 
+    def test_a_target_reached_mostly_on_one_day_waits(self) -> None:
+        # The example of FTMO's page (2026-12-24): +6000, -2000, +4000, +2000 is 60 % on the best day; 12000 in total are needed for 50 %.
+        path = ["1060", "1040", "1080", "1100", "1119.99", "1120"]
+        target = ProfitTargetRuleV1(D(100), BALANCE)
+        for share, day in ((None, 4), (NOT_IN_RULEBOOK, 4), (D(60), 4), (D(50), 6), (D("59.99"), 5)):
+            with self.subTest(share=share):
+                ends = follow(day_rows(*([flat(value)] for value in path)), profit_target=target, best_day_share_percent=share)
+                self.assertEqual([(end.outcome, end.days) for end in ends.values()], [(sim.TARGET, day)] * 2)
+        # The day on which the target is reached counts too, and only its closed profit.
+        self.assertEqual(follow(day_rows([flat("1020")], [flat("1100")]), profit_target=target, best_day_share_percent=D(50))[CLOSES].outcome, sim.OPEN)
+        opened = day_rows([("1000", "1090", "1090", "1000")], [flat("1050")], [flat("1100")])
+        self.assertEqual(follow(opened, profit_target=target, best_day_share_percent=D(50))[CLOSES].days, 3)
+
+    def test_the_best_day_rule_is_never_silently_left_out(self) -> None:
+        def not_checked(**rules: Any) -> tuple[str, ...]:
+            rows = day_rows([flat("1000")])
+            return sim.simulate_prop_firm_v1(rulebook(**rules), [START, rows[-1].closed_at], timedelta(days=1), lambda *_: rows, markets=["X"], days=1).not_checked
+
+        target = ProfitTargetRuleV1(D(100), BALANCE)
+        self.assertEqual(not_checked(profit_target=target), ("best_day_share_percent",))  # saved before the question existed
+        self.assertEqual(not_checked(best_day_share_percent=D(30)), ("best_day_share_percent",))  # no target: no moment to measure it
+        self.assertEqual(not_checked(profit_target=target, best_day_share_percent=D(50)), ())
+        self.assertEqual(not_checked(best_day_share_percent=NOT_IN_RULEBOOK), ())
+
     def test_leverage_and_a_lost_account(self) -> None:
         rows = day_rows([flat("1000"), flat("0")])
         self.assertEqual(follow(rows)[CLOSES].outcome, sim.LOST)
@@ -303,7 +327,7 @@ class WindowTests(unittest.TestCase):
         with self.assertRaisesRegex(sim.PropFirmSimulationRefused, "window_invalid"):
             self.simulate(self.bars, rulebook(), days=0)
         named = self.simulate(self.bars, rulebook(news_event_restriction=RestrictionEffectV1.NO_FILLS_IN_WINDOW))
-        self.assertEqual(named.not_checked, ("news_event_restriction",))
+        self.assertEqual(named.not_checked, ("news_event_restriction", "best_day_share_percent"))
         self.assertNotEqual(rulebook("1").content_hash, rulebook("2").content_hash)
 
 

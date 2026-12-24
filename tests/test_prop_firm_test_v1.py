@@ -33,6 +33,7 @@ from trade_platform.multi_market_engine_v1 import (
     run_multi_market_v1,
 )
 from trade_platform.prop_firm_rulebook_v1 import (
+    BEST_DAY_V1,
     NOT_IN_RULEBOOK,
     RULE_FIELDS_V1,
     DrawdownLockV1,
@@ -65,7 +66,7 @@ RULES: dict[str, Any] = {
     "daily_loss": {"amount": "400", "reference": "START_OF_DAY_BALANCE", "measured_on": "EQUITY"},
     "maximum_drawdown": {"kind": "TRAILING_END_OF_DAY", "amount": "600", "peak_basis": "BALANCE", "measured_on": "EQUITY", "lock": "LOCK_AT_INITIAL_BALANCE"},
     "profit_target": {"amount": "300", "measured_on": "BALANCE"}, "minimum_trading_days": 2, "allowed_instruments": ["X", "Y"], "maximum_leverage": "2",
-    "news_event_restriction": NOT_IN_RULEBOOK, "weekend_restriction": NOT_IN_RULEBOOK}
+    "news_event_restriction": NOT_IN_RULEBOOK, "weekend_restriction": NOT_IN_RULEBOOK, "best_day_share_percent": NOT_IN_RULEBOOK}
 
 
 def parsed(source: dict[str, Any] | None = None, **changes: Any) -> PropFirmRulebookV1:
@@ -108,7 +109,7 @@ class RuleTests(unittest.TestCase):
     def test_nothing_has_a_default(self) -> None:
         with self.assertRaises(page.PropFirmTestRefused) as caught:
             page.parse_rulebook_v1({}, {}, reader="operator", today=TODAY)
-        self.assertEqual([reason.field for reason in caught.exception.reasons], ["source.kind", *RULE_FIELDS_V1])
+        self.assertEqual([reason.field for reason in caught.exception.reasons], ["source.kind", *RULE_FIELDS_V1, BEST_DAY_V1])
         self.assertEqual(refused(maximum_drawdown={}), [("missing_input", f"maximum_drawdown.{part}") for part in ("amount", "measured_on", "kind", "peak_basis", "lock")])
 
     def test_refused_rules_name_their_field(self) -> None:
@@ -128,6 +129,8 @@ class RuleTests(unittest.TestCase):
             ({"minimum_trading_days": "1.5"}, "not_a_whole_number", "minimum_trading_days"), ({"allowed_instruments": []}, "markets_not_readable", "allowed_instruments"),
             ({"allowed_instruments": "X"}, "markets_not_readable", "allowed_instruments"), ({"maximum_leverage": 2}, "decimal_text_required", "maximum_leverage"),
             ({"news_event_restriction": "SOMETIMES"}, "not_an_option", "news_event_restriction"), ({"extra": "1"}, "rule_unknown", None),
+            ({"best_day_share_percent": "0"}, "must_be_positive", "best_day_share_percent"), ({"best_day_share_percent": "101"}, "out_of_range", "best_day_share_percent"),
+            ({"best_day_share_percent": None}, "missing_input", "best_day_share_percent"),
         ):
             with self.subTest(change=change):
                 self.assertEqual(refused(**change), [(code, field)])
@@ -360,7 +363,7 @@ class RouteTests(unittest.TestCase):
     def test_everything_missing_is_named_at_once(self) -> None:
         response = self.api.post("/prop-firm/test", json={})
         self.assertEqual(response.status_code, 422)
-        self.assertEqual([reason["field"] for reason in response.json()["detail"]["reasons"]], ["test_id", "days", "source.kind", *RULE_FIELDS_V1])
+        self.assertEqual([reason["field"] for reason in response.json()["detail"]["reasons"]], ["test_id", "days", "source.kind", *RULE_FIELDS_V1, BEST_DAY_V1])
         for days in ("0", "1.5", "1001", "x"):
             self.assertEqual([reason["field"] for reason in self.post(days=days).json()["detail"]["reasons"]], ["days"])
         self.assertEqual(self.asked_for, [])
@@ -379,7 +382,7 @@ class RouteTests(unittest.TestCase):
 
 class SourceTests(unittest.TestCase):
     def test_every_rule_has_words(self) -> None:
-        self.assertEqual(set(page.LABELS_V1), set(RULE_FIELDS_V1))
+        self.assertEqual(set(page.LABELS_V1), {*RULE_FIELDS_V1, BEST_DAY_V1})
         self.assertEqual({item.value for item in RulebookSourceKindV1}, {"FIRM_PUBLISHED_DOCUMENT", "FICTIONAL_FIXTURE"})
 
 

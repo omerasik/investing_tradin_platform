@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { cn } from "../../lib/cn";
 import { buildRulesRequest, emptyRulesForm, NO_RULE, validateRulesTest, type RulesForm, type RulesTest } from "../../lib/evaluation-rules";
+import { FTMO_PROGRAMS, FTMO_SOURCE, withFtmo } from "../../lib/ftmo-programs";
 import { readCalculationAnswer, type CalculationAnswer, type RebalanceReason } from "../../lib/rebalance";
 import { formOfSaved, withSaved, type Rulebook, type SavedRules } from "../../lib/saved-rules";
 import { Button } from "../ui/button";
@@ -40,6 +41,7 @@ export function EvaluationRules({ tests, books: listed, chosen }: { tests: TestO
   const [picked, setPicked] = useState({ id: "", revision: 0 }); const [unusable, setUnusable] = useState(false);
   const [added, setAdded] = useState<{ listed: Rulebook[]; row: SavedRules } | null>(null);
   const books = listed && added?.listed === listed ? withSaved(listed, added.row) : listed;
+  const [ftmo, setFtmo] = useState({ id: "", failed: false });
   const [note, setNote] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState<{ request: string; reasons: RebalanceReason[] } | null>(null);
   const request = JSON.stringify(buildRulesRequest(form));
@@ -81,6 +83,13 @@ export function EvaluationRules({ tests, books: listed, chosen }: { tests: TestO
     const saved = versions?.find((item) => item.revision === revision) ?? versions?.[0];
     if (saved) fill(saved); else { setPicked({ id: "", revision: 0 }); setUnusable(false); }
   };
+  const fillFtmo = (id: string) => {
+    if (!id) return;
+    const next = withFtmo(form, id);
+    setFtmo({ id: next ? id : "", failed: !next });
+    if (next) { setForm(next); setPicked({ id: "", revision: 0 }); setUnusable(false); setNote(null); }
+  };
+  const filled = form.firm === "FTMO" ? FTMO_PROGRAMS.find((item) => item.id === ftmo.id) : undefined;
   const day = (saved: SavedRules) => saved.recorded_at.slice(0, 10);
 
   const run = async () => {
@@ -112,6 +121,12 @@ export function EvaluationRules({ tests, books: listed, chosen }: { tests: TestO
               {book && book.versions.length > 1 ? <Pick id="saved_version" label="Version" value={String(picked.revision)} onChange={(revision) => pick(picked.id, Number(revision))} options={book.versions.map((item, index) => [String(item.revision), `${item.revision}, saved ${day(item)}${index ? "" : " (latest)"}`] as const)} /> : null}
               {unusable ? <p role="alert" className="ui m-0 text-xs text-negative-fg sm:col-span-2">This page cannot show these saved rules exactly, so nothing was filled in.</p> : null}
             </> : null}
+            <Pick id="ftmo_program" label="Fill in the rules of FTMO" value="" onChange={fillFtmo} options={[["", ftmo.id && form.firm === "FTMO" ? "Filled in, choose another" : "Choose a program"], ...FTMO_PROGRAMS.map((item) => [item.id, item.name] as const)]} />
+            <div className="ui grid content-end gap-1 text-xs text-fg-muted" data-testid="ftmo-note">
+              {ftmo.failed ? <p role="alert" className="m-0 text-negative-fg">Type the size of the account first. FTMO states its limits as parts of it.</p>
+                : filled ? <p className="m-0">{filled.name}, as FTMO&apos;s page stated it on {FTMO_SOURCE.read_on}. {filled.note} Compare it with <a href={FTMO_SOURCE.document_url} target="_blank" rel="noopener noreferrer">the page</a> before you rely on it, and answer the question about leverage yourself.</p>
+                  : <p className="m-0">Needs the size of the account below. You can change every answer.</p>}
+            </div>
             <div className="min-w-0 sm:col-span-2">
               <Choice name="source" legend="These rules are" options={[["FIRM_PUBLISHED_DOCUMENT", "From a firm's document"], ["FICTIONAL_FIXTURE", "Made up, to try things"]] as const} value={form.source} onChange={(value) => set("source", value)} />
               <Problems messages={at("source.kind")} />
@@ -170,6 +185,8 @@ export function EvaluationRules({ tests, books: listed, chosen }: { tests: TestO
           <div className="grid gap-4 sm:grid-cols-2">
             {yesNo("has_target", "Is there a profit target?", "profit_target")}
             {form.has_target === "YES" ? <>{field("target_amount", "Profit target", { unit: "money" }, "profit_target.amount")}{yesNo("target_open", open, "profit_target.measured_on")}</> : null}
+            {yesNo("has_best_day", "Is the share of the best day limited?", "best_day_share_percent")}
+            {form.has_best_day === "YES" ? field("best_day_share_percent", "At most this part of the profit", { unit: "%", hint: "Often called consistency. Too much on one day breaks nothing, but the account must go on." }) : null}
             {yesNo("has_minimum_days", "Is there a minimum number of trading days?", "minimum_trading_days")}
             {form.has_minimum_days === "YES" ? field("minimum_trading_days", "Minimum trading days", { hint: "Days with at least one trade." }) : null}
             {yesNo("has_leverage", "Is there a highest leverage?", "maximum_leverage")}

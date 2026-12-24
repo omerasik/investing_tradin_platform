@@ -63,6 +63,8 @@ export function formOfSaved(saved: SavedRules, form: Pick<RulesForm, "test_id" |
     has_drawdown: has("maximum_drawdown"), drawdown_amount: text(total.amount), drawdown_kind: text(total.kind), drawdown_open: open(total.measured_on),
     peak_open: fixed ? "" : open(total.peak_basis), drawdown_lock: fixed ? "" : total.lock === "LOCK_AT_INITIAL_BALANCE" ? "YES" : total.lock === "NO_LOCK" ? "NO" : "",
     has_target: has("profit_target"), target_amount: text(target.amount), target_open: open(target.measured_on),
+    // Saved before the question existed: it is asked now.
+    has_best_day: "best_day_share_percent" in rules ? has("best_day_share_percent") : "", best_day_share_percent: typed("best_day_share_percent"),
     has_minimum_days: has("minimum_trading_days"), minimum_trading_days: typed("minimum_trading_days"), has_leverage: has("maximum_leverage"), maximum_leverage: typed("maximum_leverage"),
     has_markets: has("allowed_instruments"), allowed_instruments: Array.isArray(rules.allowed_instruments) ? rules.allowed_instruments.join(", ") : "",
     news: text(rules.news_event_restriction), weekend: text(rules.weekend_restriction),
