@@ -92,9 +92,10 @@ RESEARCH_AVAILABILITY_POLICY_VERSION = "sec-research-availability-v1"
 AMENDMENT_LINEAGE_POLICY_VERSION = "sec-amendment-lineage-v1"
 #: v2: statement typing is derived from the ratio engine's own ``CONCEPT_MAP`` (so the two
 #: cannot drift) and is unit-aware. v1 typed six concepts and left everything else OTHER.
-#: v3 and v4: the names added by ``us-gaap-concept-map-v2`` and ``-v3``. Stored facts keep the typing they were stored
-#: with, so a database filled under an older version must be filled again from the archived responses to show the added items.
-CONCEPT_STANDARDIZATION_VERSION = "sec-us-gaap-standardization-v4"
+#: v3 to v5: the names added by ``us-gaap-concept-map-v2`` to ``-v4``. Stored facts keep the typing they were stored
+#: with, so a database filled under an older version must be filled again from the archived responses to show the items that v3
+#: and v4 added. The share count of v5 was always stored as OTHER, which is how the engine reads it.
+CONCEPT_STANDARDIZATION_VERSION = "sec-us-gaap-standardization-v5"
 #: Fact-to-filing period alignment: a fact is admitted to a filing only if it belongs to that
 #: filing's own reporting period (see ``select_filing_period_facts``).
 FACT_PERIOD_POLICY_VERSION = "sec-fact-period-alignment-v1"
@@ -115,14 +116,13 @@ _CURRENCIES = frozenset({"USD", "EUR", "GBP", "JPY"})
 #: every input the engine can consume is typed the way the engine requires, plus two cash-flow
 #: concepts that are standardized but not engine inputs. Concepts NOT listed here are still
 #: captured faithfully (raw value, unit) with statement_type=OTHER and no standardized_metric --
-#: never guessed. ``dei`` cover-page facts (e.g. shares outstanding) are deliberately not mapped:
+#: never guessed. ``dei`` cover-page facts (e.g. shares outstanding) are deliberately not admitted:
 #: their ``end`` is the cover date, not the reporting-period end, and the fact table has no column
 #: to carry that date, so admitting them would silently re-date them.
 _CONCEPT_STANDARDIZATION: dict[tuple[str, str], tuple[StatementType, str, _Unit]] = {
     key: (spec.statement, item.value.lower(), spec.unit)
     for item, spec in CONCEPT_MAP.items()
     for key in spec.concepts
-    if key[0] != "dei"
 }
 _CONCEPT_STANDARDIZATION[("us-gaap", "PaymentsOfDividends")] = (
     StatementType.CASH_FLOW, "dividends_paid", _Unit.MONETARY)

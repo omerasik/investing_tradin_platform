@@ -82,6 +82,28 @@ class ProviderCapabilityTests(unittest.TestCase):
         ):
             self.assertIn(code, result.reasons)
 
+    def test_data_that_must_be_deleted_may_be_shown_but_not_stored(self) -> None:
+        purged = _capability(rights=replace(FULL_RIGHTS, deletion_on_termination=TriStateV1.YES))
+        stored = assess_capability_v1(purged, PurposeV1.PERSISTED_EVIDENCE, as_of=NOW)
+        self.assertEqual((stored.allowed, stored.reasons), (False, ("DELETION_ON_TERMINATION_REQUIRED",)))
+        self.assertTrue(assess_capability_v1(purged, PurposeV1.READ_WHEN_SHOWN, as_of=NOW).allowed)
+
+    def test_showing_asks_for_everything_else_that_storing_asks_for(self) -> None:
+        cases = {
+            "DELETION_ON_TERMINATION_UNVERIFIED": {"rights": replace(FULL_RIGHTS, deletion_on_termination=TriStateV1.UNKNOWN)},
+            "RIGHT_STORAGE_DENIED": {"rights": replace(FULL_RIGHTS, storage=RightStateV1.DENIED)},
+            "RIGHT_STORAGE_UNVERIFIED": {"rights": replace(FULL_RIGHTS, storage=RightStateV1.UNVERIFIED)},
+            "ADJUSTMENT_UNKNOWN": {"semantics": replace(FULL_SEMANTICS, adjustment=AdjustmentV1.UNKNOWN)},
+            "CURRENCY_UNKNOWN": {"semantics": replace(FULL_SEMANTICS, currency=None)},
+            "BILLING_NOT_FREE": {"billing": BillingV1.SUBSCRIPTION},
+            "QUOTA_NOT_AUTHORIZED": {"quota": None},
+            "EVIDENCE_STALE": {"evidence": replace(EVIDENCE, retrieved_at=NOW - timedelta(days=91))},
+        }
+        for reason, change in cases.items():
+            with self.subTest(reason):
+                found = assess_capability_v1(_capability(**change), PurposeV1.READ_WHEN_SHOWN, as_of=NOW)
+                self.assertEqual((found.allowed, found.reasons), (False, (reason,)))
+
     def test_unregistered_endpoint_is_blocked(self) -> None:
         registry = ProviderCapabilityRegistryV1.of([_capability()])
         result = registry.assess("fictional-provider", "other", PurposeV1.ENGINEERING_FIXTURE, as_of=NOW)

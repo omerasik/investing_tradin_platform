@@ -42,6 +42,7 @@ from .fundamentals_ratio_engine_v1 import (
     resolve_line_items_v1,
 )
 from .pit_fundamentals import AvailableFilingFact, FundamentalFiling
+from .provider_capability_v1 import PurposeV1
 from .strategy_lab_study_v1 import identity_hash_v1
 
 SCHEMA_VERSION: Final = "fundamentals-workspace-view-v1"
@@ -169,14 +170,18 @@ def _market() -> dict[str, str]:
 
 
 _MARKET_ASSUMPTIONS: Final = (
-    "Price is the latest completed RAW (unadjusted) daily close visible at as_of; no later bar or revision is used.",
+    "The price is the last daily close that was known on the as-of date, as it was traded. Nothing later is used.",
     "It values only the most recent reporting period of each class; older periods stay unavailable.",
-    "P/E divides by the filing's reported diluted EPS; no share count is derived or substituted.",
-    ("P/S, P/B and EV/EBITDA need shares outstanding and every EV component from filings; each missing "
-     "input keeps the ratio unavailable."),
+    "P/E divides by the filing's reported diluted EPS.",
+    "P/S, P/B and EV/EBITDA use the number of shares at the end of the reporting period and value every share class at this price.",
+    "EV/EBITDA also needs every part of debt from the filing. A missing input keeps the ratio unavailable.",
     "A split after the reporting period, or a price dated before it, refuses the valuation.",
     "Currency is the provider's published price currency and must equal the filing currency of every input.",
 )
+
+
+_READ_WHEN_SHOWN: Final = (
+    "The price is read from the licensed price store when this page is shown. Neither it nor the ratios are saved.")
 
 
 def _market_view(evidence: EquityMarketEvidenceV1 | None) -> dict[str, Any]:
@@ -197,7 +202,7 @@ def _market_view(evidence: EquityMarketEvidenceV1 | None) -> dict[str, Any]:
         "selection_hash": evidence.selection_hash, "policy_version": evidence.policy.version,
         "max_staleness_days": evidence.policy.max_staleness.days,
         "split_event_dates": [d.isoformat() for d in evidence.split_event_dates],
-        "assumptions": list(_MARKET_ASSUMPTIONS),
+        "assumptions": [*_MARKET_ASSUMPTIONS, *([_READ_WHEN_SHOWN] if evidence.policy.purpose is PurposeV1.READ_WHEN_SHOWN else [])],
     }
 
 

@@ -102,7 +102,7 @@ from trade_platform.provider_capability_v1 import (
 from trade_platform.strategy_lab_study_v1 import identity_hash_v1
 
 CALCULATION_VERSION = "sec-fundamentals-ratios-v2"
-CONCEPT_MAP_VERSION = "us-gaap-concept-map-v3"
+CONCEPT_MAP_VERSION = "us-gaap-concept-map-v4"
 _QUANTUM = Decimal("1E-8")
 _ZERO = Decimal(0)
 _ONE = Decimal(1)
@@ -272,8 +272,10 @@ CONCEPT_MAP: Mapping[LineItemV1, _Spec] = {
     LineItemV1.EQUITY: _Spec(False, _M, _BS, ((_GAAP, "StockholdersEquity"),)),
     LineItemV1.MINORITY_INTEREST: _Spec(False, _M, _BS, ((_GAAP, "MinorityInterest"),)),
     LineItemV1.PREFERRED_EQUITY: _Spec(False, _M, _BS, ((_GAAP, "PreferredStockValue"),)),
+    # The count on the cover page has its own later date, which the stored facts cannot hold, so the SEC reader leaves it out.
+    # The count on the balance sheet belongs to the end of the period, like every other line.
     LineItemV1.SHARES_OUTSTANDING: _Spec(False, _S, _OT, (
-        ("dei", "EntityCommonStockSharesOutstanding"),), positive=True),
+        (_GAAP, "CommonStockSharesOutstanding"),), positive=True),
 }
 
 
@@ -353,6 +355,8 @@ class MarketAdmissionPolicyV1:
     max_staleness: timedelta = timedelta(days=7)
     allowed_adjustments: frozenset[AdjustmentV1] = frozenset({AdjustmentV1.RAW})
     version: str = "market-admission-policy-v1"
+    #: What the price may be used for. With ``READ_WHEN_SHOWN`` neither the price nor a result may be stored.
+    purpose: PurposeV1 = PurposeV1.PERSISTED_EVIDENCE
 
     def __post_init__(self) -> None:
         if not isinstance(self.max_staleness, timedelta) or not (
@@ -363,11 +367,14 @@ class MarketAdmissionPolicyV1:
             isinstance(a, AdjustmentV1) and a is not AdjustmentV1.UNKNOWN for a in self.allowed_adjustments
         ):
             raise FundamentalsRatioError("market_policy_adjustments_invalid")
+        if self.purpose not in (PurposeV1.PERSISTED_EVIDENCE, PurposeV1.READ_WHEN_SHOWN):
+            raise FundamentalsRatioError("market_policy_purpose_invalid")
 
     def identity(self) -> dict[str, Any]:
         return {
             "version": self.version, "max_staleness_seconds": int(self.max_staleness.total_seconds()),
             "allowed_adjustments": sorted(a.value for a in self.allowed_adjustments),
+            **({} if self.purpose is PurposeV1.PERSISTED_EVIDENCE else {"purpose": self.purpose.value}),
         }
 
 
@@ -490,7 +497,7 @@ def admit_market_observation_v1(
             reasons.add(ReasonV1.MARKET_BINDING_MISMATCH)
         try:
             verdict = assess_capability_v1(
-                capability, PurposeV1.PERSISTED_EVIDENCE, as_of=known_at.astimezone(UTC))
+                capability, policy.purpose, as_of=known_at.astimezone(UTC))
             if not verdict.allowed:
                 reasons.add(ReasonV1.MARKET_INPUT_NOT_ADMITTED)
             cap_hash = verdict.capability_hash
@@ -805,10 +812,8 @@ _DEBT_NOTES = (
     "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
     "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
 )
-_VALUATION_NOTES = (
-    "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM", "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-    "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
-)
+_VALUATION_NOTES = ("ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",)
+_SHARE_COUNT_NOTES = (*_VALUATION_NOTES, "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE", "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE")
 
 RATIOS: tuple[_Ratio, ...] = (
     _Ratio("revenue_growth_yoy", "revenue_t / revenue_(t-1y) - 1; prior revenue must be > 0",
@@ -871,11 +876,11 @@ RATIOS: tuple[_Ratio, ...] = (
     _Ratio("ps_annual", "price * shares_outstanding / fiscal-year revenue; revenue > 0",
            OriginV1.CALCULATED, "ratio", (I.SHARES_OUTSTANDING, I.REVENUE),
            lambda c: _market_cap(c) / _pos(_v(c, I.REVENUE)), annual_only=True, needs_market=True,
-           notes=_VALUATION_NOTES),
+           notes=_SHARE_COUNT_NOTES),
     _Ratio("pb_annual", "price * shares_outstanding / ending stockholders equity; equity > 0",
            OriginV1.CALCULATED, "ratio", (I.SHARES_OUTSTANDING, I.EQUITY),
            lambda c: _market_cap(c) / _pos(_v(c, I.EQUITY)), annual_only=True, needs_market=True,
-           notes=_VALUATION_NOTES),
+           notes=_SHARE_COUNT_NOTES),
     _Ratio("ev_ebitda_annual",
            "(price*shares + total_debt + minority_interest + preferred_equity - cash) / "
            "(fiscal-year operating_income + D&A); total_debt = long_term_debt + short_term_borrowings + "
@@ -884,7 +889,7 @@ RATIOS: tuple[_Ratio, ...] = (
            (I.SHARES_OUTSTANDING, I.LONG_TERM_DEBT, I.SHORT_TERM_BORROWINGS, I.FINANCE_LEASE_LIABILITY,
             I.MINORITY_INTEREST, I.PREFERRED_EQUITY, I.CASH, I.OPERATING_INCOME,
             I.DEPRECIATION_AMORTIZATION),
-           _ev_ebitda, annual_only=True, needs_market=True, notes=_VALUATION_NOTES + _DEBT_NOTES),
+           _ev_ebitda, annual_only=True, needs_market=True, notes=_SHARE_COUNT_NOTES + _DEBT_NOTES),
 )
 
 _EV_ITEMS = {I.MINORITY_INTEREST, I.PREFERRED_EQUITY, I.SHORT_TERM_BORROWINGS, I.FINANCE_LEASE_LIABILITY}

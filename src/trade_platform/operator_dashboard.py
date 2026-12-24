@@ -117,6 +117,8 @@ from .research_terminal_read_model_v1 import (
     read_walk_forward_report_v1,
     read_walk_forward_v1,
 )
+from .share_price_evidence_v1 import recorded_close_evidence_v1
+from .share_prices_v1 import SharePriceShelfV1, SharePricesUnavailable
 from .strategy_lab_read_model_v1 import (
     StrategyLabBreakEvenDistributionView,
     StrategyLabHeatmapView,
@@ -1464,6 +1466,7 @@ class PostgresOperatorDashboardQueries:
         self._equity_price_capabilities = (
             ProviderCapabilityRegistryV1.of(()) if equity_price_capabilities is None else equity_price_capabilities)
         self._equity_split_coverage_attested = equity_split_coverage_attested
+        self._share_prices: SharePriceShelfV1 | None = None
         self._terminal_paper_prices = terminal_paper_prices
         self._terminal_fee_bindings = terminal_fee_bindings
         self._read_lock = RLock()
@@ -1471,6 +1474,10 @@ class PostgresOperatorDashboardQueries:
             PostgresRealMarketDataProvenanceAuthorityV1(database)
             if provenance_authority is None else provenance_authority
         )
+
+    def use_share_prices(self, shelf: SharePriceShelfV1) -> None:
+        """Value companies at the recorded share prices, read when a page is shown (owner decision D8)."""
+        self._share_prices = shelf
 
     def _read(self, operation: Any) -> Any:
         try:
@@ -2305,6 +2312,21 @@ class PostgresOperatorDashboardQueries:
         return self._read(operation)
 
     def _equity_market_evidence(self, cursor: _Cursor, instrument_id: str, as_of: datetime) -> EquityMarketEvidenceV1:
+        """The price of an admitted, stored dataset where the platform has one, else the recorded share prices of the licensed store."""
+        admitted = self._stored_equity_price(cursor, instrument_id, as_of)
+        # Only where nothing is stored: a stored price that was refused stays refused.
+        if self._share_prices is None or admitted.reason not in ("NO_AUTHORIZED_EQUITY_PRICE_CAPABILITY", "NO_ADMITTED_EQUITY_PRICES_FOR_INSTRUMENT"):
+            return admitted
+        try:
+            prices = self._share_prices.read()
+        except SharePricesUnavailable as error:
+            return admitted if error.code == "SHARE_PRICES_NOT_CONNECTED" else unavailable_market_evidence_v1(error.code)
+        cursor.execute("SELECT canonical_symbol,venue FROM professional_instruments WHERE instrument_id=%s", (instrument_id,))
+        row = cursor.fetchone()
+        return admitted if row is None else recorded_close_evidence_v1(
+            prices, instrument_id=instrument_id, symbol=str(row[0]), venue=str(row[1]), as_of=as_of)
+
+    def _stored_equity_price(self, cursor: _Cursor, instrument_id: str, as_of: datetime) -> EquityMarketEvidenceV1:
         """Admitted RAW daily bars and splits of one registered source, visible at ``as_of`` (both clocks)."""
         registered = [(e.provider_id, e.endpoint_id) for e in self._equity_price_capabilities.entries]
         if not registered:

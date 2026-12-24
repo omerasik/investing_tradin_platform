@@ -12,11 +12,13 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from urllib.parse import urlparse, urlunparse
 
 import psycopg
 
 from tests.test_fundamentals_ratio_engine_v1 import cap
+from tests.test_share_price_evidence_v1 import price_set
 from trade_platform.fundamentals import StatementType
 from trade_platform.historical_market_data import (
     AdjustmentStatus,
@@ -40,6 +42,7 @@ from trade_platform.professional_instruments import (
     mvp_instrument_universe,
 )
 from trade_platform.provider_capability_v1 import ProviderCapabilityRegistryV1
+from trade_platform.share_prices_v1 import SharePricesUnavailable
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 IS, BS = StatementType.INCOME_STATEMENT, StatementType.BALANCE_SHEET
@@ -140,6 +143,12 @@ class FundamentalsMarketEvidencePostgresTests(unittest.TestCase):
             equity_split_coverage_attested=frozenset({(PROVIDER, DATASET)}) if attested else frozenset())
         return queries.fundamentals_workspace(instrument_id=self.instrument.instrument_id, as_of=as_of or self.sealed_at)
 
+    def recorded(self, as_of, read, *, registry=None):
+        """The view with a store of recorded prices behind it; ``read`` is what reading that store does."""
+        queries = PostgresOperatorDashboardQueries(self.database, equity_price_capabilities=registry)
+        queries.use_share_prices(SimpleNamespace(read=read))
+        return queries, queries.fundamentals_workspace(instrument_id=self.instrument.instrument_id, as_of=as_of)
+
     @staticmethod
     def pe(view):
         period = next(p for p in view.periods["annual"] if p["period_end"] == END.isoformat())
@@ -174,6 +183,31 @@ class FundamentalsMarketEvidencePostgresTests(unittest.TestCase):
     def test_never_reads_the_latest_adjusted_bar(self) -> None:
         view = self.view(registry=ProviderCapabilityRegistryV1.of([cap()]))
         self.assertNotEqual(view.market.get("price"), "1.000000000000")
+
+    def test_recorded_share_prices_value_the_company_without_being_stored(self) -> None:
+        fetched = datetime(2026, 12, 24, 23, tzinfo=UTC)
+        prices = price_set(symbol="FMEQ", first=date(2025, 12, 1), close=D("25"), fetched=fetched)
+        counted = "SELECT (SELECT count(*) FROM historical_raw_observations),(SELECT count(*) FROM historical_normalized_observations)"
+        with psycopg.connect(self.dsn) as connection:
+            before = connection.execute(counted).fetchone()
+            queries, view = self.recorded(fetched, lambda: prices)
+            self.assertEqual(connection.execute(counted).fetchone(), before)
+        self.assertEqual((view.market["price"], view.market["source"]["provider"]), ("25.000000000000", "MASSIVE (invented)"))
+        self.assertIn("Neither it nor the ratios are saved", view.market["assumptions"][-1])
+        self.assertEqual((self.pe(view)["state"], D(self.pe(view)["value"])), ("AVAILABLE", D("20")))
+        row = next(r for r in queries.screener(as_of=fetched).rows if r["instrument_id"] == self.instrument.instrument_id)
+        self.assertEqual((row["market"]["state"], D(row["metrics"]["pe_annual"]["value"])), ("AVAILABLE", D("20")))
+        # The day before, the price was not here yet.
+        _, early = self.recorded(fetched - timedelta(days=1), lambda: prices)
+        self.assertEqual((early.market["state"], self.pe(early)["state"]), ("UNAVAILABLE", "UNAVAILABLE"))
+
+    def test_recorded_prices_do_not_replace_a_refused_stored_price(self) -> None:
+        def unreadable():
+            raise SharePricesUnavailable("SHARE_PRICES_NOT_READABLE")
+        _, view = self.recorded(self.sealed_at, unreadable)
+        self.assertEqual(view.market["reason"], "SHARE_PRICES_NOT_READABLE")
+        _, view = self.recorded(self.sealed_at, unreadable, registry=ProviderCapabilityRegistryV1.of([cap(quota=None)]))
+        self.assertEqual(view.market["reason"], "PROVIDER_CAPABILITY_BLOCKED")
 
 
 if __name__ == "__main__":

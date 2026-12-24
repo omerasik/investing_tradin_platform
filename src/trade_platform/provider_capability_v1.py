@@ -23,6 +23,8 @@ Fail-closed rules
   SHA-256 of the fetched document). Evidence older than the caller's maximum age is stale.
 * ``quota=None`` means the endpoint is not authorised for calls at all.
 * A deletion-on-termination obligation (or an unknown one) blocks ``PERSISTED_EVIDENCE``.
+* ``READ_WHEN_SHOWN`` (owner decision D8, 2026-12-24) asks for everything that ``PERSISTED_EVIDENCE`` asks for, but accepts
+  a *known* deletion obligation: nothing is kept outside the store that is purged. An unknown one still blocks.
 * ``adjustment`` / ``timestamp`` / ``currency`` unknown blocks ``PERSISTED_EVIDENCE``; series
   with different adjustment, timestamp convention or currency are never joinable
   (:func:`assert_joinable_v1`).
@@ -97,6 +99,8 @@ class PurposeV1(StrEnum):
     ENGINEERING_FIXTURE = "ENGINEERING_FIXTURE"
     #: Raw responses stored as immutable evidence and normalised into research datasets.
     PERSISTED_EVIDENCE = "PERSISTED_EVIDENCE"
+    #: Read from the licensed store when a page is shown; neither the price nor what follows from it is kept.
+    READ_WHEN_SHOWN = "READ_WHEN_SHOWN"
 
 
 class VerdictV1(StrEnum):
@@ -340,8 +344,8 @@ def assess_capability_v1(
     if capability.quota is None:
         reasons.append("QUOTA_NOT_AUTHORIZED")
 
-    if purpose is PurposeV1.PERSISTED_EVIDENCE:
-        _rights_reasons(capability.rights, reasons)
+    if purpose in (PurposeV1.PERSISTED_EVIDENCE, PurposeV1.READ_WHEN_SHOWN):
+        _rights_reasons(capability.rights, reasons, may_be_purged=purpose is PurposeV1.READ_WHEN_SHOWN)
         sem = capability.semantics
         if sem.adjustment is AdjustmentV1.UNKNOWN:
             reasons.append("ADJUSTMENT_UNKNOWN")
@@ -356,12 +360,12 @@ def assess_capability_v1(
     return CapabilityAssessmentV1(verdict, purpose, tuple(sorted(set(reasons))), capability.content_hash)
 
 
-def _rights_reasons(rights: RightsV1, reasons: list[str]) -> None:
+def _rights_reasons(rights: RightsV1, reasons: list[str], *, may_be_purged: bool) -> None:
     if rights.storage is RightStateV1.DENIED:
         reasons.append("RIGHT_STORAGE_DENIED")
     elif rights.storage is RightStateV1.UNVERIFIED:
         reasons.append("RIGHT_STORAGE_UNVERIFIED")
-    if rights.deletion_on_termination is TriStateV1.YES:
+    if rights.deletion_on_termination is TriStateV1.YES and not may_be_purged:
         reasons.append("DELETION_ON_TERMINATION_REQUIRED")
     elif rights.deletion_on_termination is TriStateV1.UNKNOWN:
         reasons.append("DELETION_ON_TERMINATION_UNVERIFIED")

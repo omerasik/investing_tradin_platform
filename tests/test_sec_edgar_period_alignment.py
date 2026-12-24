@@ -145,8 +145,6 @@ class StatementMappingTests(unittest.TestCase):
         unit_for = {"MONETARY": "USD", "SHARES": "shares", "PER_SHARE": "USD/shares"}
         for item, spec in CONCEPT_MAP.items():
             for namespace, concept in spec.concepts:
-                if namespace == "dei":
-                    continue
                 fact = _fact(concept, unit_for[spec.unit.value], "1", FY26_END, FY26_START if spec.flow else None,
                              taxonomy=namespace)
                 statement_type, metric, value, version = standardize_xbrl_fact(fact)
@@ -175,7 +173,9 @@ class StatementMappingTests(unittest.TestCase):
 
     def test_cover_page_dei_facts_are_not_standardized(self) -> None:
         fact = _fact("EntityCommonStockSharesOutstanding", "shares", "1", date(2026, 10, 23), taxonomy="dei")
-        self.assertEqual(standardize_xbrl_fact(fact)[0], StatementType.OTHER)
+        self.assertEqual(standardize_xbrl_fact(fact), (StatementType.OTHER, None, None, None))
+        balance_sheet = _fact("CommonStockSharesOutstanding", "shares", "1", FY26_END)
+        self.assertEqual(standardize_xbrl_fact(balance_sheet)[:2], (StatementType.OTHER, "shares_outstanding"))
 
     def test_built_fact_keeps_period_out_of_dimensions_and_types_per_share_currency(self) -> None:
         built = build_filing_fact(_fact("EarningsPerShareDiluted", "USD/shares", "7.5", FY26_END, FY26_START),

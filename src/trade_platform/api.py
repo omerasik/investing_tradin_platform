@@ -536,6 +536,8 @@ def build_app(
     for portfolios in (personal_portfolio, personal_portfolio_combined):
         if portfolios is not None:
             portfolios.use_share_prices(app.state.share_prices)
+    if operator_dashboard_queries is not None:
+        operator_dashboard_queries.use_share_prices(app.state.share_prices)
     app.state.personal_trade_journal = personal_trade_journal
     app.state.personal_saved_screens = personal_saved_screens
     app.state.personal_idea_log = personal_idea_log

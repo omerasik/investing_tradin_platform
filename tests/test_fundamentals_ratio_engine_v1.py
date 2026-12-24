@@ -99,7 +99,7 @@ def full_year(end: date, avail: datetime, scale=1, **kw) -> list[AvailableFiling
         fact(f, "LongTermDebt", 300 * k, BS), fact(f, "StockholdersEquity", 600 * k, BS),
         fact(f, "ShortTermBorrowings", 20 * k, BS), fact(f, "FinanceLeaseLiability", 10 * k, BS),
         fact(f, "MinorityInterest", 0, BS), fact(f, "PreferredStockValue", 0, BS),
-        fact(f, "EntityCommonStockSharesOutstanding", 100, OT, ns="dei", unit="shares", currency=None),
+        fact(f, "CommonStockSharesOutstanding", 100, OT, unit="shares", currency=None),
     ]
 
 
@@ -615,7 +615,7 @@ class MarketAuthorityTests(unittest.TestCase):
 
     def test_shares_with_currency_rejected_as_unit_invalid(self) -> None:
         facts = [AvailableFilingFact(a.filing, replace(a.fact, currency="EUR"))
-                 if a.fact.concept == "EntityCommonStockSharesOutstanding" else a for a in self.facts]
+                 if a.fact.concept == "CommonStockSharesOutstanding" else a for a in self.facts]
         self.assertEqual(run(facts, mkt=market()).get("ps_annual").reasons, (ReasonV1.UNIT_INVALID,))
 
 
@@ -682,11 +682,11 @@ class EvidenceIntegrityTests(unittest.TestCase):
         self.assertEqual((res.status, res.reasons), (RatioStatusV1.UNAVAILABLE, (ReasonV1.ARITHMETIC_INVALID,)))
 
     def test_zero_or_negative_share_counts_refused(self) -> None:
-        for concept in ("EntityCommonStockSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"):
+        for concept in ("CommonStockSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"):
             for value in (0, -5):
                 facts = self._replace(concept, as_reported_value=D(value))
                 r = run(facts, mkt=market())
-                target = ("ps_annual" if concept.startswith("Entity") else "net_income_per_basic_share_calculated")
+                target = ("ps_annual" if concept.startswith("Common") else "net_income_per_basic_share_calculated")
                 self.assertEqual(r.get(target).reasons, (ReasonV1.SIGN_CONVENTION_VIOLATED,), (concept, value))
 
     def test_fiscal_period_must_match_across_inputs(self) -> None:

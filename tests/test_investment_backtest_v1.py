@@ -184,7 +184,7 @@ class FigureTests(unittest.TestCase):
         for op, limit in ((">", "0.1199"), ("<", "0.1201")):  # before and after the split; B has 0.13
             self.assertEqual([names[0] for names in self.values(where, "earnings_yield", op, limit)], ["A"] * 4)
         # A report filed after the split already counts the new shares.
-        after = report("A", 2023, datetime(2024, 3, 25, tzinfo=UTC), EntityCommonStockSharesOutstanding="400")
+        after = report("A", 2023, datetime(2024, 3, 25, tzinfo=UTC), CommonStockSharesOutstanding="400")
         where = panel(DAYS, company(DAYS, "A", after, prices, actions=[split]), b)
         self.assertEqual(self.values(where, "earnings_yield", ">", "0.1199"), ["", "", "AB", "AB"])
         self.assertEqual(self.values(where, "earnings_yield", "<", "0.1201"), ["", "", "A", "A"])

@@ -6,11 +6,11 @@ import { buttonClass } from "../ui/button";
 import { Term } from "../ui/tip";
 import { DataTable, IdText } from "../data-table";
 import { Facts, Missing, When } from "../browse";
-import { formatCompactAmount, formatMultiple, formatRatio, percentText } from "../../lib/format-decimal";
+import { formatCompactAmount, formatMultiple, formatRatio, percentText, trimDecimal } from "../../lib/format-decimal";
 import { plotNumber } from "../../lib/performance-analytics";
 import {
   GROUP_LABELS, LINE_ITEM_LABELS, RATIO_LABELS, STATEMENT_LABELS, STATEMENT_ORDER,
-  classificationText, distinctReasons, fundamentalsHref, lineItemsOf, periodLabel, periodsOf, reasonText, seriesOf,
+  classificationText, distinctReasons, fundamentalsHref, lineItemsOf, noPriceText, periodLabel, periodsOf, reasonText, seriesOf,
   type Basis, type FundFiling, type FundLineItem, type FundMarket, type FundPeriod, type FundRatio, type FundamentalsView,
 } from "../../lib/fundamentals-workspace";
 
@@ -252,7 +252,7 @@ export function FundamentalsWorkspace({ view, basis, asOfDay }: { view: Fundamen
             <Panel id="valuation" title="Valuation" description="Price compared with one full financial year, never with the last twelve months.">
               {view.market.state === "AVAILABLE" ? <MarketEvidence market={view.market} /> : (
                 <div className="mb-4" data-market-state={view.market.state} title={view.market.reason ?? undefined}>
-                  <StateNotice tone="blocked" title="No verified price is available" role="note">These ratios need a price that was known at the as-of date. Without one they stay unavailable.</StateNotice>
+                  <StateNotice tone="blocked" title="No verified price is available" role="note">{noPriceText(view.market.reason)}</StateNotice>
                 </div>
               )}
               <RatioMatrix view={view} periods={periods} group="valuation" ratioOf={ratioOf} />
@@ -342,7 +342,7 @@ function MarketEvidence({ market }: { market: FundMarket }) {
   return (
     <div className="mb-4 flex flex-col gap-4" data-testid="market-evidence" data-market-state={market.state}>
       <Facts items={[
-        { label: "Price used", value: `${market.price} ${market.currency}` },
+        { label: "Price used", value: `${trimDecimal(market.price ?? "")} ${market.currency}` },
         { label: "Closed on", value: <When value={market.observed_at} /> },
         { label: "Provider", value: market.source?.provider },
       ]} />
