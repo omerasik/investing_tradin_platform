@@ -10,7 +10,8 @@ Several markets at once
   features need bars, so nothing can be ranked or bought before it could have been.
 * The panel states how its markets were chosen. A list written today contains the survivors, and results on it are too
   good; no calculation can repair that, so it is carried along as a limitation.
-* All markets share one grid of bar times. A market without a bar at a time has no score there and cannot be traded.
+* All markets share one grid of bar times: a clock that never stops, or the sessions of one exchange
+  (``session_bars_v1``). A market without a bar at a time has no score there and cannot be traded.
 
 Timing
 ------
@@ -49,7 +50,6 @@ from .rule_strategy_engine_v1 import (
     RuleRunV1,
     RuleStrategyEngineError,
     TradeV1,
-    continuous_bars_v1,
     feature_line_v1,
     rule_line_v1,
 )
@@ -64,6 +64,7 @@ from .rule_strategy_v1 import (
     parse_rule_strategy_v1,
     rule_identity_v1,
 )
+from .session_bars_v1 import SESSION_LIMITATIONS_V1, SessionCalendarV1
 from .strategy_lab_study_v1 import identity_hash_v1
 from .trade_planner_v1 import PlanReason, read_number
 
@@ -86,8 +87,8 @@ LIMITATIONS_V1: Final[tuple[str, ...]] = (
     "Orders are assumed to fill completely at the open. Market impact is not modelled.",
     "Every market has the same costs, and the holding cost is one flat rate. Small markets cost more in reality.",
     "Positions are not rounded to a lot size. Margin calls on short positions are not modelled.",
-    "All markets must trade around the clock on the same bars. Shares need a session calendar, which is missing here.",
 )
+_ROUND_THE_CLOCK: Final = "All markets must trade around the clock on the same bars. Shares need the sessions of their exchange."
 SURVIVORS_V1: Final = (
     "The markets were chosen later. Markets that failed or were delisted are missing, so the result is too good.")
 
@@ -113,8 +114,12 @@ class MarketPanelV1:
     markets: tuple[MarketV1, ...]
     chosen: str
     slots: tuple[datetime, ...] = field(repr=False)  # opening times
-    step: timedelta
+    closes: tuple[datetime, ...] = field(repr=False)
+    places: tuple[int, ...] = field(repr=False)  # the number of every slot on the clock or the calendar; a hole leaves some out
     at: tuple[tuple[int | None, ...], ...] = field(repr=False)
+    paid_for: tuple[timedelta, ...] = field(repr=False)  # how long a position held through a slot costs money
+    bars_per_year: Decimal
+    calendar: SessionCalendarV1 | None = field(repr=False)
 
     @property
     def size(self) -> int:
@@ -122,17 +127,21 @@ class MarketPanelV1:
 
     @property
     def limitations(self) -> tuple[str, ...]:
-        return (*LIMITATIONS_V1, SURVIVORS_V1) if self.chosen == CHOSEN_LATER else LIMITATIONS_V1
+        kind = (_ROUND_THE_CLOCK,) if self.calendar is None else SESSION_LIMITATIONS_V1
+        return (*LIMITATIONS_V1, *kind, *((SURVIVORS_V1,) if self.chosen == CHOSEN_LATER else ()))
+
+    def follows(self, slot: int) -> bool:
+        """Whether the next slot comes right after this one."""
+        return slot + 1 < self.size and self.places[slot + 1] == self.places[slot] + 1
 
     def next_bar(self, market: int, slot: int) -> int | None:
         """The market's bar in the next slot, when it follows this slot's bar without a hole."""
         now = self.at[market][slot]
-        if now is None or slot + 1 >= self.size or self.slots[slot + 1] - self.slots[slot] != self.step:
-            return None
-        return self.at[market][slot + 1]
+        return None if now is None or not self.follows(slot) else self.at[market][slot + 1]
 
 
-def market_panel_v1(markets: Sequence[MarketV1], *, chosen: str) -> MarketPanelV1:
+def market_panel_v1(markets: Sequence[MarketV1], *, chosen: str, calendar: SessionCalendarV1 | None = None) -> MarketPanelV1:
+    """Markets on one grid. Without a ``calendar`` they trade around the clock, on bars of one length."""
     if chosen not in (CHOSEN_AS_KNOWN_THEN, CHOSEN_LATER):
         raise RuleStrategyEngineError("say_how_the_markets_were_chosen")
     if not 2 <= len(markets) <= MAX_MARKETS_V1:
@@ -149,12 +158,22 @@ def market_panel_v1(markets: Sequence[MarketV1], *, chosen: str) -> MarketPanelV
             raise RuleStrategyEngineError("listing_time_must_be_timezone_aware")
         if item.bars.open_at[0] < item.listed_at:
             raise RuleStrategyEngineError(f"bars_before_the_listing:{item.name}")
-        if any(closed - opened != step or (opened - _EPOCH) % step != phase
-               for opened, closed in zip(item.bars.open_at, item.bars.close_at, strict=True)):
+        times = zip(item.bars.open_at, item.bars.close_at, strict=True)
+        if (any(closed - opened != step or (opened - _EPOCH) % step != phase for opened, closed in times) if calendar is None
+                else not set(times) <= set(calendar.sessions)):
             raise RuleStrategyEngineError(f"markets_do_not_share_their_bar_times:{item.name}")
     slots = tuple(sorted({at for item in ordered for at in item.bars.open_at}))
     places = [{at: index for index, at in enumerate(item.bars.open_at)} for item in ordered]
-    return MarketPanelV1(ordered, chosen, slots, step, tuple(tuple(place.get(at) for at in slots) for place in places))
+    at = tuple(tuple(place.get(at) for at in slots) for place in places)
+    if calendar is None:
+        return MarketPanelV1(ordered, chosen, slots, tuple(opened + step for opened in slots), tuple((opened - _EPOCH) // step for opened in slots),
+                             at, (step,) * len(slots), Decimal(DAYS_PER_YEAR_V1 * 86_400) / (step // _SECOND), None)
+    numbers = {opened: number for number, (opened, _) in enumerate(calendar.sessions)}
+    numbered = tuple(numbers[opened] for opened in slots)
+    # A position is paid for until the next session opens, so nights and weekends cost money too.
+    until = [opened for opened, _ in calendar.sessions[1:]] + [calendar.sessions[-1][1]]
+    return MarketPanelV1(ordered, chosen, slots, tuple(calendar.sessions[number][1] for number in numbered), numbered, at,
+                         tuple(until[number] - opened for number, opened in zip(numbered, slots, strict=True)), calendar.bars_per_year, calendar)
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +243,7 @@ def _text(value: Decimal | int | None) -> str | None:
     return None if value is None else format(Decimal(value).normalize(), "f")
 
 
-class _Reader:
+class ReaderV1:
     def __init__(self) -> None:
         self.reasons: list[PlanReason] = []
 
@@ -267,7 +286,7 @@ def parse_multi_market_strategy_v1(raw: Mapping[str, Any]) -> MultiMarketStrateg
     ``kind`` "pair" trades the price ratio of exactly two markets back to its mean, with half the money on each side.
     Every choice must be stated, with ``None`` for one that is not used; nothing is assumed.
     """
-    read = _Reader()
+    read = ReaderV1()
     if not isinstance(raw, Mapping) or raw.get("schema") != MULTI_MARKET_SCHEMA_V1 or raw.get("kind") not in ("rotation", "pair"):
         read.refuse("schema_unknown", "schema", f"The schema must be {MULTI_MARKET_SCHEMA_V1} and the kind rotation or pair.")
         read.stop()
@@ -285,7 +304,7 @@ def parse_multi_market_strategy_v1(raw: Mapping[str, Any]) -> MultiMarketStrateg
     return MultiMarketStrategyV1(name, note, document, plan, identity_hash_v1(document))
 
 
-def _rotation(read: _Reader, raw: Mapping[str, Any], invested: Decimal) -> tuple[RotationV1, dict[str, Any]]:
+def _rotation(read: ReaderV1, raw: Mapping[str, Any], invested: Decimal) -> tuple[RotationV1, dict[str, Any]]:
     score = read.table(raw["score"], "score", {"feature", "prefer"})
     if score["prefer"] not in ("highest", "lowest"):
         read.refuse("choice_unknown", "score.prefer", "Say whether the highest or the lowest score is preferred.")
@@ -352,7 +371,7 @@ def _rotation(read: _Reader, raw: Mapping[str, Any], invested: Decimal) -> tuple
                       invested, every, offset, minimum), document
 
 
-def _pair(read: _Reader, raw: Mapping[str, Any], invested: Decimal) -> tuple[PairV1, dict[str, Any]]:
+def _pair(read: ReaderV1, raw: Mapping[str, Any], invested: Decimal) -> tuple[PairV1, dict[str, Any]]:
     smallest, largest = Decimal("0.01"), Decimal(100)
     length = read.whole(raw["length"], "length", "The length of the mean", low=2, high=MAX_LENGTH_V1)
     enter = read.number(raw["enter_at"], "enter_at", "The distance to enter at", low=smallest, high=largest)
@@ -383,9 +402,8 @@ def _window(panel: MarketPanelV1, start: int, stop: int | None) -> int:
 
 
 def _rebalance_slots(panel: MarketPanelV1, start: int, end: int, every: int, offset: int) -> list[int]:
-    """Counted on the clock from the start of the window, so a hole does not move the later decisions."""
-    return [slot for slot in range(start, end - 1)
-            if (panel.slots[slot] - panel.slots[start]) // panel.step % every == offset]
+    """Counted on the clock or the calendar from the start of the window, so a hole does not move the later decisions."""
+    return [slot for slot in range(start, end - 1) if (panel.places[slot] - panel.places[start]) % every == offset]
 
 
 #: Feature and rule lines by market, kept between calls on the *same* panel.
@@ -474,18 +492,22 @@ def _decide_pair(panel: MarketPanelV1, plan: PairV1, start: int, end: int) -> Ta
     if len(panel.markets) != 2:
         raise RuleStrategyEngineError("a_pair_needs_exactly_two_markets")
     one, two = (item.bars for item in panel.markets)
-    rows = [(panel.slots[s], *(one.close[a] / two.close[b],) * 4, _ZERO)
-            for s, (a, b) in enumerate(zip(*panel.at, strict=True)) if a is not None and b is not None]
-    distance: dict[datetime, Decimal | None] = {}
-    if len(rows) >= 2:
-        ratio = continuous_bars_v1(rows, step_seconds=panel.step // _SECOND)
-        distance = dict(zip(ratio.open_at, feature_line_v1(ratio, ("zscore", (plan.length,))), strict=True))
+    both = [(s, one.close[a] / two.close[b]) for s, (a, b) in enumerate(zip(*panel.at, strict=True)) if a is not None and b is not None]
+    distance: dict[int, Decimal | None] = {}
+    if both:
+        found, ratios = zip(*both, strict=True)
+        starts = [0]
+        for index in range(1, len(found)):
+            starts.append(starts[-1] if panel.places[found[index]] == panel.places[found[index - 1]] + 1 else index)
+        ratio = BarSeriesV1(tuple(panel.slots[s] for s in found), tuple(panel.closes[s] for s in found), ratios, ratios, ratios, ratios,
+                            (_ZERO,) * len(found), tuple(starts), panel.bars_per_year)
+        distance = dict(zip(found, feature_line_v1(ratio, ("zscore", (plan.length,))), strict=True))
     half = plan.invested / 2
     side = entered = 0  # side 1: the ratio is high, so the first market is sold and the second one bought
     waiting = False  # after giving up, until the ratio has come back once
     out: dict[int, dict[int, Decimal]] = {}
     for slot in range(start, end - 1):
-        z, old = distance.get(panel.slots[slot]), side
+        z, old = distance.get(slot), side
         if z is None:
             side = 0
         else:
@@ -670,12 +692,12 @@ class _Account:
     def run(self, targets: TargetsV1, identity: str, start: int, end: int,
             book: list[AccountBarV1] | None) -> MultiMarketRunV1:
         panel, year = self.panel, Decimal(DAYS_PER_YEAR_V1 * 86_400)
-        bar_part = Decimal(panel.step // _SECOND) / year
         equity: list[Decimal] = []
         held: list[int] = []
         exposure = _ZERO
         ruined = False
         for slot in range(start, end):
+            bar_part = Decimal(panel.paid_for[slot] // _SECOND) / year
             orders, lowest, highest, value = self.orders, _ZERO, _ZERO, _ZERO
             if slot > start and slot - 1 in targets:
                 ruined = not self.rebalance(slot, targets[slot - 1])
@@ -686,7 +708,7 @@ class _Account:
                 self.cash -= carry
             ruined = ruined or (bool(self.holdings) and self.value(slot, "low", "high") <= 0)
             if not ruined:
-                closed, last = panel.slots[slot] + panel.step, slot + 1 == end
+                closed, last = panel.closes[slot], slot + 1 == end
                 marked = self.value(slot, "close")
                 value = sum((abs(item.quantity) * self.price(m, slot, "close") for m, item in self.holdings.items()), _ZERO)
                 exposure = max(exposure, value / marked)
@@ -702,14 +724,14 @@ class _Account:
             if book is not None:
                 balance = self.cash + sum((item.side * item.basis for item in self.holdings.values()), _ZERO)
                 opened = panel.slots[slot]
-                book.append(AccountBarV1(opened, opened + panel.step, _ZERO if ruined else min(lowest, marked), max(highest, equity[-1]),
+                book.append(AccountBarV1(opened, panel.closes[slot], _ZERO if ruined else min(lowest, marked), max(highest, equity[-1]),
                                          equity[-1], _ZERO if ruined else balance, value, self.orders != orders))
             if ruined:
                 break
         account = RuleRunV1(
-            variant_hash=identity, capital=self.capital, times=tuple(at + panel.step for at in panel.slots[start:start + len(equity)]),
+            variant_hash=identity, capital=self.capital, times=panel.closes[start:start + len(equity)],
             equity=tuple(equity), held=tuple(held), trades=tuple(self.trades), ambiguous_bars=0, conflicting_entries=0, ruined=ruined,
-            turnover=self.turnover.quantize(_MONEY), bars_per_year=year / (panel.step // _SECOND), started_at=panel.slots[start])
+            turnover=self.turnover.quantize(_MONEY), bars_per_year=panel.bars_per_year, started_at=panel.slots[start])
         return MultiMarketRunV1(account, tuple(self.names), self.orders, self.missed, self.holes, exposure.quantize(_MONEY),
                                 panel.limitations)
 

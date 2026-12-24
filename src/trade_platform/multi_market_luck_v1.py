@@ -95,7 +95,7 @@ class OtherDayV1:
     sharpe: Decimal | None
 
 
-def _measured(run: MultiMarketRunV1) -> tuple[Decimal, Decimal | None]:
+def measured_v1(run: MultiMarketRunV1) -> tuple[Decimal, Decimal | None]:
     found = measures_v1(run.account)
     net, sharpe = found["net_return"], found["sharpe"]
     assert isinstance(net, Decimal)  # nosec B101 - always defined
@@ -112,7 +112,7 @@ def ranking_luck_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, costs
 
     def run(swap: list[int] | None) -> tuple[Decimal, Decimal | None]:
         targets = decide_v1(panel, strategy, start=start, stop=stop, lines=lines, swap=swap)
-        return _measured(trade_targets_v1(panel, targets, costs, capital=capital, identity=strategy.content_hash,
+        return measured_v1(trade_targets_v1(panel, targets, costs, capital=capital, identity=strategy.content_hash,
                                           start=start, stop=stop))
 
     source = random.Random(seed)  # nosec B311 - a reproducible shuffle, not a secret
@@ -121,10 +121,10 @@ def ranking_luck_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, costs
         swap = list(range(len(panel.markets)))
         source.shuffle(swap)
         found.append(run(swap))
-    return _luck(run(None)[1], found)
+    return luck_v1(run(None)[1], found)
 
 
-def _luck(real: Decimal | None, found: Sequence[tuple[Decimal, Decimal | None]]) -> LuckV1:
+def luck_v1(real: Decimal | None, found: Sequence[tuple[Decimal, Decimal | None]]) -> LuckV1:
     runs = len(found)
     ratios = [ratio for _, ratio in found if ratio is not None]
     as_good = runs if real is None else sum(ratio >= real for ratio in ratios)
@@ -166,12 +166,12 @@ def coming_back_luck_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, c
         raise RuleStrategyEngineError("number_of_runs_out_of_range")
 
     def run(where: MarketPanelV1) -> tuple[Decimal, Decimal | None]:
-        return _measured(run_multi_market_v1(where, strategy, costs, capital=capital, start=start, stop=stop))
+        return measured_v1(run_multi_market_v1(where, strategy, costs, capital=capital, start=start, stop=stop))
 
     real = run(panel)[1]  # first, because it refuses a window or a panel that does not fit
     source = random.Random(seed)  # nosec B311 - a reproducible shuffle, not a secret
     end = panel.size if stop is None else stop
-    return _luck(real, [run(_in_another_order(panel, start, end, source)) for _ in range(runs)])
+    return luck_v1(real, [run(_in_another_order(panel, start, end, source)) for _ in range(runs)])
 
 
 def other_days_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
@@ -189,8 +189,8 @@ def other_days_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, costs: 
         moved = replace(strategy, plan=replace(plan, offset_bars=offset))
         run = trade_targets_v1(panel, decide_v1(panel, moved, start=start, stop=stop, lines=lines), costs, capital=capital,
                                identity=strategy.content_hash, start=start, stop=stop)
-        out.append(OtherDayV1(offset, *_measured(run)))
+        out.append(OtherDayV1(offset, *measured_v1(run)))
     return tuple(out)
 
 
-__all__ = ["MAX_RUNS_V1", "MIN_RUNS_V1", "LuckV1", "OtherDayV1", "coming_back_luck_v1", "other_days_v1", "ranking_luck_v1"]
+__all__ = ["MAX_RUNS_V1", "MIN_RUNS_V1", "LuckV1", "OtherDayV1", "coming_back_luck_v1", "luck_v1", "measured_v1", "other_days_v1", "ranking_luck_v1"]
