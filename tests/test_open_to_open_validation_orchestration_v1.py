@@ -1407,15 +1407,14 @@ class ChronologicalOrchestrationTests(unittest.TestCase):
 
     def test_complexity_components_disclose_three_parameters_and_turnover(self) -> None:
         components = self.result.scorecard.components
-        self.assertEqual([component.name for component in components], ["complexity_penalty"])
         holdout_run = _holdout_baseline_run(self.evidence, self.result.span)
         turnover = Decimal("0")
         for trade in holdout_run.executed_trades:
             turnover += Decimal("2") * abs(trade.exposure)
-        expected = (
-            Decimal(3) * Decimal("2") + turnover * Decimal("10") + Decimal("100") / Decimal(30)
+        self.assertEqual(
+            {component.name: component.value for component in components},
+            {"parameter_count": Decimal(3), "turnover": turnover, "sample_size": Decimal(30)},
         )
-        self.assertEqual(components[0].value, expected)
 
     def test_validation_package_has_exactly_the_thirteen_required_categories(self) -> None:
         package = self.result.validation_package
@@ -1875,10 +1874,8 @@ class UnavailableHoldoutOrchestrationTests(unittest.TestCase):
         self.assertEqual(trade_count, Decimal(expected_trades))
         turnover = trade_count * Decimal("2") * BASELINE.maximum_absolute_exposure
         self.assertEqual(
-            self.result.scorecard.components[0].value,
-            Decimal(3) * Decimal("2")
-            + turnover * Decimal("10")
-            + Decimal("100") / Decimal(expected_days),
+            {component.name: component.value for component in self.result.scorecard.components},
+            {"parameter_count": Decimal(3), "turnover": turnover, "sample_size": Decimal(expected_days)},
         )
 
     def test_untouched_holdout_metric_is_reported_as_zero_availability(self) -> None:

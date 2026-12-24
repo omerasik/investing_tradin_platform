@@ -73,9 +73,13 @@ class StrategyScorecardV2Tests(unittest.TestCase):
         for unusable in ("0", "1", "NaN", "Infinity"):
             with self.subTest(unusable=unusable), self.assertRaisesRegex(ScorecardV2Error, "invalid_tail_risk_inputs"):
                 tail_risk_metrics((Decimal("-0.02"),), tail_probability=Decimal(unusable))
-        low = complexity_components(parameter_count=2, turnover=Decimal("1"), sample_size=100)
-        high = complexity_components(parameter_count=2, turnover=Decimal("4"), sample_size=100)
-        self.assertLess(low[0].value, high[0].value)
+        components = complexity_components(parameter_count=2, turnover=Decimal("1.5"), sample_size=100)
+        self.assertEqual(
+            {item.name: item.value for item in components},
+            {"parameter_count": Decimal("2"), "turnover": Decimal("1.5"), "sample_size": Decimal("100")},
+        )
+        for item in components:
+            item.validate()
         activity = trade_activity_metrics(
             turnover=None, exposure=Decimal("0.5"), average_holding_period=None
         )

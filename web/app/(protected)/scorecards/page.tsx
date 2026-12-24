@@ -138,7 +138,7 @@ export default async function ScorecardsPage({ searchParams }: {
             ) : null}
 
             {card.complexity_components.length > 0 ? (
-              <RecordSection title="Complexity check" description="A warning sign, not part of the performance.">
+              <RecordSection title="Complexity" description="Reasons to trust the result less. Not part of the performance.">
                 <PointList empty="" items={card.complexity_components.map((item) => `${codeWords(item.name)}: ${item.value === null ? "not recorded" : trimDecimal(item.value)}. ${item.rationale}`)} />
               </RecordSection>
             ) : null}

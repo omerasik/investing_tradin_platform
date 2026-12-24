@@ -19,10 +19,11 @@ from fastapi.testclient import TestClient
 from tests import test_strategy_builder_v1 as single
 from tests.rule_strategy_fixtures import document, random_bars
 from tests.test_multi_market_engine_v1 import pair, rotation
-from trade_platform import multi_market_builder_v1
+from trade_platform import multi_market_builder_v1, saved_test_replay_v1
 from trade_platform import prop_firm_test_v1 as page
 from trade_platform.instrument_chart_v1 import ChartCandlesView, ChartCandleView
 from trade_platform.multi_market_builder_v1 import (
+    MultiMarketTestRequest,
     build_multi_market_test_v1,
     panel_from_candles_v1,
 )
@@ -44,12 +45,15 @@ from trade_platform.prop_firm_simulation_v1 import (
     TARGET,
     UNRESOLVED,
 )
+from trade_platform.rule_strategy_engine_v1 import parse_costs_v1
 from trade_platform.rule_strategy_v1 import parse_rule_strategy_v1
 from trade_platform.strategy_builder_v1 import (
+    StrategyTestRequest,
     build_strategy_test_v1,
     candles_hash_v1,
 )
 from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
+from trade_platform.strategy_log_v1 import tested_content_v1, tested_markets_content_v1
 
 TODAY = date(2026, 12, 24)
 INVENTED = {"kind": "FICTIONAL_FIXTURE"}
@@ -140,10 +144,13 @@ def candles(days: int = 40, seed: int = 4, step: int = 3_600, end: datetime | No
 
 
 def saved(view: ChartCandlesView, check: str = "30", chosen: dict[str, str] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
-    asked = {"strategy": document(**single.AVERAGE), "costs": single.COSTS, "series": view.series.manifest_hash, "timeframe": view.timeframe}
-    result = build_strategy_test_v1(view, parse_rule_strategy_v1(asked["strategy"]), page.parse_costs_v1(single.COSTS), capital=Decimal(1000),
+    """Request and result exactly as the log keeps them."""
+    asked = StrategyTestRequest(strategy=document(**single.AVERAGE), costs=single.COSTS, series=view.series.manifest_hash, timeframe=view.timeframe,
+                                capital="1000", check_percent=check, chosen=chosen)
+    result = build_strategy_test_v1(view, parse_rule_strategy_v1(asked.strategy or {}), parse_costs_v1(single.COSTS), capital=Decimal(1000),
                                     check_percent=Decimal(check), chosen=chosen)
-    return asked, result
+    content = tested_content_v1(asked, result, name="saved")
+    return content.request, content.result
 
 
 def answer(view: ChartCandlesView, days: int = 5, check: str = "30", chosen: dict[str, str] | None = None, **rules: Any) -> dict[str, Any]:
@@ -221,7 +228,7 @@ class AnswerTests(unittest.TestCase):
     def test_the_holdout_stays_closed(self) -> None:
         late = candles(20, end=UNTOUCHED_HOLDOUT_BOUNDARY_V1 + timedelta(days=2))
         asked, result = saved(late)
-        with patch.object(page, "run_rule_strategy_v1", wraps=page.run_rule_strategy_v1) as engine:
+        with patch.object(saved_test_replay_v1, "run_rule_strategy_v1", wraps=saved_test_replay_v1.run_rule_strategy_v1) as engine:
             body = page.prop_firm_test_v1([late], asked, result, parsed(), days=2)
         self.assertLessEqual(max(call.args[0].close_at[-1] for call in engine.call_args_list), UNTOUCHED_HOLDOUT_BOUNDARY_V1)
         self.assertTrue(any("later candles were left out" in note for note in body["notes"]))
@@ -240,10 +247,13 @@ def market(name: str, view: ChartCandlesView) -> ChartCandlesView:
 
 
 def saved_markets(views: list[ChartCandlesView], strategy: dict[str, Any] | None = None, check: str = "30") -> tuple[dict[str, Any], dict[str, Any]]:
-    asked = {"strategy": strategy or rotation(), "costs": single.COSTS, "markets": [view.series.manifest_hash for view in views], "timeframe": "1h"}
+    asked = MultiMarketTestRequest(strategy=strategy or rotation(), costs=single.COSTS, markets=[view.series.manifest_hash for view in views], timeframe="1h",
+                                   capital="1000", check_percent=check)
     with patch.object(multi_market_builder_v1, "LUCK_RUNS_V1", 19):  # the luck test plays no part here
-        return asked, build_multi_market_test_v1(views, parse_multi_market_strategy_v1(asked["strategy"]), page.parse_costs_v1(single.COSTS),
-                                                 capital=Decimal(1000), check_percent=Decimal(check))
+        result = build_multi_market_test_v1(views, parse_multi_market_strategy_v1(asked.strategy or {}), parse_costs_v1(single.COSTS),
+                                            capital=Decimal(1000), check_percent=Decimal(check))
+    content = tested_markets_content_v1(asked, result, name="saved")
+    return content.request, content.result
 
 
 class SeveralMarketsTests(unittest.TestCase):
@@ -265,7 +275,7 @@ class SeveralMarketsTests(unittest.TestCase):
         seen = set()
         for attempt in part["attempts"]:
             first, book = panel.slots.index(datetime.fromisoformat(attempt["started_at"])), []
-            run_multi_market_v1(panel, strategy, page.parse_costs_v1(single.COSTS), capital=Decimal(10_000), start=first, stop=first + 121, book=book)
+            run_multi_market_v1(panel, strategy, parse_costs_v1(single.COSTS), capital=Decimal(10_000), start=first, stop=first + 121, book=book)
             expected = "STILL_OPEN"
             for bar in book[:120]:
                 equity = bar.equity.quantize(Decimal("0.01"))
@@ -304,7 +314,7 @@ class SeveralMarketsTests(unittest.TestCase):
 
     def test_the_holdout_stays_closed(self) -> None:
         late = several(20, end=UNTOUCHED_HOLDOUT_BOUNDARY_V1 + timedelta(days=2))
-        with patch.object(page, "run_multi_market_v1", wraps=page.run_multi_market_v1) as engine:
+        with patch.object(saved_test_replay_v1, "run_multi_market_v1", wraps=saved_test_replay_v1.run_multi_market_v1) as engine:
             body = self.answer(late, days=2)
         self.assertLessEqual(max(call.args[0].slots[-1] for call in engine.call_args_list), UNTOUCHED_HOLDOUT_BOUNDARY_V1 - timedelta(hours=1))
         self.assertIn("A: 48 later candles were left out. They are kept closed for one final test.", body["notes"])

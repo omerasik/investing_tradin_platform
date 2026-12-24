@@ -194,10 +194,16 @@ from .strategy_lab_read_model_v1 import (
     StrategyLabTrialDetailView,
     StrategyLabTrialPage,
 )
-from .strategy_log_v1 import PostgresStrategyLogV1, saved_test_v1, strategy_log_router_v1
+from .strategy_log_v1 import (
+    PostgresStrategyLogV1,
+    first_saved_version_v1,
+    saved_test_v1,
+    strategy_log_router_v1,
+)
 from .strategy_promotion import SQLitePromotionLedger
 from .strategy_searches_v1 import PostgresStrategySearchesV1, strategy_searches_router_v1
 from .strategy_validation import SQLiteStrategyRegistry, StrategyRunCard, StrategyValidationError
+from .strategy_watch_v1 import strategy_watch_router_v1
 from .trade_planner_api_v1 import trade_planner_router
 from .valuation_calculator_api_v1 import valuation_calculator_router
 
@@ -1129,6 +1135,9 @@ def build_app(
     app.include_router(prop_firm_test_router_v1(
         operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
         research_root=lambda: app.state.research_data_root, places=strategy_tester.places, saved=saved_test_v1))
+    app.include_router(strategy_watch_router_v1(
+        operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
+        research_root=lambda: app.state.research_data_root, places=strategy_tester.places, saved=first_saved_version_v1))
     app.include_router(rulebook_log_router_v1(operator=protected_operator, writer=data_steward_operator))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))
 
