@@ -96,8 +96,8 @@ active_task:
     Rows P3-1 to P3-3 of MASTER_ROADMAP.md are built: strategies as data (rule_strategy_v1, exact engine, compiled kernel),
     discovery campaigns (alpha_discovery_v1, scripts/alpha_discovery.py) and the builder page. Tested on generated prices
     only. P3-5 (saved tests, migration 0077; search reports in the terminal, migration 0078) is built too, and so is
-    the engine of P3-7 (several markets, multi_market_engine_v1). Next without an owner decision: the luck test and page of
-    P3-7 and the generic part of P2-8 (prop firm rules).
+    the engine of P3-7 (several markets, multi_market_engine_v1) with its luck test (multi_market_luck_v1). Next without an
+    owner decision: the page of P3-7 and the generic part of P2-8 (prop firm rules).
     Everything else waits for D2 (prices), D3 (hosted release), D4 (campaign), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.

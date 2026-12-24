@@ -375,34 +375,70 @@ def _rebalance_slots(panel: MarketPanelV1, start: int, end: int, every: int, off
             if (panel.slots[slot] - panel.slots[start]) // panel.step % every == offset]
 
 
-def decide_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, *, start: int = 0, stop: int | None = None) -> TargetsV1:
-    """What the strategy wants at the close of every slot of the window at which it wants something new."""
+#: Feature and rule lines by market, kept between calls on the *same* panel.
+LinesV1 = dict[tuple[int, Any], Any]
+
+
+def decide_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, *, start: int = 0, stop: int | None = None,
+              lines: LinesV1 | None = None, swap: Sequence[int] | None = None) -> TargetsV1:
+    """What the strategy wants at the close of every slot of the window at which it wants something new.
+
+    ``swap`` is for ``multi_market_luck_v1`` only: market ``m`` is ranked with the score of market ``swap[m]``.
+    """
     end = _window(panel, start, stop)
+    if swap is not None and (sorted(swap) != list(range(len(panel.markets))) or not isinstance(strategy.plan, RotationV1)):
+        raise RuleStrategyEngineError("only_the_scores_of_a_rotation_can_be_swapped")
     with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
         if isinstance(strategy.plan, RotationV1):
-            return _decide_rotation(panel, strategy.plan, start, end)
+            return _decide_rotation(panel, strategy.plan, start, end, {} if lines is None else lines, swap)
         return _decide_pair(panel, strategy.plan, start, end)
 
 
-def _decide_rotation(panel: MarketPanelV1, plan: RotationV1, start: int, end: int) -> TargetsV1:
+def _swapped(scores: Mapping[int, Decimal], swap: Sequence[int]) -> dict[int, Decimal]:
+    """Hand the scores on along ``swap``, passing over markets without one: again every score is used exactly once."""
+    out = {}
+    for market in scores:
+        other = swap[market]
+        while other not in scores:
+            other = swap[other]
+        out[market] = scores[other]
+    return out
+
+
+def _decide_rotation(panel: MarketPanelV1, plan: RotationV1, start: int, end: int, kept_lines: LinesV1,
+                     swap: Sequence[int] | None) -> TargetsV1:
+    def line(market: int, key: FeatureKeyV1) -> list[Decimal | None]:
+        if (market, key) not in kept_lines:
+            kept_lines[market, key] = feature_line_v1(panel.markets[market].bars, key)
+        found: list[Decimal | None] = kept_lines[market, key]
+        return found
+
+    def rule(market: int, asked: ResolvedRuleV1) -> list[bool | None]:
+        if (market, asked) not in kept_lines:
+            kept_lines[market, asked] = rule_line_v1(panel.markets[market].bars, asked, {key: line(market, key) for key in plan.features})
+        found: list[bool | None] = kept_lines[market, asked]
+        return found
+
     volatility = None if plan.volatility_length is None else ("volatility_percent", (plan.volatility_length,))
-    needed = {*plan.features, *([] if volatility is None else [volatility])}
-    lines = [{key: feature_line_v1(item.bars, key) for key in needed} for item in panel.markets]
-    sides = [(sign, side, None if side.only_if is None else [
-        rule_line_v1(item.bars, side.only_if, line) for item, line in zip(panel.markets, lines, strict=True)])
-        for sign, side in ((1, plan.long), (-1, plan.short)) if side is not None]
+    markets = range(len(panel.markets))
+    score_lines = [line(m, plan.score) for m in markets]
+    volatility_lines = None if volatility is None else [line(m, volatility) for m in markets]
+    sides = [(sign, side, None if side.only_if is None else [rule(m, side.only_if) for m in markets])
+             for sign, side in ((1, plan.long), (-1, plan.short)) if side is not None]
     places = sum(side.count for _, side, _ in sides)
     before: dict[int, list[int]] = {1: [], -1: []}
     out: dict[int, dict[int, Decimal]] = {}
     for slot in _rebalance_slots(panel, start, end, plan.every_bars, plan.offset_bars):
         scores: dict[int, Decimal] = {}
         parts: dict[int, Decimal] = {}  # the size of a market relative to the others on its side
-        for market, line in enumerate(lines):
+        for market in markets:
             bar = panel.at[market][slot]
-            score = None if bar is None else line[plan.score][bar]
-            deviation = _ONE if volatility is None or bar is None else line[volatility][bar]
+            score = None if bar is None else score_lines[market][bar]
+            deviation = _ONE if volatility_lines is None or bar is None else volatility_lines[market][bar]
             if score is not None and deviation:
                 scores[market], parts[market] = score, 1 / deviation
+        if swap is not None:
+            scores = _swapped(scores, swap)
         best = sorted(scores, key=lambda m: (-scores[m] if plan.prefer_highest else scores[m], m))
         out[slot] = {}
         if len(best) < plan.minimum_markets:
@@ -664,6 +700,7 @@ __all__ = [
     "MULTI_MARKET_ENGINE_VERSION_V1",
     "MULTI_MARKET_SCHEMA_V1",
     "SURVIVORS_V1",
+    "LinesV1",
     "MarketPanelV1",
     "MarketV1",
     "MultiMarketRunV1",
