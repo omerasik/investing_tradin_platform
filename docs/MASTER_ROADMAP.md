@@ -114,7 +114,7 @@ both is not engineering: it is whether an equity price source has acceptable ter
 | P1-1 | Screener V1, its navigation entry and a saved watch list | DONE. Watch list survives a new browser (`personal_watchlist_v1`, migration `0071`). Stars of an earlier browser can be saved with one click |
 | P1-2 | SEC filings for a bounded company list | DONE locally (`sec_fundamentals_refresh_v1`, `scripts/sec_fundamentals.py`): 20 companies, 555 filings since 2020; a replay from the archived responses gives the same rows. The hosted database waits for D3: these filings take about 65 MB of its 0.5 GB |
 | P1-2b | More line items from real filings | DONE (`us-gaap-concept-map-v2`): of the 20 companies, a gross margin is now missing for 5 instead of 12, interest coverage for 4 instead of 17, free cash flow for 2 instead of 5. Figures calculated from other reported lines are marked. ROIC stays missing for 19: most filers do not state short-term borrowings, and a missing line is not read as zero |
-| P1-3 | End-of-day equity and ETF prices | Terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled |
+| P1-3 | End-of-day equity and ETF prices | Reader, store and purge DONE offline (`massive_eod_v1`, `scripts/share_prices.py`, sessions in `nyse_calendar_v1`): terms recorded; licensed purge tested; splits handled; a missing session is shown, never filled; the security behind a symbol is checked against its SEC number. Not yet seen: a real answer (D2). Open after that: the database for the hosted terminal (migration) and the pages that use the prices |
 | P1-4 | Portfolio income and corporate actions: dividend, interest, fee, split | DONE. Hand-computed ledgers reconcile to the last decimal (`tests/test_personal_portfolio_income_v1.py`, migration `0072`). Tax withheld is not modelled: a dividend is the amount credited |
 | P1-5 | Portfolio returns: money-weighted first, time-weighted once dated valuations exist | Money-weighted DONE (`personal_portfolio_return_v1`): matches an independent calculation, refuses when no solution is proven to be the only one. Time-weighted waits for D2 |
 | P1-6 | Multi-currency portfolios | DONE. Each portfolio keeps one currency, so cost and profit are never converted; the page All portfolios adds up their values (`personal_portfolio_combined_v1`, migration `0073`). Each rate is typed with a source and date; a missing rate or price blocks the total. Profit in the common currency is not shown: it needs the rate of every deposit day |
@@ -326,7 +326,7 @@ Passing all six supports a decision. It does not promise a return.
 | ID | Decision | Unblocks |
 | :--- | :--- | :--- |
 | D1 | Decided 2026-12-22: the owner approved a contact address for the required User-Agent. It is kept in the environment variable `SEC_USER_AGENT`, never in the repository | Done with P1-2 |
-| D2 | Source chosen: Massive Stocks Basic (free, see below). The owner opens the account, accepts its terms, confirms non-professional use and stores the key | P1-3, valuation, portfolio valuation |
+| D2 | Source chosen: Massive Stocks Basic (free, see below). The owner opens the account, accepts its terms, confirms non-professional use and stores the key as `MASSIVE_API_KEY`, never in the repository. Then `scripts/share_prices.py begin` and `fetch`; about 20 minutes for the 20 companies | P1-3, valuation, portfolio valuation |
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
 | D4 | Source chosen: Binance Vision. The owner accepts its Dataset Terms and states the own fee tier; slippage is a visible scenario, not a decision | P3 |
 | D5 | Account and risk limits (OR-11) | Risk limits on real holdings, paper money results |
@@ -347,6 +347,9 @@ activated.
 
 Not used: Alpha Vantage free (last 100 bars only*, storage not stated*), Tiingo Starter (no durable storage),
 Finnhub (delete at the end of the subscription*), Yahoo (automated collection barred).
+
+The licence and deletion clauses of Massive's Market Data Terms (version of 2026-11-03) were read again on 2026-12-24:
+storing for personal, non-business use is granted. Since 2026-12-07 its daily bars carry the time of the evening before.
 
 Massive requires deletion within 30 days after the licence ends*. Stored provider data therefore carries
 provider, plan and licence terms, and must be purgeable per provider; hashes and own results that cannot
