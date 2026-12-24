@@ -61,4 +61,27 @@ for (const [change, reason] of [
 ]) assert.equal(check(change), reason);
 assert.deepEqual(lib.shareRange(part("build"), "TARGET_REACHED"), ["0.3", "0.4"]);
 assert.deepEqual(lib.shareRange(part("build"), "DAILY_LOSS"), ["0"]);
-console.log("evaluation rules: request and answer ok");
+
+// Saved rules fill the form in and give the same rules again; what the form cannot say exactly is refused.
+const saved = require(path.join(__dirname, "..", "app/lib/saved-rules.ts"));
+const id = "11111111-1111-4111-8111-111111111111";
+const stored = (form, change = {}) => { const typed = saved.typedRules(form); return { rulebook_id: id, revision: 1, name: "Mine", recorded_at: "2026-01-01T00:00:00Z", ...typed, ...change }; };
+for (const form of [full, { ...full, ...none }, { ...full, ...document, drawdown_kind: "STATIC" }]) {
+  const back = saved.formOfSaved(stored(form), { test_id: "other", days: "7" });
+  assert.deepEqual([back.test_id, back.days], ["other", "7"]);
+  assert.deepEqual(saved.typedRules(back), saved.typedRules(form));
+  assert.equal(saved.sameRules({ ...back, target_open: "YES", has_target: "YES", target_amount: "1" }, stored(form)), false);
+}
+const rules = stored(full).rules;
+assert.ok(saved.formOfSaved(stored(full, { rules: { ...rules, minimum_trading_days: 3, allowed_instruments: ["B", "A"] } }), full), "a count may be a number");
+for (const change of [{ money_quantum: "1" }, { limit_comparison: "OTHER" }, { consistency: "50" }, { profit_target: null }, { allowed_instruments: ["A,B"] }]) assert.equal(saved.formOfSaved(stored(full, { rules: { ...rules, ...change } }), full), null, JSON.stringify(change));
+const listed = (books) => { const result = saved.validateRulebooks({ version: "prop-firm-rulebook-log-v1", rulebooks: books }); return result.ok ? "ok" : result.reason; };
+const bookOf = (...revisions) => ({ rulebook_id: id, versions: revisions.map((revision) => stored(full, { revision })) });
+assert.deepEqual([listed([]), listed([bookOf(3, 2, 1)]), listed([bookOf(12, 11)])], ["ok", "ok", "ok"]);
+assert.deepEqual([listed([bookOf()]), listed([bookOf(3, 1)]), listed([bookOf(1, 2)]), listed([{ ...bookOf(1), rulebook_id: id.replace("1", "2") }])], ["RULEBOOK_INVALID", ...Array(3).fill("RULEBOOK_VERSIONS_INVALID")]);
+assert.deepEqual(saved.withSaved([bookOf(1)], stored(full, { revision: 2 })), [bookOf(2, 1)]);
+assert.deepEqual(saved.withSaved([bookOf(2, 1)], stored(full, { revision: 2 })), [bookOf(2, 1)], "already read");
+assert.equal(saved.withSaved([], stored(full)).length, 1);
+assert.equal(saved.validateRulebooks({ version: "x", rulebooks: [] }).ok, false);
+assert.match(read("prop_firm_rulebook_log_v1.py"), new RegExp(`"${saved.RULEBOOK_LOG_VERSION}"`));
+console.log("evaluation rules: request, answer and saved rules ok");

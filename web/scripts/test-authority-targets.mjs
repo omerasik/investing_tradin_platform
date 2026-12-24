@@ -61,6 +61,7 @@ const requested = [
   "/personal-portfolios-combined?currency=TRY",
   "/personal-trade-journal?limit=50&offset=0",
   "/personal-ideas?limit=50&offset=0",
+  "/prop-firm/rulebooks",
   `/personal-ideas/${uuid}`,
   "/strategy-log?limit=50&offset=0",
   "/strategy-searches",

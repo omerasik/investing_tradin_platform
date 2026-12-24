@@ -52,6 +52,7 @@ from .personal_trade_journal_v1 import PostgresPersonalTradeJournalV1
 from .personal_watchlist_v1 import PostgresPersonalWatchlistV1
 from .postgres_audit import PostgresAuditStore
 from .postgres_paper_oms import PostgresPaperOms
+from .prop_firm_rulebook_log_v1 import PostgresRulebookLogV1
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
 from .secrets_manager import FileSecretProvider, SecretUnavailableError
 from .security import AuthorizationDecisionSink, InMemoryRateLimiter, OperatorAuthenticator
@@ -324,6 +325,7 @@ def compose_protected_postgres_app(
             personal_idea_log=PostgresPersonalIdeaLogV1(authorities.database),
             strategy_log=PostgresStrategyLogV1(authorities.database),
             strategy_searches=PostgresStrategySearchesV1(authorities.database),
+            prop_firm_rulebooks=PostgresRulebookLogV1(authorities.database),
             research_data_root=research_data_root,
             capture_archive_root=capture_archive_root,
             universe_capture_archive_root=universe_capture_archive_root,
