@@ -117,6 +117,7 @@ from .research_terminal_read_model_v1 import (
     read_walk_forward_report_v1,
     read_walk_forward_v1,
 )
+from .share_price_board_v1 import SharePriceBoardView, share_price_board_v1
 from .share_price_chart_v1 import (
     SharePriceChartView,
     share_price_chart_v1,
@@ -2232,6 +2233,21 @@ class PostgresOperatorDashboardQueries:
         except SharePricesUnavailable as error:
             return unavailable_chart_v1(instrument_id, symbol, error.code)
         return share_price_chart_v1(prices, instrument_id=instrument_id, symbol=symbol, venue=venue, as_of=as_of)
+
+    def share_price_board(self, *, as_of: datetime) -> SharePriceBoardView:
+        """The newest recorded close of every share and fund of the instrument master, read from the licensed store each time."""
+        if self._share_prices is None:
+            return SharePriceBoardView(state="UNAVAILABLE", reason="SHARE_PRICES_NOT_CONNECTED")
+        try:
+            prices = self._share_prices.read()
+        except SharePricesUnavailable as error:
+            return SharePriceBoardView(state="UNAVAILABLE", reason=error.code)
+        def operation(cursor: _Cursor) -> list[tuple[str, str, str]]:
+            cursor.execute(
+                "SELECT instrument_id,canonical_symbol,venue FROM professional_instruments"
+                " WHERE asset_class IN ('EQUITY','ETF') AND canonical_symbol = ANY(%s)", (sorted({symbol for symbol, _ in prices.shares}),))
+            return [(str(row[0]), str(row[1]), str(row[2])) for row in cursor.fetchall()]
+        return share_price_board_v1(prices, self._read(operation), as_of=as_of)
 
     def fundamentals_workspace(self, *, instrument_id: str, as_of: datetime) -> FundamentalsWorkspaceView:
         """Company fundamentals derived on read from admitted PIT filing facts (both clocks at ``as_of``)."""

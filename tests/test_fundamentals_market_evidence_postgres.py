@@ -210,6 +210,8 @@ class FundamentalsMarketEvidencePostgresTests(unittest.TestCase):
         queries, _ = self.recorded(fetched, lambda: prices)
         view = queries.share_price_chart(instrument_id=self.instrument.instrument_id, as_of=fetched)
         self.assertEqual((view.state, view.symbol, view.bars[-1].close, len(view.bars)), ("AVAILABLE", "FMEQ", "25", 18))
+        board = queries.share_price_board(as_of=fetched)
+        self.assertEqual([(row.instrument_id, row.symbol, row.close) for row in board.rows], [(self.instrument.instrument_id, "FMEQ", "25")])
         with self.assertRaises(DashboardObjectNotFound):
             queries.share_price_chart(instrument_id="US:XNAS:NOPE", as_of=fetched)
 
@@ -217,7 +219,9 @@ class FundamentalsMarketEvidencePostgresTests(unittest.TestCase):
             raise SharePricesUnavailable("SHARE_PRICES_NOT_READABLE")
         queries, _ = self.recorded(fetched, unreadable)
         self.assertEqual(queries.share_price_chart(instrument_id=self.instrument.instrument_id, as_of=fetched).reason, "SHARE_PRICES_NOT_READABLE")
+        self.assertEqual(queries.share_price_board(as_of=fetched).reason, "SHARE_PRICES_NOT_READABLE")
         alone = PostgresOperatorDashboardQueries(self.database)
+        self.assertEqual(alone.share_price_board(as_of=fetched).reason, "SHARE_PRICES_NOT_CONNECTED")
         self.assertEqual(alone.share_price_chart(instrument_id=self.instrument.instrument_id, as_of=fetched).reason, "SHARE_PRICES_NOT_CONNECTED")
 
     def test_recorded_prices_do_not_replace_a_refused_stored_price(self) -> None:
