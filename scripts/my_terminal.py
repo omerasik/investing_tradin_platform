@@ -115,12 +115,12 @@ def ask_sources(settings):
 def ask_password(settings):
     """The person chooses it, so it never has to be shown."""
     from trade_platform.own_terminal_v1 import (
-        MIN_PASSWORD_V1,
+        MIN_LENGTH_V1,
         OwnTerminalError,
         new_settings_v1,
         with_password_v1,
     )
-    say(f"\nChoose a password to sign in to your terminal, with at least {MIN_PASSWORD_V1} characters. Use one that you use nowhere else.\n"
+    say(f"\nChoose a password to sign in to your terminal, with at least {MIN_LENGTH_V1} characters. Use one that you use nowhere else.\n"
         "It stays invisible while you type.")
     while True:
         password = getpass.getpass("   Password: ")
@@ -130,7 +130,7 @@ def ask_password(settings):
         try:
             return new_settings_v1(password) if settings is None else with_password_v1(settings, password)
         except OwnTerminalError:
-            say(f"   It needs at least {MIN_PASSWORD_V1} characters and no space at the start or end.")
+            say(f"   It needs at least {MIN_LENGTH_V1} characters and no space at the start or end.")
 
 
 def own_settings(ask: bool, new_password: bool = False):

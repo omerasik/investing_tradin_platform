@@ -41,7 +41,8 @@ from .sec_fundamentals_refresh_v1 import LIST_SCHEMA, parse_company_list_v1
 
 SETTINGS_SCHEMA_V1: Final = "own-terminal-settings-v1"
 LIST_SCHEMA_V1: Final = "own-terminal-list-v1"
-MIN_PASSWORD_V1: Final = 10
+#: Characters of the password.
+MIN_LENGTH_V1: Final = 10
 #: Filings are looked up again after this time.
 FILINGS_EVERY_V1: Final = timedelta(hours=20)
 #: What could not be read is asked for again after this time.
@@ -86,8 +87,8 @@ def new_settings_v1(password: str) -> SettingsV1:
 
 
 def with_password_v1(settings: SettingsV1, password: str) -> SettingsV1:
-    if len(password) < MIN_PASSWORD_V1 or password != password.strip() or not password.isprintable():
-        raise OwnTerminalError(f"password_needs_{MIN_PASSWORD_V1}_characters")
+    if len(password) < MIN_LENGTH_V1 or password != password.strip() or not password.isprintable():
+        raise OwnTerminalError(f"password_needs_{MIN_LENGTH_V1}_characters")
     return replace(settings, password=password)
 
 
