@@ -430,14 +430,34 @@ class RuleRunV1:
     started_at: datetime  # the open of the first bar of the window
 
 
+@dataclass(frozen=True, slots=True)
+class AccountBarV1:
+    """The account during one bar, for rules that look at more than the close (``prop_firm_simulation_v1``).
+
+    ``lowest`` and ``highest`` take the worst and the best price of the bar while a position was open. Which of the two
+    came first is not known. ``balance`` has every closed gain and every cost paid so far, but no open gain. ``exposure``
+    is the value of all positions at the close, before a position is closed because the bars or the window end there.
+    """
+
+    opened_at: datetime
+    closed_at: datetime
+    lowest: Decimal
+    highest: Decimal
+    equity: Decimal
+    balance: Decimal
+    exposure: Decimal
+    ordered: bool
+
+
 def run_rule_strategy_v1(
     bars: BarSeriesV1, strategy: ResolvedStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
     start: int = 0, stop: int | None = None, lines: dict[FeatureKeyV1, LineV1] | None = None,
+    book: list[AccountBarV1] | None = None,
 ) -> RuleRunV1:
     """Trade ``strategy`` over the bars ``[start, stop)``, flat at the beginning.
 
     Features use the bars before ``start`` as warm-up, and no result depends on a bar at or after ``stop``. ``lines``
-    keeps feature lines between calls on the *same* series.
+    keeps feature lines between calls on the *same* series. ``book`` receives the account during every bar.
     """
     end = bars.size if stop is None else stop
     if not 0 <= start < end <= bars.size or end - start < 2:
@@ -451,11 +471,11 @@ def run_rule_strategy_v1(
     with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
         rules = [None if rule is None else _truth(rule, bars, cache) for rule in (
             strategy.long_entry, strategy.long_exit, strategy.short_entry, strategy.short_exit)]
-        return _simulate(bars, strategy, costs, capital, start, end, rules)
+        return _simulate(bars, strategy, costs, capital, start, end, rules, book)
 
 
 def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumptionsV1, capital: Decimal,
-              start: int, end: int, rules: Sequence[TruthV1 | None]) -> RuleRunV1:
+              start: int, end: int, rules: Sequence[TruthV1 | None], book: list[AccountBarV1] | None) -> RuleRunV1:
     long_entry, long_exit, short_entry, short_exit = rules
     rate = costs.per_side
     cash = capital
@@ -493,6 +513,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
 
     for i in range(start, end):
         opened, high, low, close = bars.open[i], bars.high[i], bars.low[i], bars.close[i]
+        turnover_before = turnover
         if pending is not None:
             target, reason = pending
             pending = None
@@ -508,6 +529,10 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
                 turnover += notional
         in_market = side
         lost = False
+        lowest, highest, paid = cash, cash, _ZERO  # the account inside this bar; only the book reads it
+        if side and book is not None:
+            paid, at_open = held_cost(bars.close_at[i]), side * quantity * (opened - entry_price)
+            lowest, highest = cash + at_open - paid, cash + at_open
         if side:
             stop, stop_reason = None, EXIT_STOP
             if plan.stop_loss is not None:
@@ -520,6 +545,13 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             worst, favourable = (low, high) if side > 0 else (high, low)
             stopped = stop is not None and side * (worst - stop) <= TIE_TOLERANCE_V1 * stop
             reached = target_price is not None and side * (target_price - favourable) <= TIE_TOLERANCE_V1 * target_price
+            if book is not None and not (stop is not None and side * (opened - stop) <= TIE_TOLERANCE_V1 * stop) and not (
+                    target_price is not None and side * (target_price - opened) <= TIE_TOLERANCE_V1 * target_price):
+                # Not left at the open. A stop or a target ends the position there, so no price beyond it counts.
+                low_point = stop if stopped and stop is not None else worst
+                high_point = target_price if reached and target_price is not None else favourable
+                lowest = min(lowest, cash + side * quantity * (low_point - entry_price) - paid)
+                highest = max(highest, cash + side * quantity * (high_point - entry_price))
             if stop is not None and side * (opened - stop) <= TIE_TOLERANCE_V1 * stop:
                 close_position(opened, i, bars.close_at[i], stop_reason)
             elif target_price is not None and side * (target_price - opened) <= TIE_TOLERANCE_V1 * target_price:
@@ -534,6 +566,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             else:
                 best = max(best, high) if side > 0 else min(best, low)
         last = i + 1 == end
+        exposure = quantity * close if side else _ZERO
         if lost:
             ruined = True
         elif side and (last or bars.run_start[i + 1] == i + 1):
@@ -559,6 +592,9 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             ruined = True
         equity.append(_ZERO if ruined else marked.quantize(_MONEY))
         held.append(in_market)
+        if book is not None:
+            book.append(AccountBarV1(bars.open_at[i], bars.close_at[i], min(lowest, marked), max(highest, marked), equity[-1],
+                                     _ZERO if ruined else cash, exposure, turnover != turnover_before))
         if ruined:
             break
     count = len(equity)
@@ -683,6 +719,7 @@ def yearly_returns_v1(run: RuleRunV1) -> list[tuple[int, Decimal]]:
 __all__ = [
     "ENGINE_VERSION_V1",
     "LIMITATIONS_V1",
+    "AccountBarV1",
     "BarSeriesV1",
     "CostAssumptionsV1",
     "RuleRunV1",

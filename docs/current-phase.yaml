@@ -97,7 +97,8 @@ active_task:
     discovery campaigns (alpha_discovery_v1, scripts/alpha_discovery.py) and the builder page. Tested on generated prices
     only. P3-5 (saved tests, migration 0077; search reports in the terminal, migration 0078) is built too, and so is
     P3-7 (several markets: multi_market_engine_v1, its luck test multi_market_luck_v1, and the page "Several markets" on
-    multi_market_builder_v1). Next without an owner decision: the generic part of P2-8 (prop firm rules).
+    multi_market_builder_v1). P2-8 has its simulation of a strategy (prop_firm_simulation_v1, offline). Next without an
+    owner decision: storage and page of P2-8 (the migration needs its own approval).
     Everything else waits for D2 (prices), D3 (hosted release), D4 (campaign), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.
