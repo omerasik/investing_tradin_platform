@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 from functools import cache
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from fastapi import FastAPI
@@ -202,6 +203,13 @@ class RoundTests(unittest.TestCase):
         self.assertEqual([row["strategy_hash"] for row in report["board"]], [row["strategy_hash"] for row in self.reports[0]["board"]])
         found = report["board"][0]["evaluations"][0]
         self.assertEqual(sum(found["counts"].values()), found["first_days"])
+
+    def test_an_evaluation_that_cannot_be_made_does_not_stop_the_search(self):
+        refused = au.RuleStrategyEngineError("a_part_of_the_account_was_lost")
+        with tempfile.TemporaryDirectory() as folder, patch("trade_platform.fixed_rule_evaluation_v1.evaluate_fixed_rule_v1", side_effect=refused):
+            report = au.AutoSearchV1(plan(), markets(), Path(folder), rulebooks=[object()]).round(lambda: NOW)
+        self.assertEqual((report["rounds"], report["board"][0]["evaluations"]), (1, []))
+        self.assertIsNotNone(report["board"][0]["result"])
 
     def test_the_route(self):
         app = FastAPI()

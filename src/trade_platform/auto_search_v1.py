@@ -45,6 +45,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from .rule_strategy_engine_v1 import (
     ENGINE_VERSION_V1,
     CostAssumptionsV1,
+    RuleStrategyEngineError,
     check_funding_v1,
     run_rule_strategy_v1,
 )
@@ -497,10 +498,14 @@ class AutoSearchV1:
     def _evaluations(self, row: Mapping[str, Any]) -> list[dict[str, Any]]:
         from .fixed_rule_evaluation_v1 import evaluate_fixed_rule_v1
         from .fixed_rule_trial_v1 import FixedRuleV1
+        from .prop_firm_simulation_v1 import PropFirmSimulationRefused
 
         rule = FixedRuleV1(row["strategy_hash"][:16], "auto search", parse_rule_strategy_v1(row["document"]))
-        found = evaluate_fixed_rule_v1(rule, self.bench.markets, self.plan.costs, self.rulebooks, window=(self.plan.start, self.plan.stop),
-                                       days=self.days, every=self.every)
+        try:
+            found = evaluate_fixed_rule_v1(rule, self.bench.markets, self.plan.costs, self.rulebooks, window=(self.plan.start, self.plan.stop),
+                                           days=self.days, every=self.every)
+        except (PropFirmSimulationRefused, RuleStrategyEngineError):
+            return []  # a description that cannot be made, for example after a lost account, must not stop the search
         return [{"firm": item["firm"], "program": item["program"], "days": item["days"], "first_days": item["first_days"],
                  "separate_windows": item["separate_windows"], "counts": item["inside_candles"]["counts"]} for item in found]
 
