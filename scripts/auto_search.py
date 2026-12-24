@@ -3,7 +3,7 @@
     python scripts/auto_search.py --minutes 10
 
 It makes new strategies, tests them and keeps the best (``trade_platform.auto_search_v1`` says how). The first run fetches the hourly
-prices and funding of the three markets from the public Binance archive, about 460 files. Your own terminal starts it by itself.
+prices and funding of the three markets from the public Binance archive, about 500 files. Your own terminal starts it by itself.
 Only one can run in a folder at a time; it can be stopped at any moment and goes on where it was. Files go to
 ``~/.trade_platform/auto-search`` unless ``--root`` names another folder. They are for personal use: do not pass them on.
 
