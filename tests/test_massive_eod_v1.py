@@ -226,7 +226,8 @@ class ReadingTests(unittest.TestCase):
                 self.provider.splits["results"] = rows
                 self.refused(code)
         self.provider.splits["results"] = []
-        for row, code in ((dividend("2026-12-08", 0, None), "cash_amount_invalid"), ({**dividend("2026-12-08", 1, None), "currency": ""}, "currency_missing")):
+        for row, code in ((dividend("2026-12-08", 0, None), "cash_amount_invalid"), ({**dividend("2026-12-08", 1, None), "currency": ""}, "currency_missing"),
+                          ({**dividend("2026-12-08", 1, None), "currency": "CAD"}, "another_currency")):
             with self.subTest(code):
                 self.provider.dividends["results"] = [row]
                 self.refused(code)
@@ -304,7 +305,8 @@ class StoreTests(unittest.TestCase):
             lambda p: p.bars["results"][0].update(h=103), lambda p: p.bars["results"][0].update(l=99), lambda p: p.bars["results"][0].update(v=1),
             lambda p: p.bars["results"].pop(), lambda p: p.splits["results"][0].update(split_to=4), lambda p: p.splits["results"][0].update(id="x"),
             lambda p: p.dividends["results"][0].update(cash_amount=2), lambda p: p.dividends["results"][0].update(declaration_date=None),
-            lambda p: p.dividends["results"][0].update(ex_dividend_date="2026-12-03"), lambda p: p.dividends["results"][0].update(currency="CAD"),
+            lambda p: p.dividends["results"][0].update(ex_dividend_date="2026-12-03"),
+            lambda p: p.dividends["results"][0].update(id="y"),
             lambda p: p.overview.update(composite_figi="BBG000000002")]
         self.assertEqual(len({identity(), *(identity(change) for change in changes)}), len(changes) + 1)
 

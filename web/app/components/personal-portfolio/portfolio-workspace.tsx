@@ -11,6 +11,8 @@ import { cn } from "../../lib/cn";
 import { formatPercent, formatPrice, formatRatio, formatShare, readableTimestamp, signOf, trimDecimal } from "../../lib/format-decimal";
 import { codeWords } from "../../lib/status-language";
 import { TRANSACTION_TYPES, reasonLabel, tradeTotal, type PortfolioSummary, type PortfolioView } from "../../lib/personal-portfolio";
+import type { PortfolioPerformance } from "../../lib/portfolio-performance";
+import { PortfolioPerformancePanel } from "./portfolio-performance";
 import { CreatePortfolio, PriceForm, TransactionForm, VoidForm, type Instrument } from "./portfolio-forms";
 
 const typeLabel = (type: string) => TRANSACTION_TYPES.find((t) => t.type === type)?.label ?? codeWords(type);
@@ -192,7 +194,7 @@ function History({ view, onDone }: { view: PortfolioView; onDone: () => void }) 
   );
 }
 
-function Limits({ view }: { view: PortfolioView }) {
+function Limits({ view, measured }: { view: PortfolioView; measured: boolean }) {
   const s = view.snapshot;
   return (
     <TechnicalDetails summary="How this is worked out, and what is missing">
@@ -201,16 +203,17 @@ function Limits({ view }: { view: PortfolioView }) {
         <li>Dividends, interest and account fees count in the total gain or loss. They never change the cost of a holding.</li>
         <li>Return on your money is the one steady rate that turns your deposits and withdrawals into today&apos;s value. A yearly rate is shown only after a full year.</li>
         <li>A split changes the quantity and keeps the cost. A price from before the split is not used after it.</li>
-        <li>A price you enter is used only to value a holding. Verified market prices are not connected.</li>
-        {s.unavailable_metrics.map((m) => <li key={m.metric} title={m.reason}>{codeWords(m.metric)}: {reasonLabel(m.reason)}</li>)}
+        <li>A price you enter is used only to value a holding. &quot;How it went&quot; never uses it: it takes recorded closing prices.</li>
+        {s.unavailable_metrics.filter((m) => !(measured && ["time_weighted_return", "max_drawdown"].includes(m.metric))).map((m) => <li key={m.metric} title={m.reason}>{codeWords(m.metric)}: {reasonLabel(m.reason)}</li>)}
       </ul>
       <p className="mb-0 mt-2 text-xs">Method <code>{s.cost_basis_convention}</code>, evidence <code>{view.evidence_classification}</code></p>
     </TechnicalDetails>
   );
 }
 
-export function PortfolioWorkspace({ portfolios, selectedId, view, viewProblem, instruments, today }: {
-  portfolios: PortfolioSummary[]; selectedId: string | null; view: PortfolioView | null; viewProblem: string | null; instruments: Instrument[]; today: string;
+export function PortfolioWorkspace({ portfolios, selectedId, view, viewProblem, performance, performanceProblem, instruments, today }: {
+  portfolios: PortfolioSummary[]; selectedId: string | null; view: PortfolioView | null; viewProblem: string | null;
+  performance: PortfolioPerformance | null; performanceProblem: string | null; instruments: Instrument[]; today: string;
 }) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
@@ -255,8 +258,9 @@ export function PortfolioWorkspace({ portfolios, selectedId, view, viewProblem, 
             <Panel title="Holdings" bodyClassName="p-0"><Holdings view={view} today={today} onDone={refresh} /></Panel>
             <Panel title={<Term id="allocation" align="start">Allocation</Term>}><Allocation view={view} /></Panel>
           </div>
+          {view.transactions.length > 0 ? <PortfolioPerformancePanel result={performance} problem={performanceProblem} /> : null}
           <Panel title="Transactions" description="Amount is what a trade cost or brought in after its fee. Nothing is ever deleted: a voided row stays, with its reason." bodyClassName="p-0"><History view={view} onDone={refresh} /></Panel>
-          <Limits view={view} />
+          <Limits view={view} measured={performance?.performance?.period_return != null} />
         </React.Fragment>
       ) : null}
     </div>

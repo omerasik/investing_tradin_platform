@@ -8,6 +8,8 @@
 ``begin`` records the day on which you accepted the provider's terms yourself, for personal use. ``check`` reads the newest
 receipt again without the network. ``purge`` deletes the stored prices when the licence has ended; without ``--confirm`` it
 only says what it would delete.
+
+The terminal reads the same directory when TRADE_PLATFORM_SHARE_PRICE_STORE names it: portfolios are then valued at every close.
 """
 
 from __future__ import annotations

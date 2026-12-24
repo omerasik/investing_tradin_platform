@@ -1,3 +1,4 @@
+import { validatePerformance, type PortfolioPerformance } from "./portfolio-performance";
 import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, type PortfolioView } from "./personal-portfolio";
 import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
@@ -1911,6 +1912,14 @@ export async function getPersonalPortfolio(ctx: WorkspaceContext, portfolioId: s
   if (result.state !== "AVAILABLE") return result as EvidenceResult<PortfolioView>;
   const checked = validatePortfolioView(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Portfolio evidence refused: ${checked.reason}` };
+}
+
+/** The portfolio on recorded closing prices. A missing price source is an answer with a reason, not an error. */
+export async function getPortfolioPerformance(ctx: WorkspaceContext, portfolioId: string): Promise<EvidenceResult<PortfolioPerformance>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/personal-portfolios/${encodeURIComponent(portfolioId)}/performance`), ctx.protectedApi, "Portfolio history is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<PortfolioPerformance>;
+  const checked = validatePerformance(result.value, portfolioId);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Portfolio history refused: ${checked.reason}` };
 }
 
 export async function getCombinedPortfolios(ctx: WorkspaceContext, currency: string): Promise<EvidenceResult<CombinedPortfolios>> {

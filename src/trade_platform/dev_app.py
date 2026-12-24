@@ -22,6 +22,7 @@ from .personal_watchlist_v1 import PostgresPersonalWatchlistV1
 from .prop_firm_rulebook_log_v1 import PostgresRulebookLogV1
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
 from .security import InMemoryRateLimiter, OperatorAuthenticator
+from .share_prices_v1 import STORE_VARIABLE_V1
 from .strategy_log_v1 import PostgresStrategyLogV1
 from .strategy_searches_v1 import PostgresStrategySearchesV1
 from .terminal_paper_prices_v1 import terminal_paper_prices_from_environment_v1
@@ -53,6 +54,9 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
     # research_data_plane_v1.default_research_data_root without importing pyarrow.
     research_root = os.environ.get("TRADE_PLATFORM_RESEARCH_DATA_ROOT")
 
+    # Recorded share prices have no default place: without the variable they are not connected.
+    share_prices = os.environ.get(STORE_VARIABLE_V1)
+
     return build_app(
         config=config,
         audit_store=SQLiteAuditStore(),
@@ -74,6 +78,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
         universe_capture_archive_root=(
             Path(universe_root) if universe_root else default_archive_root().parent / "capture-universe-r1b"
         ),
+        share_price_root=Path(share_prices) if share_prices else None,
         research_data_root=(
             Path(research_root) if research_root else Path.home() / ".trade_platform" / "research-data"
         ),

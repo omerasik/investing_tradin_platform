@@ -148,7 +148,7 @@ export function buildTransactionPayload(form: TradeForm, today: string): { paylo
 export function reasonLabel(reason: string | null | undefined): string {
   if (!reason) return "Not available.";
   if (reason.startsWith("MISSING_USER_VALUATION")) return "Enter a price for every holding to see this.";
-  if (reason === "NO_VERIFIED_VALUATION_HISTORY") return "Needs verified prices over time. Prices you type in are not enough.";
+  if (reason === "NO_VERIFIED_VALUATION_HISTORY") return "Needs the closing price of every day. Prices you type in are not enough.";
   if (reason === "NO_BENCHMARK_AND_NO_VERIFIED_VALUATION_HISTORY") return "Needs a benchmark and verified prices over time.";
   if (reason === "NO_MONEY_PAID_IN") return "Record a deposit first.";
   if (reason === "NO_TIME_HAS_PASSED") return "Needs at least one day between the first deposit and the latest price.";

@@ -327,12 +327,13 @@ def read_share_v1(share: ShareV1, first: date, last: date, get: Callable[[str], 
     prices = parse_bars_v1(get(bars_url_v1(share.symbol, first, last)), share.symbol, days)
     if not prices:
         raise MassiveError("no_prices")
+    splits = parse_splits_v1(get(splits_url_v1(share.symbol, first, last)), share.symbol, days)
+    dividends = parse_dividends_v1(get(dividends_url_v1(share.symbol, first, last)), share.symbol, days)
+    if any(item.currency != security.currency for item in dividends):
+        raise MassiveError("dividends_in_another_currency")
     traded = {item.opened.date() for item in prices}
-    return SharePricesV1(
-        share, security.figi, security.currency, first, last, prices,
-        parse_splits_v1(get(splits_url_v1(share.symbol, first, last)), share.symbol, days),
-        parse_dividends_v1(get(dividends_url_v1(share.symbol, first, last)), share.symbol, days),
-        tuple(day for day in days if day not in traded), fetched_at)
+    return SharePricesV1(share, security.figi, security.currency, first, last, prices, splits, dividends,
+                         tuple(day for day in days if day not in traded), fetched_at)
 
 
 # ---------------------------------------------------------------------------
@@ -405,8 +406,10 @@ class PriceStoreV1:
         self.root = root
         self.answers = ResponseArchiveV1(root / "responses")
 
-    def begin(self, *, terms_accepted_on: date, today: date) -> None:
-        """Record that the account holder accepted the terms. The platform never accepts them for anybody."""
+    def begin(self, *, terms_accepted_on: date, today: date, invented: bool = False) -> None:
+        """Record that the account holder accepted the terms. The platform never accepts them for anybody.
+
+        ``invented`` marks a store for tests and demonstrations. Every page that shows its prices says so."""
         if terms_accepted_on > today:
             raise MassiveError("terms_accepted_in_the_future")
         if self.root.exists() and any(self.root.iterdir()):
@@ -414,7 +417,7 @@ class PriceStoreV1:
         self.root.mkdir(parents=True, exist_ok=True)
         self._write("LICENCE.json", {
             "schema": LICENCE_SCHEMA_V1, "provider": PROVIDER_V1, "plan": "Stocks Basic", "terms": TERMS_V1, "terms_version": TERMS_VERSION_V1,
-            "terms_accepted_on": terms_accepted_on.isoformat(), "allowed_use": "personal, non-business",
+            "terms_accepted_on": terms_accepted_on.isoformat(), "allowed_use": "personal, non-business", "invented": invented,
             "delete_within_days_after_the_end": 30, "ended_on": None})
 
     def licence(self) -> dict[str, Any]:
@@ -446,14 +449,15 @@ class PriceStoreV1:
             raise MassiveError("receipt_exists")
         self._write(name, receipt)
 
-    def newest_receipt(self) -> dict[str, Any]:
-        paths = self._receipt_paths()
-        if not paths:
-            raise MassiveError("no_receipt")
-        receipt: dict[str, Any] = json.loads(paths[-1].read_bytes())
-        if receipt.get("schema") != RECEIPT_SCHEMA_V1:
-            raise MassiveError("receipt_unexpected")
-        return receipt
+    def newest_receipt(self, *, with_prices: bool = False) -> dict[str, Any]:
+        """The last run. ``with_prices`` passes over runs that brought no share at all, such as one with an expired key."""
+        for path in reversed(self._receipt_paths()):
+            receipt: dict[str, Any] = json.loads(path.read_bytes())
+            if receipt.get("schema") != RECEIPT_SCHEMA_V1:
+                raise MassiveError("receipt_unexpected")
+            if not with_prices or receipt["counts"].get("OK"):
+                return receipt
+        raise MassiveError("no_receipt")
 
     def stored_files(self) -> list[Path]:
         """Every file that holds provider data. Anything that this store did not write is refused, never deleted."""

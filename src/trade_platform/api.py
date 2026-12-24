@@ -107,6 +107,7 @@ from .personal_portfolio_combined_v1 import (
     personal_portfolio_combined_router,
 )
 from .personal_portfolio_ledger_v1 import LedgerError
+from .personal_portfolio_performance_v1 import personal_portfolio_performance_router
 from .personal_portfolio_rebalance_v1 import personal_portfolio_rebalance_router
 from .personal_portfolio_store_v1 import (
     PortfolioConflict,
@@ -183,6 +184,7 @@ from .security import (
     research_operator,
     risk_reviewer_operator,
 )
+from .share_prices_v1 import SharePriceShelfV1
 from .signal_engine import DetailedSignalStatus
 from .strategy_builder_v1 import StrategyTesterV1, strategy_builder_router_v1
 from .strategy_lab_read_model_v1 import (
@@ -474,6 +476,7 @@ def build_app(
     capture_archive_root: Path | None = None,
     universe_capture_archive_root: Path | None = None,
     research_data_root: Path | None = None,
+    share_price_root: Path | None = None,
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
     personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
@@ -525,6 +528,7 @@ def build_app(
     app.state.universe_capture_archive_root = universe_capture_archive_root
     app.state.partition_status_cache = PartitionStatusCacheV1()
     app.state.research_data_root = research_data_root
+    app.state.share_prices = SharePriceShelfV1(share_price_root)
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
@@ -547,6 +551,7 @@ def build_app(
     app.include_router(personal_idea_log_router)
     app.include_router(personal_portfolio_rebalance_router)
     app.include_router(personal_portfolio_stress_router)
+    app.include_router(personal_portfolio_performance_router)
 
     @app.get("/health/live")
     def liveness() -> dict[str, str]:
