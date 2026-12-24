@@ -48,6 +48,7 @@ test("a portfolio on recorded closing prices: refused split, return, fund, gaps"
   await expect(panel.getByTestId("funds-table").getByRole("row", { name: /ZZFLAT/ })).toContainText("0.00%");
   await expect(panel.getByTestId("performance-notes")).toContainText("Your entries began before the recorded prices.");
   await expect(panel.getByTestId("growth-line")).toBeVisible();
+  await expect(panel.getByTestId("closes-table").getByRole("row", { name: /ZZHIST/ })).toContainText("200");
   await panel.getByText("Day by day").click();
   await expect(panel.getByTestId("days-table").getByRole("row")).toHaveCount(61);
 
@@ -78,5 +79,6 @@ test("a portfolio on recorded closing prices: refused split, return, fund, gaps"
   await add("BUY", splitDay, { instrument_id: "E2E:ZZSTK", quantity: "1", price: "10", fee: "0" });
   await page.reload();
   await expect(panel.getByTestId("performance-problem")).toContainText("no recorded price of ZZSTK");
+  await expect(panel.getByTestId("closes-table").getByRole("row", { name: /ZZSTK/ })).toContainText("No price");
   await expect(risk.getByTestId("risk-problem")).toContainText("ZZSTK");
 });

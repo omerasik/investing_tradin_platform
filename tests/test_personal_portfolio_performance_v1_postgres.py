@@ -124,10 +124,15 @@ class PerformanceApiTests(unittest.TestCase):
         daily = statistics.pstdev((after / before - 1) * 605 / 1105 for before, after in pairwise(closes))
         self.assertAlmostEqual(float(risk["volatility"]), daily * len(nyse_session_days_v1(date(2025, 12, 5), LAST)) ** 0.5, places=7)
         split = {"transaction_type": "SPLIT", "trade_date": str(DAYS[2]), "instrument_id": self.iid, "split_new": 2, "split_old": 1}
-        refused = client.get(self.portfolio(client, *self.bought(), split)).json()["risk"]
+        both = client.get(self.portfolio(client, *self.bought(), split)).json()
+        refused = both["risk"]
+        self.assertEqual(both["performance"]["holdings"], [])
+        self.assertEqual(body["performance"]["holdings"], [{"symbol": self.symbol, "quantity": "5.00000000", "cost": "500.00000000", "close": "121.00000000",
+                                                            "value": "605.00000000", "gain": "105.00000000"}])
         self.assertEqual((refused["problem"], refused["rows"]), ({"code": "SPLIT_UNKNOWN_TO_THE_SOURCE", "symbol": self.symbol}, []))
         later = {"transaction_type": "SELL", "trade_date": "2026-12-07", "instrument_id": self.iid, "quantity": "5", "price": "1", "fee": "0"}
-        self.assertEqual(client.get(self.portfolio(client, *self.bought(), later)).json()["risk"], risk)
+        unchanged = client.get(self.portfolio(client, *self.bought(), later)).json()
+        self.assertEqual((unchanged["risk"], unchanged["performance"]["holdings"]), (risk, body["performance"]["holdings"]))
         sold = {**later, "trade_date": str(LAST)}
         self.assertEqual(client.get(self.portfolio(client, *self.bought(), sold)).json()["risk"]["problem"], {"code": "NOTHING_HELD", "symbol": None})
 
@@ -136,6 +141,7 @@ class PerformanceApiTests(unittest.TestCase):
         client = self.client(self.root)
         body = client.get(self.portfolio(client, *self.bought())).json()
         self.assertEqual((body["performance"]["problem"]["code"], body["risk"]["problem"]), ("NO_PRICE", {"code": "NO_PRICE", "symbol": self.symbol}))
+        self.assertEqual([(row["quantity"], row["close"], row["value"], row["gain"]) for row in body["performance"]["holdings"]], [("5.00000000", None, None, None)])
 
     def test_a_voided_entry_does_not_count(self):
         self.fill()

@@ -20,7 +20,9 @@ const performance = (change = {}) => ({
   source: { provider: "MASSIVE", invented: false, fetched_at: "2026-12-14T12:00:00+00:00", first: "2026-11-23", last: "2026-12-11" }, problem: null,
   days: [day("2026-12-07", "1000.00000000", "1.00000000"), day("2026-12-08", null, null), day("2026-12-09", "900.00000000", "0.90000000"), day("2026-12-10", "1100.00000000", "1.10000000")],
   start: "2026-12-07", from_first_entry: true, end: "2026-12-10", period_return: "0.10000000", annual_return: null, deepest_fall: "0.10000000",
-  funds: [{ symbol: "FUND", period_return: "0.12500000" }, { symbol: "GAPS", period_return: null }], entries_after_the_end: 0, dividends_entered: "0.00000000", dividends_listed: "0.00000000", ...change });
+  funds: [{ symbol: "FUND", period_return: "0.12500000" }, { symbol: "GAPS", period_return: null }], entries_after_the_end: 0, dividends_entered: "0.00000000", dividends_listed: "0.00000000",
+  holdings: [{ symbol: "ACME", quantity: "5.00000000", cost: "700.00000000", close: "121.50000000", value: "607.50000000", gain: "-92.50000000" }, { symbol: "GONE", quantity: "2.50000000", cost: "10.00000000", close: null, value: null, gain: null }], ...change });
+const held = (change) => ({ holdings: [{ ...performance().holdings[0], ...change }] });
 const holding = (symbol, weight, part) => ({ symbol, weight, volatility: "0.30000000", part });
 const risk = (change = {}) => ({ problem: null, first: "2025-12-11", last: "2026-12-11", sessions: 250, sessions_needed: 60, left_out: 0, volatility: "0.18000000",
   rows: [holding("ACME", "0.33333333", "1.20000000"), holding("BETA", "0.33333333", "-0.20000001"), holding(null, "0.33333333", "0.00000000")],
@@ -35,6 +37,7 @@ for (const value of [body(), body(stopped), body({ ...stopped, days: [], start: 
 for (const [value, expected] of [
   [null, "PERFORMANCE_VERSION_UNSUPPORTED"], [body({}, { schema_version: "personal-portfolio-performance-v9" }), "PERFORMANCE_VERSION_UNSUPPORTED"], [body({}, { portfolio_id: "q" }), "PERFORMANCE_OF_ANOTHER_PORTFOLIO"],
   [body({}, { performance: null }), "PERFORMANCE_WITHOUT_A_REASON"], [body({}, { performance: null, unavailable_reason: "X" }), "PERFORMANCE_WITHOUT_A_REASON"],
+  [body({ holdings: null }), "PERFORMANCE_BODY_INVALID"], ...[{ symbol: "" }, { cost: 1 }, { quantity: null }, { close: null }, { value: null }, { gain: null }, { gain: "92.50000000" }].map((change) => [body(held(change)), "PERFORMANCE_HOLDING_INVALID"]),
   [body({}, { risk: null }), "RISK_BODY_INVALID"], [body({}, { risk: risk({ rows: null }) }), "RISK_BODY_INVALID"], [body({}, { risk: risk({ sessions: 1.5 }) }), "RISK_FIELD_INVALID"], [body({}, { risk: risk({ worst_day: "x" }) }), "RISK_FIELD_INVALID"],
   [body({}, { risk: risk({ volatility: 0.1 }) }), "RISK_FIELD_INVALID"], [body({}, { risk: risk({ problem: {} }) }), "RISK_FIELD_INVALID"], [body({}, { risk: risk({ closest: { symbols: ["A"], correlation: "0" } }) }), "RISK_FIELD_INVALID"],
   [body({}, { risk: risk({ closest: { symbols: ["A", "B"], correlation: "1.1" } }) }), "RISK_FIELD_INVALID"], [body({}, { risk: risk({ rows: [holding("A", "1", 1)] }) }), "RISK_ROW_INVALID"],
@@ -65,6 +68,9 @@ const shown = (value, problem = null) => renderToStaticMarkup(React.createElemen
 const html = shown(body());
 for (const text of ["+10.00%", "\u221210.00%", "1,100.00", "+12.50%", "\u22122.50</span> points", "A price is missing", "One day has no value", "What 100 at the start became", "MASSIVE"]) assert.ok(html.includes(text), text);
 assert.equal((html.match(/<path d="M[^"]*M/) ?? []).length, 1, "a missing day has to break the line");
+const closes = html.slice(html.indexOf("Holdings at the close of 11 Dec 2026"));
+for (const text of ["ACME", "121.50", "607.50", "\u221292.50", "GONE", "2.5<", "No price"]) assert.ok(closes.includes(text), text);
+assert.ok(!shown(body({ holdings: [] })).includes("Holdings at the close"));
 assert.ok(!html.includes("Invented prices"));
 assert.ok(shown(body({ source: { ...performance().source, invented: true } })).includes("Invented prices"));
 const halted = shown(body(stopped));

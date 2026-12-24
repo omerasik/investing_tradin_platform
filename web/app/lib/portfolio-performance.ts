@@ -9,6 +9,8 @@ export type Performance = {
   period_return: string | null; annual_return: string | null; deepest_fall: string | null;
   funds: { symbol: string; period_return: string | null }[];
   entries_after_the_end: number; dividends_entered: string; dividends_listed: string;
+  /** What was held on the last recorded day, at its close. Empty while a split is open, because the quantity would be wrong. */
+  holdings: { symbol: string; quantity: string; cost: string; close: string | null; value: string | null; gain: string | null }[];
 };
 /** What drives the ups and downs: today's holdings on their recorded past. A row without a symbol is cash. */
 export type PortfolioRisk = {
@@ -32,12 +34,14 @@ export function validatePerformance(body: unknown, portfolioId: string): { ok: t
   if (body.portfolio_id !== portfolioId || !text(body.currency)) return no("PERFORMANCE_OF_ANOTHER_PORTFOLIO");
   const p = body.performance;
   if (p === null) return text(body.unavailable_reason) && body.risk === null ? { ok: true, value: body as unknown as PortfolioPerformance } : no("PERFORMANCE_WITHOUT_A_REASON");
-  if (!isObj(p) || body.unavailable_reason !== null || !isObj(p.source) || !Array.isArray(p.days) || !Array.isArray(p.funds)) return no("PERFORMANCE_BODY_INVALID");
+  if (!isObj(p) || body.unavailable_reason !== null || !isObj(p.source) || !Array.isArray(p.days) || !Array.isArray(p.funds) || !Array.isArray(p.holdings)) return no("PERFORMANCE_BODY_INVALID");
   const { source, problem } = p;
   if (!text(source.provider) || typeof source.invented !== "boolean" || !text(source.fetched_at) || !day(source.first) || !day(source.last)) return no("PERFORMANCE_SOURCE_INVALID");
   if (problem !== null && (!isObj(problem) || !text(problem.code) || !orNull(text)(problem.symbol) || !orNull(day)(problem.day) || !orNull(dec)(problem.ratio))) return no("PERFORMANCE_PROBLEM_INVALID");
   const days = p.days as Performance["days"];
   if (!days.every((row, i) => isObj(row) && day(row.day) && (i === 0 || days[i - 1].day < row.day) && orNull(dec)(row.value) && orNull(dec)(row.growth) && (row.growth === null || row.value !== null))) return no("PERFORMANCE_DAY_INVALID");
+  if (!(p.holdings as Performance["holdings"]).every((row) => isObj(row) && text(row.symbol) && dec(row.quantity) && dec(row.cost)
+    && (row.close === null ? row.value === null && row.gain === null : dec(row.close) && dec(row.value) && dec(row.gain) && units(row.value!) - units(row.cost) === units(row.gain!)))) return no("PERFORMANCE_HOLDING_INVALID");
   if (!p.funds.every((row) => isObj(row) && text(row.symbol) && orNull(dec)(row.period_return)) || !dec(p.dividends_entered) || !dec(p.dividends_listed)
     || !Number.isInteger(p.entries_after_the_end) || Number(p.entries_after_the_end) < 0 || typeof p.from_first_entry !== "boolean"
     || ![p.start, p.end].every(orNull(day)) || ![p.period_return, p.annual_return, p.deepest_fall].every(orNull(dec))) return no("PERFORMANCE_FIELD_INVALID");

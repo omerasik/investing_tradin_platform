@@ -7,6 +7,7 @@ A missing source, an unreadable one and a refused calculation are answers with a
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Final
@@ -18,12 +19,14 @@ from .nyse_calendar_v1 import nyse_session_days_v1
 from .personal_portfolio_calculation_v1 import calculation_errors, portfolio_store
 from .personal_portfolio_history_v1 import (
     HISTORY_VERSION,
+    HistoryProblemV1,
     PortfolioHistoryV1,
     portfolio_history_v1,
 )
 from .personal_portfolio_ledger_v1 import (
-    LedgerTransactionV1,
+    LedgerStateV1,
     canonical,
+    quantize,
     replay_ledger_v1,
 )
 from .personal_portfolio_risk_v1 import (
@@ -68,25 +71,42 @@ def _view(history: PortfolioHistoryV1, prices: SharePriceSetV1) -> dict[str, Any
     }
 
 
-def _risk(currency: str, transactions: Sequence[LedgerTransactionV1], listed: Mapping[str, tuple[str, str]], prices: SharePriceSetV1,
-          history: PortfolioHistoryV1) -> dict[str, Any]:
-    """The holdings of the newest recorded session. A split that only one side knows makes their quantity wrong."""
-    held = replay_ledger_v1(currency, [tx for tx in transactions if tx.trade_date <= prices.last])
-    start = prices.last - timedelta(days=WINDOW_DAYS)
-    split = history.problem if history.problem is not None and history.problem.code.startswith("SPLIT_") else None
-    holdings = []
-    for position in held.positions:
+@dataclass(frozen=True, slots=True)
+class _Held:
+    symbol: str
+    venue: str
+    quantity: Decimal
+    cost: Decimal
+    close: Decimal | None  # of the newest recorded session, in the currency of the portfolio
+    value: Decimal | None
+
+
+def _held(state: LedgerStateV1, listed: Mapping[str, tuple[str, str]], prices: SharePriceSetV1) -> list[_Held]:
+    rows = []
+    for position in state.positions:
         if position.quantity <= 0:
             continue
         symbol, venue = listed[position.instrument_id]
         known = prices.instrument(symbol, venue)
-        close = known.closes.get(prices.last) if known is not None and known.currency == currency else None
-        holdings.append(RiskHoldingV1(symbol, position.quantity * (close or 0), prices.growth(symbol, venue, start) if close is not None else {}))
+        close = known.closes.get(prices.last) if known is not None and known.currency == state.base_currency else None
+        rows.append(_Held(symbol, venue, position.quantity, position.cost_basis, close, None if close is None else quantize(position.quantity * close)))
+    return sorted(rows, key=lambda row: (row.value is None, -(row.value or 0), row.symbol))
+
+
+def _holdings(held: Sequence[_Held]) -> list[dict[str, Any]]:
+    return [{"symbol": row.symbol, "quantity": canonical(row.quantity), "cost": canonical(row.cost), "close": canonical(row.close),
+             "value": canonical(row.value), "gain": None if row.value is None else canonical(row.value - row.cost)} for row in held]
+
+
+def _risk(cash: Decimal, held: Sequence[_Held], split: HistoryProblemV1 | None, prices: SharePriceSetV1) -> dict[str, Any]:
     if split is not None:
         found = PortfolioRiskV1(RiskProblemV1(split.code, split.symbol))
     else:
-        found = portfolio_risk_v1(held.cash, holdings, prices.sessions,
-                                  sessions_a_year=len(nyse_session_days_v1(start + timedelta(days=1), prices.last)))
+        start = prices.last - timedelta(days=WINDOW_DAYS)
+        found = portfolio_risk_v1(
+            cash, [RiskHoldingV1(row.symbol, row.value or Decimal(0), {} if row.value is None else prices.growth(row.symbol, row.venue, start))
+                   for row in held],
+            prices.sessions, sessions_a_year=len(nyse_session_days_v1(start + timedelta(days=1), prices.last)))
     return {
         "problem": None if found.problem is None else {"code": found.problem.code, "symbol": found.problem.symbol},
         "first": found.first.isoformat() if found.first else None, "last": found.last.isoformat() if found.last else None,
@@ -119,7 +139,12 @@ def read_performance(
             return {**body, "unavailable_reason": error.code}
         known = {key: found for key, (symbol, venue) in listed.items() if (found := prices.instrument(symbol, venue)) is not None}
         history = portfolio_history_v1(currency, transactions, prices.sessions, known, symbols={key: symbol for key, (symbol, _) in listed.items()})
-        return {**body, "performance": _view(history, prices), "risk": _risk(currency, transactions, listed, prices, history)}
+        # The holdings of the newest recorded session. A split that only one side knows makes their quantity wrong.
+        split = history.problem if history.problem is not None and history.problem.code.startswith("SPLIT_") else None
+        state = replay_ledger_v1(currency, [tx for tx in transactions if tx.trade_date <= prices.last])
+        held = _held(state, listed, prices)
+        return {**body, "performance": {**_view(history, prices), "holdings": [] if split is not None else _holdings(held)},
+                "risk": _risk(state.cash, held, split, prices)}
 
 
 __all__ = ["PERFORMANCE_SCHEMA_V1", "personal_portfolio_performance_router"]
