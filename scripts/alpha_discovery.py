@@ -7,6 +7,8 @@
     python scripts/alpha_discovery.py run --binance-root DIR --symbol BTCUSDT --first 2020-01 --last 2026-07 --timeframe 4h ...
     python scripts/alpha_discovery.py trial --binance-root DIR --market BTCUSDT 2020-01 btc.sqlite --market SOLUSDT 2020-09 sol.sqlite \\
         --last 2026-07 --first-window 2020-12-01 2024-08-22 --second-window 2024-11-08 2026-07-31 --alpha A ...
+    python scripts/alpha_discovery.py evaluate --binance-root DIR --market BTCUSDT 2020-01 --market SOLUSDT 2020-09 --last 2026-07 \\
+        --window 2020-12-01 2024-08-22 --risk-percent 1 --evaluation-rules rules.json --days 120 --every 5 ...
     python scripts/alpha_discovery.py calibrate --markets 40 --edges 0,0.1,0.2
     python scripts/alpha_discovery.py benchmark --sizes 1000,10000,100000
 
@@ -21,6 +23,11 @@ ledger per research effort. The report is RESEARCH_ONLY and admits nothing.
 
 ``trial`` judges the published trend rules of ``fixed_rule_trial_v1`` on daily bars, on all named markets together. Each
 market names the ledger that knows its earlier campaigns. The windows are UTC days; the second one opens for survivors only.
+With ``--risk-percent`` it judges ``risk_sized_rules_v1`` on hourly bars instead: rules with a stop and a fixed risk per trade.
+
+``evaluate`` follows the same risk-sized rules through the rules of trading evaluations (``fixed_rule_evaluation_v1``). The file
+is a JSON list of ``{"source": ..., "rules": ...}`` as the page "Evaluation rules" sends them. It judges no rule and opens no
+ledger, so give it only a window that a trial has already used.
 
 ``calibrate`` and ``benchmark`` use generated markets and say so in their output. ``calibrate`` runs whole campaigns on
 markets without an edge (every candidate is a false one) and with a planted one. ``benchmark`` measures complete campaigns,
@@ -60,11 +67,13 @@ from trade_platform.binance_vision_um_history_v1 import (
     BinanceHistoryError,
     market_history_v1,
 )
+from trade_platform.fixed_rule_evaluation_v1 import evaluate_fixed_rule_v1
 from trade_platform.fixed_rule_trial_v1 import (
     TrialGatesV1,
     TrialMarketV1,
     declare_trial_v1,
     published_trend_rules_v1,
+    risk_sized_rules_v1,
     run_trial_v1,
 )
 from trade_platform.funding_series_v1 import (
@@ -78,6 +87,9 @@ from trade_platform.instrument_chart_v1 import (
     list_research_window_series_v1,
     read_chart_candles_v1,
 )
+from trade_platform.prop_firm_rulebook_v1 import PropFirmRulebookV1
+from trade_platform.prop_firm_simulation_v1 import PropFirmSimulationRefused
+from trade_platform.prop_firm_test_v1 import PropFirmTestRefused, parse_rulebook_v1
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
@@ -281,15 +293,22 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--funding", type=Path, help="published funding history as CSV, in place of the flat holding costs")
     run.add_argument("--declare-only", action="store_true", help="print the identity and the windows of the campaign and stop: nothing is tested")
     run.add_argument("--report", type=Path, help="write the full report here as JSON")
-    trial = commands.add_parser("trial")
-    trial.add_argument("--binance-root", type=Path, required=True)
+    trial, evaluation = commands.add_parser("trial"), commands.add_parser("evaluate")
     trial.add_argument("--market", action="append", nargs=3, required=True, metavar=("SYMBOL", "FIRST_MONTH", "LEDGER"), help="once for each market")
-    trial.add_argument("--last", type=lambda text: date.fromisoformat(f"{text}-01"), required=True, help="last stored month")
-    for name in ("first", "second"):
-        trial.add_argument(f"--{name}-window", nargs=2, required=True, metavar=("FROM", "TO"),
-                           type=lambda text: datetime.combine(date.fromisoformat(text), datetime.min.time(), UTC))
-    for name in ("fee-percent", "half-spread-percent", "slippage-percent"):
-        trial.add_argument(f"--{name}", required=True)
+    trial.add_argument("--risk-percent", type=_positive, help="part of the account at risk on each trade; hourly bars and rules with a stop")
+    evaluation.add_argument("--market", action="append", nargs=2, required=True, metavar=("SYMBOL", "FIRST_MONTH"), help="once for each market")
+    evaluation.add_argument("--risk-percent", type=_positive, required=True, help="part of the account at risk on each trade")
+    evaluation.add_argument("--evaluation-rules", type=Path, required=True)
+    evaluation.add_argument("--days", type=int, required=True, help="trading days an account gets")
+    evaluation.add_argument("--every", type=int, required=True, help="tries only each n-th first day")
+    for command, windows in ((trial, ("first-window", "second-window")), (evaluation, ("window",))):
+        command.add_argument("--binance-root", type=Path, required=True)
+        command.add_argument("--last", type=lambda text: date.fromisoformat(f"{text}-01"), required=True, help="last stored month")
+        for name in windows:
+            command.add_argument(f"--{name}", nargs=2, required=True, metavar=("FROM", "TO"),
+                                 type=lambda text: datetime.combine(date.fromisoformat(text), datetime.min.time(), UTC))
+        for name in ("fee-percent", "half-spread-percent", "slippage-percent"):
+            command.add_argument(f"--{name}", required=True)
     trial.add_argument("--alpha", type=float, required=True)
     trial.add_argument("--minimum-trades", type=int, required=True)
     trial.add_argument("--cost-stress", type=Decimal, required=True)
@@ -306,7 +325,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     ladder.add_argument("--instruments", type=int, default=1)
     for command in (calibration, ladder):
         command.add_argument("--bars", type=int, default=3_700)
-    for command in (run, calibration, ladder):
+    for command in (run, evaluation, calibration, ladder):
         command.add_argument("--workers", type=int, default=4)
     args = parser.parse_args(argv)
     if args.command == "run":
@@ -316,18 +335,54 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     return args
 
 
+def _positive(text: str) -> Decimal:
+    value = Decimal(text) if text.replace(".", "", 1).isdigit() else Decimal(0)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("must be a positive number")
+    return value
+
+
+def _markets(args: argparse.Namespace, timeframe: str) -> tuple[list[TrialMarketV1], CostAssumptionsV1]:
+    if len({market[0] for market in args.market}) != len(args.market) or not {market[0] for market in args.market} <= set(SYMBOLS_V1):
+        raise SystemExit(f"Name each market once, with a symbol of {', '.join(SYMBOLS_V1)}.")
+    costs = parse_costs_v1({"fee_percent": args.fee_percent, "half_spread_percent": args.half_spread_percent,
+                            "slippage_percent": args.slippage_percent, "long_carry_percent_per_year": "0", "short_carry_percent_per_year": "0"})
+    markets = []
+    for symbol, month, *_ in args.market:
+        history = market_history_v1(args.binance_root, symbol, date.fromisoformat(f"{month}-01"), args.last, timeframe=timeframe)
+        markets.append(TrialMarketV1(_binance_name(symbol), history.bars, history.funding))
+    return markets, costs
+
+
+def _evaluated(task: tuple[int, Decimal, list[TrialMarketV1], CostAssumptionsV1, list[PropFirmRulebookV1], tuple[datetime, datetime], int, int]) -> list[dict[str, Any]]:
+    number, risk, markets, costs, rulebooks, window, days, every = task
+    return evaluate_fixed_rule_v1(risk_sized_rules_v1(len(markets), risk)[number], markets, costs, rulebooks, window=window, days=days, every=every)
+
+
+def evaluate(args: argparse.Namespace) -> int:
+    try:
+        asked = json.loads(args.evaluation_rules.read_text(encoding="utf-8"))
+        rulebooks = [parse_rulebook_v1(item["rules"], item["source"], reader="command line", today=datetime.now(UTC).date()) for item in asked]
+        markets, costs = _markets(args, "1h")
+        tasks = [(number, args.risk_percent, markets, costs, rulebooks, tuple(args.window), args.days, args.every)
+                 for number in range(len(risk_sized_rules_v1(len(markets), args.risk_percent)))]
+        with ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn")) as pool:
+            rows = [row for found in pool.map(_evaluated, tasks) for row in found]
+    except (PropFirmTestRefused, RuleStrategyRefused) as refused:
+        raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
+    except (KeyError, TypeError, ValueError, OSError, BinanceHistoryError, FundingSeriesError, PropFirmSimulationRefused, RuleStrategyEngineError) as error:
+        raise SystemExit(f"This cannot be calculated: {error}") from error
+    print(json.dumps({"authority": "RESEARCH_ONLY", "is_evidence_for_a_rule": False, "risk_percent": str(args.risk_percent), "costs": costs.payload(),
+                      "window": [at.isoformat() for at in args.window], "every": args.every, "results": rows}, indent=1))
+    return 0
+
+
 def fixed_rules(args: argparse.Namespace) -> int:
     ledgers = {symbol: ledger for symbol, _, ledger in args.market}
-    if len(ledgers) != len(args.market) or not set(ledgers) <= set(SYMBOLS_V1):
-        raise SystemExit(f"Name each market once, with a symbol of {', '.join(SYMBOLS_V1)}.")
-    markets = []
     try:
-        costs = parse_costs_v1({"fee_percent": args.fee_percent, "half_spread_percent": args.half_spread_percent,
-                                "slippage_percent": args.slippage_percent, "long_carry_percent_per_year": "0", "short_carry_percent_per_year": "0"})
-        for symbol, month, _ in args.market:
-            history = market_history_v1(args.binance_root, symbol, date.fromisoformat(f"{month}-01"), args.last, timeframe="1d")
-            markets.append(TrialMarketV1(_binance_name(symbol), history.bars, history.funding))
-        declared = declare_trial_v1(published_trend_rules_v1(), markets, synthetic=False, costs=costs,
+        markets, costs = _markets(args, "1d" if args.risk_percent is None else "1h")
+        rules = published_trend_rules_v1() if args.risk_percent is None else risk_sized_rules_v1(len(markets), args.risk_percent)
+        declared = declare_trial_v1(rules, markets, synthetic=False, costs=costs,
                                     gates=TrialGatesV1(args.alpha, args.minimum_trades, args.cost_stress), first=tuple(args.first_window),
                                     second=tuple(args.second_window), seed=args.seed, draws=args.draws)
         if args.declare_only:
@@ -363,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "trial":
         return fixed_rules(args)
+    if args.command == "evaluate":
+        return evaluate(args)
     if args.binance_root is None:
         bars, market, incomplete = read_bars(args.research_root, args.series, args.timeframe)
         funding = None if args.funding is None else read_funding(args.funding)

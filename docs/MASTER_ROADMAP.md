@@ -281,6 +281,19 @@ declared rule. The only honest way on for it is prices that nobody has seen: obs
 **The second window is now used for all three coins**: a new idea tested there gets a stricter level, and no search may use it.
 The report was made again after a fix: the buy-and-hold comparison lived on after funding had used up its account. No rule was affected.
 
+**Third attempt, declared 2026-12-24 before any result (P3-4): four rules with a stop and the owner's risk, for FTMO**
+(`risk_sized_rules_v1`, `alpha_discovery.py trial --risk-percent 1`). Hourly bars with published funding. BTC, ETH and SOL have a third
+of the account each. Every trade has a stop 8 % away and loses 1 % of the account there, before gaps and costs; a day passes after an
+exit. Rules: 28-day momentum, breakout 20/10, breakout 55/20, and a setback of three days (5 %) within a ten-week trend, all long and
+short. The last one is an idea without a published source. Costs: 0.05 % fee and 0.02 % slippage a side, because a stop is not a maker
+order; positive at twice that. FTMO's own commission, spread and swap for crypto are not known. Windows, seed, draws and 50 trades as in
+the second attempt. Both windows have been used, so the levels are stricter: 0.83 % and 1.67 %.
+Identity `dfca53174ac302cc6b4fb0f232543675c13791f6cf8c72e71ab7e261f26f5144`.
+Known beforehand: momentum and the breakouts are the ideas of the second attempt, whose results had been seen. These levels find
+only a strong effect; a rejection is likely even if a weak one exists. Next to the verdict, `alpha_discovery.py evaluate` follows the
+same rules through the programs of FTMO from every fifth day of the first window, 120 days each. That is a description, not evidence.
+The second window is not used for it unless a rule passes.
+
 Validation of every row: unit tests, a check against an independent calculation, a test that later data cannot change
 earlier results, and an independent review of the money and time logic before merge.
 

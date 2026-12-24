@@ -103,6 +103,10 @@ class ScriptTests(unittest.TestCase):
         found = json.loads(output.getvalue())
         self.assertEqual((found["markets"][0][0], len(found["rules"]), found["synthetic"]), ("BTCUSDT perpetual, Binance", 5, False))
         self.assertFalse(ledger.exists())
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            alpha_discovery.main([*command, "--declare-only", "--risk-percent", "1"])
+        self.assertEqual([key for key, _ in json.loads(output.getvalue())["rules"]],
+                         ["risk-momentum-28", "risk-breakout-20-10", "risk-breakout-55-20", "risk-pullback-70"])
         with self.assertRaisesRegex(SystemExit, "too_short"):
             alpha_discovery.main(command)
         with self.assertRaisesRegex(SystemExit, "each market once"):
