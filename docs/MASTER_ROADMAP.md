@@ -250,7 +250,19 @@ Seed 1, 999 draws. Identities: BTC `6dbe9822e30e711f37d12a15cc3d0a32c70488edfcb6
 
 Many of them show large profits on paper in the search years; that is what the best of 400,000 attempts looks like without an edge. The last
 two years were not opened and remain unused. A wide search needs a very strong effect to pass, so this does not show that no
-edge exists. The gates stay as they are. Next: few rules fixed in advance from the literature, over the three markets together, declared the same way.
+edge exists. The gates stay as they are. 
+
+**Second attempt, declared 2026-12-24 before any result (P3-4): five fixed rules, three markets together**
+(`fixed_rule_trial_v1`, `alpha_discovery.py trial`). Daily bars with published funding, one setting for each rule, nothing is
+searched: 28-day momentum (long; long and short), price above its 70-day average (long), breakout of 20 days with exit at 10 (long),
+breakout of 55 days with exit at 20 (long and short). They are simple readings of Liu and Tsyvinski (2021), Detzel and others (2021)
+and Zarattini, Pagani and Barbon (2025), not copies. The owner chose to stay with three coins (2026-12-24).
+First window 2020-12-01 to 2024-08-22; second window 2024-11-08 to 2026-07-31, opened once and only for rules that pass the first.
+Costs as above, 0.04 % a side, and positive at twice that. 50 trades together. The first window was used before, so its level is
+1.67 %; the second has never been used, 5 %. Seed 1, 9,999 draws. Identity `90bc7d53b50cb2ce27e2bd0e9e88399bc96caed43926d773431fd840d252999a`.
+Known beforehand: the first window is a gate and not evidence, because the results of the first campaigns on it had been seen.
+On 160 invented sets of markets without an edge, 1 passed the first gate and none both. With a weak planted edge 1 of 40 passed both,
+so a rejection says little about weak effects.
 
 Validation of every row: unit tests, a check against an independent calculation, a test that later data cannot change
 earlier results, and an independent review of the money and time logic before merge.

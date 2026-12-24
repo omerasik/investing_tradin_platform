@@ -5,6 +5,8 @@
         --validation-percent P --fee-percent P --half-spread-percent P --slippage-percent P --long-carry P --short-carry P \\
         --alpha A --minimum-trades N --maximum-overfit P --minimum-neighbours P --cost-stress X
     python scripts/alpha_discovery.py run --binance-root DIR --symbol BTCUSDT --first 2020-01 --last 2026-07 --timeframe 4h ...
+    python scripts/alpha_discovery.py trial --binance-root DIR --market BTCUSDT 2020-01 btc.sqlite --market SOLUSDT 2020-09 sol.sqlite \\
+        --last 2026-07 --first-window 2020-12-01 2024-08-22 --second-window 2024-11-08 2026-07-31 --alpha A ...
     python scripts/alpha_discovery.py calibrate --markets 40 --edges 0,0.1,0.2
     python scripts/alpha_discovery.py benchmark --sizes 1000,10000,100000
 
@@ -16,6 +18,9 @@ with their offset. The file is yours; nothing is downloaded, and a missing payme
 prices and their funding come from the files that ``scripts/binance_history.py`` stored, and the holding costs must be zero
 too. The ledger remembers how often a market was searched, so keep one
 ledger per research effort. The report is RESEARCH_ONLY and admits nothing.
+
+``trial`` judges the published trend rules of ``fixed_rule_trial_v1`` on daily bars, on all named markets together. Each
+market names the ledger that knows its earlier campaigns. The windows are UTC days; the second one opens for survivors only.
 
 ``calibrate`` and ``benchmark`` use generated markets and say so in their output. ``calibrate`` runs whole campaigns on
 markets without an edge (every candidate is a false one) and with a planted one. ``benchmark`` measures complete campaigns,
@@ -40,6 +45,7 @@ from typing import Any
 import numpy as np
 
 from trade_platform.alpha_discovery_v1 import (
+    AlphaDiscoveryError,
     CampaignV1,
     DiscoveryLedgerV1,
     GatesV1,
@@ -53,6 +59,13 @@ from trade_platform.binance_vision_um_history_v1 import (
     SYMBOLS_V1,
     BinanceHistoryError,
     market_history_v1,
+)
+from trade_platform.fixed_rule_trial_v1 import (
+    TrialGatesV1,
+    TrialMarketV1,
+    declare_trial_v1,
+    published_trend_rules_v1,
+    run_trial_v1,
 )
 from trade_platform.funding_series_v1 import (
     FundingSeriesError,
@@ -268,6 +281,22 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--funding", type=Path, help="published funding history as CSV, in place of the flat holding costs")
     run.add_argument("--declare-only", action="store_true", help="print the identity and the windows of the campaign and stop: nothing is tested")
     run.add_argument("--report", type=Path, help="write the full report here as JSON")
+    trial = commands.add_parser("trial")
+    trial.add_argument("--binance-root", type=Path, required=True)
+    trial.add_argument("--market", action="append", nargs=3, required=True, metavar=("SYMBOL", "FIRST_MONTH", "LEDGER"), help="once for each market")
+    trial.add_argument("--last", type=lambda text: date.fromisoformat(f"{text}-01"), required=True, help="last stored month")
+    for name in ("first", "second"):
+        trial.add_argument(f"--{name}-window", nargs=2, required=True, metavar=("FROM", "TO"),
+                           type=lambda text: datetime.combine(date.fromisoformat(text), datetime.min.time(), UTC))
+    for name in ("fee-percent", "half-spread-percent", "slippage-percent"):
+        trial.add_argument(f"--{name}", required=True)
+    trial.add_argument("--alpha", type=float, required=True)
+    trial.add_argument("--minimum-trades", type=int, required=True)
+    trial.add_argument("--cost-stress", type=Decimal, required=True)
+    trial.add_argument("--seed", type=int, default=1)
+    trial.add_argument("--draws", type=int, default=9_999)
+    trial.add_argument("--declare-only", action="store_true", help="print the identity of the trial and stop: nothing is tested")
+    trial.add_argument("--report", type=Path, help="write the full report here as JSON")
     calibration = commands.add_parser("calibrate")
     calibration.add_argument("--markets", type=int, default=40)
     calibration.add_argument("--edges", default="0,0.1,0.2")
@@ -287,6 +316,39 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     return args
 
 
+def fixed_rules(args: argparse.Namespace) -> int:
+    ledgers = {symbol: ledger for symbol, _, ledger in args.market}
+    if len(ledgers) != len(args.market) or not set(ledgers) <= set(SYMBOLS_V1):
+        raise SystemExit(f"Name each market once, with a symbol of {', '.join(SYMBOLS_V1)}.")
+    markets = []
+    try:
+        costs = parse_costs_v1({"fee_percent": args.fee_percent, "half_spread_percent": args.half_spread_percent,
+                                "slippage_percent": args.slippage_percent, "long_carry_percent_per_year": "0", "short_carry_percent_per_year": "0"})
+        for symbol, month, _ in args.market:
+            history = market_history_v1(args.binance_root, symbol, date.fromisoformat(f"{month}-01"), args.last, timeframe="1d")
+            markets.append(TrialMarketV1(_binance_name(symbol), history.bars, history.funding))
+        declared = declare_trial_v1(published_trend_rules_v1(), markets, synthetic=False, costs=costs,
+                                    gates=TrialGatesV1(args.alpha, args.minimum_trades, args.cost_stress), first=tuple(args.first_window),
+                                    second=tuple(args.second_window), seed=args.seed, draws=args.draws)
+        if args.declare_only:
+            print(json.dumps({"trial_hash": declared.trial_hash, **declared.payload()}, indent=1))
+            return 0
+        report = run_trial_v1(declared, markets, {_binance_name(symbol): DiscoveryLedgerV1(Path(path)) for symbol, path in ledgers.items()},
+                              now=datetime.now(UTC))
+    except RuleStrategyRefused as refused:
+        raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
+    except (AlphaDiscoveryError, BinanceHistoryError, FundingSeriesError, RuleStrategyEngineError) as error:
+        raise SystemExit(f"The trial cannot start: {error}") from error
+    if args.report:
+        args.report.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    print(json.dumps(report, indent=1))
+    return 0
+
+
+def _binance_name(symbol: str) -> str:
+    return f"{symbol} perpetual, Binance"
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _arguments(argv)
     if args.command == "markets":
@@ -299,6 +361,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "benchmark":
         print(json.dumps(benchmark([int(s) for s in args.sizes.split(",")], args.bars, args.workers, args.instruments), indent=1))
         return 0
+    if args.command == "trial":
+        return fixed_rules(args)
     if args.binance_root is None:
         bars, market, incomplete = read_bars(args.research_root, args.series, args.timeframe)
         funding = None if args.funding is None else read_funding(args.funding)
@@ -307,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
             history = market_history_v1(args.binance_root, args.symbol, args.first, args.last, timeframe=args.timeframe)
         except (BinanceHistoryError, FundingSeriesError, RuleStrategyEngineError) as error:
             raise SystemExit(f"The stored prices cannot be used: {error}") from error
-        bars, market, incomplete, funding = history.bars, f"{args.symbol} perpetual, Binance", history.incomplete_bars, history.funding
+        bars, market, incomplete, funding = history.bars, _binance_name(args.symbol), history.incomplete_bars, history.funding
         print(json.dumps({"files_hash": history.files_hash, "missing_hours": history.missing_hours, "odd_funding_intervals": history.odd_intervals}), file=sys.stderr)
     try:
         costs = parse_costs_v1({

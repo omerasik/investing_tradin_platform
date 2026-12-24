@@ -55,7 +55,7 @@ from hashlib import sha256
 from math import ceil, isfinite, sqrt
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 import numpy as np
 
@@ -242,6 +242,18 @@ _CHUNK_FIELDS: Final = ("maxima", "wf_score", "wf_index", "wf_blocks", "best", "
                         "sharpe_moments")
 
 
+def market_mean_v1(kernel: RuleKernelV1, costs: CostAssumptionsV1, funding: FundingSeriesV1 | None, start: int, stop: int) -> float:
+    """What holding the market gave per bar, from the first open to the last close: its move, less the funding."""
+    close, opened = kernel.fields["close"], kernel.fields["open"]
+    before = np.where(kernel.first[start:stop], opened[start:stop], np.roll(close, 1)[start:stop])
+    before[0] = opened[start]
+    given = float(np.mean(close[start:stop] / before - 1.0))
+    if funding is not None:
+        lines = kernel.funding_lines(funding, costs, start, stop)
+        given -= float(np.mean((lines[0] + lines[1])[start:stop] / before))
+    return given
+
+
 class _Searcher:
     """One process's view of a campaign: the kernel with its feature lines, and the bootstrap draws."""
 
@@ -252,16 +264,7 @@ class _Searcher:
         self._indices: dict[int, Array] = {}
 
     def market_mean(self, start: int, stop: int) -> float:
-        """What holding the market gave per bar, from the first open to the last close: its move, less the funding."""
-        close, opened = self.kernel.fields["close"], self.kernel.fields["open"]
-        first = self.kernel.first[start:stop]
-        before = np.where(first, opened[start:stop], np.roll(close, 1)[start:stop])
-        before[0] = opened[start]
-        given = float(np.mean(close[start:stop] / before - 1.0))
-        if self.funding is not None:
-            lines = self.kernel.funding_lines(self.funding, self.campaign.costs, start, stop)
-            given -= float(np.mean((lines[0] + lines[1])[start:stop] / before))
-        return given
+        return market_mean_v1(self.kernel, self.campaign.costs, self.funding, start, stop)
 
     def evaluate(self, position: int, indices: Array, start: int, stop: int, costs: CostAssumptionsV1) -> KernelResultV1:
         return self.kernel.evaluate_points(self.campaign.hypotheses[position].strategy, indices, costs, start=start, stop=stop,
@@ -342,6 +345,16 @@ def _market_key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
+class LedgerEntryV1(Protocol):
+    """What the ledger needs to know about whoever looks at a market."""
+
+    @property
+    def market(self) -> str: ...
+    @property
+    def campaign_hash(self) -> str: ...
+    def payload(self) -> dict[str, Any]: ...
+
+
 class DiscoveryLedgerV1:
     """Every campaign, its finished chunks, its report, and every opening of a window. Nothing is ever deleted."""
 
@@ -363,25 +376,25 @@ class DiscoveryLedgerV1:
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=60, isolation_level=None)
 
-    def declare(self, campaign: CampaignV1, now: datetime) -> None:
+    def declare(self, campaign: LedgerEntryV1, now: datetime) -> None:
         with closing(self._connect()) as db:
             db.execute("INSERT OR IGNORE INTO campaign (campaign_hash, document, declared_at) VALUES (?, ?, ?)",
                        (campaign.campaign_hash, json.dumps(campaign.payload(), sort_keys=True), now.isoformat()))
 
-    def report(self, campaign: CampaignV1) -> dict[str, Any] | None:
+    def report(self, campaign: LedgerEntryV1) -> dict[str, Any] | None:
         """The report of a finished campaign."""
         with closing(self._connect()) as db:
             row = db.execute("SELECT report FROM campaign WHERE campaign_hash = ?", (campaign.campaign_hash,)).fetchone()
         report: dict[str, Any] | None = None if row is None or row[0] is None else json.loads(row[0])
         return report
 
-    def use_of_window(self, campaign: CampaignV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
+    def use_of_window(self, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
         """What opening this window would mean now, or meant when this campaign opened it. Records nothing."""
         with closing(self._connect()) as db:
             return self._use(db, campaign, role, start_at, stop_at)
 
     @staticmethod
-    def _use(db: sqlite3.Connection, campaign: CampaignV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
+    def _use(db: sqlite3.Connection, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
         market, own = _market_key(campaign.market), campaign.campaign_hash
         others = db.execute("SELECT campaign_hash, role FROM opening WHERE market = ? AND campaign_hash <> ? AND start_at < ? AND stop_at > ?",
                             (market, own, stop_at.isoformat(), start_at.isoformat())).fetchall()
@@ -392,7 +405,7 @@ class DiscoveryLedgerV1:
         seen = db.execute("SELECT COUNT(DISTINCT campaign_hash) FROM opening WHERE market = ? AND campaign_hash <> ?", (market, own)).fetchone()[0]
         return WindowUseV1(len({key for key, _ in others}) + 1, int(seen) + 1, searched)
 
-    def open_window(self, campaign: CampaignV1, role: str, start_at: datetime, stop_at: datetime, now: datetime) -> WindowUseV1:
+    def open_window(self, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime, now: datetime) -> WindowUseV1:
         """Record that this campaign looks at the window. Opening it again changes nothing."""
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -404,17 +417,17 @@ class DiscoveryLedgerV1:
             db.execute("COMMIT")
             return use
 
-    def finished_chunks(self, campaign: CampaignV1) -> set[tuple[str, int]]:
+    def finished_chunks(self, campaign: LedgerEntryV1) -> set[tuple[str, int]]:
         with closing(self._connect()) as db:
             return {(str(key), int(number)) for key, number in db.execute(
                 "SELECT hypothesis, number FROM chunk WHERE campaign_hash = ?", (campaign.campaign_hash,))}
 
-    def add_chunk(self, campaign: CampaignV1, hypothesis: str, number: int, payload: bytes) -> None:
+    def add_chunk(self, campaign: LedgerEntryV1, hypothesis: str, number: int, payload: bytes) -> None:
         with closing(self._connect()) as db:
             db.execute("INSERT OR IGNORE INTO chunk (campaign_hash, hypothesis, number, payload) VALUES (?, ?, ?, ?)",
                        (campaign.campaign_hash, hypothesis, number, payload))
 
-    def chunks(self, campaign: CampaignV1, hypothesis: str) -> Iterator[dict[str, Array]]:
+    def chunks(self, campaign: LedgerEntryV1, hypothesis: str) -> Iterator[dict[str, Array]]:
         with closing(self._connect()) as db:
             rows = db.execute("SELECT payload FROM chunk WHERE campaign_hash = ? AND hypothesis = ? ORDER BY number",
                               (campaign.campaign_hash, hypothesis)).fetchall()
@@ -422,7 +435,7 @@ class DiscoveryLedgerV1:
             with np.load(io.BytesIO(payload), allow_pickle=False) as stored:
                 yield {name: stored[name] for name in _CHUNK_FIELDS}
 
-    def finish(self, campaign: CampaignV1, report: Mapping[str, Any]) -> None:
+    def finish(self, campaign: LedgerEntryV1, report: Mapping[str, Any]) -> None:
         with closing(self._connect()) as db:
             db.execute("UPDATE campaign SET report = ? WHERE campaign_hash = ? AND report IS NULL",
                        (json.dumps(report, sort_keys=True), campaign.campaign_hash))
@@ -569,7 +582,7 @@ def _judge_one(campaign: CampaignV1, searcher: _Searcher, position: int, item: H
         reasons.append("FAILS_WALKING_FORWARD")
     if reasons:
         return out  # the checks below cost time and cannot rescue it
-    stressed = _scaled(campaign.costs, gates.cost_stress)
+    stressed = scaled_costs_v1(campaign.costs, gates.cost_stress)
     if float(searcher.evaluate(position, index, start, stop, stressed).net_return[0]) <= 0:
         reasons.append("FAILS_WITH_HIGHER_COSTS")
     near = neighbours_v1(item, best[1])
@@ -625,7 +638,7 @@ def _validate(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLedgerV1
     for result, variant in ready:
         run = run_rule_strategy_v1(bars, variant, campaign.costs, capital=_CAPITAL, start=start, stop=stop, lines=lines,
                                    funding=searcher.funding)
-        sums = _exact_timing(run, float(variant.fraction), market, stop - start)[:, None]
+        sums = exact_timing_v1(run, float(variant.fraction), market, stop - start)[:, None]
         p_values.append(float(test.p_values(block_score_v1(sums), test.maxima(sums))[0]))
         measures = measures_v1(run)
         result["validation"] = {
@@ -648,7 +661,8 @@ def _holes(bars: BarSeriesV1, start: int, stop: int) -> int:
     return sum(bars.run_start[i] == i for i in range(start + 1, stop))
 
 
-def _exact_timing(run: RuleRunV1, fraction: float, market: float, bars: int) -> Array:
+def exact_timing_v1(run: RuleRunV1, fraction: float, market: float, bars: int) -> Array:
+    """Block sums of an exact run without what its position earned from the market's average move."""
     returns, held = np.zeros(bars), np.zeros(bars)
     values = [float(value) for value in bar_returns_v1(run)] if not run.ruined else [-1.0]
     returns[:len(values)] = values
@@ -678,7 +692,7 @@ def _edges(item: HypothesisV1, point: Mapping[str, str]) -> list[str]:
     return [d.name for d in domains if len(d.values) > 2 and point[d.name] in (d.values[0], d.values[-1])]
 
 
-def _scaled(costs: CostAssumptionsV1, times: Decimal) -> CostAssumptionsV1:
+def scaled_costs_v1(costs: CostAssumptionsV1, times: Decimal) -> CostAssumptionsV1:
     """All assumed costs, multiplied. Published funding is a record and stays as it is."""
     return CostAssumptionsV1(costs.fee_percent * times, costs.half_spread_percent * times, costs.slippage_percent * times,
                              costs.long_carry_percent_per_year * times, costs.short_carry_percent_per_year * times)
@@ -714,11 +728,15 @@ __all__ = [
     "CampaignV1",
     "DiscoveryLedgerV1",
     "GatesV1",
+    "LedgerEntryV1",
     "WindowUseV1",
     "bars_hash_v1",
+    "exact_timing_v1",
     "level_v1",
+    "market_mean_v1",
     "neighbours_v1",
     "run_campaign_v1",
+    "scaled_costs_v1",
     "variant_indices_v1",
     "warm_up_v1",
 ]
