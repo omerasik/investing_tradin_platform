@@ -12,8 +12,8 @@ Where the speed comes from
   same workload it was 8 times as fast as a numpy version that carried a batch of variants as arrays, with identical
   results.
 
-Nothing is approximated to gain speed: stops, targets, trailing stops, gaps, cooldown, reversal, costs and holding cost
-are all simulated. What the kernel leaves out is the list of trades and the ambiguity count.
+Nothing is approximated to gain speed: stops, targets, trailing stops, gaps, cooldown, reversal, costs, holding cost and
+dated funding are all simulated. What the kernel leaves out is the list of trades and the ambiguity count.
 
 Per variant it returns the return sums of ``blocks`` equal parts of the window. A Sharpe ratio over any choice of parts
 follows from them exactly, which is what the tests of ``search_statistics_v1`` need, without storing returns.
@@ -34,12 +34,14 @@ import numpy as np
 from numba import njit
 from numpy.lib.stride_tricks import sliding_window_view
 
+from .funding_series_v1 import FundingSeriesV1, funding_by_bar_v1
 from .rule_strategy_engine_v1 import (
     DAYS_PER_YEAR_V1,
     TIE_TOLERANCE_V1,
     BarSeriesV1,
     CostAssumptionsV1,
     RuleStrategyEngineError,
+    check_funding_v1,
     has_absolute_floor_v1,
     runs_v1,
 )
@@ -190,26 +192,29 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
               start: int, end: int, long_entry: Any, long_exit: Any, short_entry: Any, short_exit: Any,
               long_entry_row: Any, long_exit_row: Any, short_entry_row: Any, short_exit_row: Any,
               stops: Any, targets: Any, trails: Any, holdings: Any, cooldowns: Any, fractions: Any, rate: float,
-              long_carry: float, short_carry: float, totals: Any, whole: Any, block_sums: Any,
+              long_carry: float, short_carry: float, funds: Any, totals: Any, whole: Any, block_sums: Any,
               block_squares: Any, block_exposure: Any) -> None:  # pragma: no cover - compiled, measured through its results
     bars, blocks = end - start, block_sums.shape[0]
+    funded = funds.shape[1] > 0  # lines: at the open, inside the bar, worst for a long and for a short, at the close
     for v in range(stops.size):
         enter_long, leave_long = long_entry[long_entry_row[v]], long_exit[long_exit_row[v]]
         enter_short, leave_short = short_entry[short_entry_row[v]], short_exit[short_exit_row[v]]
         stop_loss, take_profit, trailing = stops[v], targets[v], trails[v]
         cash, side, units, entry, best = 1.0, 0, 0.0, 0.0, 0.0
-        entry_cost = day_cost = entry_day = level = goal = 0.0
+        entry_cost = day_cost = entry_day = level = goal = given = 0.0
         entry_bar = 0
         last_exit = -1.0e18
         acts, turn = False, 0
         previous = peak = 1.0
         for i in range(start, end):
-            leave, at_price, at_day, lost = False, 0.0, 0.0, False
+            leave, at_price, at_day, lost, owed = False, 0.0, 0.0, False, 0.0
             block = (i - start) * blocks // bars
             if acts:
                 acts = False
                 if side != 0:
                     leave, at_price, at_day = True, opened[i], open_day[i]
+                    if funded:
+                        owed = max(0.0, units * funds[0, i])
             for phase in range(3):  # leave at the open, within the bar, at the close of the last bar of a run
                 if phase == 0 and not leave:
                     pass
@@ -217,17 +222,25 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
                     worst = low[i] if side > 0 else high[i]
                     good = high[i] if side > 0 else low[i]
                     has_stop, has_goal = level > 0.0, take_profit < inf
+                    first_due = due = worst_due = 0.0
+                    if funded:
+                        first_due = units * funds[0, i] if i != entry_bar else 0.0
+                        due = units * funds[1, i]
+                        worst_due = abs(units) * (funds[2, i] if side > 0 else funds[3, i])
                     if (has_stop and side * (opened[i] - level) <= _TOL * level
                             or has_goal and side * (goal - opened[i]) <= _TOL * abs(goal)):
-                        leave, at_price = True, opened[i]
+                        leave, at_price, owed = True, opened[i], max(0.0, first_due)
                     elif has_stop and side * (worst - level) <= _TOL * level:
-                        leave, at_price = True, level
-                    elif cash + units * (worst - entry) - day_cost * (close_day[i] - entry_day) <= 0.0:
+                        leave, at_price, owed = True, level, first_due + worst_due
+                    elif cash + units * (worst - entry) - day_cost * (close_day[i] - entry_day) - first_due - worst_due <= 0.0:
                         lost = True
                         break
                     elif has_goal and side * (goal - good) <= _TOL * abs(goal):
-                        leave, at_price = True, goal
+                        leave, at_price, owed = True, goal, first_due + worst_due
                     else:
+                        if funded:
+                            cash -= first_due + due
+                            given += first_due + due
                         best = max(best, good) if side > 0 else min(best, good)
                         if trailing < inf:
                             follow = best * (1.0 - side * trailing)
@@ -236,12 +249,15 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
                     at_day = close_day[i]
                 elif phase == 2 and side != 0 and (i + 1 == end or first[i + 1]):
                     leave, at_price, at_day = True, close[i], close_day[i]
+                    if funded:
+                        owed = max(0.0, units * funds[4, i])
                 if leave:
                     leave = False
                     gross = units * (at_price - entry)
                     value = abs(units) * at_price
-                    cost, carry = value * rate, day_cost * (at_day - entry_day)
+                    cost, carry = value * rate, day_cost * (at_day - entry_day) + owed
                     cash += gross - cost - carry
+                    carry += given
                     net = gross - cost - carry - entry_cost
                     whole[0, v] += 1
                     if net > 0:
@@ -260,6 +276,8 @@ def _simulate(opened: Any, high: Any, low: Any, close: Any, open_day: Any, close
                         value = fractions[v] * cash / (1.0 + rate)
                         units, entry_cost = side * value / entry, value * rate
                         cash -= entry_cost
+                        given = max(0.0, units * funds[0, i]) if funded else 0.0
+                        cash -= given
                         totals[8, v] += value
                         day_cost = value * (long_carry if side > 0 else short_carry)
                         tight = min(stop_loss, trailing)
@@ -359,6 +377,7 @@ class RuleKernelV1:
         self.opened = np.array([(at - epoch).total_seconds() for at in bars.open_at]) / 86_400.0
         self.closed = np.array([(at - epoch).total_seconds() for at in bars.close_at]) / 86_400.0
         self._lines: dict[FeatureKeyV1, Array] = {}
+        self._funds: tuple[FundingSeriesV1, Array] | None = None
 
     # -- lines -------------------------------------------------------------
 
@@ -411,15 +430,26 @@ class RuleKernelV1:
 
     # -- evaluation --------------------------------------------------------
 
+    def funding_lines(self, funding: FundingSeriesV1 | None, costs: CostAssumptionsV1, start: int, stop: int) -> Array:
+        """The five lines of ``FundingByBarV1`` as an array; without funding it has no columns."""
+        if funding is None:
+            return np.zeros((5, 0))
+        check_funding_v1(self.bars, costs, funding, start, stop)
+        if self._funds is None or self._funds[0] is not funding:
+            lines = funding_by_bar_v1(funding, self.bars.open_at, self.bars.close_at)
+            self._funds = funding, np.array([[float(value) for value in line] for line in (
+                lines.at_open, lines.inside, lines.long_worst, lines.short_worst, lines.at_close)])
+        return self._funds[1]
+
     def evaluate_points(self, strategy: RuleStrategyV1, indices: Array, costs: CostAssumptionsV1, *, start: int, stop: int,
-                        blocks: int, batch: int = DEFAULT_BATCH_V1) -> KernelResultV1:
+                        blocks: int, batch: int = DEFAULT_BATCH_V1, funding: FundingSeriesV1 | None = None) -> KernelResultV1:
         """Variants of ``strategy`` by parameter-point index; every index must be admissible."""
-        parts = [self._evaluate(self._plan(strategy, indices[at:at + batch]), costs, start, stop, blocks)
+        parts = [self._evaluate(self._plan(strategy, indices[at:at + batch]), costs, start, stop, blocks, funding)
                  for at in range(0, len(indices), batch)]
         return join_results_v1(parts)
 
     def evaluate_variants(self, variants: Sequence[ResolvedStrategyV1], costs: CostAssumptionsV1, *, start: int, stop: int,
-                          blocks: int) -> KernelResultV1:
+                          blocks: int, funding: FundingSeriesV1 | None = None) -> KernelResultV1:
         """Any variants, also of different strategies."""
         count = len(variants)
         lines: list[Array | None] = []
@@ -435,7 +465,7 @@ class RuleKernelV1:
 
         return self._evaluate(_Plan(count, tuple(lines), tuple(rows), column("stop_loss", inf), column("take_profit", inf),
                                     column("trailing_stop", inf), column("max_holding_bars", inf),
-                                    column("cooldown_bars", 0.0), column("fraction", 0.0)), costs, start, stop, blocks)
+                                    column("cooldown_bars", 0.0), column("fraction", 0.0)), costs, start, stop, blocks, funding)
 
     def _table(self, rules: Sequence[ResolvedRuleV1 | None]) -> tuple[Array | None, Array]:
         """Distinct rule lines as ``lines x bars`` and the line of every variant."""
@@ -491,9 +521,11 @@ class RuleKernelV1:
                      number(exits["trailing_stop_percent"], inf) / 100.0, number(exits["max_holding_bars"], inf),
                      number(doc["cooldown_bars"], 0.0), fraction)
 
-    def _evaluate(self, plan: _Plan, costs: CostAssumptionsV1, start: int, stop: int, blocks: int) -> KernelResultV1:
+    def _evaluate(self, plan: _Plan, costs: CostAssumptionsV1, start: int, stop: int, blocks: int,
+                  funding: FundingSeriesV1 | None) -> KernelResultV1:
         if not 0 <= start < stop <= self.bars.size or stop - start < 2 or not 1 <= blocks <= stop - start:
             raise RuleStrategyEngineError("window_outside_the_bars")
+        funds = self.funding_lines(funding, costs, start, stop)
         count, bars = plan.count, stop - start
         totals: Array = np.zeros((_TOTALS, count))
         whole: Array = np.zeros((_COUNTS, count), dtype=np.int64)
@@ -504,7 +536,7 @@ class RuleKernelV1:
         _simulate(f["open"], f["high"], f["low"], f["close"], self.opened, self.closed, self.first, start, stop,
                   *tables, *plan.rows, plan.stop, plan.target, plan.trailing, plan.holding, plan.cooldown, plan.fraction,
                   float(costs.per_side), float(costs.carry(1)) / DAYS_PER_YEAR_V1, float(costs.carry(-1)) / DAYS_PER_YEAR_V1,
-                  totals, whole, block_sums, block_squares, block_exposure)
+                  funds, totals, whole, block_sums, block_squares, block_exposure)
         net, worst, cubes, fourths, gains, losses, paid, carried, turned = totals
         trades, wins, in_market, ruined = whole
         sums, squares = block_sums.sum(axis=0), block_squares.sum(axis=0)

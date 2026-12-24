@@ -28,7 +28,9 @@ therefore give many chances, and every report states how many campaigns its mark
 
 What is not evidence
 --------------------
-* Income from holding. A negative holding cost would earn the result by assumption, so a campaign refuses it.
+* Income from holding. A negative holding cost would earn the result by assumption, so a campaign refuses it. Published
+  funding is not an assumption and may earn money. What it gave to everybody who held the market is removed with the
+  market's own return, so a strategy that only collects it does not pass as timing.
 * A gate that cannot be calculated. It counts as failed, unless the gate was declared to let everything pass.
 * A test too coarse for its level. With ``draws`` random draws no p-value is below ``1 / (draws + 1)``.
 
@@ -58,6 +60,7 @@ from typing import Any, Final
 import numpy as np
 
 from .alpha_hypotheses_v1 import LIBRARY_VERSION_V1, HypothesisV1
+from .funding_series_v1 import FundingSeriesV1
 from .rule_strategy_engine_v1 import (
     ENGINE_VERSION_V1,
     EXIT_GAP,
@@ -66,6 +69,7 @@ from .rule_strategy_engine_v1 import (
     RuleRunV1,
     bar_returns_v1,
     buy_and_hold_v1,
+    check_funding_v1,
     measures_v1,
     run_rule_strategy_v1,
     yearly_returns_v1,
@@ -154,8 +158,10 @@ class CampaignV1:
     draws: int
     folds: int
     incomplete_bars: int  # bars whose own data has holes, as the source reports them
+    funding_hash: str | None = None  # published funding, in place of a flat holding cost
 
     def payload(self) -> dict[str, Any]:
+        funding = {} if self.funding_hash is None else {"funding": self.funding_hash}  # older campaigns keep their identity
         return {
             "versions": [DISCOVERY_VERSION_V1, KERNEL_VERSION_V1, ENGINE_VERSION_V1, STATISTICS_VERSION_V1, LIBRARY_VERSION_V1],
             "market": self.market, "synthetic": self.synthetic, "bars": self.bars_hash,
@@ -163,7 +169,7 @@ class CampaignV1:
             "costs": self.costs.payload(), "gates": self.gates.payload(),
             "search": [self.search_start, self.search_stop], "validation": [self.validation_start, self.validation_stop],
             "variants_per_hypothesis": self.variants_per_hypothesis, "seed": self.seed, "draws": self.draws,
-            "folds": self.folds, "chunk": CHUNK_V1, "incomplete_bars": self.incomplete_bars,
+            "folds": self.folds, "chunk": CHUNK_V1, "incomplete_bars": self.incomplete_bars, **funding,
         }
 
     @property
@@ -191,9 +197,11 @@ def warm_up_v1(hypotheses: Sequence[HypothesisV1]) -> int:
     return longest + 1
 
 
-def _check(bars: BarSeriesV1, campaign: CampaignV1) -> None:
+def _check(bars: BarSeriesV1, campaign: CampaignV1, funding: FundingSeriesV1 | None) -> None:
     if campaign.bars_hash != bars_hash_v1(bars):
         raise AlphaDiscoveryError("bars_are_not_the_declared_ones")
+    if campaign.funding_hash != (None if funding is None else funding.content_hash):
+        raise AlphaDiscoveryError("funding_is_not_the_declared_one")
     if not campaign.market.strip() or not campaign.hypotheses or campaign.variants_per_hypothesis < 1:
         raise AlphaDiscoveryError("campaign_incomplete")
     if min(campaign.costs.long_carry_percent_per_year, campaign.costs.short_carry_percent_per_year) < 0:
@@ -207,6 +215,10 @@ def _check(bars: BarSeriesV1, campaign: CampaignV1) -> None:
         raise AlphaDiscoveryError("window_too_short_for_the_test")
     if bars.close_at[campaign.validation_stop - 1] > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
         raise AlphaDiscoveryError("window_reaches_into_the_untouched_holdout")
+    if funding is not None:
+        if funding.at[-1] > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
+            raise AlphaDiscoveryError("funding_reaches_into_the_untouched_holdout")
+        check_funding_v1(bars, campaign.costs, funding, campaign.search_start, campaign.validation_stop)
 
 
 def variant_indices_v1(campaign: CampaignV1, hypothesis: HypothesisV1) -> Array:
@@ -233,23 +245,27 @@ _CHUNK_FIELDS: Final = ("maxima", "wf_score", "wf_index", "wf_blocks", "best", "
 class _Searcher:
     """One process's view of a campaign: the kernel with its feature lines, and the bootstrap draws."""
 
-    def __init__(self, bars: BarSeriesV1, campaign: CampaignV1) -> None:
-        self.campaign, self.kernel = campaign, RuleKernelV1(bars)
+    def __init__(self, bars: BarSeriesV1, campaign: CampaignV1, funding: FundingSeriesV1 | None = None) -> None:
+        self.campaign, self.kernel, self.funding = campaign, RuleKernelV1(bars), funding
         self.test = MaxTestV1(seed=campaign.seed, draws=campaign.draws)
         self.batch = max(64, min(DEFAULT_BATCH_V1, _LINE_CELLS // bars.size))
         self._indices: dict[int, Array] = {}
 
     def market_mean(self, start: int, stop: int) -> float:
-        """Average move of the market per bar, from the first open to the last close of the window."""
+        """What holding the market gave per bar, from the first open to the last close: its move, less the funding."""
         close, opened = self.kernel.fields["close"], self.kernel.fields["open"]
         first = self.kernel.first[start:stop]
         before = np.where(first, opened[start:stop], np.roll(close, 1)[start:stop])
         before[0] = opened[start]
-        return float(np.mean(close[start:stop] / before - 1.0))
+        given = float(np.mean(close[start:stop] / before - 1.0))
+        if self.funding is not None:
+            lines = self.kernel.funding_lines(self.funding, self.campaign.costs, start, stop)
+            given -= float(np.mean((lines[0] + lines[1])[start:stop] / before))
+        return given
 
     def evaluate(self, position: int, indices: Array, start: int, stop: int, costs: CostAssumptionsV1) -> KernelResultV1:
         return self.kernel.evaluate_points(self.campaign.hypotheses[position].strategy, indices, costs, start=start, stop=stop,
-                                           blocks=TEST_BLOCKS_V1, batch=self.batch)
+                                           blocks=TEST_BLOCKS_V1, batch=self.batch, funding=self.funding)
 
     def timing(self, result: KernelResultV1, start: int, stop: int) -> Array:
         return timing_sums_v1(result.block_sums, result.block_exposure, self.market_mean(start, stop))
@@ -300,9 +316,9 @@ def _pack(arrays: Mapping[str, Array]) -> bytes:
 _WORKER: _Searcher | None = None
 
 
-def _start_worker(bars: BarSeriesV1, campaign: CampaignV1) -> None:
+def _start_worker(bars: BarSeriesV1, campaign: CampaignV1, funding: FundingSeriesV1 | None) -> None:
     global _WORKER
-    _WORKER = _Searcher(bars, campaign)
+    _WORKER = _Searcher(bars, campaign, funding)
 
 
 def _work(task: tuple[int, int]) -> tuple[int, int, bytes]:
@@ -428,9 +444,9 @@ def level_v1(alpha: float, ordinal: int) -> float:
 
 
 def run_campaign_v1(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLedgerV1, *, now: datetime, workers: int = 1,
-                    stop_after_chunks: int | None = None) -> dict[str, Any] | None:
+                    stop_after_chunks: int | None = None, funding: FundingSeriesV1 | None = None) -> dict[str, Any] | None:
     """Run or continue a campaign. ``None`` means that ``stop_after_chunks`` ended it before the search was complete."""
-    _check(bars, campaign)
+    _check(bars, campaign, funding)
     search = (bars.open_at[campaign.search_start], bars.close_at[campaign.search_stop - 1])
     known = ledger.report(campaign)
     if known is not None:
@@ -449,13 +465,13 @@ def run_campaign_v1(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLe
         tasks += [(position, number) for number in range(chunks) if (item.key, number) not in done]
     complete = stop_after_chunks is None or len(tasks) <= stop_after_chunks
     tasks = tasks if complete else tasks[:stop_after_chunks]
-    searcher = _Searcher(bars, campaign)
+    searcher = _Searcher(bars, campaign, funding)
     if workers <= 1 or len(tasks) < 2:
         for position, number in tasks:
             ledger.add_chunk(campaign, campaign.hypotheses[position].key, number, searcher.chunk(position, number))
     else:
         # Spawned, not forked: the caller may have threads, and Windows has nothing else.
-        with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start_worker, initargs=(bars, campaign)) as pool:
+        with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start_worker, initargs=(bars, campaign, funding)) as pool:
             for position, number, payload in pool.map(_work, tasks):
                 ledger.add_chunk(campaign, campaign.hypotheses[position].key, number, payload)
     if not complete:
@@ -584,7 +600,7 @@ def _validate(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLedgerV1
     for result in survivors:
         variant = by_key[result["hypothesis"]][1].strategy.resolve(result["parameters"])
         exact = run_rule_strategy_v1(bars, variant, campaign.costs, capital=_CAPITAL, start=campaign.search_start,
-                                     stop=campaign.search_stop, lines=lines)
+                                     stop=campaign.search_stop, lines=lines, funding=searcher.funding)
         net = measures_v1(exact)["net_return"]
         if net is None or abs(float(net) - result["net_return"]) > 1e-8 or len(exact.trades) != result["trades"]:
             result["reasons"].append("ENGINES_DISAGREE")
@@ -607,7 +623,8 @@ def _validate(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLedgerV1
     market, test = searcher.market_mean(start, stop), MaxTestV1(seed=campaign.seed + 1, draws=draws)
     p_values = []
     for result, variant in ready:
-        run = run_rule_strategy_v1(bars, variant, campaign.costs, capital=_CAPITAL, start=start, stop=stop, lines=lines)
+        run = run_rule_strategy_v1(bars, variant, campaign.costs, capital=_CAPITAL, start=start, stop=stop, lines=lines,
+                                   funding=searcher.funding)
         sums = _exact_timing(run, float(variant.fraction), market, stop - start)[:, None]
         p_values.append(float(test.p_values(block_score_v1(sums), test.maxima(sums))[0]))
         measures = measures_v1(run)
@@ -621,7 +638,7 @@ def _validate(bars: BarSeriesV1, campaign: CampaignV1, ledger: DiscoveryLedgerV1
             result["reasons"].append("VALIDATION_WITHOUT_PROFIT")
         if adjusted > level:
             result["reasons"].append("VALIDATION_NOT_BETTER_THAN_LUCK")
-    passive = measures_v1(buy_and_hold_v1(bars, campaign.costs, capital=_CAPITAL, start=start, stop=stop))
+    passive = measures_v1(buy_and_hold_v1(bars, campaign.costs, capital=_CAPITAL, start=start, stop=stop, funding=searcher.funding))
     return {"opened": True, "from": bars.open_at[start].isoformat(), "to": bars.close_at[stop - 1].isoformat(), "bars": stop - start,
             "holes": _holes(bars, start, stop), "use_of_this_window": use.ordinal, "level": level, "draws": draws, "finalists": len(ready),
             "buy_and_hold": {name: _number(passive[name]) for name in ("net_return", "max_drawdown", "sharpe")}}
@@ -662,6 +679,7 @@ def _edges(item: HypothesisV1, point: Mapping[str, str]) -> list[str]:
 
 
 def _scaled(costs: CostAssumptionsV1, times: Decimal) -> CostAssumptionsV1:
+    """All assumed costs, multiplied. Published funding is a record and stays as it is."""
     return CostAssumptionsV1(costs.fee_percent * times, costs.half_spread_percent * times, costs.slippage_percent * times,
                              costs.long_carry_percent_per_year * times, costs.short_carry_percent_per_year * times)
 

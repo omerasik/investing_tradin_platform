@@ -133,7 +133,8 @@ export function SearchDetailView({ detail }: { detail: SearchDetail }) {
       <UsedPrices detail={detail} />
       <Panel title="How it was tested">
         <Facts items={[
-          ...COSTS.map(([key, label, unit]) => ({ label, value: costs[key] === undefined ? null : `${costs[key]}${unit}` })),
+          ...COSTS.filter(([key]) => !settings.funding || !key.includes("_carry_")).map(([key, label, unit]) => ({ label, value: costs[key] === undefined ? null : `${costs[key]}${unit}` })),
+          ...(settings.funding ? [{ label: "Cost of holding", value: "The venue's dated funding payments" }] : []),
           { label: "Chance of one false discovery", value: share("alpha") },
           { label: "Fewest trades", value: gates.minimum_trades },
           { label: "Must survive costs times", value: gates.cost_stress },
@@ -145,7 +146,7 @@ export function SearchDetailView({ detail }: { detail: SearchDetail }) {
         <div className="mt-4">
           <TechnicalDetails>
             <dl className="ui m-0 grid gap-1 break-all text-xs">
-              {[["Search", search.campaign_hash], ["Report", search.content_hash], ["Candles", settings.bars], ["Versions per idea", settings.variants_per_hypothesis], ["Random draws", settings.draws], ["Seed", settings.seed], ["Folds", settings.folds], ["Program parts", Array.isArray(settings.versions) ? settings.versions.join(", ") : ""], ["Added", readableTimestamp(search.added_at)?.text]].map(([label, value]) => <div key={String(label)}><dt className="inline text-fg-muted">{String(label)}: </dt><dd className="m-0 inline font-mono">{String(value)}</dd></div>)}
+              {[["Search", search.campaign_hash], ["Report", search.content_hash], ["Candles", settings.bars], ...(settings.funding ? [["Funding", settings.funding]] : []), ["Versions per idea", settings.variants_per_hypothesis], ["Random draws", settings.draws], ["Seed", settings.seed], ["Folds", settings.folds], ["Program parts", Array.isArray(settings.versions) ? settings.versions.join(", ") : ""], ["Added", readableTimestamp(search.added_at)?.text]].map(([label, value]) => <div key={String(label)}><dt className="inline text-fg-muted">{String(label)}: </dt><dd className="m-0 inline font-mono">{String(value)}</dd></div>)}
             </dl>
           </TechnicalDetails>
         </div>

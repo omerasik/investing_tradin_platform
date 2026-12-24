@@ -50,6 +50,28 @@ class ScriptTests(unittest.TestCase):
         report = json.loads(output.getvalue())
         self.assertEqual((report["data"], report["authority"], report["market"]), ("RECORDED", "RESEARCH_ONLY", "BTCUSDT"))
 
+    def test_a_funding_file_replaces_the_flat_rate(self) -> None:
+        good = "at,rate,price,interval_seconds\n" + "".join(
+            f"{(chart_fixtures.START + timedelta(hours=h)).isoformat()},0.0001,100,3600\n" for h in range(16))
+        path, report = self.root / "funding.csv", self.root / "report.json"
+        command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(self.root / "l.sqlite"),
+                   "--variants", "2", "--workers", "1", "--funding", str(path), "--report", str(report), *ASSUMPTIONS]
+        path.write_text(good, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            alpha_discovery.main(command)
+        self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["declaration"]["funding"], alpha_discovery.read_funding(path).content_hash)
+        lines = good.splitlines(keepends=True)
+        for wrong, message in (("".join(lines[:5] + lines[6:]), "missing_or_out_of_order"), ("".join(lines[:5]), "funding_ends_before"),
+                               (good.replace("rate", "fee", 1), "needs the columns"), (good.replace("0.0001", "x", 1), "cannot be used"),
+                               (lines[0], "no_funding_records"), (lines[0] + "2026-08-01T00:00:00+00:00\n", "cannot be used")):
+            path.write_text(wrong, encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, message):
+                alpha_discovery.main(command)
+        path.write_text(good, encoding="utf-8")
+        at = command.index("--long-carry") + 1
+        with self.assertRaisesRegex(SystemExit, "holding_cost_counted_twice"):
+            alpha_discovery.main([*command[:at], "1", *command[at + 1:]])
+
     def test_a_negative_fee_is_refused(self) -> None:
         wrong = [{"0.05": "-0.05"}.get(value, value) for value in ASSUMPTIONS]
         with self.assertRaisesRegex(SystemExit, "Fee must not be negative"):

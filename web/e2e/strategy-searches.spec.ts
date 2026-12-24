@@ -37,12 +37,15 @@ test("reports of searches are added, refused when changed, and read", async ({ p
   await expect(page.getByTestId("candidate")).toHaveCount(report.candidates);
   await page.getByTestId("candidate").first().click();
   await expect(page.getByText("How often luck does as well").first()).toBeVisible();
+  await expect(page.getByText("Yearly cost of holding")).toBeVisible();
 
   // Another ledger, the same prices: neither search counted the other.
   await page.goto("/strategy-lab/searches");
   await page.getByTestId("report-file").setInputFiles(second);
   await expect(page.getByTestId("uncounted")).toBeVisible();
   await expect(page.getByTestId("related-searches")).toContainText("neither knew the other");
+  await expect(page.getByText("The venue's dated funding payments")).toBeVisible(); // this one was charged a funding history
+  await expect(page.getByText("Yearly cost of holding")).toHaveCount(0);
 
   const link = page.getByTestId("reason-filter").getByRole("link", { name: /^Not better than luck \(/ });
   const count = Number(/\((\d+)\)/.exec((await link.textContent()) ?? "")?.[1]);

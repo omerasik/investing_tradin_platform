@@ -198,6 +198,10 @@ class ReportTests(unittest.TestCase):
         self.assertEqual([(item["campaign_hash"], item["uncounted"]) for item in one["related"]], [(second, True)])
         self.assertEqual((len(one["candidates"]), one["rejected"]["total"]), (self.found["candidates"], 6 - self.found["candidates"]))
         self.assertTrue(all(item["rules"] for item in one["candidates"]))
+        self.assertIsNone(one["settings"]["funding"])
+        funded = sealed(self.found, lambda r: (r.update(market=market), r["declaration"].update(market=market, funding="ab" * 32)))
+        with_funding = api.post(URL, json={"report": funded}).json()["campaign_hash"]
+        self.assertEqual(api.get(f"{URL}/{with_funding}").json()["settings"]["funding"], "ab" * 32)
         reason, count = next(iter(one["reasons"].items()))
         narrowed = api.get(f"{URL}/{key}", params={"reason": reason, "limit": 1}).json()["rejected"]
         self.assertEqual((narrowed["total"], len(narrowed["results"])), (count, 1))

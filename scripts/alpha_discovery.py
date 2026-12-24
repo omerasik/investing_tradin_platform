@@ -8,7 +8,9 @@
     python scripts/alpha_discovery.py benchmark --sizes 1000,10000,100000
 
 ``run`` reads the catalogued research windows only, so holdout cut, hash checks and claim ceiling are those of the chart.
-Costs and gates are required: this script knows none. The ledger remembers how often a market was searched, so keep one
+Costs and gates are required: this script knows none. ``--funding FILE`` replaces the flat holding costs, which must then
+be zero, by a published funding history: a CSV file with the columns ``at,rate,price,interval_seconds``, times in ISO 8601
+with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. The ledger remembers how often a market was searched, so keep one
 ledger per research effort. The report is RESEARCH_ONLY and admits nothing.
 
 ``calibrate`` and ``benchmark`` use generated markets and say so in their output. ``calibrate`` runs whole campaigns on
@@ -19,6 +21,7 @@ statistics and ledger included, never the bare kernel.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 import tempfile
@@ -42,6 +45,11 @@ from trade_platform.alpha_discovery_v1 import (
     warm_up_v1,
 )
 from trade_platform.alpha_hypotheses_v1 import HypothesisV1, library_v1
+from trade_platform.funding_series_v1 import (
+    FundingSeriesError,
+    FundingSeriesV1,
+    funding_series_v1,
+)
 from trade_platform.instrument_chart_v1 import (
     MAX_CHART_CANDLES_V1,
     find_research_window_series_v1,
@@ -51,6 +59,7 @@ from trade_platform.instrument_chart_v1 import (
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
+    RuleStrategyEngineError,
     measures_v1,
     parse_costs_v1,
     run_rule_strategy_v1,
@@ -79,14 +88,27 @@ def read_bars(root: Path, series_hash: str, timeframe: str) -> tuple[BarSeriesV1
     return bars, series.instrument, sum(not candle.complete for candle in candles)
 
 
+def read_funding(path: Path) -> FundingSeriesV1:
+    with path.open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != ["at", "rate", "price", "interval_seconds"]:
+            raise SystemExit("The funding file needs the columns at,rate,price,interval_seconds.")
+        try:
+            return funding_series_v1([(datetime.fromisoformat(row["at"]), Decimal(row["rate"]), Decimal(row["price"]),
+                                       int(row["interval_seconds"])) for row in reader])
+        except (ArithmeticError, TypeError, ValueError) as error:
+            raise SystemExit(f"The funding file cannot be used: {error}") from error
+
+
 def campaign(bars: BarSeriesV1, hypotheses: tuple[HypothesisV1, ...], *, market: str, synthetic: bool, costs: CostAssumptionsV1,
              gates: GatesV1, validation_percent: Decimal, variants: int, seed: int, draws: int = 999, folds: int = 3,
-             incomplete_bars: int = 0) -> CampaignV1:
+             incomplete_bars: int = 0, funding: FundingSeriesV1 | None = None) -> CampaignV1:
     start = warm_up_v1(hypotheses)
     cut = bars.size - int((bars.size - start) * validation_percent / 100)
     return CampaignV1(market=market, synthetic=synthetic, bars_hash=bars_hash_v1(bars), hypotheses=hypotheses, costs=costs, gates=gates,
                       search_start=start, search_stop=cut, validation_start=cut, validation_stop=bars.size,
-                      variants_per_hypothesis=variants, seed=seed, draws=draws, folds=folds, incomplete_bars=incomplete_bars)
+                      variants_per_hypothesis=variants, seed=seed, draws=draws, folds=folds, incomplete_bars=incomplete_bars,
+                      funding_hash=None if funding is None else funding.content_hash)
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +251,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--variants", type=int, default=2_000, help="largest number of variants per hypothesis; more ranges are sampled")
     run.add_argument("--seed", type=int, default=1)
     run.add_argument("--draws", type=int, default=999, help="random draws of the test; a window that was used before needs more")
+    run.add_argument("--funding", type=Path, help="published funding history as CSV, in place of the flat holding costs")
     run.add_argument("--report", type=Path, help="write the full report here as JSON")
     calibration = commands.add_parser("calibrate")
     calibration.add_argument("--markets", type=int, default=40)
@@ -263,10 +286,15 @@ def main(argv: list[str] | None = None) -> int:
             "long_carry_percent_per_year": args.long_carry, "short_carry_percent_per_year": args.short_carry})
     except RuleStrategyRefused as refused:
         raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
+    funding = None if args.funding is None else read_funding(args.funding)
     gates = GatesV1(args.alpha, args.minimum_trades, args.maximum_overfit, args.minimum_neighbours, args.cost_stress)
     declared = campaign(bars, library_v1(), market=market, synthetic=False, costs=costs, gates=gates,
-                        validation_percent=args.validation_percent, variants=args.variants, seed=args.seed, draws=args.draws, incomplete_bars=incomplete)
-    report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(args.ledger), now=datetime.now(UTC), workers=args.workers)
+                        validation_percent=args.validation_percent, variants=args.variants, seed=args.seed, draws=args.draws, incomplete_bars=incomplete,
+                        funding=funding)
+    try:
+        report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(args.ledger), now=datetime.now(UTC), workers=args.workers, funding=funding)
+    except (FundingSeriesError, RuleStrategyEngineError) as error:
+        raise SystemExit(f"The campaign cannot start: {error}") from error
     assert report is not None
     if args.report:
         args.report.write_text(json.dumps(report, indent=1), encoding="utf-8")
