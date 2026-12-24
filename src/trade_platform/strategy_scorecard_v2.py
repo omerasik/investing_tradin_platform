@@ -19,6 +19,7 @@ from .persistence import PostgresDatabase
 from .quant_validation import REQUIRED_EVIDENCE
 
 RESEARCH_TAIL_PROBABILITY = Decimal("0.05")
+COMPLEXITY_VERSION = "complexity-v2"
 """Tail mass the research orchestrators pass for VaR/CVaR: the worst 5 % of periods or trades.
 
 A reporting convention that used to be a hidden default, not a risk limit the owner has approved.
@@ -285,21 +286,17 @@ def tail_risk_metrics(
 def complexity_components(
     *, parameter_count: int, turnover: Decimal, sample_size: int
 ) -> tuple[ScoreComponentV2, ...]:
-    """Transparent diagnostics, never an authority to promote a strategy."""
+    """What a reader needs to judge complexity, as measured. Never an authority to promote a strategy.
+
+    Scorecards stored before carry ``complexity_penalty``, a sum of these three with weights nobody had a reason for.
+    They keep it, with their hash.
+    """
     if parameter_count < 0 or turnover < 0 or sample_size < 1:
         raise ScorecardV2Error("invalid_complexity_inputs")
-    penalty = (
-        Decimal(parameter_count) * Decimal("2")
-        + turnover * Decimal("10")
-        + (Decimal("100") / Decimal(sample_size))
-    )
     return (
-        ScoreComponentV2(
-            "complexity_penalty",
-            "complexity-v1",
-            penalty,
-            "Parameter count, turnover, and sample size are disclosed; this is non-authoritative.",
-        ),
+        ScoreComponentV2("parameter_count", COMPLEXITY_VERSION, Decimal(parameter_count), "Each free parameter makes it easier to fit the past."),
+        ScoreComponentV2("turnover", COMPLEXITY_VERSION, turnover, "The more is traded, the more the result depends on the assumed costs."),
+        ScoreComponentV2("sample_size", COMPLEXITY_VERSION, Decimal(sample_size), "The fewer returns there are, the more of the result can be luck."),
     )
 
 

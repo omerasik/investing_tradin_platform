@@ -91,7 +91,7 @@ test("a scorecard keeps measured, assumed and missing metrics apart", async ({ p
     await expect(card.locator(`[data-metric-group="${group}"]`)).toBeVisible();
   }
   // Complexity is a warning sign with its own section, never part of the performance.
-  await expect(card.getByRole("heading", { name: "Complexity check" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Complexity", exact: true })).toBeVisible();
   await expect(card.getByText("Complexity: 10. Transparent count")).toBeVisible();
   for (const state of ["MEASURED", "ASSUMED", "UNAVAILABLE"]) {
     await expect(card.locator(`[data-evidence-state="${state}"]`).first()).toBeVisible();
