@@ -204,10 +204,11 @@ const INSTRUMENT_ROWS = [
   instrumentRow(FUNDAMENTALS_CRYPTO, "FIXBTC", "CRYPTO"),
 ];
 
-// The chart fixture is real share_price_chart_v1 output over invented prices (generate_share_price_fixture.py).
+// The price fixtures are real share_price_chart_v1 and share_price_board_v1 output over invented prices (generate_share_price_fixture.py).
 function sharePriceResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
-  if (url.pathname !== "/operator-dashboard/share-price-chart") return undefined;
+  if (!url.pathname.startsWith("/operator-dashboard/share-price-")) return undefined;
   if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
+  if (url.pathname.endsWith("-board")) return { status: 200, body: JSON.parse(readFileSync(join(FIXTURES, "share-price-board.json"), "utf8")) };
   const chart = JSON.parse(readFileSync(join(FIXTURES, "share-price-chart.json"), "utf8")) as Json;
   const id = url.searchParams.get("instrument_id");
   if (id === FUNDAMENTALS_EQUITY_PRICED && url.searchParams.get("as_of") === null) return { status: 200, body: chart };

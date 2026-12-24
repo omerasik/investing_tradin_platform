@@ -11,6 +11,7 @@ import {
   getInvestmentThesisDiscovery,
   getPersonalPortfolio,
   getPersonalPortfolios,
+  getSharePriceBoard,
   getStrategyLabStudies,
   getWorkspaceContext,
   utc,
@@ -18,6 +19,8 @@ import {
   type WorkspaceContext,
 } from "../../lib/data-access";
 import { isSyntheticTerminalFixture } from "../../dashboard-config";
+import { SharePriceTable, sharePriceSource } from "../../components/share-price-table";
+import type { EvidenceResult } from "../../operator-contracts";
 import { Intro } from "../../components/home/intro";
 import { StatusPill, TONE_CLASS } from "../../components/ui/badge";
 import { buttonClass } from "../../components/ui/button";
@@ -32,6 +35,7 @@ import { SPARK_DAYS, marketDay, type MarketDay } from "../../lib/home";
 import { INTRO_COOKIE, parseIntroHidden } from "../../lib/preferences";
 import { WATCHLIST_COOKIE } from "../../lib/research-screener";
 import { getWatchlist } from "../../lib/research-screener-data";
+import { largestMoves, type SharePriceBoard } from "../../lib/share-price-board";
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
 import { statusMeaning } from "../../lib/status-language";
 import { cn } from "../../lib/cn";
@@ -70,8 +74,25 @@ function PanelLoading({ title, lines = 3 }: { title: string; lines?: number }) {
   );
 }
 
-async function Markets({ ctx }: { ctx: WorkspaceContext }) {
-  const [catalog, datasets] = await Promise.all([getChartSeriesCatalog(ctx), getAllHistoricalDatasets(ctx)]);
+type Board = Promise<EvidenceResult<SharePriceBoard>>;
+const boardRows = (board: EvidenceResult<SharePriceBoard>) => (board.state === "AVAILABLE" ? board.value.rows : []);
+
+/** The recorded shares and funds. A platform without a price store has nothing to say here; one whose store fails says so. */
+async function Shares({ board: reading }: { board: Board }) {
+  const board = await reading;
+  const chart = board.state === "AVAILABLE" ? board.value : null;
+  if (chart?.reason === "SHARE_PRICES_NOT_CONNECTED") return null;
+  return (
+    <Panel title="Shares and funds" aria-label="Shares and funds" bodyClassName="p-0" description={chart?.rows.length ? `The largest move of the day first. ${sharePriceSource(chart)}` : undefined}>
+      {chart?.rows.length ? <SharePriceTable rows={largestMoves(chart.rows)} label="Recorded shares and funds" />
+        : <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">{chart?.reason === "NO_RECORDED_SHARE_PRICES" ? "No price of your companies has been recorded yet." : chart ? "The recorded prices cannot be read, or their licence has ended. Record them again." : "Recorded prices could not be read just now."}</p>}
+    </Panel>
+  );
+}
+
+async function Markets({ ctx, board }: { ctx: WorkspaceContext; board: Board }) {
+  const [catalog, datasets, shares] = await Promise.all([getChartSeriesCatalog(ctx), getAllHistoricalDatasets(ctx), board]);
+  if (catalog.state === "AVAILABLE" && catalog.value.items.length === 0 && boardRows(shares).length > 0) return null; // the shares are the recorded markets
   const items = catalog.state === "AVAILABLE" ? catalog.value.items : [];
   const datasetItems = datasets.state === "AVAILABLE" ? datasets.value.items : [];
   const isSynthetic = syntheticSeriesPredicate(datasetItems, isSyntheticTerminalFixture());
@@ -189,10 +210,11 @@ async function Portfolios({ ctx }: { ctx: WorkspaceContext }) {
 }
 
 /** The saved list; while it cannot be read, the stars kept in this browser. */
-async function Watchlist({ ctx, cookie }: { ctx: WorkspaceContext; cookie: string | undefined }) {
+async function Watchlist({ ctx, cookie, board }: { ctx: WorkspaceContext; cookie: string | undefined; board: Board }) {
   const ids = (await getWatchlist(ctx, cookie)).ids;
   const shown = ids.slice(0, WATCH_ROWS);
-  const details = await Promise.all(shown.map((id) => getInstrumentDetail(ctx, id)));
+  const [prices, ...details] = await Promise.all([board, ...shown.map((id) => getInstrumentDetail(ctx, id))]);
+  const priced = new Map(boardRows(prices).map((row) => [row.instrument_id, row]));
   return (
     <Panel title="Watchlist" aria-label="Watchlist" bodyClassName="p-0"
       actions={ids.length ? <Link href="/watchlist" className="ui text-sm text-accent-fg hover:underline">Open</Link> : undefined}>
@@ -204,12 +226,17 @@ async function Watchlist({ ctx, cookie }: { ctx: WorkspaceContext; cookie: strin
         <ul className="ui m-0 list-none divide-y divide-line-subtle p-0">
           {shown.map((id, index) => {
             const detail = details[index];
-            const symbol = detail.state === "AVAILABLE" ? detail.value.canonical_symbol : id;
+            const row = priced.get(id);
+            const symbol = detail.state === "AVAILABLE" ? detail.value.canonical_symbol : row?.symbol ?? id;
             return (
               <li key={id}>
                 <Link href={`/instruments/${encodeURIComponent(id)}/fundamentals`} className="ui flex items-baseline justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-2">
                   <span className="truncate font-medium text-fg">{symbol}</span>
-                  <span className="shrink-0 text-xs text-fg-subtle">{detail.state === "AVAILABLE" ? detail.value.venue : "Could not be read"}</span>
+                  {row ? (
+                    <span className="flex shrink-0 items-baseline gap-3" title={`Close of ${shortDate(row.day)}`}>
+                      <span className="num text-fg">{formatPrice(row.close)} {row.currency}</span><Change fraction={row.day_change} missing="" />
+                    </span>
+                  ) : <span className="shrink-0 text-xs text-fg-subtle">{detail.state === "AVAILABLE" ? detail.value.venue : "Could not be read"}</span>}
                 </Link>
               </li>
             );
@@ -303,18 +330,20 @@ async function Attention({ ctx }: { ctx: WorkspaceContext }) {
 
 export default async function HomePage() {
   const [ctx, store] = await Promise.all([getWorkspaceContext(), cookies()]);
+  const board = getSharePriceBoard(ctx);
   return (
     <>
       <WorkspaceToolbar title="Home" asOf={ctx.evidenceTime} />
       <Intro initiallyHidden={parseIntroHidden(store.get(INTRO_COOKIE)?.value)} />
       <div className="ui grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 gap-5">
-          <Suspense fallback={<PanelLoading title="Markets" lines={5} />}><Markets ctx={ctx} /></Suspense>
+          <Suspense fallback={<PanelLoading title="Shares and funds" lines={5} />}><Shares board={board} /></Suspense>
+          <Suspense fallback={<PanelLoading title="Markets" lines={5} />}><Markets ctx={ctx} board={board} /></Suspense>
           <Suspense fallback={<PanelLoading title="Recent research" />}><RecentResearch ctx={ctx} /></Suspense>
         </div>
         <div className="grid min-w-0 gap-5 md:grid-cols-2 xl:grid-cols-1">
           <Suspense fallback={<PanelLoading title="Your portfolios" />}><Portfolios ctx={ctx} /></Suspense>
-          <Suspense fallback={<PanelLoading title="Watchlist" />}><Watchlist ctx={ctx} cookie={store.get(WATCHLIST_COOKIE)?.value} /></Suspense>
+          <Suspense fallback={<PanelLoading title="Watchlist" />}><Watchlist ctx={ctx} cookie={store.get(WATCHLIST_COOKIE)?.value} board={board} /></Suspense>
           <Suspense fallback={<PanelLoading title="Needs attention" lines={2} />}><Attention ctx={ctx} /></Suspense>
         </div>
       </div>

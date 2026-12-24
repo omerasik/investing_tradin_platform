@@ -47,6 +47,7 @@ import {
   validateFundamentalsView,
   type FundamentalsView,
 } from "./fundamentals-workspace";
+import { validateSharePriceBoard, type SharePriceBoard } from "./share-price-board";
 import { validateSharePriceChart, type SharePriceChart } from "./share-price-chart";
 import {
   MAX_EQUITY_PAGES,
@@ -1898,6 +1899,14 @@ export async function getFundamentalsWorkspace(
   if (result.state !== "AVAILABLE") return result as EvidenceResult<FundamentalsView>;
   const checked = validateFundamentalsView(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.view } : { state: "ERROR", detail: `Fundamentals evidence refused: ${checked.reason}` };
+}
+
+/** The newest recorded close of every share and fund; a body that contradicts itself is refused whole. */
+export async function getSharePriceBoard(ctx: WorkspaceContext): Promise<EvidenceResult<SharePriceBoard>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/operator-dashboard/share-price-board"), ctx.protectedApi, "The recorded prices are unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<SharePriceBoard>;
+  const checked = validateSharePriceBoard(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Recorded prices refused: ${checked.reason}` };
 }
 
 /** The recorded daily prices of one share or fund; a body that contradicts itself is refused whole. */

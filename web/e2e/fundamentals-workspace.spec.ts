@@ -12,6 +12,7 @@ import { FUNDAMENTALS_CRYPTO, FUNDAMENTALS_EQUITY, FUNDAMENTALS_EQUITY_NO_FILING
 const viewToken = "review-stub-view-token"; // pragma: allowlist secret
 const FIXTURE = JSON.parse(readFileSync(join(__dirname, "support", "fixtures", "fundamentals.workspace.json"), "utf8"));
 const CHART = JSON.parse(readFileSync(join(__dirname, "support", "fixtures", "share-price-chart.json"), "utf8"));
+const BOARD = JSON.parse(readFileSync(join(__dirname, "support", "fixtures", "share-price-board.json"), "utf8"));
 const SCREENSHOTS = "test-results/fundamentals-screens";
 const url = (id: string, query = "") => `/instruments/${encodeURIComponent(id)}/fundamentals${query}`;
 
@@ -86,6 +87,35 @@ test("the recorded prices are charted for the chosen range, and a missing chart 
   await page.goto(url(FUNDAMENTALS_CRYPTO));
   await expect(page.getByTestId("fundamentals-unavailable")).toBeVisible();
   await expect(page.getByTestId("share-price-reason")).toHaveCount(0);
+});
+
+test("home and the watchlist show the recorded closes, the largest move first", async ({ page, context, baseURL }) => {
+  const [fund, fell, priced] = BOARD.rows;
+  await context.addCookies([{ name: "tip-watchlist", value: encodeURIComponent([fund.instrument_id, priced.instrument_id, FUNDAMENTALS_EQUITY_NO_FILINGS].join("|")), url: baseURL! }]);
+  await signIn(page);
+  const shares = page.getByRole("region", { name: "Shares and funds", exact: true });
+  await expect(shares.locator("tbody tr")).toHaveCount(3);
+  expect(await shares.locator("tbody tr").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-symbol")))).toEqual([fell.symbol, priced.symbol, fund.symbol]);
+  await expect(shares.locator(`tr[data-symbol="${fell.symbol}"] [title="${fell.day_change}"]`)).toBeVisible();
+  await expect(shares.locator(`tr[data-symbol="${fund.symbol}"]`)).toContainText("No prior day");
+  await expect(shares).toContainText("not live prices");
+  await expect(page.getByLabel("Watchlist", { exact: true })).toContainText("49.70 USD");
+  for (const [name, width, height] of [["mobile", 390, 844], ["desktop", 1440, 1000]] as const) for (const path of ["/dashboard", "/watchlist"]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(path);
+    await expect(page.getByTestId("share-price-table")).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+    await page.screenshot({ path: `${SCREENSHOTS}/shares-${path.slice(1)}-${name}.png` });
+  }
+  await expect(page.getByTestId("share-price-table").locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByTestId("watchlist-page")).toContainText("One starred company has no recorded price.");
+  await page.getByTestId("share-price-table").getByRole("link", { name: priced.symbol }).click();
+  await expect(page.getByTestId("share-price-panel")).toBeVisible();
+  stub.setMode("unavailable");
+  await page.goto("/dashboard");
+  await expect(shares).toContainText("could not be read just now");
 });
 
 test("restatement is shown only from its availability date", async ({ page }) => {

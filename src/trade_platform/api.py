@@ -184,6 +184,7 @@ from .security import (
     research_operator,
     risk_reviewer_operator,
 )
+from .share_price_board_v1 import SharePriceBoardView
 from .share_price_chart_v1 import SharePriceChartView
 from .share_prices_v1 import SharePriceShelfV1
 from .signal_engine import DetailedSignalStatus
@@ -735,6 +736,13 @@ def build_app(
         return read_dashboard(lambda: queries.screener(
             as_of=instant, query=query, asset_class=asset_class, filters=parsed_filters, sort=parsed_sort,
             instrument_ids=tuple(instrument_id), limit=limit, offset=offset))
+
+    @app.get("/operator-dashboard/share-price-board", response_model=SharePriceBoardView)
+    def dashboard_share_price_board(
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """The newest recorded close of every share and fund, read from the licensed store and never stored."""
+        return read_dashboard(lambda: queries.share_price_board(as_of=datetime.now(timezone.utc)))
 
     @app.get("/operator-dashboard/share-price-chart", response_model=SharePriceChartView)
     def dashboard_share_price_chart(
