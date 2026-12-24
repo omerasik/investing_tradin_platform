@@ -10,7 +10,13 @@ export type Performance = {
   funds: { symbol: string; period_return: string | null }[];
   entries_after_the_end: number; dividends_entered: string; dividends_listed: string;
 };
-export type PortfolioPerformance = { portfolio_id: string; currency: string; unavailable_reason: string | null; performance: Performance | null };
+/** What drives the ups and downs: today's holdings on their recorded past. A row without a symbol is cash. */
+export type PortfolioRisk = {
+  problem: { code: string; symbol: string | null } | null; first: string | null; last: string | null; sessions: number; sessions_needed: number; left_out: number;
+  volatility: string | null; rows: { symbol: string | null; weight: string; volatility: string; part: string }[];
+  closest: { symbols: [string, string]; correlation: string } | null; worst_day: string | null; worst_return: string | null;
+};
+export type PortfolioPerformance = { portfolio_id: string; currency: string; unavailable_reason: string | null; performance: Performance | null; risk: PortfolioRisk | null };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ONE = 10n ** 8n;
@@ -25,7 +31,7 @@ export function validatePerformance(body: unknown, portfolioId: string): { ok: t
   if (!isObj(body) || body.schema_version !== "personal-portfolio-performance-v1") return no("PERFORMANCE_VERSION_UNSUPPORTED");
   if (body.portfolio_id !== portfolioId || !text(body.currency)) return no("PERFORMANCE_OF_ANOTHER_PORTFOLIO");
   const p = body.performance;
-  if (p === null) return text(body.unavailable_reason) ? { ok: true, value: body as unknown as PortfolioPerformance } : no("PERFORMANCE_WITHOUT_A_REASON");
+  if (p === null) return text(body.unavailable_reason) && body.risk === null ? { ok: true, value: body as unknown as PortfolioPerformance } : no("PERFORMANCE_WITHOUT_A_REASON");
   if (!isObj(p) || body.unavailable_reason !== null || !isObj(p.source) || !Array.isArray(p.days) || !Array.isArray(p.funds)) return no("PERFORMANCE_BODY_INVALID");
   const { source, problem } = p;
   if (!text(source.provider) || typeof source.invented !== "boolean" || !text(source.fetched_at) || !day(source.first) || !day(source.last)) return no("PERFORMANCE_SOURCE_INVALID");
@@ -41,7 +47,39 @@ export function validatePerformance(body: unknown, portfolioId: string): { ok: t
     if (!last || last.day !== p.end || p.start === null || units(last.growth!) - ONE !== units(String(p.period_return))
       || (p.annual_return !== null) !== (between(String(p.start), String(p.end)) >= 365)) return no("PERFORMANCE_CONTRADICTS_ITSELF");
   }
-  return { ok: true, value: body as unknown as PortfolioPerformance };
+  const bad = riskProblem(body.risk);
+  return bad ? no(bad) : { ok: true, value: body as unknown as PortfolioPerformance };
+}
+
+/** Parts that do not add up to the whole within rounding, or figures next to a problem, are refused. */
+function riskProblem(risk: unknown): string | null {
+  if (!isObj(risk) || !Array.isArray(risk.rows)) return "RISK_BODY_INVALID";
+  const { problem, closest } = risk;
+  if (![risk.sessions, risk.sessions_needed, risk.left_out].every((v) => Number.isInteger(v) && Number(v) >= 0) || ![risk.first, risk.last, risk.worst_day].every(orNull(day))
+    || ![risk.volatility, risk.worst_return].every(orNull(dec)) || (problem !== null && (!isObj(problem) || !text(problem.code) || !orNull(text)(problem.symbol)))) return "RISK_FIELD_INVALID";
+  if (closest !== null && (!isObj(closest) || !Array.isArray(closest.symbols) || closest.symbols.length !== 2 || !closest.symbols.every(text) || !dec(closest.correlation)
+    || units(closest.correlation) > ONE || units(closest.correlation) < -ONE)) return "RISK_FIELD_INVALID";
+  const rows = risk.rows as PortfolioRisk["rows"];
+  if (!rows.every((row) => isObj(row) && orNull(text)(row.symbol) && dec(row.weight) && dec(row.volatility) && dec(row.part))) return "RISK_ROW_INVALID";
+  const figures = [risk.volatility, risk.worst_return, risk.worst_day, risk.first, risk.last];
+  if (problem !== null) return figures.slice(0, 3).some((v) => v !== null) || rows.length || closest !== null ? "RISK_CONTRADICTS_ITSELF" : null;
+  const off = (field: "weight" | "part") => { const gap = rows.reduce((sum, row) => sum + units(row[field]), 0n) - ONE; return (gap < 0n ? -gap : gap) > BigInt(rows.length); };
+  return figures.some((v) => v === null) || !rows.length || off("weight") || off("part") || Number(risk.sessions) < Number(risk.sessions_needed) ? "RISK_CONTRADICTS_ITSELF" : null;
+}
+
+/** Why the ups and downs cannot be split, in words. A split problem is told next to the return already. */
+export function riskWords(risk: PortfolioRisk): string {
+  const name = risk.problem?.symbol ?? "a holding";
+  switch (risk.problem?.code) {
+    case "NOTHING_HELD": return "You held nothing on the last recorded day.";
+    case "NO_SESSIONS": return "No trading day is recorded yet.";
+    case "NO_PRICE": return `There is no usable price record of ${name} up to the last recorded day. Without every holding the parts would be wrong.`;
+    case "TOO_FEW_SESSIONS": return `Only ${risk.sessions} trading days can be used, because the record of ${name} is short or has gaps. It takes ${risk.sessions_needed}.`;
+    case "NO_MOVEMENT": return "The recorded prices of your holdings did not move.";
+    case "NO_VALUE": return "Your holdings had no value on the last recorded day.";
+    case "SPLIT_NOT_ENTERED": case "SPLIT_UNKNOWN_TO_THE_SOURCE": case "SPLIT_ENTERED_DIFFERENTLY": return `First settle the split of ${name} named under "How it went".`;
+    default: return `${(risk.problem?.code ?? "not available").replaceAll("_", " ").toLowerCase()}.`;
+  }
 }
 
 /** Why there is nothing to show, and what to do about it. */

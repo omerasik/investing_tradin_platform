@@ -24,9 +24,14 @@ from .massive_eod_v1 import (
     SharePricesV1,
     stored_shares_v1,
 )
-from .nyse_calendar_v1 import nyse_session_days_v1, nyse_sessions_v1
+from .nyse_calendar_v1 import (
+    NEW_YORK_V1,
+    nyse_open_v1,
+    nyse_session_days_v1,
+    nyse_sessions_v1,
+)
 from .personal_portfolio_history_v1 import RecordedInstrumentV1
-from .rule_strategy_engine_v1 import RuleStrategyEngineError
+from .rule_strategy_engine_v1 import BarSeriesV1, RuleStrategyEngineError
 from .session_bars_v1 import session_bars_v1
 
 STORE_VARIABLE_V1: Final = "TRADE_PLATFORM_SHARE_PRICE_STORE"
@@ -66,23 +71,40 @@ class SharePriceSetV1:
             dividends[paid.day] = dividends.get(paid.day, Decimal(0)) + paid.amount
         return RecordedInstrumentV1(symbol, found.currency, {price.opened.date(): price.close for price in found.prices}, splits, dividends)
 
+    def growth(self, symbol: str, venue: str, start: date) -> dict[date, Decimal]:
+        """What one unit of money in a share became by each close from ``start`` on, dividends reinvested, at any level.
+
+        Empty when the source does not have the share or when its record does not add up, as with an unrecorded split."""
+        bars = self._bars(symbol, venue, start)
+        return {} if bars is None else dict(zip((opened.astimezone(NEW_YORK_V1).date() for opened in bars.open_at), bars.close, strict=True))
+
+    def _bars(self, symbol: str, venue: str, start: date) -> BarSeriesV1 | None:
+        found = self.shares.get((symbol, venue))
+        if found is None:
+            return None
+        opened = nyse_open_v1(start)
+        try:
+            return session_bars_v1(
+                nyse_sessions_v1(start, found.last), [item for item in found.prices if item.opened >= opened],
+                [item for item in found.actions(symbol) if item.effective_at > opened], currency=found.currency)
+        except RuleStrategyEngineError:
+            return None
+
     def fund_returns(self, start: date, end: date, *, whole_first_day: bool) -> dict[str, Decimal | None]:
         """What each recorded fund returned with its dividends, from the open or the close of ``start`` to the close of ``end``.
 
         None where a price is missing on one of the two days, or where the fund's record does not add up."""
         returns: dict[str, Decimal | None] = {}
-        for (symbol, _), prices in sorted(self.shares.items()):
+        for (symbol, venue), prices in sorted(self.shares.items()):
             if prices.share.cik10 is not None:
                 continue
             returns[symbol] = None
-            try:
-                bars = session_bars_v1(nyse_sessions_v1(prices.first, prices.last), prices.prices, prices.actions(symbol), currency=prices.currency)
-            except RuleStrategyEngineError:
-                continue
-            at = {item.opened.date(): index for index, item in enumerate(prices.prices)}
-            if start in at and end in at:
-                with localcontext(prec=50):
-                    returns[symbol] = bars.close[at[end]] / (bars.open if whole_first_day else bars.close)[at[start]] - 1
+            bars = self._bars(symbol, venue, start)
+            if bars is not None:
+                at = {opened.astimezone(NEW_YORK_V1).date(): index for index, opened in enumerate(bars.open_at)}
+                if start in at and end in at:
+                    with localcontext(prec=50):
+                        returns[symbol] = bars.close[at[end]] / (bars.open if whole_first_day else bars.close)[at[start]] - 1
         return returns
 
 

@@ -117,6 +117,30 @@ class ShelfTests(unittest.TestCase):
         found = SharePriceShelfV1(self.root).read()
         self.assertEqual(found.fund_returns(FIRST, LAST, whole_first_day=True), {"FUND": None})
 
+        again = answers(CLOSES, missing={("FUND", DAYS[3])})
+        fetch_shares_v1((ACME, FUND), FIRST, LAST, again, self.store, clock=lambda: NOW + timedelta(days=1))
+        found = SharePriceShelfV1(self.root).read()
+        self.assertEqual(found.fund_returns(FIRST, DAYS[3], whole_first_day=True), {"FUND": None})
+        self.assertEqual(found.fund_returns(DAYS[3], LAST, whole_first_day=True), {"FUND": None})
+        self.assertIsNotNone(found.fund_returns(FIRST, LAST, whole_first_day=True)["FUND"])
+
+    def test_what_one_unit_became(self):
+        self.fill()
+        found = SharePriceShelfV1(self.root).read()
+        # The price halves with the 2 for 1 split; 3 paid on a share that opened at 49.
+        grown = found.growth("ACME", "XNAS", FIRST)
+        self.assertEqual(tuple(grown), DAYS)
+        self.assertEqual(grown[SPLIT_DAY] / grown[FIRST], D(1))
+        self.assertAlmostEqual(grown[PAID_DAY] / grown[SPLIT_DAY], 1 + D(3) / 49, places=20)
+        later = found.growth("ACME", "XNAS", PAID_DAY)  # what was paid that morning is in its first price already
+        self.assertEqual((min(later), later[LAST] / later[PAID_DAY]), (PAID_DAY, D(1)))
+        self.assertEqual(found.growth("ACME", "XNAS", FIRST - timedelta(days=300)), grown)
+        self.assertEqual((found.growth("ACME", "XNYS", FIRST), found.growth("ACME", "XNAS", LAST + timedelta(days=1))), ({}, {}))
+
+    def test_a_split_nobody_recorded_gives_no_growth(self):
+        self.fill(answers(CLOSES, events=False))
+        self.assertEqual(SharePriceShelfV1(self.root).read().growth("ACME", "XNAS", FIRST), {})
+
     def test_nothing_connected_and_nothing_there(self):
         self.unavailable(SharePriceShelfV1(None), "SHARE_PRICES_NOT_CONNECTED")
         self.unavailable(SharePriceShelfV1(self.root), "SHARE_PRICES_NOT_READABLE")
