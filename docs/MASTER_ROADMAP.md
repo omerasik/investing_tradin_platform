@@ -15,7 +15,7 @@ trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with an early terminal in front of it, and almost no real data.**
-The code is about 134,000 lines of Python in 271 modules, 53 terminal pages and 78 migrations. The hosted terminal
+The code is about 134,000 lines of Python in 272 modules, 53 terminal pages and 78 migrations. The hosted terminal
 serves a synthetic fixture and one real BTCUSDT day. No equity price, filing, macro series or strategy
 result from a real source is available in it.
 
@@ -43,7 +43,7 @@ Status describes the whole target module, not whether some code exists.
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger; exact rule engine with a compiled search kernel that must agree with it | Portfolio-level runs; funding in net results; historical universes |
 | I Large-scale research | PARTIALLY COMPLETE | Discovery campaigns: 324 declared hypotheses, search-wide test against luck, locked check window, every rejection kept, resume after a stop; measured up to 9,924,460 variants | A campaign on real data (D4), campaigns in the terminal |
 | J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits; liquidation price from typed numbers | Risk of ruin; portfolio risk page on real holdings |
-| K Prop firm | PARTIALLY COMPLETE | Versioned rulebook and evaluator (offline); challenge odds page with typed rules | Storage and page of a rulebook, a named firm (D6) |
+| K Prop firm | PARTIALLY COMPLETE | Versioned rulebook, evaluator and simulation of a strategy (offline); challenge odds page with typed rules | Storage and page of a rulebook, a named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
 | M AI layer | DEFERRED | Retrieval and answer-evaluation contracts | Real documents first, then a model and a budget |
 | N Opportunities | PARTIALLY COMPLETE | Review queue; idea log with evidence, counterargument, expiry and outcome; how often the owner was right | Real evidence and outcomes from price history (D2) |
@@ -211,7 +211,7 @@ What remains of P2, each row one or more PRs:
 | P2-5 | Investment backtests: rules on fundamentals and prices | PIT filings, event engine / rebalancing calendar, delisted companies | P1-3; a source of delisted companies (none chosen) | A result without delisted companies is labelled as too good; filing dates, never period ends, decide what was known | High | 3 to 4 |
 | P2-6 | Portfolio decisions: what to add, reduce or leave | Rebalancing with typed targets / proposals within limits | P2-2, D5 | skfolio behind an adapter; proposal, its reason and "do nothing" side by side; estimates shown with their error | High | 2 to 3 |
 | P2-7 | Macro dashboard and calendars | PIT macro store / sources, page | Terms of BLS, BEA, ECB | First releases kept apart from revised values | Low | 2 to 3 |
-| P2-8 | Prop firm rules with versions, sources and simulation | Rulebook and evaluator offline, challenge odds / storage, page, simulation of a strategy's days | A generic part needs nobody; a firm's rules need D6 | Two versions of a rule stay distinguishable; a profile cites document and date | Medium | 2 to 3 |
+| P2-8 | Prop firm rules with versions, sources and simulation | Rulebook and evaluator offline, challenge odds. Simulation DONE offline (`prop_firm_simulation_v1`): a strategy from every possible first day, looked at when candles close and at their worst point / storage, page | A generic part needs nobody; a firm's rules need D6 | Two versions of a rule stay distinguishable; a profile cites document and date | Medium | 2 to 3 |
 
 ### P3: quantitative research
 

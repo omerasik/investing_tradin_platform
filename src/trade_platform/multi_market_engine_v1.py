@@ -43,6 +43,7 @@ from .rule_strategy_engine_v1 import (
     EXIT_END,
     EXIT_GAP,
     EXIT_SIGNAL,
+    AccountBarV1,
     BarSeriesV1,
     CostAssumptionsV1,
     RuleRunV1,
@@ -540,6 +541,7 @@ class _Holding:
     reduced_value: Decimal = _ZERO
     cost: Decimal = _ZERO
     carry: Decimal = _ZERO
+    basis: Decimal = _ZERO  # what the units that are held now were bought or sold for
 
 
 def _equity_after_costs(equity: Decimal, rate: Decimal, orders: Sequence[tuple[Decimal, Decimal]]) -> Decimal:
@@ -559,8 +561,12 @@ def _equity_after_costs(equity: Decimal, rate: Decimal, orders: Sequence[tuple[D
 
 
 def trade_targets_v1(panel: MarketPanelV1, targets: TargetsV1, costs: CostAssumptionsV1, *, capital: Decimal,
-                     identity: str, start: int = 0, stop: int | None = None) -> MultiMarketRunV1:
-    """Trade ``targets`` over the slots ``[start, stop)`` with one account, flat at the beginning."""
+                     identity: str, start: int = 0, stop: int | None = None,
+                     book: list[AccountBarV1] | None = None) -> MultiMarketRunV1:
+    """Trade ``targets`` over the slots ``[start, stop)`` with one account, flat at the beginning.
+
+    ``book`` receives the account during every slot, with the worst (and the best) prices of all markets taken together.
+    """
     end = _window(panel, start, stop)
     if not isinstance(capital, Decimal) or not capital.is_finite() or capital <= 0:
         raise RuleStrategyEngineError("capital_must_be_a_positive_decimal")
@@ -572,7 +578,7 @@ def trade_targets_v1(panel: MarketPanelV1, targets: TargetsV1, costs: CostAssump
         if sum((abs(part) for part in parts.values()), _ZERO) > 1 + _ROUNDING:
             raise RuleStrategyEngineError("targets_need_borrowed_money")
     with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
-        return _Account(panel, costs, capital).run(targets, identity, start, end)
+        return _Account(panel, costs, capital).run(targets, identity, start, end, book)
 
 
 class _Account:
@@ -615,6 +621,7 @@ class _Account:
         self.turnover += value
         self.orders += 1
         now.cost += value * self.rate
+        now.basis = now.basis + value if change * now.side > 0 else now.basis * quantity / held
         now.quantity = quantity
         if change * now.side > 0:
             now.added += abs(change)
@@ -648,7 +655,8 @@ class _Account:
             self.order(m, slot, reachable.get(m, _ZERO) * left / price, price, self.panel.slots[slot], EXIT_SIGNAL)
         return True
 
-    def run(self, targets: TargetsV1, identity: str, start: int, end: int) -> MultiMarketRunV1:
+    def run(self, targets: TargetsV1, identity: str, start: int, end: int,
+            book: list[AccountBarV1] | None) -> MultiMarketRunV1:
         panel, year = self.panel, Decimal(DAYS_PER_YEAR_V1 * 86_400)
         bar_part = Decimal(panel.step // _SECOND) / year
         equity: list[Decimal] = []
@@ -656,6 +664,7 @@ class _Account:
         exposure = _ZERO
         ruined = False
         for slot in range(start, end):
+            orders, lowest, highest, value = self.orders, _ZERO, _ZERO, _ZERO
             if slot > start and slot - 1 in targets:
                 ruined = not self.rebalance(slot, targets[slot - 1])
             held.append(len(self.holdings))
@@ -667,8 +676,10 @@ class _Account:
             if not ruined:
                 closed, last = panel.slots[slot] + panel.step, slot + 1 == end
                 marked = self.value(slot, "close")
-                exposure = max(exposure, sum((abs(item.quantity) * self.price(m, slot, "close")
-                                              for m, item in self.holdings.items()), _ZERO) / marked)
+                value = sum((abs(item.quantity) * self.price(m, slot, "close") for m, item in self.holdings.items()), _ZERO)
+                exposure = max(exposure, value / marked)
+                if book is not None:
+                    lowest, highest = self.value(slot, "low", "high"), self.value(slot, "high", "low")
                 for m in sorted(self.holdings):
                     if last or panel.next_bar(m, slot) is None:
                         self.holes += not last
@@ -676,6 +687,11 @@ class _Account:
                 marked = self.value(slot, "close")
                 ruined = marked <= 0
             equity.append(_ZERO if ruined else marked.quantize(_MONEY))
+            if book is not None:
+                balance = self.cash + sum((item.side * item.basis for item in self.holdings.values()), _ZERO)
+                opened = panel.slots[slot]
+                book.append(AccountBarV1(opened, opened + panel.step, _ZERO if ruined else min(lowest, marked), max(highest, equity[-1]),
+                                         equity[-1], _ZERO if ruined else balance, value, self.orders != orders))
             if ruined:
                 break
         account = RuleRunV1(
@@ -687,10 +703,11 @@ class _Account:
 
 
 def run_multi_market_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
-                        start: int = 0, stop: int | None = None) -> MultiMarketRunV1:
+                        start: int = 0, stop: int | None = None, lines: LinesV1 | None = None,
+                        book: list[AccountBarV1] | None = None) -> MultiMarketRunV1:
     """Decide and trade. Slots before ``start`` warm the features up; no result depends on a slot at or after ``stop``."""
-    return trade_targets_v1(panel, decide_v1(panel, strategy, start=start, stop=stop), costs, capital=capital,
-                            identity=strategy.content_hash, start=start, stop=stop)
+    return trade_targets_v1(panel, decide_v1(panel, strategy, start=start, stop=stop, lines=lines), costs, capital=capital,
+                            identity=strategy.content_hash, start=start, stop=stop, book=book)
 
 
 __all__ = [
