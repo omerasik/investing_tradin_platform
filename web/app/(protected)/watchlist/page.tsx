@@ -5,9 +5,10 @@ import { WatchlistGateView } from "../../components/watchlist-gate-view";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { ScreenerResults } from "../../components/screener/screener-results";
 import { buttonClass } from "../../components/ui/button";
+import { PriceAlerts } from "../../components/price-alerts";
 import { SharePriceTable, sharePriceSource } from "../../components/share-price-table";
 import { Panel } from "../../components/ui/panel";
-import { getSharePriceBoard, getTerminalOverview, getWorkspaceContext, unreadText } from "../../lib/data-access";
+import { getPriceAlerts, getSharePriceBoard, getTerminalOverview, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, watchQuery } from "../../lib/research-screener";
 import { getScreener, getWatchlist } from "../../lib/research-screener-data";
 import { parseWatchlistGate } from "../../lib/watchlist-gate";
@@ -19,11 +20,12 @@ export default async function WatchlistPage({ searchParams }: { searchParams?: P
   const q = watchQuery(parseScreenerQuery((await searchParams) ?? {}, SCREENER_METRICS));
   const ctx = await getWorkspaceContext();
   const watchlist = await getWatchlist(ctx, (await cookies()).get(WATCHLIST_COOKIE)?.value);
-  const [overview, result, compareResult, board] = await Promise.all([
+  const [overview, result, compareResult, board, alerts] = await Promise.all([
     getTerminalOverview(ctx),
     watchlist.ids.length > 0 ? getScreener(ctx, q, watchlist.ids) : null,
     q.compare.length > 0 ? getScreener(ctx, compareQuery(q), q.compare) : null,
     watchlist.ids.length > 0 ? getSharePriceBoard(ctx) : null,
+    getPriceAlerts(ctx),
   ]);
   const gate = overview.state === "AVAILABLE" ? parseWatchlistGate(overview.value) : null;
 
@@ -42,6 +44,7 @@ export default async function WatchlistPage({ searchParams }: { searchParams?: P
           {without > 0 ? <p className="ui m-0 border-t border-line-subtle px-4 py-2.5 text-sm text-fg-muted">{without === 1 ? "One starred company has" : `${without} starred companies have`} no recorded price.</p> : null}
         </Panel>
       ) : null}
+      {alerts === null || alerts.length > 0 ? <PriceAlerts alerts={alerts} /> : null}
       <ScreenerResults q={q} result={result} watchlist={watchlist} compareResult={compareResult} />
       <WatchlistGateView gate={gate} problem={overview.state === "AVAILABLE" ? null : unreadText(overview)} />
     </div>

@@ -208,7 +208,7 @@ export async function readEvidence<T>(url: string, configured: boolean, missingD
 
 /** One problem that is true now, with the newest record that proves it. ``key`` is stable for the same problem. */
 export type AttentionItem = {
-  key: string; kind: "EMERGENCY_STOP" | "INCIDENT_OPEN" | "JOB_FAILED" | "JOB_OVERDUE" | "DATA_CHECK_BLOCKS" | "ALERT_OPEN";
+  key: string; kind: "EMERGENCY_STOP" | "INCIDENT_OPEN" | "JOB_FAILED" | "JOB_OVERDUE" | "DATA_CHECK_BLOCKS" | "ALERT_OPEN" | "PRICE_REACHED" | "PRICE_ALERTS_NOT_CHECKED";
   subject: string; severity: "WARNING" | "CRITICAL"; since: string; count: number; evidence_table: string; evidence_id: string;
 };
 export type DailySummary = {

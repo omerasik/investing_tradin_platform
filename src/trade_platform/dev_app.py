@@ -16,6 +16,7 @@ from .persistence import PersistenceTarget, PostgresDatabase
 from .personal_idea_log_v1 import PostgresPersonalIdeaLogV1
 from .personal_portfolio_combined_v1 import PostgresCombinedPortfoliosV1
 from .personal_portfolio_store_v1 import PostgresPersonalPortfolioStoreV1
+from .personal_price_alerts_v1 import PostgresPriceAlertsV1
 from .personal_saved_screens_v1 import PostgresPersonalSavedScreensV1
 from .personal_trade_journal_v1 import PostgresPersonalTradeJournalV1
 from .personal_watchlist_v1 import PostgresPersonalWatchlistV1
@@ -67,6 +68,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
         terminal_commands=PostgresTerminalCommandLedgerV1(db),
         personal_portfolio=PostgresPersonalPortfolioStoreV1(db),
         personal_watchlist=PostgresPersonalWatchlistV1(db),
+        personal_price_alerts=PostgresPriceAlertsV1(db),
         personal_portfolio_combined=PostgresCombinedPortfoliosV1(db),
         personal_trade_journal=PostgresPersonalTradeJournalV1(db),
         personal_saved_screens=PostgresPersonalSavedScreensV1(db),

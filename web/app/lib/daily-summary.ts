@@ -1,5 +1,6 @@
 import type { AttentionItem, DailySummary } from "../operator-contracts";
 import { stopWords } from "./emergency-stop";
+import { formatPrice } from "./format-decimal";
 
 /** An entry in the reader's words, with the page that shows its record. */
 export type AttentionText = { title: string; detail: string; href: string };
@@ -36,6 +37,12 @@ export function attentionText(item: AttentionItem): AttentionText {
       const at = item.subject.indexOf(":");
       return { title: "A data check stops the use of data", detail: at < 0 ? "It covers all data" : `It covers ${item.subject.slice(at + 1)}`, href: "/data-health" };
     }
+    case "PRICE_REACHED": {
+      const [symbol, direction, level, currency, close] = item.subject.split(" ");
+      return { title: `${symbol} reached your price`, detail: `It closed at ${formatPrice(close)} ${currency}; you asked for ${formatPrice(level)} ${direction === "ABOVE" ? "or higher" : "or lower"}`, href: "/watchlist#price-alerts" };
+    }
+    case "PRICE_ALERTS_NOT_CHECKED":
+      return { title: item.count === 1 ? "A price alert could not be checked" : `${item.count} price alerts could not be checked`, detail: `No usable recorded price for ${item.subject.replaceAll(" ", ", ")}`, href: "/watchlist#price-alerts" };
     case "ALERT_OPEN":
       return { title: ALERT_TITLE[item.subject] ?? plain(item.subject), detail: item.count === 1 ? "One alert is open" : `${item.count} alerts are open`, href: "/audit#alerts" };
   }

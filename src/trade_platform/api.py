@@ -116,6 +116,10 @@ from .personal_portfolio_store_v1 import (
     TransactionInput,
 )
 from .personal_portfolio_stress_v1 import personal_portfolio_stress_router
+from .personal_price_alerts_v1 import (
+    PostgresPriceAlertsV1,
+    personal_price_alerts_router,
+)
 from .personal_saved_screens_v1 import PostgresPersonalSavedScreensV1, personal_saved_screens_router
 from .personal_trade_journal_v1 import (
     PostgresPersonalTradeJournalV1,
@@ -482,6 +486,7 @@ def build_app(
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
     personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
+    personal_price_alerts: PostgresPriceAlertsV1 | None = None,
     personal_portfolio_combined: PostgresCombinedPortfoliosV1 | None = None,
     personal_trade_journal: PostgresPersonalTradeJournalV1 | None = None,
     personal_saved_screens: PostgresPersonalSavedScreensV1 | None = None,
@@ -534,6 +539,9 @@ def build_app(
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
+    app.state.personal_price_alerts = personal_price_alerts
+    if personal_price_alerts is not None:
+        personal_price_alerts.use_share_prices(app.state.share_prices)
     app.state.personal_portfolio_combined = personal_portfolio_combined
     for portfolios in (personal_portfolio, personal_portfolio_combined):
         if portfolios is not None:
@@ -552,6 +560,7 @@ def build_app(
     app.include_router(liquidation_price_router)
     app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)
+    app.include_router(personal_price_alerts_router)
     app.include_router(personal_portfolio_combined_router)
     app.include_router(personal_trade_journal_router)
     app.include_router(personal_saved_screens_router)

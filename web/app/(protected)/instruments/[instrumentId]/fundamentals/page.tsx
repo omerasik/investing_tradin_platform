@@ -1,13 +1,14 @@
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getFundamentalsWorkspace, getSharePriceChart, getWorkspaceContext } from "../../../../lib/data-access";
+import { getFundamentalsWorkspace, getPriceAlerts, getSharePriceChart, getWorkspaceContext } from "../../../../lib/data-access";
 import { WorkspaceToolbar } from "../../../../components/workspace-toolbar";
 import { StateNotice } from "../../../../components/ui/panel";
 import { buttonClass } from "../../../../components/ui/button";
 import { DemoEvidenceBanner } from "../../../../components/demo-evidence-banner";
 import { EvidenceProblem, ExplorerBreadcrumb } from "../../../../components/trade-explorer/explorer-parts";
 import { FundamentalsWorkspace } from "../../../../components/fundamentals/fundamentals-workspace";
+import { PriceAlerts } from "../../../../components/price-alerts";
 import { SharePricePanel } from "../../../../components/fundamentals/share-price-panel";
 import { parseFundamentalsQuery, viewReasonText } from "../../../../lib/fundamentals-workspace";
 
@@ -29,8 +30,8 @@ export default async function FundamentalsPage({
   if (!ID.test(instrumentId)) notFound();
   const { basis, asOfDay, notices } = parseFundamentalsQuery((await searchParams) ?? {});
   const ctx = await getWorkspaceContext();
-  const [result, prices] = await Promise.all([
-    getFundamentalsWorkspace(ctx, { instrumentId, asOfDay }), getSharePriceChart(ctx, { instrumentId, asOfDay })]);
+  const [result, prices, alerts] = await Promise.all([
+    getFundamentalsWorkspace(ctx, { instrumentId, asOfDay }), getSharePriceChart(ctx, { instrumentId, asOfDay }), getPriceAlerts(ctx)]);
   const view = result.state === "AVAILABLE" ? result.value : undefined;
   const here = `/instruments/${encodeURIComponent(instrumentId)}/fundamentals`;
 
@@ -61,6 +62,8 @@ export default async function FundamentalsPage({
       ) : (
         <>
           {view.asset_class === "EQUITY" || view.asset_class === "ETF" ? <SharePricePanel result={prices} /> : null}
+          {prices.state === "AVAILABLE" && prices.value.currency !== null && asOfDay === null
+            ? <PriceAlerts alerts={alerts?.filter((alert) => alert.instrument_id === instrumentId) ?? null} form={{ instrumentId, currency: prices.value.currency }} /> : null}
           {view.state === "UNAVAILABLE" ? (
             <div data-testid="fundamentals-unavailable" className="mb-4">
               <StateNotice tone="blocked" title="No company figures to show">

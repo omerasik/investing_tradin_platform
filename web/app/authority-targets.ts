@@ -54,6 +54,7 @@ const parameterlessTargets = new Set([
   "/operator-dashboard/workspace-references",
   "/personal-portfolios",
   "/personal-watchlist",
+  "/personal-price-alerts",
   "/strategy-searches",
   "/prop-firm/rulebooks",
   "/personal-saved-screens",
