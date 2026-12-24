@@ -47,6 +47,7 @@ import {
   validateFundamentalsView,
   type FundamentalsView,
 } from "./fundamentals-workspace";
+import { validatePriceAlerts, type PriceAlert } from "./price-alerts";
 import { validateSharePriceBoard, type SharePriceBoard } from "./share-price-board";
 import { validateSharePriceChart, type SharePriceChart } from "./share-price-chart";
 import {
@@ -1899,6 +1900,13 @@ export async function getFundamentalsWorkspace(
   if (result.state !== "AVAILABLE") return result as EvidenceResult<FundamentalsView>;
   const checked = validateFundamentalsView(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.view } : { state: "ERROR", detail: `Fundamentals evidence refused: ${checked.reason}` };
+}
+
+/** The price alerts that are set, or null when they cannot be read; null is never shown as none. */
+export async function getPriceAlerts(ctx: WorkspaceContext): Promise<PriceAlert[] | null> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/personal-price-alerts"), ctx.protectedApi, "Price alerts are unavailable.");
+  const checked = result.state === "AVAILABLE" ? validatePriceAlerts(result.value) : null;
+  return checked?.ok ? checked.value : null;
 }
 
 /** The newest recorded close of every share and fund; a body that contradicts itself is refused whole. */

@@ -34,7 +34,11 @@ from .backtest_trade_ledger_v1 import (
 from .backtest_trade_ledger_v1 import (
     EXECUTION_MODEL_VERSION_V1 as TRADE_LEDGER_EXECUTION_MODEL_VERSION_V1,
 )
-from .daily_summary_v1 import DailySummaryView, read_daily_summary_v1
+from .daily_summary_v1 import (
+    DailySummaryView,
+    in_order_v1,
+    read_daily_summary_v1,
+)
 from .evidence_catalog_v1 import EvidenceCatalogView, read_evidence_catalog_v1
 from .experiment_benchmark_association_v1 import load_benchmark_input_v1
 from .fundamentals_market_evidence_v1 import (
@@ -67,6 +71,12 @@ from .performance_analytics_view_v1 import (
     performance_unavailable_view_v1,
 )
 from .persistence import PostgresDatabase
+from .personal_price_alerts_v1 import (
+    PriceAlertV1,
+    price_attention_v1,
+    read_open_price_alerts_v1,
+    read_prices_v1,
+)
 from .pit_evidence_coverage_v1 import PitEvidenceCoveragePage, read_pit_evidence_coverage_v1
 from .pit_fundamentals import PostgresPitFundamentalStore
 from .provider_capability_v1 import ProviderCapabilityRegistryV1
@@ -3381,7 +3391,14 @@ class PostgresOperatorDashboardQueries:
 
     def daily_summary(self, *, now: datetime, day: date | None = None) -> DailySummaryView:
         """What needs a person, how old the data is and what one day recorded (see daily_summary_v1)."""
-        return self._read(lambda cursor: read_daily_summary_v1(cursor, now=now, day=day))
+        def operation(cursor: _Cursor) -> tuple[DailySummaryView, list[PriceAlertV1]]:
+            summary = read_daily_summary_v1(cursor, now=now, day=day)
+            return summary, read_open_price_alerts_v1(cursor) if summary.current else []
+        summary, alerts = self._read(operation)
+        if summary.attention is None or not alerts:
+            return summary
+        return summary.model_copy(update={"attention": in_order_v1(
+            [*summary.attention, *price_attention_v1(alerts, read_prices_v1(self._share_prices), now=now)])})
 
     def command_summaries(self) -> list[AuthoritySummary]:
         """Concise latest-record links; underlying workspaces remain authoritative."""

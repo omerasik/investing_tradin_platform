@@ -21,6 +21,7 @@ CRITICAL_TABLES = (
     "personal_portfolio_transaction_voids",
     "personal_portfolio_valuations",
     "personal_watchlist_events",
+    "personal_price_alert_events",
     "personal_trade_journal_revisions",
     "personal_saved_screen_events",
     "personal_idea_revisions",
@@ -219,6 +220,7 @@ TABLE_INTRODUCED_AT = {
     "personal_strategy_test_revisions": "20261029_0077",
     "strategy_search_reports": "20261030_0078",
     "personal_rulebook_revisions": "20261031_0079",
+    "personal_price_alert_events": "20261101_0080",
 }
 
 PROFILE_FULL = "full"

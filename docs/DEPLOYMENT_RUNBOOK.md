@@ -1327,13 +1327,14 @@ approved slippage and remaining account/risk gates are still required. Implement
 v1 approval contracts cannot represent all those decisions; a declaration alone
 does not implement them. None of these requirements is fulfilled by this example.
 
-## V1 hosted release checklist: `20261020_0067` → `20261031_0079` (extended 2026-12-24; nothing executed on hosted)
+## V1 hosted release checklist: `20261020_0067` → `20261101_0080` (extended 2026-12-24; nothing executed on hosted)
 
 Extends the `20261021_0068` preflight pack and the `0068` / `0069` migration runbooks above; it does not repeat them.
 Every step only adds: `0068` two ledger tables, `0069` one, `0070` four portfolio tables, `0071` `personal_watchlist_events`,
 `0072` two columns and wider checks on `personal_portfolio_transactions` (empty on hosted), `0073` `personal_exchange_rates`,
 `0074` `personal_trade_journal_revisions`, `0075` `personal_saved_screen_events`, `0076` `personal_idea_revisions`,
-`0077` `personal_strategy_test_revisions`, `0078` `strategy_search_reports`, `0079` `personal_rulebook_revisions`. All twelve steps were rehearsed one by one on an empty local PostgreSQL 16 database.
+`0077` `personal_strategy_test_revisions`, `0078` `strategy_search_reports`, `0079` `personal_rulebook_revisions`,
+`0080` `personal_price_alert_events`. All thirteen steps were rehearsed one by one on an empty local PostgreSQL 16 database.
 The hosted revision `20261020_0067` is inferred from the last successful `deploy-cloudrun` run (49630737088,
 2026-12-15, source `f22f806`, whose Lite reader required exactly that revision). Batch B re-verifies it.
 
@@ -1341,12 +1342,12 @@ The hosted revision `20261020_0067` is inferred from the last successful `deploy
 
 | # | Blocker | Evidence | Needed |
 | --- | --- | --- | --- |
-| 1 | Hosted composition cannot serve the personal pages | `create_lite_app` passes no personal store (portfolio, watch list, exchange rates, journal, saved screens, ideas, saved tests, searches, saved rules: GET returns 503), its middleware refuses every non-GET (403), and `lite_reader` is SELECT-only | Code PR: writer DSN setting, store wiring, a POST exception limited to the personal routes, and a fail-closed writer-session check |
-| 2 | Schema pins | `terminal_lite_v1.py`, `scripts/terminal_lite_research.py`, `deploy/cloudrun/acquire_phase1b.py` pin `20261021_0068`; head is `20261031_0079` | Re-pin in one change. **Do not dispatch `deploy-cloudrun` from current main**: it cannot become ready on `0067` or `0079` |
+| 1 | Hosted composition cannot serve the personal pages | `create_lite_app` passes no personal store (portfolio, watch list, exchange rates, journal, saved screens, ideas, saved tests, searches, saved rules, price alerts: GET returns 503), its middleware refuses every non-GET (403), and `lite_reader` is SELECT-only | Code PR: writer DSN setting, store wiring, a POST exception limited to the personal routes, and a fail-closed writer-session check |
+| 2 | Schema pins | `terminal_lite_v1.py`, `scripts/terminal_lite_research.py`, `deploy/cloudrun/acquire_phase1b.py` pin `20261021_0068`; head is `20261101_0080` | Re-pin in one change. **Do not dispatch `deploy-cloudrun` from current main**: it cannot become ready on `0067` or `0080` |
 | 3 | No hosted data to accept against | Hosted data is the synthetic fixture and Bybit BTCUSDT: no experiment or trade ledger; Portfolio BUY needs a `COMMON_STOCK`/`ETF` master row; Fundamentals needs admitted PIT filings | Owner decision: accept "unavailable" states only, or separately authorize data loading. No hosted equity onboarding procedure exists in this runbook or `deploy/cloudrun/README.md` |
 | 4 | View credential becomes a write credential | Each personal route of the dashboard (`/api/personal-portfolios` and the others) forwards any authenticated dashboard session with the server operator token | Owner acceptance, or a separate write credential, decided before blocker 1 is coded |
 
-A migration merged after `0079` changes the target revision, pins and commands here.
+A migration merged after `0080` changes the target revision, pins and commands here.
 
 ### Pin and smoke updates (the code PR)
 
@@ -1362,7 +1363,7 @@ A migration merged after `0079` changes the target revision, pins and commands h
 the private personal tables, so the dashboard login protects them.
 
 The writer is a separate login. With exactly this set, the PostgreSQL tests of all six personal stores pass on a local
-PostgreSQL 16; the only refusal is a migration test that creates its own database. `UPDATE (name)` exists only because `SELECT … FOR UPDATE` requires it;
+PostgreSQL 16; the only refusal is a migration test that creates its own database. The price alerts (`0080`) were added to the list later and not tested with this login yet. `UPDATE (name)` exists only because `SELECT … FOR UPDATE` requires it;
 the immutable trigger still refuses an `UPDATE`, and `DELETE` is denied. Without it every transaction write fails.
 Run after migration, with owner `PG*` variables loaded as in Batch D2 (`dsn_env`) and unset afterwards:
 
@@ -1375,11 +1376,11 @@ GRANT CONNECT ON DATABASE trade_terminal_lite TO portfolio_writer;
 GRANT USAGE ON SCHEMA public TO portfolio_writer;
 GRANT SELECT ON personal_portfolios, personal_portfolio_transactions, personal_portfolio_transaction_voids,
   personal_portfolio_valuations, personal_watchlist_events, personal_exchange_rates, personal_trade_journal_revisions,
-  personal_saved_screen_events, personal_idea_revisions,
+  personal_saved_screen_events, personal_idea_revisions, personal_price_alert_events,
   professional_instruments, professional_instrument_lifecycle_events TO portfolio_writer;
 GRANT INSERT ON personal_portfolios, personal_portfolio_transactions, personal_portfolio_transaction_voids,
   personal_portfolio_valuations, personal_watchlist_events, personal_exchange_rates, personal_trade_journal_revisions,
-  personal_saved_screen_events, personal_idea_revisions TO portfolio_writer;
+  personal_saved_screen_events, personal_idea_revisions, personal_price_alert_events TO portfolio_writer;
 GRANT UPDATE (name) ON personal_portfolios TO portfolio_writer;
 ALTER ROLE portfolio_writer SET statement_timeout = '5s';
 SQL
@@ -1447,15 +1448,16 @@ PYTHONPATH=src python -m alembic upgrade 20261028_0076
 PYTHONPATH=src python -m alembic upgrade 20261029_0077
 PYTHONPATH=src python -m alembic upgrade 20261030_0078
 PYTHONPATH=src python -m alembic upgrade 20261031_0079
+PYTHONPATH=src python -m alembic upgrade 20261101_0080
 unset POSTGRES_DSN
 D="$(gcloud secrets versions access latest --secret=lite-reader-dsn | dsn_env)" && eval "$D"; unset D
 psql -wAtX -c "SELECT version_num FROM alembic_version" \
-  -c "SELECT t, has_table_privilege(current_user,t,'SELECT'), has_table_privilege(current_user,t,'INSERT'), (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=t::regclass AND NOT g.tgisinternal) FROM unnest(array['backtest_trade_ledgers','backtest_trades','experiment_benchmark_associations','personal_portfolios','personal_portfolio_transactions','personal_portfolio_transaction_voids','personal_portfolio_valuations','personal_watchlist_events','personal_exchange_rates','personal_trade_journal_revisions','personal_saved_screen_events','personal_idea_revisions','personal_strategy_test_revisions','strategy_search_reports','personal_rulebook_revisions']) t" \
-  -c "SELECT (SELECT count(*) FROM backtest_trade_ledgers)+(SELECT count(*) FROM backtest_trades)+(SELECT count(*) FROM experiment_benchmark_associations)+(SELECT count(*) FROM personal_portfolios)+(SELECT count(*) FROM personal_portfolio_transactions)+(SELECT count(*) FROM personal_portfolio_transaction_voids)+(SELECT count(*) FROM personal_portfolio_valuations)+(SELECT count(*) FROM personal_watchlist_events)+(SELECT count(*) FROM personal_exchange_rates)+(SELECT count(*) FROM personal_trade_journal_revisions)+(SELECT count(*) FROM personal_saved_screen_events)+(SELECT count(*) FROM personal_idea_revisions)+(SELECT count(*) FROM personal_strategy_test_revisions)+(SELECT count(*) FROM strategy_search_reports)+(SELECT count(*) FROM personal_rulebook_revisions)"
+  -c "SELECT t, has_table_privilege(current_user,t,'SELECT'), has_table_privilege(current_user,t,'INSERT'), (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=t::regclass AND NOT g.tgisinternal) FROM unnest(array['backtest_trade_ledgers','backtest_trades','experiment_benchmark_associations','personal_portfolios','personal_portfolio_transactions','personal_portfolio_transaction_voids','personal_portfolio_valuations','personal_watchlist_events','personal_exchange_rates','personal_trade_journal_revisions','personal_saved_screen_events','personal_idea_revisions','personal_strategy_test_revisions','strategy_search_reports','personal_rulebook_revisions','personal_price_alert_events']) t" \
+  -c "SELECT (SELECT count(*) FROM backtest_trade_ledgers)+(SELECT count(*) FROM backtest_trades)+(SELECT count(*) FROM experiment_benchmark_associations)+(SELECT count(*) FROM personal_portfolios)+(SELECT count(*) FROM personal_portfolio_transactions)+(SELECT count(*) FROM personal_portfolio_transaction_voids)+(SELECT count(*) FROM personal_portfolio_valuations)+(SELECT count(*) FROM personal_watchlist_events)+(SELECT count(*) FROM personal_exchange_rates)+(SELECT count(*) FROM personal_trade_journal_revisions)+(SELECT count(*) FROM personal_saved_screen_events)+(SELECT count(*) FROM personal_idea_revisions)+(SELECT count(*) FROM personal_strategy_test_revisions)+(SELECT count(*) FROM strategy_search_reports)+(SELECT count(*) FROM personal_rulebook_revisions)+(SELECT count(*) FROM personal_price_alert_events)"
 unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD PGSSLMODE PGCHANNELBINDING PGOPTIONS PGCONNECT_TIMEOUT
 ```
-Expected: `20261031_0079`, fifteen rows ending `|t|f|1`, then `0`. Then repeat the D2 drill with
-`--expected-revision 20261031_0079` and the dump named `post-release.dump`; this is the fresh-restore check of the
+Expected: `20261101_0080`, sixteen rows ending `|t|f|1`, then `0`. Then repeat the D2 drill with
+`--expected-revision 20261101_0080` and the dump named `post-release.dump`; this is the fresh-restore check of the
 `0068` and `0069` runbooks, at the final revision.
 
 **After migration, in this order.** (1) Dispatch `deploy-cloudrun` with the SHA that is current main. (2) Create

@@ -10,6 +10,8 @@ records always give the same entries, each with a stable ``key`` and the record 
 
 Several records of one problem become one entry with a count. A job is one entry whatever the number of its failed runs,
 and an open alert about that same job is not listed a second time.
+
+Price alerts are added by the caller (``personal_price_alerts_v1``), because the prices are not in the database.
 """
 
 from __future__ import annotations
@@ -24,7 +26,8 @@ from .operational_jobs import PostgresOperationalJobStore
 
 DAILY_SUMMARY_VERSION_V1: Final = "daily-summary-v1"
 
-AttentionKind = Literal["EMERGENCY_STOP", "INCIDENT_OPEN", "JOB_FAILED", "JOB_OVERDUE", "DATA_CHECK_BLOCKS", "ALERT_OPEN"]
+AttentionKind = Literal["EMERGENCY_STOP", "INCIDENT_OPEN", "JOB_FAILED", "JOB_OVERDUE", "DATA_CHECK_BLOCKS", "ALERT_OPEN",
+                        "PRICE_REACHED", "PRICE_ALERTS_NOT_CHECKED"]
 
 #: Alert sources that report on a job, whose resource is ``job:<name>``.
 _JOB_ALERT_SOURCES: Final = frozenset({"scheduler_worker", "operational_job_monitor"})
@@ -151,7 +154,11 @@ def _attention(cursor: Any, now: datetime) -> list[AttentionView]:
     jobs = list(_jobs(cursor, now))
     items = [*_stops(cursor, now), *_incidents(cursor, now), *_data_checks(cursor, now), *jobs,
              *_alerts(cursor, now, frozenset(item.subject for item in jobs))]
-    # Serious first, then the newest. The key makes the order total.
+    return in_order_v1(items)
+
+
+def in_order_v1(items: Iterable[AttentionView]) -> list[AttentionView]:
+    """Serious first, then the newest. The key makes the order total."""
     return sorted(items, key=lambda item: (item.severity != "CRITICAL", -item.since.timestamp(), item.key))
 
 
