@@ -167,14 +167,14 @@ def _by_bar(calendar: SessionCalendarV1, at: Sequence[int], actions: Iterable[Co
             continue  # before the first bar: its price already contains it
         if index is None:
             raise RuleStrategyEngineError("corporate_action_after_the_last_price")
-        if index in splits or index in dividends:
+        if index in splits or (index in dividends and action.action_type is CorporateActionType.SPLIT):
             raise RuleStrategyEngineError(f"two_corporate_actions_on_one_day:{opens[index].isoformat()}")
         if action.action_type is CorporateActionType.SPLIT:
             assert action.ratio is not None  # nosec B101 - validated above
             splits[index] = action.ratio
         else:
             assert action.amount_per_share is not None  # nosec B101 - validated above
-            dividends[index] = action.amount_per_share
+            dividends[index] = dividends.get(index, Decimal(0)) + action.amount_per_share  # a special one next to the regular one
     return splits, dividends, end
 
 

@@ -15,7 +15,7 @@ const instrumentDetailPath = /^\/operator-dashboard\/instruments\/(?:[A-Za-z0-9_
 const fundamentalsPath = /^\/operator-dashboard\/fundamentals\/(?:[A-Za-z0-9_-]|\.(?!\.)|:|%3[Aa]){1,240}$/;
 const fundamentalsKeys = new Set(["as_of"]);
 
-const personalPortfolioViewPath = /^\/personal-portfolios\/[0-9a-fA-F-]{36}$/;
+const personalPortfolioViewPath = /^\/personal-portfolios\/[0-9a-fA-F-]{36}(?:\/performance)?$/;
 const personalPortfolioKeys = new Set(["query", "limit"]);
 
 const chartSeriesPath = /^\/operator-dashboard\/chart-series\/[0-9a-f]{64}$/;

@@ -1,5 +1,5 @@
 import React from "react";
-import { getPersonalPortfolio, getPersonalPortfolioInstruments, getPersonalPortfolios, getWorkspaceContext } from "../../lib/data-access";
+import { getPersonalPortfolio, getPersonalPortfolioInstruments, getPersonalPortfolios, getPortfolioPerformance, getWorkspaceContext } from "../../lib/data-access";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { StateNotice } from "../../components/ui/panel";
 import { PortfolioWorkspace } from "../../components/personal-portfolio/portfolio-workspace";
@@ -13,8 +13,8 @@ export default async function PortfoliosPage({ searchParams }: { searchParams?: 
   const portfolios = list.state === "AVAILABLE" ? list.value : [];
   const requested = (await searchParams)?.selected;
   const selectedId = portfolios.find((p) => p.portfolio_id === requested)?.portfolio_id ?? portfolios[0]?.portfolio_id;
-  const view = selectedId ? await getPersonalPortfolio(ctx, selectedId) : undefined;
-  const instruments = await getPersonalPortfolioInstruments(ctx);
+  const [view, performance, instruments] = await Promise.all([
+    selectedId ? getPersonalPortfolio(ctx, selectedId) : undefined, selectedId ? getPortfolioPerformance(ctx, selectedId) : undefined, getPersonalPortfolioInstruments(ctx)]);
   return (
     <div className="workspace-container" data-testid="portfolios-page">
       <WorkspaceToolbar
@@ -30,6 +30,8 @@ export default async function PortfoliosPage({ searchParams }: { searchParams?: 
           selectedId={selectedId ?? null}
           view={view && view.state === "AVAILABLE" ? view.value : null}
           viewProblem={view && view.state !== "AVAILABLE" ? ("detail" in view ? view.detail : "Portfolio evidence is unavailable.") : null}
+          performance={performance && performance.state === "AVAILABLE" ? performance.value : null}
+          performanceProblem={performance && performance.state !== "AVAILABLE" ? ("detail" in performance ? performance.detail : "Portfolio history is unavailable.") : null}
           instruments={instruments.state === "AVAILABLE" ? instruments.value : []}
           today={ctx.evidenceTime.slice(0, 10)}
         />

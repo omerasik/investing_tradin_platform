@@ -26,7 +26,7 @@ import os
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final, Protocol
@@ -34,6 +34,7 @@ from uuid import uuid4
 
 from .audit import AuditStore
 from .domain import AssetClass
+from .nyse_calendar_v1 import FIRST_YEAR_V1, nyse_holidays_v1
 from .persistence import PersistenceError, PostgresDatabase
 from .pit_fundamentals import (
     AuthorizedFilingSource,
@@ -122,7 +123,7 @@ def parse_company_list_v1(body: bytes) -> CompanyListV1:
         raise SecRefreshError("company_list_unreadable") from error
     if not 1 <= len(companies) <= MAX_COMPANIES:
         raise SecRefreshError("company_list_size_out_of_bounds")
-    if start.year < _FIRST_HOLIDAY_YEAR:
+    if start.year < FIRST_YEAR_V1:
         raise SecRefreshError("min_filing_date_before_known_holidays")
     for company in companies:
         if company.venue not in _VENUE_OF_EXCHANGE.values() or not company.symbol.isupper():
@@ -134,49 +135,6 @@ def parse_company_list_v1(body: bytes) -> CompanyListV1:
         if repeated:
             raise SecRefreshError(f"company_list_duplicate:{repeated[0]}")
     return CompanyListV1(start, companies, hashlib.sha256(body).hexdigest())
-
-
-# -- exchange holidays -------------------------------------------------------------------------------------------
-
-_FIRST_HOLIDAY_YEAR: Final = 2012
-#: Full-day closures outside the yearly rules.
-_SPECIAL_CLOSURES: Final = (
-    date(2012, 10, 29), date(2012, 10, 30),  # Hurricane Sandy
-    date(2018, 12, 5),  # mourning for George H. W. Bush
-    date(2025, 1, 9),  # mourning for Jimmy Carter
-)
-
-
-def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
-    first = date(year, month, 1)
-    return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
-
-
-def _easter(year: int) -> date:
-    a, b, c = year % 19, year // 100, year % 100
-    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
-    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
-    m = (a + 11 * h + 22 * k) // 451
-    month, day = divmod(h + k - 7 * m + 114, 31)
-    return date(year, month, day + 1)
-
-
-def nyse_holidays_v1(year: int) -> frozenset[date]:
-    """Weekday full-day closures of NYSE and Nasdaq in ``year``, from the exchange's published rules."""
-    if year < _FIRST_HOLIDAY_YEAR:
-        raise SecRefreshError("holiday_rules_not_known_for_year")
-    last_may_monday = date(year, 5, 31) - timedelta(days=date(year, 5, 31).weekday())
-    days = {
-        _nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3), _easter(year) - timedelta(days=2),
-        last_may_monday, _nth_weekday(year, 9, 0, 1), _nth_weekday(year, 11, 3, 4),
-    }
-    fixed = [date(year, 7, 4), date(year, 12, 25)] + ([date(year, 6, 19)] if year >= 2022 else [])
-    for day in fixed:  # a Saturday holiday is observed on Friday, a Sunday one on Monday
-        days.add(day + timedelta(days={5: -1, 6: 1}.get(day.weekday(), 0)))
-    new_year = date(year, 1, 1)  # on a Saturday it is not observed: the Friday closes the old year
-    if new_year.weekday() != 5:
-        days.add(new_year + timedelta(days=1 if new_year.weekday() == 6 else 0))
-    return frozenset(days | {d for d in _SPECIAL_CLOSURES if d.year == year})
 
 
 # -- archive and fetching ------------------------------------------------------------------------------------------
@@ -492,6 +450,6 @@ def run_refresh_v1(
 
 __all__ = [
     "LIST_SCHEMA", "RECEIPT_SCHEMA", "CompanyListV1", "CompanyV1", "LiveFetcherV1", "RefreshTargetV1",
-    "ReplayFetcherV1", "ResponseArchiveV1", "SecRefreshError", "nyse_holidays_v1", "parse_company_list_v1",
+    "ReplayFetcherV1", "ResponseArchiveV1", "SecRefreshError", "parse_company_list_v1",
     "read_company_v1", "run_refresh_v1",
 ]

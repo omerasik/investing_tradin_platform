@@ -102,6 +102,12 @@ class SessionBarsTests(unittest.TestCase):
         cut = SessionCalendarV1(days.sessions[:35])
         self.assertEqual(session_bars_v1(cut, prices[:35], early, currency="USD").close, bars.close[:35])
 
+    def test_a_special_dividend_next_to_the_regular_one(self) -> None:
+        days = weekdays(4)
+        prices = [price(days, index, "10", "10") for index in range(4)]
+        two = session_bars_v1(days, prices, [action(days, 2, DIVIDEND, "1"), action(days, 2, DIVIDEND, "1.5")], currency="USD")
+        self.assertEqual(two.close, (D(10), D(10), D("12.5"), D("12.5")))
+
     def test_only_a_missing_session_is_a_hole(self) -> None:
         days = weekdays(15)
         prices = [item for index, item in enumerate(walk(days, 2)) if index != 7]
@@ -133,6 +139,8 @@ class SessionBarsTests(unittest.TestCase):
             ([*full[:5], SessionPriceV1(full[5].opened + timedelta(days=1), *(D(10),) * 5)], [], "outside_the_calendar"),
             (full, [action(days, 2, DIVIDEND, "1", currency="EUR")], "another_currency"),
             (full, [action(days, 2, DIVIDEND, "1"), action(days, 2, SPLIT, "1.1")], "two_corporate_actions_on_one_day"),
+            (full, [action(days, 2, SPLIT, "1.1"), action(days, 2, DIVIDEND, "1")], "two_corporate_actions_on_one_day"),
+            (full, [action(days, 2, SPLIT, "1.1"), action(days, 2, SPLIT, "1.1")], "two_corporate_actions_on_one_day"),
             (full, [action(days, 2, SPLIT, "0")], "corporate_action_refused"), (full[:4], [action(days, 4, SPLIT, "2")], "after_the_last_price"),
             ([*full[:5], SessionPriceV1(full[5].opened, D(10), D(9), D(8), D(9), D(1))], [], "contradict"),
         ):

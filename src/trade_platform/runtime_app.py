@@ -56,6 +56,7 @@ from .prop_firm_rulebook_log_v1 import PostgresRulebookLogV1
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
 from .secrets_manager import FileSecretProvider, SecretUnavailableError
 from .security import AuthorizationDecisionSink, InMemoryRateLimiter, OperatorAuthenticator
+from .share_prices_v1 import STORE_VARIABLE_V1
 from .strategy_log_v1 import PostgresStrategyLogV1
 from .strategy_searches_v1 import PostgresStrategySearchesV1
 from .terminal_paper_prices_v1 import terminal_paper_prices_from_environment_v1
@@ -226,6 +227,7 @@ def compose_protected_postgres_app(
     identity_policy_name: str | None = None,
     secrets_directory: str | None = None,
     research_data_root: Path | None = None,
+    share_price_root: Path | None = None,
     capture_archive_root: Path | None = None,
     universe_capture_archive_root: Path | None = None,
 ) -> FastAPI:
@@ -327,6 +329,7 @@ def compose_protected_postgres_app(
             strategy_searches=PostgresStrategySearchesV1(authorities.database),
             prop_firm_rulebooks=PostgresRulebookLogV1(authorities.database),
             research_data_root=research_data_root,
+            share_price_root=share_price_root,
             capture_archive_root=capture_archive_root,
             universe_capture_archive_root=universe_capture_archive_root,
             # Not wired for the protected runtime -- explicitly left unavailable
@@ -394,6 +397,7 @@ def create_runtime_app_from_environment(
       - ``TRADE_PLATFORM_RESEARCH_DATA_ROOT``, ``TRADE_PLATFORM_CAPTURE_ARCHIVE_ROOT``
         and ``TRADE_PLATFORM_UNIVERSE_CAPTURE_ARCHIVE_ROOT``: optional evidence
         roots passed to the existing readers, with no protected-runtime defaults.
+        ``TRADE_PLATFORM_SHARE_PRICE_STORE`` is the same for recorded share prices.
       - ``production`` additionally requires ``TRADE_PLATFORM_OIDC_ISSUER``,
         ``TRADE_PLATFORM_OIDC_AUDIENCE``, ``TRADE_PLATFORM_OIDC_JWKS_URL``,
         ``TRADE_PLATFORM_IDENTITY_POLICY_NAME`` and ``TRADE_PLATFORM_SECRETS_DIR`` --
@@ -434,6 +438,7 @@ def create_runtime_app_from_environment(
             identity_policy_name=env("TRADE_PLATFORM_IDENTITY_POLICY_NAME"),
             secrets_directory=env("TRADE_PLATFORM_SECRETS_DIR"),
             research_data_root=_evidence_root(env, "TRADE_PLATFORM_RESEARCH_DATA_ROOT"),
+            share_price_root=_evidence_root(env, STORE_VARIABLE_V1),
             capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_CAPTURE_ARCHIVE_ROOT"),
             universe_capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_UNIVERSE_CAPTURE_ARCHIVE_ROOT"),
         )
@@ -443,6 +448,7 @@ def create_runtime_app_from_environment(
         dsn=dsn,
         operator_token=env("TRADE_PLATFORM_OPERATOR_TOKEN"),
         research_data_root=_evidence_root(env, "TRADE_PLATFORM_RESEARCH_DATA_ROOT"),
+        share_price_root=_evidence_root(env, STORE_VARIABLE_V1),
         capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_CAPTURE_ARCHIVE_ROOT"),
         universe_capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_UNIVERSE_CAPTURE_ARCHIVE_ROOT"),
     )

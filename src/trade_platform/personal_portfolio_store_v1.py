@@ -413,6 +413,15 @@ class PostgresPersonalPortfolioStoreV1:
                 symbols[instrument_id] = self._instrument(cursor, instrument_id, portfolio["base_currency"])[0]
             return snapshot, symbols
 
+    def history_inputs(self, portfolio_id: UUID) -> tuple[str, list[LedgerTransactionV1], dict[str, tuple[str, str]]]:
+        """Currency, active entries, and symbol and exchange of every instrument in them."""
+        with self._session(read_only=True) as cursor:
+            portfolio = self._portfolio_row(cursor, portfolio_id)
+            active = self._active_transactions(cursor, portfolio_id)
+            cursor.execute("SELECT instrument_id, canonical_symbol, venue FROM professional_instruments WHERE instrument_id=ANY(%s)",
+                           (sorted({tx.instrument_id for tx in active if tx.instrument_id}),))
+            return portfolio["base_currency"], active, {str(r[0]): (str(r[1]), str(r[2])) for r in cursor.fetchall()}
+
     def view(self, portfolio_id: UUID) -> dict[str, Any]:
         """Portfolio, derived snapshot, full transaction history (with void status) and valuation inputs."""
         with self._session(read_only=True) as cursor:

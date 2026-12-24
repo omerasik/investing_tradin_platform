@@ -16,7 +16,6 @@ from trade_platform.sec_fundamentals_refresh_v1 import (
     ReplayFetcherV1,
     ResponseArchiveV1,
     SecRefreshError,
-    nyse_holidays_v1,
     parse_company_list_v1,
     run_refresh_v1,
 )
@@ -70,25 +69,6 @@ class CompanyListTests(unittest.TestCase):
         for body in (b"[]", b"{}", b"x", b'{"schema": "other"}'):
             with self.assertRaises(SecRefreshError):
                 parse_company_list_v1(body)
-
-
-class HolidayTests(unittest.TestCase):
-    def test_matches_the_published_calendars(self) -> None:
-        published = {
-            2021: "01-01 01-18 02-15 04-02 05-31 07-05 09-06 11-25 12-24",  # Christmas on a Saturday
-            2022: "01-17 02-21 04-15 05-30 06-20 07-04 09-05 11-24 12-26",  # New Year's Day on a Saturday
-            2023: "01-02 01-16 02-20 04-07 05-29 06-19 07-04 09-04 11-23 12-25",
-            2024: "01-01 01-15 02-19 03-29 05-27 06-19 07-04 09-02 11-28 12-25",
-            2025: "01-01 01-09 01-20 02-17 04-18 05-26 06-19 07-04 09-01 11-27 12-25",  # and a day of mourning
-            2026: "01-01 01-19 02-16 04-03 05-25 06-19 07-03 09-07 11-26 12-25",
-        }
-        for year, days in published.items():
-            with self.subTest(year):
-                self.assertEqual({f"{d:%m-%d}" for d in nyse_holidays_v1(year)}, set(days.split()))
-
-    def test_unknown_years_are_refused(self) -> None:
-        with self.assertRaises(SecRefreshError):
-            nyse_holidays_v1(2011)
 
 
 class RefreshPlanTests(unittest.TestCase):
