@@ -18,14 +18,21 @@ from trade_platform.backtest_equity_drawdown_v1 import (
     build_equity_drawdown_v1,
     equity_drawdown_view_v1,
 )
-from trade_platform.backtest_trade_ledger_v1 import AggregateExpectationV1, build_trade_ledger_v1, ledger_view_v1
+from trade_platform.backtest_trade_ledger_v1 import (
+    AggregateExpectationV1,
+    build_trade_ledger_v1,
+    ledger_view_v1,
+)
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
 from trade_platform.experiment_benchmark_association_v1 import (
     BenchmarkAssociationV1,
     BenchmarkInputV1,
     BenchmarkObservationV1,
 )
-from trade_platform.performance_analytics_view_v1 import build_performance_view_v1, performance_unavailable_view_v1
+from trade_platform.performance_analytics_view_v1 import (
+    build_performance_view_v1,
+    performance_unavailable_view_v1,
+)
 from trade_platform.research import CostModel, run_vectorized_backtest
 
 OUT = Path(__file__).parent

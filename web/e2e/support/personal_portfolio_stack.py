@@ -6,6 +6,7 @@ import os
 import tempfile
 from pathlib import Path
 
+import auto_search_window
 import forward_tracking_window
 import research_window
 import share_price_window
@@ -34,6 +35,9 @@ with tempfile.TemporaryDirectory() as research:
     tracking = Path(research) / "forward-tracking"
     forward_tracking_window.write(tracking)
     os.environ["TRADE_PLATFORM_FORWARD_TRACKING"] = str(tracking)
+    search = Path(research) / "auto-search"
+    auto_search_window.write(search)
+    os.environ["TRADE_PLATFORM_AUTO_SEARCH"] = str(search)
     os.environ["TRADE_PLATFORM_RESEARCH_DATA_ROOT"] = research
     os.environ["TRADE_PLATFORM_SHARE_PRICE_STORE"] = str(prices)
     uvicorn.run(create_dev_app(database=db), host="127.0.0.1", port=int(os.environ.get("API_PORT", "8792")), log_level="warning")

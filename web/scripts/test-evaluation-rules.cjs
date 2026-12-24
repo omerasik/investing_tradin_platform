@@ -37,6 +37,10 @@ if (process.argv.includes("--print")) { // for a check of these requests against
   console.log(JSON.stringify([...ftmo.FTMO_PROGRAMS.map((item) => ({ ...ftmo.withFtmo(typed, item.id), has_leverage: "NO" })), full, { ...full, ...none }, { ...full, ...document, drawdown_kind: "STATIC", peak_open: "", drawdown_lock: "" }].map(lib.buildRulesRequest)));
   process.exit(0);
 }
+// The automatic search tests against the same programs, without the one that has no target.
+const { FTMO_PROGRAMS, withFtmo } = require(path.join(__dirname, "..", "app/lib/ftmo-programs.ts"));
+const searched = FTMO_PROGRAMS.filter((item) => item.target !== null).map((item) => lib.buildRulesRequest({ ...withFtmo({ ...empty, initial_balance: "100000", currency: "USD" }, item.id), has_leverage: "NO" }));
+assert.deepEqual(JSON.parse(fs.readFileSync(path.join(__dirname, "../../scripts/ftmo_programs.json"), "utf8")), JSON.parse(JSON.stringify(searched.map(({ rules, source }) => ({ rules, source })))));
 const request = lib.buildRulesRequest(full);
 assert.deepEqual([request.days, request.source, request.rules.currency], ["30", { kind: "FICTIONAL_FIXTURE" }, "USD"]);
 assert.deepEqual(request.rules.maximum_drawdown, { amount: "600", kind: "TRAILING_INTRADAY", measured_on: "BALANCE", peak_basis: "EQUITY", lock: "LOCK_AT_INITIAL_BALANCE" });

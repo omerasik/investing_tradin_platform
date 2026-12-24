@@ -7,10 +7,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from tests.test_forward_tracking_v1 import TERMS, Archive  # noqa: E402
-
-from trade_platform import binance_vision_um_history_v1 as bv  # noqa: E402
-from trade_platform import forward_tracking_v1 as ft  # noqa: E402
+from tests.test_forward_tracking_v1 import TERMS, Archive
+from trade_platform import binance_vision_um_history_v1 as bv
+from trade_platform import forward_tracking_v1 as ft
 
 
 def write(root: Path) -> None:

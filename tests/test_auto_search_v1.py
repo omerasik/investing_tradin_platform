@@ -1,0 +1,232 @@
+"""The search that goes on by itself, on invented markets."""
+import json
+import tempfile
+import unittest
+from collections import Counter
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal as D
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from trade_platform import auto_search_v1 as au
+from trade_platform.fixed_rule_trial_v1 import TrialMarketV1
+from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
+from trade_platform.strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
+from trade_platform.synthetic_markets_v1 import synthetic_market_v1
+
+NOW = datetime(2026, 12, 24, tzinfo=UTC)
+COSTS = CostAssumptionsV1(D("0.05"), D(0), D("0.02"), D(0), D(0))
+
+
+@cache
+def markets(persistence=0.25):
+    return tuple(TrialMarketV1(f"M{i}", synthetic_market_v1(seed=40 + i, bars=3800, step_seconds=3600, volatility=0.006, drift=0.0, persistence=persistence)) for i in range(3))
+
+
+def plan(given=None, **change):
+    given = given or markets()
+    bars = given[0].bars
+    terms = {"synthetic": True, "start": bars.open_at[1700], "stop": bars.close_at[-1], "costs": COSTS, "cost_stress": D(2), "risk_percent": D(1),
+             "minimum_trades": 10, "strategies": 6, "settings": 24, "seed": 3, "draws": 199}
+    return au.plan_v1(given, **{**terms, **change})
+
+
+def run(root, rounds, **change):
+    search = au.AutoSearchV1(plan(**change), markets(), root)
+    return search, [search.round(lambda: NOW) for _ in range(rounds)]
+
+
+class MakingTests(unittest.TestCase):
+    def test_every_combination_is_one_strategy_with_a_stop_and_the_declared_risk(self):
+        import itertools
+
+        choices, made = au._choices(), Counter()
+        # Each pair of parts once would hide a fault in a third, so a fixed sample of all combinations is taken.
+        for index, values in enumerate(itertools.product(*choices.values())):
+            if index % 23:
+                continue
+            found = au.express_v1(au.GenesV1(*values), risk_percent_of_part=D(3))
+            made[found is not None] += 1
+            if found is None:
+                continue
+            document = found.strategy.document
+            self.assertIsNotNone(document["exits"]["stop_loss_percent"])
+            self.assertEqual(document["sizing"], {"kind": "risk", "risk_percent": "3", "max_fraction": "1"})
+            for name, domain in document["parameters"].items():
+                if name.endswith("_length"):
+                    self.assertLessEqual(max(int(value) for value in domain["values"]), au._LONGEST)
+        self.assertGreater(made[True], 300)
+
+    def test_the_pace_stretches_lengths_and_the_second_signal_must_agree(self):
+        one = au.express_v1(au.GenesV1("trend", au.NONE_V1, "always", "signal", "long", 1), risk_percent_of_part=D(3)).strategy.document
+        eight = au.express_v1(au.GenesV1("trend", "momentum", "always", "signal", "long", 8), risk_percent_of_part=D(3)).strategy.document
+        name = next(name for name in one["parameters"] if name.endswith("_length"))
+        self.assertEqual([int(value) * 8 for value in one["parameters"][name]["values"]][:2], [int(value) for value in eight["parameters"][name]["values"]][:2])
+        self.assertIn("all", eight["long_entry"])
+        self.assertIsNone(au.express_v1(au.GenesV1("trend", "trend", "always", "signal", "long", 1), risk_percent_of_part=D(3)))
+
+
+class PlanTests(unittest.TestCase):
+    def test_what_a_plan_refuses(self):
+        holdout = {"start": UNTOUCHED_HOLDOUT_BOUNDARY_V1 - timedelta(days=9), "stop": UNTOUCHED_HOLDOUT_BOUNDARY_V1 + timedelta(hours=1)}
+        for change, code in (({"risk_percent": D(0)}, "plan_out_of_range"), ({"risk_percent": D(40)}, "plan_out_of_range"), ({"cost_stress": D("0.5")}, "plan_out_of_range"),
+                             ({"costs": replace(COSTS, long_carry_percent_per_year=D(-1))}, "holding_income_is_not_evidence"),
+                             (holdout, "window_reaches_into_the_untouched_holdout")):
+            with self.subTest(code=code), self.assertRaises(au.AutoSearchError) as caught:
+                plan(**change)
+            self.assertEqual(caught.exception.code, code)
+
+    def test_other_markets_or_too_little_past_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for given, chosen, code in ((markets(0.0), plan(), "markets_are_not_the_planned_ones"),
+                                        (markets(), plan(start=markets()[0].bars.open_at[100]), "too_few_bars_before_the_window"),
+                                        (markets(), plan(start=markets()[0].bars.open_at[1700] + timedelta(minutes=1)), "window_does_not_fit_the_bars")):
+                with self.subTest(code=code), self.assertRaises(au.AutoSearchError) as caught:
+                    au.AutoSearchV1(chosen, given, Path(folder))
+                self.assertEqual(caught.exception.code, code)
+
+    def test_every_term_changes_the_file(self):
+        hashes = {plan(**change).plan_hash for change in ({}, {"seed": 4}, {"minimum_trades": 11}, {"risk_percent": D(2)}, {"cost_stress": D(3)}, {"draws": 299})}
+        self.assertEqual(len(hashes), 6)
+
+
+class RoundTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.folder.name)
+        cls.search, cls.reports = run(cls.root, 3)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def test_every_try_is_counted_and_none_is_made_twice(self):
+        last = self.reports[-1]
+        self.assertEqual((last["rounds"], last["strategies"], sum(last["outcomes"].values())), (3, 18, 18))
+        self.assertEqual(last["settings"], sum(row["settings"] for row in last["last_rounds"]))
+        self.assertLessEqual(set(last["outcomes"]), {"LISTED", *au.REASONS_V1})
+
+    def test_the_list_is_ordered_and_holds_no_near_copies(self):
+        _, board, _ = self.search.store.state()
+        self.assertGreater(len(board), 1)
+        scores = [row["score"] for row in board]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        for i, row in enumerate(board):
+            for other in board[:i]:
+                self.assertLessEqual(np.corrcoef(row["line"], other["line"])[0, 1], au.SAME_IDEA_V1)
+
+    def test_a_chance_never_improves_by_searching_on(self):
+        seen: dict[str, float] = {}
+        for report in self.reports:
+            for row in report["board"]:
+                self.assertGreaterEqual(row["chance_of_luck"], seen.get(row["strategy_hash"], 0))
+                seen[row["strategy_hash"]] = row["chance_of_luck"]
+
+    def test_a_stopped_search_continues_with_the_same_results(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for _ in range(3):
+                _, (report,) = run(Path(folder), 1)
+        self.assertEqual(report, self.reports[-1])
+
+    def test_the_exact_figures_belong_to_the_stored_document(self):
+        row = next(row for row in self.reports[-1]["board"] if row["result"] is not None)
+        fixed = au.parse_rule_strategy_v1(row["document"])
+        self.assertEqual(fixed.content_hash, row["strategy_hash"])
+        self.assertEqual(self.search.bench.exact(fixed), row["result"])
+        growth = D(1)
+        for year in row["result"]["years"]:
+            growth *= 1 + D(year["net_return"])
+        self.assertAlmostEqual(growth - 1, D(row["result"]["net_return"]), 4)
+        self.assertAlmostEqual(sum(D(part["net_return"]) for part in row["result"]["markets"]) / 3, D(row["result"]["net_return"]), 5)
+
+    def test_the_fast_and_the_exact_engine_agree_on_the_listed(self):
+        from trade_platform.alpha_discovery_v1 import exact_timing_v1
+        from trade_platform.rule_strategy_engine_v1 import run_rule_strategy_v1
+
+        _, board, _ = self.search.store.state()
+        fixed = au.parse_rule_strategy_v1(board[0]["document"]).resolve({})
+        bench, lines = self.search.bench, []
+        for market, given, (start, stop) in zip(bench.markets, bench.given, bench.spans, strict=True):
+            exact = run_rule_strategy_v1(market.bars, fixed, COSTS, capital=D(1), start=start, stop=stop)
+            lines.append(exact_timing_v1(exact, float(fixed.fraction), given, stop - start))
+        np.testing.assert_allclose(np.mean(lines, axis=0), board[0]["line"], atol=1e-9)
+
+    def test_a_round_that_fails_leaves_nothing_behind(self):
+        with tempfile.TemporaryDirectory() as folder:
+            search, (before,) = run(Path(folder), 1)
+            state = search.store.state()
+            with self.assertRaises(RuntimeError):
+                search.round(self.broken)
+            self.assertEqual(search.store.history(), {key: before[key] for key in search.store.history()})
+            np.testing.assert_array_equal(search.store.state()[2], state[2])
+
+    @staticmethod
+    def broken():
+        raise RuntimeError
+
+    def test_two_processes_cannot_both_store_one_round(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            search, _ = run(Path(folder), 1)
+            _, board, maxima = search.store.state()
+            with self.assertRaises(sqlite3.IntegrityError):
+                search.store.finish(1, NOW, [("x", 1, None, "NO_EDGE")], [], maxima)
+            self.assertEqual(search.store.state()[1], board)
+
+    def test_the_end_of_all_combinations_is_said(self):
+        with tempfile.TemporaryDirectory() as folder:
+            search, _ = run(Path(folder), 1)
+            search.store.known = lambda key: True
+            self.assertIsNone(search.round(lambda: NOW))
+            report = au.read_report_v1(Path(folder))
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["rounds"], 1)
+
+    def test_evaluations_describe_the_best_and_decide_nothing(self):
+        from trade_platform.prop_firm_test_v1 import parse_rulebook_v1
+
+        asked = json.loads((Path(__file__).parents[1] / "scripts" / "ftmo_programs.json").read_text(encoding="utf-8"))
+        books = [parse_rulebook_v1(item["rules"], item["source"], reader="test", today=NOW.date()) for item in asked]
+        self.assertEqual(len(books), 5)
+        with tempfile.TemporaryDirectory() as folder:
+            search = au.AutoSearchV1(plan(), markets(), Path(folder), rulebooks=books[:1], days=20, details=1)
+            report = search.round(lambda: NOW)
+        self.assertEqual([len(row["evaluations"]) for row in report["board"]], [1] + [0] * (len(report["board"]) - 1))
+        self.assertEqual([row["strategy_hash"] for row in report["board"]], [row["strategy_hash"] for row in self.reports[0]["board"]])
+        found = report["board"][0]["evaluations"][0]
+        self.assertEqual(sum(found["counts"].values()), found["first_days"])
+
+    def test_the_route(self):
+        app = FastAPI()
+        app.include_router(au.auto_search_router_v1(operator=lambda: None))
+        app.state.auto_search_root = None
+        client = TestClient(app)
+        self.assertEqual((client.get("/auto-search").json()["connected"], client.get("/auto-search").json()["report"]), (False, None))
+        app.state.auto_search_root = self.root
+        self.assertEqual(client.get("/auto-search").json()["report"], json.loads(json.dumps(self.reports[-1])))
+        with tempfile.TemporaryDirectory() as folder:
+            app.state.auto_search_root = Path(folder)
+            self.assertIsNone(client.get("/auto-search").json()["report"])
+            au.write_report_v1(Path(folder), {**self.reports[-1], "rounds": 99})
+            self.assertEqual((client.get("/auto-search").status_code, client.get("/auto-search").json()["detail"]), (503, "report_was_altered"))
+
+
+class ScriptTests(unittest.TestCase):
+    def test_the_terms_of_the_owners_search(self):
+        import runpy
+
+        script = runpy.run_path(str(Path(__file__).parents[1] / "scripts" / "auto_search.py"))
+        terms = script["TERMS"]
+        self.assertEqual((terms["risk_percent"], terms["stop"], script["LAST_MONTH"].isoformat()), (D(1), datetime(2024, 8, 22, tzinfo=UTC), "2024-08-01"))
+        self.assertEqual([name for name, _ in script["MARKETS"]], ["BTCUSDT", "ETHUSDT", "SOLUSDT"])
+
+
+if __name__ == "__main__":
+    unittest.main()

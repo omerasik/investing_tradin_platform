@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .activation_readiness_v1 import ActivationReadiness, read_window_catalogue_v1
 from .agent_research import AgentResearchError, AgentResearchOutput, SQLiteAgentResearchStore
 from .audit import AuditEvent, AuditStore, SQLiteAuditStore
+from .auto_search_v1 import auto_search_router_v1
 from .challenge_odds_api_v1 import challenge_odds_router
 from .chart_indicators_v1 import chart_indicator_router_v1
 from .config import PlatformConfig
@@ -485,6 +486,7 @@ def build_app(
     research_data_root: Path | None = None,
     share_price_root: Path | None = None,
     forward_tracking_root: Path | None = None,
+    auto_search_root: Path | None = None,
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
     personal_watchlist: PostgresPersonalWatchlistV1 | None = None,
@@ -539,6 +541,7 @@ def build_app(
     app.state.research_data_root = research_data_root
     app.state.share_prices = SharePriceShelfV1(share_price_root)
     app.state.forward_tracking_root = forward_tracking_root
+    app.state.auto_search_root = auto_search_root
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
@@ -1183,6 +1186,7 @@ def build_app(
         research_root=lambda: app.state.research_data_root, places=strategy_tester.places, saved=first_saved_version_v1))
     app.include_router(rulebook_log_router_v1(operator=protected_operator, writer=data_steward_operator))
     app.include_router(forward_tracking_router_v1(operator=protected_operator))
+    app.include_router(auto_search_router_v1(operator=protected_operator))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)
