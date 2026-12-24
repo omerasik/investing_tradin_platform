@@ -46,7 +46,7 @@ SHARE = ShareV1("ACME", "XNAS", "0000000042")
 FIRST, LAST = date(2026, 11, 23), date(2026, 12, 11)
 DAYS = nyse_session_days_v1(FIRST, LAST)
 NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)
-SECRET = "k-very-secret"
+SECRET = "k-very-secret"  # pragma: allowlist secret
 
 
 def stamp(day: date) -> int:
