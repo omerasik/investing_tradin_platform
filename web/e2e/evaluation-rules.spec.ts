@@ -66,6 +66,42 @@ test("a saved test is tried under the rules of an evaluation", async ({ page }) 
   await expect(page.getByTestId("rules-limits")).toContainText("The rules of the strategy were chosen on the first part");
   await look(page, "evaluation-rules");
 
+  // Saved rules come back in a new visit; a change is a new version and the old one stays.
+  await page.getByTestId("rules_name").fill(NAME);
+  await page.getByTestId("rules-save").click();
+  await expect(page.getByText("Rules saved.")).toBeVisible();
+  await expect(page.getByTestId("rules-save")).toBeDisabled();
+  await page.getByTestId("daily_loss_amount").fill("250");
+  await page.getByTestId("document_version").fill("January 2027");
+  await page.getByTestId("rules-save").click();
+  await expect(page.getByText("Saved as version 2.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("initial_balance")).toHaveValue("");
+  await page.getByTestId("saved_rules").selectOption({ label: NAME });
+  await expect(page.getByTestId("daily_loss_amount")).toHaveValue("250");
+  await page.getByTestId("saved_version").selectOption("1");
+  await expect(page.getByTestId("daily_loss_amount")).toHaveValue("300");
+  await expect(page.getByTestId("document_version")).toHaveValue("December 2026");
+  await expect(page.getByTestId("rules-save")).toBeEnabled();
+  await page.getByTestId("days").fill("5");
+  await page.getByTestId("run-rules").click();
+  await expect(result).toContainText("version December 2026");
+  await look(page, "evaluation-rules-saved");
+
+  // Incomplete rules are not saved.
+  await page.getByTestId("saved_rules").selectOption("");
+  await page.getByTestId("target_amount").fill("");
+  await page.getByTestId("rules_name").fill("Incomplete");
+  await page.getByTestId("rules-save").click();
+  await expect(page.getByText("Only complete rules can be saved.")).toBeVisible();
+  await expect(page.getByTestId("target_amount")).toHaveAttribute("aria-invalid", "true");
+  await page.getByTestId("saved_rules").selectOption({ label: NAME });
+  await page.getByTestId("rules-remove").click();
+  await page.getByTestId("void_reason").fill("End of the check");
+  await page.getByTestId("rules-remove-confirm").click();
+  await expect(page.getByTestId("saved_rules").locator("option", { hasText: NAME })).toHaveCount(0);
+  await page.getByTestId("run-rules").click();
+
   // One change removes the result. Made-up rules say so.
   await page.getByTestId("source-fictional_fixture").check();
   await expect(result).toHaveCount(0);

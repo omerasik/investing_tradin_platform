@@ -2,6 +2,7 @@ import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, ty
 import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
 import { LOG_PAGE_SIZE, validateSavedTest, validateStrategyLog, type SavedTestHistory, type StrategyLog } from "./strategy-log";
+import { validateRulebooks, type Rulebook } from "./saved-rules";
 import { REJECTED_PAGE_SIZE, validateSearch, validateSearches, type SearchDetail, type SearchRow } from "./strategy-searches";
 import { IDEA_PAGE_SIZE, validateIdeaHistory, validateIdeaLog, type IdeaLog, type IdeaRevision } from "./idea-log";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
@@ -1956,6 +1957,14 @@ export async function getSavedTest(ctx: WorkspaceContext, testId: string): Promi
   if (result.state !== "AVAILABLE") return result as EvidenceResult<SavedTestHistory>;
   const checked = validateSavedTest(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Saved test refused: ${checked.reason}` };
+}
+
+/** The rules of evaluations the reader saved, the last changed first. */
+export async function getRulebooks(ctx: WorkspaceContext): Promise<EvidenceResult<Rulebook[]>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/prop-firm/rulebooks"), ctx.protectedApi, "Your saved rules are unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<Rulebook[]>;
+  const checked = validateRulebooks(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Saved rules refused: ${checked.reason}` };
 }
 
 /** The stored reports of automated strategy searches, the last added first. */

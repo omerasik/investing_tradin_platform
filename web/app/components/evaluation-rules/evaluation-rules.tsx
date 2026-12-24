@@ -3,12 +3,14 @@
 import React, { useState } from "react";
 import { cn } from "../../lib/cn";
 import { buildRulesRequest, emptyRulesForm, NO_RULE, validateRulesTest, type RulesForm, type RulesTest } from "../../lib/evaluation-rules";
-import { readCalculationAnswer, type CalculationAnswer } from "../../lib/rebalance";
+import { readCalculationAnswer, type CalculationAnswer, type RebalanceReason } from "../../lib/rebalance";
+import { formOfSaved, withSaved, type Rulebook, type SavedRules } from "../../lib/saved-rules";
 import { Button } from "../ui/button";
 import { Choice } from "../ui/choice";
 import { inputClass, NumberField } from "../ui/number-field";
 import { Panel, StateNotice } from "../ui/panel";
 import { RulesResult } from "./rules-result";
+import { SaveRules } from "./save-rules";
 
 export type TestOption = { id: string; label: string; market: string; synthetic: boolean };
 const YES_NO = [["YES", "Yes"], ["NO", "No"]] as const;
@@ -19,14 +21,31 @@ function Problems({ messages }: { messages: string[] }) {
   return messages.map((message) => <p key={message} className="ui m-0 mt-1 text-xs text-negative-fg">{message}</p>);
 }
 
+function Pick({ id, label, value, options, onChange }: { id: string; label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void }) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-fg-muted">{label}</label>
+      <select id={id} data-testid={id} className={cn(inputClass, "border-line font-sans")} value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map(([key, words]) => <option key={key} value={key}>{words}</option>)}
+      </select>
+    </div>
+  );
+}
+
 /** The rules on the left, the ends of all accounts on the right. The result disappears as soon as one input changes. */
-export function EvaluationRules({ tests, chosen }: { tests: TestOption[]; chosen: string }) {
+export function EvaluationRules({ tests, books: listed, chosen }: { tests: TestOption[]; books: Rulebook[] | null; chosen: string }) {
   const [form, setForm] = useState<RulesForm>(() => emptyRulesForm(chosen));
   const [answered, setAnswered] = useState<{ request: string; answer: CalculationAnswer<RulesTest> } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState({ id: "", revision: 0 }); const [unusable, setUnusable] = useState(false);
+  const [added, setAdded] = useState<{ listed: Rulebook[]; row: SavedRules } | null>(null);
+  const books = listed && added?.listed === listed ? withSaved(listed, added.row) : listed;
+  const [note, setNote] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState<{ request: string; reasons: RebalanceReason[] } | null>(null);
   const request = JSON.stringify(buildRulesRequest(form));
   const answer = answered?.request === request ? answered.answer : null;
-  const reasons = answer?.kind === "REFUSED" ? answer.reasons : [];
+  const reasons = answer?.kind === "REFUSED" ? answer.reasons : unsaved?.request === request ? unsaved.reasons : [];
+  const book = books?.find((item) => item.rulebook_id === picked.id);
   const test = tests.find((item) => item.id === form.test_id);
   const set = <K extends keyof RulesForm>(key: K, value: RulesForm[K]) => setForm((f) => ({ ...f, [key]: value }));
   const at = (field: string) => reasons.filter((r) => r.field === field).map((r) => r.message);
@@ -50,6 +69,20 @@ export function EvaluationRules({ tests, chosen }: { tests: TestOption[]; chosen
   const open = "Do open gains and losses count?";
   const trailing = form.drawdown_kind !== "" && form.drawdown_kind !== "STATIC";
 
+  const fill = (saved: SavedRules) => {
+    const filled = formOfSaved(saved, form);
+    setUnusable(!filled);
+    setPicked({ id: saved.rulebook_id, revision: saved.revision });
+    if (filled) setForm(filled);
+  };
+  const pick = (id: string, revision?: number) => {
+    setNote(null);
+    const versions = books?.find((item) => item.rulebook_id === id)?.versions;
+    const saved = versions?.find((item) => item.revision === revision) ?? versions?.[0];
+    if (saved) fill(saved); else { setPicked({ id: "", revision: 0 }); setUnusable(false); }
+  };
+  const day = (saved: SavedRules) => saved.recorded_at.slice(0, 10);
+
   const run = async () => {
     setBusy(true);
     let next: CalculationAnswer<RulesTest>;
@@ -64,6 +97,7 @@ export function EvaluationRules({ tests, chosen }: { tests: TestOption[]; chosen
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 gap-5">
       <form className="grid min-w-0 gap-5" aria-label="Rules of the evaluation" onSubmit={(event) => { event.preventDefault(); if (!busy) void run(); }}>
         <Panel title="Strategy" description="The strategy, its costs and its prices are those of a test you saved.">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -73,6 +107,11 @@ export function EvaluationRules({ tests, chosen }: { tests: TestOption[]; chosen
         </Panel>
         <Panel title="Where the rules come from">
           <div className="grid gap-4 sm:grid-cols-2">
+            {books?.length ? <>
+              <Pick id="saved_rules" label="Saved rules" value={book ? picked.id : ""} onChange={(id) => pick(id)} options={[["", "None, I type them"], ...books.map((item) => [item.rulebook_id, item.versions[0].name] as const)]} />
+              {book && book.versions.length > 1 ? <Pick id="saved_version" label="Version" value={String(picked.revision)} onChange={(revision) => pick(picked.id, Number(revision))} options={book.versions.map((item, index) => [String(item.revision), `${item.revision}, saved ${day(item)}${index ? "" : " (latest)"}`] as const)} /> : null}
+              {unusable ? <p role="alert" className="ui m-0 text-xs text-negative-fg sm:col-span-2">This page cannot show these saved rules exactly, so nothing was filled in.</p> : null}
+            </> : null}
             <div className="min-w-0 sm:col-span-2">
               <Choice name="source" legend="These rules are" options={[["FIRM_PUBLISHED_DOCUMENT", "From a firm's document"], ["FICTIONAL_FIXTURE", "Made up, to try things"]] as const} value={form.source} onChange={(value) => set("source", value)} />
               <Problems messages={at("source.kind")} />
@@ -143,6 +182,8 @@ export function EvaluationRules({ tests, chosen }: { tests: TestOption[]; chosen
           <Button type="submit" variant="primary" size="md" className="mt-4" disabled={busy} data-testid="run-rules">{busy ? "Calculating…" : "Try every first day"}</Button>
         </Panel>
       </form>
+      {books ? <SaveRules key={book?.rulebook_id ?? "new"} form={form} book={book} note={note} onSaved={(saved, words) => { if (listed) setAdded({ listed, row: saved }); setNote(words); fill(saved); }} onRefused={(found) => { setAnswered(null); setUnsaved({ request, reasons: found }); }} /> : null}
+      </div>
 
       <Panel title="Result" className="min-w-0 xl:sticky xl:top-4" bodyClassName="p-0" aria-live="polite" aria-busy={busy}>
         {answer?.kind === "RESULT" ? <RulesResult test={answer.value} synthetic={test?.synthetic ?? false} />

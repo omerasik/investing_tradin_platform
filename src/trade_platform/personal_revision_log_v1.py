@@ -118,17 +118,22 @@ def _stored(value: object) -> object:
 
 
 class PostgresRevisionLog(Generic[C]):
-    """One table of versions. ``word`` names an item in refusals, and ``{word}_id`` is its column."""
+    """One table of versions. ``word`` names an item in refusals, and ``{word}_id`` is its column.
+
+    ``removed_count`` says whether removed items still count toward ``limit``.
+    """
 
     def __init__(
         self, database: PostgresDatabase, *, table: str, word: str, version: str, columns: Sequence[str], build: Callable[..., C],
-        limit: int, full: str, clock: Callable[[], datetime] | None = None,
+        limit: int, full: str, removed_count: bool = True, clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._dsn = database.dsn
         self._clock = clock or (lambda: datetime.now(UTC))
         # Names come from the module that owns the table, never from a request.
         self._table, self._word, self._version, self._columns = table, word, version, tuple(columns)
         self._build, self._limit, self._full = build, limit, full
+        # A removal is the last version of an item, so an item has at most one.
+        self._count = f"count(DISTINCT {word}_id)" + ("" if removed_count else " - count(*) FILTER (WHERE status = 'VOIDED')")
         self._read = ", ".join((f"{word}_id", "revision", "status", *self._columns, "void_reason", "recorded_at"))
 
     def today(self) -> date:
@@ -172,7 +177,7 @@ class PostgresRevisionLog(Generic[C]):
             return self._revision(replayed)
         revision = 1
         if item_id is None:
-            cursor.execute(f"SELECT count(DISTINCT {self._word}_id) FROM {self._table}")  # nosec B608
+            cursor.execute(f"SELECT {self._count} FROM {self._table}")  # nosec B608
             if int(cursor.fetchone()[0]) >= self._limit:
                 raise RevisionError(self._full)
         else:

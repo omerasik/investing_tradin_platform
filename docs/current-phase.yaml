@@ -98,7 +98,7 @@ active_task:
     only. P3-5 (saved tests, migration 0077; search reports in the terminal, migration 0078) is built too, and so is
     P3-7 (several markets: multi_market_engine_v1, its luck test multi_market_luck_v1, and the page "Several markets" on
     multi_market_builder_v1). P2-8 has its simulation (prop_firm_simulation_v1) and the page "Evaluation rules" for saved tests
-    (prop_firm_test_v1). Next without an owner decision: storage of rulebooks for P2-8 (the migration needs its own approval).
+    (prop_firm_test_v1), whose rules can be saved with every version (prop_firm_rulebook_log_v1, migration 0079).
     Everything else waits for D2 (prices), D3 (hosted release), D4 (campaign), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.

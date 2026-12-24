@@ -129,6 +129,7 @@ from .portfolio_risk import (
     evaluate_portfolio,
 )
 from .postgres_paper_oms import PostgresPaperOms
+from .prop_firm_rulebook_log_v1 import PostgresRulebookLogV1, rulebook_log_router_v1
 from .prop_firm_test_v1 import prop_firm_test_router_v1
 from .research import CostModel, ResearchValidationError, SQLiteExperimentStore, WalkForwardProtocol
 from .research_campaign_summary_read_v1 import ResearchCampaignSummaryPage
@@ -475,6 +476,7 @@ def build_app(
     personal_idea_log: PostgresPersonalIdeaLogV1 | None = None,
     strategy_log: PostgresStrategyLogV1 | None = None,
     strategy_searches: PostgresStrategySearchesV1 | None = None,
+    prop_firm_rulebooks: PostgresRulebookLogV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -525,6 +527,7 @@ def build_app(
     app.state.personal_idea_log = personal_idea_log
     app.state.strategy_log = strategy_log
     app.state.strategy_searches = strategy_searches
+    app.state.prop_firm_rulebooks = prop_firm_rulebooks
     app.include_router(trade_planner_router)
     app.include_router(challenge_odds_router)
     app.include_router(liquidation_price_router)
@@ -1123,6 +1126,7 @@ def build_app(
     app.include_router(prop_firm_test_router_v1(
         operator=protected_operator, queries=dashboard_queries, series_ref=chart_series_ref,
         research_root=lambda: app.state.research_data_root, places=strategy_tester.places, saved=saved_test_v1))
+    app.include_router(rulebook_log_router_v1(operator=protected_operator, writer=data_steward_operator))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)

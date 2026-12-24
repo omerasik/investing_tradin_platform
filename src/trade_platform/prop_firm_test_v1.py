@@ -379,7 +379,7 @@ class PropFirmTestRequest(BaseModel):
     rules: dict[str, Any] | None = None
 
 
-def _refusal(reasons: Sequence[PlanReason]) -> HTTPException:
+def prop_firm_refusal_v1(reasons: Sequence[PlanReason]) -> HTTPException:
     return HTTPException(status_code=422, detail={"code": "PROP_FIRM_TEST_REFUSED", "reasons": [reason.payload() for reason in reasons]})
 
 
@@ -411,7 +411,7 @@ def prop_firm_test_router_v1(*, operator: Callable[..., Any], queries: Callable[
         except PropFirmTestRefused as refused:
             reasons += refused.reasons
         if reasons or test_id is None or rulebook is None:
-            raise _refusal(reasons)
+            raise prop_firm_refusal_v1(reasons)
         asked, result = saved(request, test_id)
         series, root = series_ref(str(asked["series"]), dashboard), research_root()
         if root is None:
@@ -421,7 +421,7 @@ def prop_firm_test_router_v1(*, operator: Callable[..., Any], queries: Callable[
         try:
             return prop_firm_test_v1(read_test_candles_v1(series, root, str(asked["timeframe"])), asked, result, rulebook, days=days)
         except (PropFirmTestRefused, RuleStrategyRefused) as refused:
-            raise _refusal(refused.reasons) from refused
+            raise prop_firm_refusal_v1(refused.reasons) from refused
         except RuleStrategyEngineError as error:
             raise HTTPException(status_code=503, detail="The candles cannot be tested as recorded.") from error
         finally:
@@ -437,6 +437,7 @@ __all__ = [
     "PropFirmTestRefused",
     "PropFirmTestRequest",
     "parse_rulebook_v1",
+    "prop_firm_refusal_v1",
     "prop_firm_test_router_v1",
     "prop_firm_test_v1",
 ]

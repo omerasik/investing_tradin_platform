@@ -8,10 +8,10 @@ import { TextField } from "./ui/text-field";
 const UNKNOWN = "The server did not answer, so it is not known whether this was saved. Save again: the same entry is never stored twice.";
 
 /** One version sent to an append-only log. A refusal comes back as the server worded it. */
-export async function sendRevision(api: string, body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; detail: unknown }> {
+export async function sendRevision(api: string, body: Record<string, unknown>): Promise<{ ok: true; value: unknown } | { ok: false; detail: unknown }> {
   try {
     const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (response.ok) return { ok: true };
+    if (response.ok) return { ok: true, value: await response.json().catch(() => null) };
     return { ok: false, detail: ((await response.json().catch(() => ({}))) as Record<string, unknown>).detail };
   } catch { return { ok: false, detail: UNKNOWN }; }
 }
