@@ -11,6 +11,7 @@ from .api import build_app
 from .audit import SQLiteAuditStore
 from .config import PlatformConfig
 from .first_party_capture_archive_v1 import default_archive_root
+from .forward_tracking_v1 import STORE_VARIABLE_V1 as FORWARD_TRACKING_VARIABLE
 from .operator_dashboard import PostgresOperatorDashboardQueries
 from .persistence import PersistenceTarget, PostgresDatabase
 from .personal_idea_log_v1 import PostgresPersonalIdeaLogV1
@@ -57,6 +58,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
 
     # Recorded share prices have no default place: without the variable they are not connected.
     share_prices = os.environ.get(STORE_VARIABLE_V1)
+    forward_tracking = os.environ.get(FORWARD_TRACKING_VARIABLE)
 
     return build_app(
         config=config,
@@ -81,6 +83,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
             Path(universe_root) if universe_root else default_archive_root().parent / "capture-universe-r1b"
         ),
         share_price_root=Path(share_prices) if share_prices else None,
+        forward_tracking_root=Path(forward_tracking) if forward_tracking else None,
         research_data_root=(
             Path(research_root) if research_root else Path.home() / ".trade_platform" / "research-data"
         ),

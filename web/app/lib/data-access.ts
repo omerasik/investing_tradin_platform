@@ -4,6 +4,7 @@ import { validateCombined, type CombinedPortfolios } from "./combined-portfolios
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
 import { LOG_PAGE_SIZE, validateSavedTest, validateStrategyLog, type SavedTestHistory, type StrategyLog } from "./strategy-log";
 import { validateRulebooks, type Rulebook } from "./saved-rules";
+import { validateTracking, type Tracking } from "./forward-tracking";
 import { REJECTED_PAGE_SIZE, validateSearch, validateSearches, type SearchDetail, type SearchRow } from "./strategy-searches";
 import { IDEA_PAGE_SIZE, validateIdeaHistory, validateIdeaLog, type IdeaLog, type IdeaRevision } from "./idea-log";
 import { loadDashboardConfig, resolveDashboardOperatorToken, type DashboardConfig } from "../dashboard-config";
@@ -2002,6 +2003,14 @@ export async function getRulebooks(ctx: WorkspaceContext): Promise<EvidenceResul
   if (result.state !== "AVAILABLE") return result as EvidenceResult<Rulebook[]>;
   const checked = validateRulebooks(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Saved rules refused: ${checked.reason}` };
+}
+
+/** The fixed rule that is followed forward with virtual money. */
+export async function getForwardTracking(ctx: WorkspaceContext): Promise<EvidenceResult<Tracking>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/forward-tracking"), ctx.protectedApi, "The forward tracking is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<Tracking>;
+  const checked = validateTracking(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Forward tracking refused: ${checked.reason}` };
 }
 
 /** The stored reports of automated strategy searches, the last added first. */

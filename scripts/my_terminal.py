@@ -39,6 +39,7 @@ WEB = ROOT / "web"
 HOME = Path.home() / ".trade_platform" / "my-terminal"
 SETTINGS, LIST, PRICES = HOME / "settings.json", HOME / "list.json", HOME / "share-prices"
 FILINGS, FILINGS_RECEIPT, BACKUPS = HOME / "sec-responses", HOME / "sec-receipt.json", HOME / "backups"
+TRACKING = HOME / "forward-tracking"
 TERMS = "https://massive.com/legal/market-data-terms-of-service"
 DB_PORT, API_PORT, WEB_PORT = 5443, 8010, 3010
 KEEP_BACKUPS = 14
@@ -238,6 +239,27 @@ def migrate() -> None:
 # -- the refresh, a process of its own ---------------------------------------------------------------------------------
 
 
+def follow(note) -> None:
+    """The forward tracking with virtual money. It needs no key, and its trouble must not stop prices and filings."""
+    from trade_platform.binance_vision_um_history_v1 import BinanceHistoryError
+    from trade_platform.forward_tracking_v1 import (
+        ForwardTrackingError,
+        download_tracking_v1,
+        tracking_report_v1,
+        write_report_v1,
+    )
+
+    try:
+        now = datetime.now(UTC)
+        new = download_tracking_v1(TRACKING, now, pause=lambda: time.sleep(0.1))
+        if new or not any(TRACKING.glob("*.json")):
+            report = tracking_report_v1(TRACKING, now)
+            write_report_v1(TRACKING, report)
+            note(tracking=report["state"], through=report["through"], new_files=new)
+    except (BinanceHistoryError, ForwardTrackingError, OSError) as error:
+        note(problem=f"forward tracking: {str(error)[:200]}")
+
+
 def refresh() -> int:
     import psycopg
 
@@ -270,6 +292,7 @@ def refresh() -> int:
         say(json.dumps({"at": datetime.now(UTC).isoformat(timespec="seconds"), **what}))
 
     settings, own = own_settings(False), load_list_v1(LIST)
+    follow(note)
     body = company_list_v1((ROOT / "scripts" / "sec_companies.json").read_bytes(), own)
     database, companies = PostgresDatabase(DSN), parse_company_list_v1(body)
     try:
@@ -360,7 +383,8 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
     config = HOME / "site.json"  # keeps a dashboard.config.json of development out of it
     config.write_text(json.dumps({"api_base_url": api, "dashboard_origin": origin}), encoding="utf-8")
     server = {**inherited, "PYTHONPATH": str(ROOT / "src"), "POSTGRES_DSN": DSN, "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
-              "TRADE_PLATFORM_ENVIRONMENT": "local_research", "TRADE_PLATFORM_SHARE_PRICE_STORE": str(PRICES)}
+              "TRADE_PLATFORM_ENVIRONMENT": "local_research", "TRADE_PLATFORM_SHARE_PRICE_STORE": str(PRICES),
+              "TRADE_PLATFORM_FORWARD_TRACKING": str(TRACKING)}
     site = {**inherited, "TRADE_PLATFORM_DASHBOARD_CONFIG_PATH": str(config), "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
             "TRADE_PLATFORM_DASHBOARD_VIEW_TOKEN": settings.password, "TRADE_PLATFORM_SESSION_SECRET": settings.session_secret,
             "TRADE_PLATFORM_ENVIRONMENT": "LOCAL"}
