@@ -41,7 +41,7 @@ Status describes the whole target module, not whether some code exists.
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay and drawn lines, up to four charts side by side, technical indicators, trade explorer, trade planner, trade journal | Saved chart layouts, price alerts (need live data) |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison; strategies as data with 17 signals, a builder page that tests them on recorded prices, a log of saved tests with your decision, the same for strategies over several markets | Real prices to test on |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger; exact rule engine with a compiled search kernel that must agree with it | Portfolio-level runs; a recorded funding history (the engine takes one since P3-6); historical universes |
-| I Large-scale research | PARTIALLY COMPLETE | Discovery campaigns: 324 declared hypotheses, search-wide test against luck, locked check window, every rejection kept, resume after a stop; measured up to 9,924,460 variants | A campaign on real data (D4), campaigns in the terminal |
+| I Large-scale research | PARTIALLY COMPLETE | Discovery campaigns: 324 declared hypotheses, search-wide test against luck, locked check window, every rejection kept, resume after a stop; measured up to 9,924,460 variants | First campaigns on real data ran on 2026-12-24: everything rejected (P3-4). Open: campaigns in the terminal |
 | J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits; liquidation price from typed numbers; how deep an account can fall at a typed risk per trade (`drawdown_odds_v1`, exact odds) | Portfolio risk page on real holdings |
 | K Prop firm | PARTIALLY COMPLETE | Versioned rulebook, evaluator (offline); page that tries a saved strategy under typed rules; saved rules with versions; challenge odds page | A named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
@@ -222,13 +222,35 @@ Objective: find out which rules survive costs, luck and unseen time, and say so 
 | P3-1 | Strategies as data: 17 signals, conditions, exits, sizing, parameter ranges (`rule_strategy_v1`), exact engine and compiled kernel | DONE | None | Kernel and exact engine agree on random strategies; changing later bars never changes earlier trades | High | Done |
 | P3-2 | Discovery campaigns: `alpha_discovery_v1`, `search_statistics_v1`, `scripts/alpha_discovery.py` | DONE on generated markets | None | Measured false-alarm rate at or below the declared one (0 of 60 markets without an edge at a declared 10 %); a stopped campaign ends with the same report | High | Done |
 | P3-3 | Strategy builder page | DONE | None | A beginner sees costs, the check part and buy-and-hold next to every result | Medium | Done |
-| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. The campaign waits for the fee rates | Own maker and taker fee rates | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
+| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns DONE: declared, run, everything rejected, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
 | P3-5a | Saved tests (`strategy_log_v1`, migration `0077`): what was tried, why it was rejected, what to ask next; the builder stops at rules that were rejected before; each check states how often its prices were used | DONE | None | A rejected idea is found before it is tried again, also inside a range of values | Medium | Done |
 | P3-5b | Search reports in the terminal (`strategy_searches_v1`, migration `0078`): candidates, rejections with reasons, used prices; a report is added as a file and checked for completeness, not for truth | DONE | None | Opening a search needs no script; two searches that did not count each other are named | Medium | Done |
 | P3-6 | Funding as a dated series in the engine | Engine DONE (`funding_series_v1`): the exact engine, the search kernel, buy and hold and the campaigns (`--funding FILE`) charge each payment at its own time and price; a missing payment is refused, and where a bar leaves it open whether a position still existed, only a cost counts. The archive of BTC, ETH and SOL payments is read since 2026-12-24; one SOL payment (2022-11-10) names an interval that contradicts its time and is counted / strategies over several markets, funding in the builder page | None | Paid and received funding match the venue's published rate and time | High | 1 |
 | P3-7 | Rules over several markets: rotation, relative strength, pairs | DONE. Engine (`multi_market_engine_v1`): one account, listing times, missing bars, long and short, equal parts as the simple alternative. Luck test (`multi_market_luck_v1`): a rotation with exchanged scores and from other rebalance days, a pair on the same moves in another order. Page "Several markets" (`multi_market_builder_v1`): rotation or pair on 2 to 12 recorded markets. A test is saved in the same log as the others (`strategy_log_v1`); their luck is stated for all saved tries together | Several real markets for a result | One account, shared capital, no market used before it was listed | High | 2 |
 | P3-8 | Watching a strategy fade: results since its test against the range expected from it | DONE for trades in the journal: "Is it still working?" on a saved test (`strategy_watch_v1`) with a rule that follows from the test alone (`strategy_fade_v1`). Measured false alarms 2.3 to 6.2 %, up to 15.7 % when good and bad times come in long phases; with few trades it rarely notices the loss of a small edge / automatic paper trades | Trades written down; paper observation for the rest | An alarm rule fixed beforehand, with its measured false-alarm rate | Medium | 1 to 2 |
 | P3-9 | Order-flow and order-book signals | Refused by name today | Recorded trades and depth, a deployed recorder (D3) | Never derived from candles | Medium | 3 to 5 |
+
+**First campaigns, declared 2026-12-24 before any result (P3-4).** One each for BTC, ETH and SOL perpetuals on 4-hour bars,
+with every published funding payment. 324 hypotheses with up to 2,000 variants each. Search until 2024-08-22 (SOL
+2024-11-07); from there to 2026-07-31 only survivors are looked at, once. Costs per side: maker fee 0.02 % and 0.02 %
+slippage, the latter an assumption for orders that fill late or not at all; a result must also stay positive at twice that,
+0.08 %, which is the taker fee with 0.03 % on top. Gates: 10 % chance of a false find over all three markets together
+(3.3 % each, halved for a first campaign), 50 trades, overfitting at most 30 %, 60 % of the neighbouring settings better than the market.
+Seed 1, 999 draws. Identities: BTC `6dbe9822e30e711f37d12a15cc3d0a32c70488edfcb6121177545f8381f1c32d`, ETH
+`b2cd7318a829e64b261a87cd89dfd84b2a499aff4d36cddaccd81b35eaafc977`, SOL
+`b9dbe950effe6b3a52882ef5c3f418a807c7077979cdb3e789541cda03386c7a`. Any rejection is a result and is written here.
+
+**Result, 2026-12-24: all 972 hypotheses rejected, no candidate.** The declaration above was pushed as commit `31d0b7d` before the run.
+
+| Market | Variants tried | Best chance of being luck (needed: 1.65 %) | Outcome | Report |
+| :--- | :--- | :--- | :--- | :--- |
+| BTC | 407,856 | 19.7 % | 324 not better than luck | `5df5d0ba28a22562` |
+| ETH | 407,856 | 20.5 % | 324 not better than luck | `68088719c5787109` |
+| SOL | 407,856 | 0.8 % | 323 not better than luck; one falling-trend rule passed that test and failed the overfitting gate (41 % against 30 %) | `bcacaa00e68a2e0b` |
+
+Many of them show large profits on paper in the search years; that is what the best of 400,000 attempts looks like without an edge. The last
+two years were not opened and remain unused. A wide search needs a very strong effect to pass, so this does not show that no
+edge exists. The gates stay as they are. Next: few rules fixed in advance from the literature, over the three markets together, declared the same way.
 
 Validation of every row: unit tests, a check against an independent calculation, a test that later data cannot change
 earlier results, and an independent review of the money and time logic before merge.
@@ -328,7 +350,7 @@ Passing all six supports a decision. It does not promise a return.
 | D1 | Decided 2026-12-22: the owner approved a contact address for the required User-Agent. It is kept in the environment variable `SEC_USER_AGENT`, never in the repository | Done with P1-2 |
 | D2 | Massive Stocks Basic (free, see below): the owner reported the account and key on 2026-12-24 and the first fetch worked (22 minutes). That store was temporary. Left: the owner starts `python scripts/my_terminal.py` on the own computer; it asks for the key and the day of acceptance and keeps both there, never in the repository | P1-3, portfolio valuation. For the price ratios: see D8 |
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
-| D4 | Source chosen: Binance Vision. On 2026-12-24 the owner approved the Binance conditions asked about (the Dataset Terms, version 1.1 of 2026-12-21, for personal research, and that the Binance Terms of Use allow the use from the country of residence) and chose maker orders. Open: the own maker and taker fee rates; slippage and unfilled maker orders are visible scenarios, not decisions | P3 |
+| D4 | Source chosen: Binance Vision. On 2026-12-24 the owner approved the Binance conditions asked about (the Dataset Terms, version 1.1 of 2026-12-21, for personal research, and that the Binance Terms of Use allow the use from the country of residence) and chose maker orders. The owner has no Binance account (2026-12-24), so the standard rates count: 0.02 % maker, 0.05 % taker, as two independent sites report them; Binance's own table could not be opened from here. Slippage and unfilled maker orders are visible scenarios, not decisions | P3 |
 | D5 | Account and risk limits (OR-11) | Risk limits on real holdings, paper money results |
 | D6 | One prop firm, account type and dated rule document | Prop firm center |
 | D7 | Decided under the owner's delegation of 2026-12-22: both are removed | Done with P0-5 and section 6 |

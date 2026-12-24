@@ -9,6 +9,7 @@
     python scripts/alpha_discovery.py benchmark --sizes 1000,10000,100000
 
 ``run`` reads the catalogued research windows only, so holdout cut, hash checks and claim ceiling are those of the chart.
+``--declare-only`` prints the identity of the campaign without a single result, so that it can be written down first.
 Costs and gates are required: this script knows none. ``--funding FILE`` replaces the flat holding costs, which must then
 be zero, by a published funding history: a CSV file with the columns ``at,rate,price,interval_seconds``, times in ISO 8601
 with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. With ``--binance-root`` the
@@ -265,6 +266,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--seed", type=int, default=1)
     run.add_argument("--draws", type=int, default=999, help="random draws of the test; a window that was used before needs more")
     run.add_argument("--funding", type=Path, help="published funding history as CSV, in place of the flat holding costs")
+    run.add_argument("--declare-only", action="store_true", help="print the identity and the windows of the campaign and stop: nothing is tested")
     run.add_argument("--report", type=Path, help="write the full report here as JSON")
     calibration = commands.add_parser("calibrate")
     calibration.add_argument("--markets", type=int, default=40)
@@ -317,6 +319,12 @@ def main(argv: list[str] | None = None) -> int:
     declared = campaign(bars, library_v1(), market=market, synthetic=False, costs=costs, gates=gates,
                         validation_percent=args.validation_percent, variants=args.variants, seed=args.seed, draws=args.draws, incomplete_bars=incomplete,
                         funding=funding)
+    if args.declare_only:
+        out = {"market": market, "campaign_hash": declared.campaign_hash, "bars": bars.size, "hypotheses": len(declared.hypotheses),
+               "search": [bars.open_at[declared.search_start].isoformat(), bars.close_at[declared.search_stop - 1].isoformat()],
+               "validation": [bars.open_at[declared.validation_start].isoformat(), bars.close_at[declared.validation_stop - 1].isoformat()]}
+        print(json.dumps(out, indent=1))
+        return 0
     try:
         report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(args.ledger), now=datetime.now(UTC), workers=args.workers, funding=funding)
     except (FundingSeriesError, RuleStrategyEngineError) as error:

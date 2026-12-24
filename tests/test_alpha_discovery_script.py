@@ -81,7 +81,11 @@ class ScriptTests(unittest.TestCase):
                    "--variants", "2", "--workers", "1", "--report", str(report), *ASSUMPTIONS]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             alpha_discovery.main(command)
+        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()):
+            alpha_discovery.main([*command[:-len(ASSUMPTIONS) - 2], "--declare-only", "--ledger", str(self.root / "none.sqlite"), *ASSUMPTIONS])
+        self.assertFalse((self.root / "none.sqlite").exists())
         found = json.loads(report.read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(output.getvalue())["campaign_hash"], found["campaign_hash"])
         self.assertEqual((found["market"], found["data"], found["authority"]), ("BTCUSDT perpetual, Binance", "RECORDED", "RESEARCH_ONLY"))
         self.assertEqual(found["declaration"]["funding"], fixtures.history(binance, date(2026, 6, 1), date(2026, 7, 1)).funding.content_hash)
         for wrong in ([*command, "--funding", "x.csv"], [*command, "--series", "x"], [*command, "--research-root", "x"], [c for c in command if c not in months[:2]]):
