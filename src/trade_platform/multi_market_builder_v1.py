@@ -6,8 +6,9 @@
 * The markets are picked in the terminal, so they are always treated as chosen later: every answer says that failed
   markets are missing. A market counts from its first recorded candle.
 * The strategy stands next to equal parts in all of its markets, on the same schedule and with the same costs.
-* A rotation is also run with the scores of the wrong markets (``multi_market_luck_v1``) and from other first days, both
-  on the build part only. The number of wrong runs depends on the amount of work and is stated.
+* A rotation is also run with the scores of the wrong markets (``multi_market_luck_v1``) and from other first days, a pair
+  on the same moves in another order; all of it on the build part only. The number of wrong runs depends on the amount of
+  work and is stated.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from .multi_market_engine_v1 import (
     run_multi_market_v1,
     trade_targets_v1,
 )
-from .multi_market_luck_v1 import MIN_RUNS_V1, other_days_v1, ranking_luck_v1
+from .multi_market_luck_v1 import MIN_RUNS_V1, coming_back_luck_v1, other_days_v1, ranking_luck_v1
 from .rule_strategy_engine_v1 import (
     CostAssumptionsV1,
     RuleStrategyEngineError,
@@ -121,7 +122,7 @@ def _simple(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, costs: CostAs
 
 
 def _notes(build: Mapping[str, Any], simple: Mapping[str, Any], check: Mapping[str, Any] | None, run: MultiMarketRunV1,
-           luck: Mapping[str, Any] | None, days: Sequence[Mapping[str, Any]]) -> list[str]:
+           luck: Mapping[str, Any] | None, days: Sequence[Mapping[str, Any]], pair: bool) -> list[str]:
     def number(measures: Mapping[str, Any], name: str) -> Decimal:
         return Decimal(str(measures[name]))
 
@@ -139,8 +140,9 @@ def _notes(build: Mapping[str, Any], simple: Mapping[str, Any], check: Mapping[s
     if number(build, "net_return") < number(simple, "net_return"):
         out.append("Equal parts in all markets would have brought more in the first part.")
     if luck is not None and Decimal(luck["chance"]) > Decimal("0.05"):
-        out.append(f"With the scores of the wrong markets, {luck['as_good']} of {luck['runs']} runs did at least as well. "
-                   "The ranking has not shown that it helps.")
+        way, lesson = (("With the same price moves in a random order", "The ratio has not shown that it comes back to its average.") if pair
+                       else ("With the scores of the wrong markets", "The ranking has not shown that it helps."))
+        out.append(f"{way}, {luck['as_good']} of {luck['runs']} runs did at least as well. {lesson}")
     returns = [Decimal(str(day["net_return"])) for day in days]
     if returns and min(returns) <= 0 < max(returns):
         out.append("Whether the rules gain or lose depends on the day of the first decision.")
@@ -170,7 +172,8 @@ def build_multi_market_test_v1(views: Sequence[ChartCandlesView], strategy: Mult
         raise _refuse("too_few_candles", "markets", (
             f"The first decision is possible after {start} of {panel.size} candles. That leaves too few to test. "
             "Use shorter lengths or shorter candles."))
-    cells = len(views) * panel.size
+    # A pair has two markets only, but its ratio is worked out again in every run.
+    cells = len(views) * panel.size * (1 if isinstance(plan, RotationV1) else 4)
     runs = min(LUCK_RUNS_V1, MAX_WORK_HERE_V1 // cells)
     if runs < MIN_RUNS_V1:
         raise _refuse("too_much_work", "markets", "So many markets and candles are too much here. Use fewer markets or longer candles.")
@@ -184,11 +187,12 @@ def build_multi_market_test_v1(views: Sequence[ChartCandlesView], strategy: Mult
         check_simple = shown_measures_v1(_simple(panel, strategy, costs, capital, cut, panel.size).account)
     luck: dict[str, Any] | None = None
     days: list[dict[str, Any]] = []
-    if isinstance(plan, RotationV1) and run.account.trades:
-        found = ranking_luck_v1(panel, strategy, costs, capital=capital, runs=runs, seed=int(strategy.content_hash[:8], 16),
-                                start=start, stop=cut)
+    if run.account.trades:
+        wrong_runs = ranking_luck_v1 if isinstance(plan, RotationV1) else coming_back_luck_v1
+        found = wrong_runs(panel, strategy, costs, capital=capital, runs=runs, seed=int(strategy.content_hash[:8], 16), start=start, stop=cut)
         luck = {"runs": found.runs, "as_good": found.as_good, "chance": str(found.chance), "sharpe": shown_v1(found.sharpe),
                 "typical_sharpe": shown_v1(found.typical_sharpe), "typical_net_return": shown_v1(found.typical_net_return)}
+    if isinstance(plan, RotationV1) and run.account.trades:
         days = [{"offset_bars": day.offset_bars, "net_return": shown_v1(day.net_return), "own": day.offset_bars == plan.offset_bars}
                 for day in other_days_v1(panel, strategy, costs, capital=capital, at_most=OTHER_DAYS_V1, start=start, stop=cut)]
 
@@ -225,7 +229,7 @@ def build_multi_market_test_v1(views: Sequence[ChartCandlesView], strategy: Mult
             {"market": name, "direction": "LONG" if t.direction > 0 else "SHORT", "opened_at": t.opened_at.isoformat(),
              "closed_at": t.closed_at.isoformat(), "net": shown_v1(t.net), "candles": t.bars_held, "exit_reason": t.exit_reason}
             for name, t in list(zip(run.markets, account.trades, strict=True))[-_TRADES_SHOWN:]],
-        "notes": _notes(build, build_simple, check, run, luck, days),
+        "notes": _notes(build, build_simple, check, run, luck, days, not isinstance(plan, RotationV1)),
         "limitations": [
             *panel.limitations,
             "A result here is an idea to examine. It does not admit a strategy, and nothing is traded.",

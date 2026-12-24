@@ -19,6 +19,7 @@ from .challenge_odds_api_v1 import challenge_odds_router
 from .chart_indicators_v1 import chart_indicator_router_v1
 from .config import PlatformConfig
 from .daily_summary_v1 import DailySummaryView
+from .drawdown_odds_v1 import drawdown_odds_router
 from .evidence_catalog_v1 import (
     CaptureAvailabilityView,
     EvidenceCatalogView,
@@ -530,6 +531,7 @@ def build_app(
     app.state.prop_firm_rulebooks = prop_firm_rulebooks
     app.include_router(trade_planner_router)
     app.include_router(challenge_odds_router)
+    app.include_router(drawdown_odds_router)
     app.include_router(liquidation_price_router)
     app.include_router(valuation_calculator_router)
     app.include_router(personal_watchlist_router)

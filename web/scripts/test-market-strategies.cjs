@@ -54,6 +54,7 @@ const body = (change = {}) => ({
   curve: [{ at: "2026-01-01T00:00:00+00:00", strategy: "1", hold: "1" }], trades: [{ market: "A", net: "1" }], notes: [], limitations: ["x"], ...change });
 const check = (change, asked = ["b", "a"]) => { const result = lib.validateMarketsTest(body(change), asked); return result.ok ? "ok" : result.reason; };
 assert.equal(check({}), "ok");
+assert.equal(check({ luck: { ...body().luck, sharpe: null, typical_sharpe: null } }), "ok");
 assert.equal(check({ luck: null, other_days: [], check: null, check_simple: null }), "ok");
 for (const [change, reason] of [
   [{ authority: "LIVE" }, "TEST_CLAIMS_AUTHORITY"], [{ kind: "other" }, "TEST_BODY_INVALID"], [{ data: {} }, "TEST_CANDLES_UNKNOWN"], [{ build_simple: m({ bars: 71 }) }, "TEST_RESULT_INVALID"], [{ check: null }, "TEST_CHECK_INVALID"],

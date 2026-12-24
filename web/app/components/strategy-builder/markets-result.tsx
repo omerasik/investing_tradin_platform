@@ -11,17 +11,18 @@ import { Comparison, day, tone } from "./test-result";
 const SIMPLE = "Equal parts";
 
 function Luck({ test }: { test: MarketsTest }) {
-  const { luck, other_days: days } = test;
+  const { luck, other_days: days } = test; const pair = test.kind === "pair";
   if (!luck) return null;
+  const wrong = pair ? "in a random order" : "with wrong scores";
   return (
     <section className="grid gap-3 border-t border-line-subtle p-4" aria-label="Skill or luck" data-testid="markets-luck">
-      <h3 className="ui m-0 text-sm font-semibold text-fg">Does the ranking help?</h3>
+      <h3 className="ui m-0 text-sm font-semibold text-fg">{pair ? "Does the ratio come back?" : "Does the ranking help?"}</h3>
       <p className="ui m-0 text-sm text-fg">
-        In {luck.runs} runs every market got the scores of another market. {luck.as_good} of them did at least as well as your rules.
-        A ranking without any skill gets this far in about {formatShare(luck.chance, 0)} of cases.
+        {pair ? `In ${luck.runs} runs the same price moves of both markets came in a random order.` : `In ${luck.runs} runs every market got the scores of another market.`}{" "}
+        {luck.as_good} of them did at least as well as your rules. {pair ? "A ratio that never comes back" : "A ranking without any skill"} gets this far in about {formatShare(luck.chance, 0)} of cases.
       </p>
       <p className="ui m-0 text-xs text-fg-muted">
-        Sharpe ratio: yours {formatRatio(luck.sharpe)}, usually {formatRatio(luck.typical_sharpe)} with wrong scores. Usual result with wrong scores: {formatPercent(luck.typical_net_return)}.
+        Sharpe ratio: yours {formatRatio(luck.sharpe) ?? "not defined"}, usually {formatRatio(luck.typical_sharpe) ?? "not defined"} {wrong}. Usual result {wrong}: {formatPercent(luck.typical_net_return)}.
       </p>
       {days.length > 1 ? (
         <DataTable caption="If the first decision had been later" className="mb-0" testId="markets-days">

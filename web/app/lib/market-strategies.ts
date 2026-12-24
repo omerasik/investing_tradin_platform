@@ -76,7 +76,7 @@ export type MarketsTest = {
   markets: { name: string; series: string; label: string; candles: number; from: string; to: string; gaps: number; tier_ceiling: string; net: string; trades: number; notes: string[] }[];
   data: Pick<StrategyTest["data"], "candles" | "warm_up" | "build_from" | "build_to" | "check_from" | "check_to" | "timeframe" | "candles_sha256">;
   build: Measures; build_simple: Measures; check: Measures | null; check_simple: Measures | null; highest_exposure: string;
-  luck: { runs: number; as_good: number; chance: string; sharpe: string; typical_sharpe: string; typical_net_return: string } | null;
+  luck: { runs: number; as_good: number; chance: string; sharpe: string | null; typical_sharpe: string | null; typical_net_return: string } | null;
   other_days: { offset_bars: number; net_return: string; own: boolean }[];
   curve: StrategyTest["curve"];
   trades: { market: string; direction: "LONG" | "SHORT"; opened_at: string; closed_at: string; net: string; candles: number; exit_reason: string }[];
@@ -97,7 +97,7 @@ export function validateMarketsTest(body: unknown, asked: readonly string[]): { 
   if (markets.reduce((sum: number, item) => sum + item.trades, 0) !== body.build.trades) return no("TEST_TRADES_DO_NOT_ADD_UP");
   const { luck, other_days: days } = body;
   if (luck !== null && (!isObj(luck) || !Number.isInteger(luck.runs) || !Number.isInteger(luck.as_good) || Number(luck.as_good) > Number(luck.runs)
-    || !["chance", "sharpe", "typical_sharpe", "typical_net_return"].every((key) => dec(luck[key])))) return no("TEST_LUCK_INVALID");
+    || !["chance", "typical_net_return"].every((key) => dec(luck[key])) || !["sharpe", "typical_sharpe"].every((key) => luck[key] === null || dec(luck[key])))) return no("TEST_LUCK_INVALID");
   if (!Array.isArray(days) || !days.every((item) => isObj(item) && Number.isInteger(item.offset_bars) && dec(item.net_return))) return no("TEST_DAYS_INVALID");
   if (!Array.isArray(body.curve) || !body.curve.length || !body.curve.every((p) => isObj(p) && typeof p.at === "string" && dec(p.strategy) && dec(p.hold))) return no("TEST_CURVE_INVALID");
   if (!Array.isArray(body.trades) || !body.trades.every((t) => isObj(t) && typeof t.market === "string" && dec(t.net))) return no("TEST_TRADE_INVALID");
