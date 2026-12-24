@@ -41,7 +41,7 @@ Status describes the whole target module, not whether some code exists.
 | F Trading terminal | PARTIALLY COMPLETE | Candlestick chart with replay and drawn lines, up to four charts side by side, technical indicators, trade explorer, trade planner, trade journal | Saved chart layouts, price alerts (need live data) |
 | G Strategy lab | PARTIALLY COMPLETE | SDK with three families, versioned studies, robustness, comparison; strategies as data with 17 signals, a builder page that tests them on recorded prices, a log of saved tests with your decision, the same for strategies over several markets | Real prices to test on |
 | H Backtesting | PARTIALLY COMPLETE | Vectorized and event engines, purged walk-forward, costs, CSCV/PBO, deflated Sharpe, trade ledger; exact rule engine with a compiled search kernel that must agree with it | Portfolio-level runs; a recorded funding history (the engine takes one since P3-6); historical universes |
-| I Large-scale research | PARTIALLY COMPLETE | Discovery campaigns: 324 declared hypotheses, search-wide test against luck, locked check window, every rejection kept, resume after a stop; measured up to 9,924,460 variants | A campaign on real data (D4), campaigns in the terminal |
+| I Large-scale research | PARTIALLY COMPLETE | Discovery campaigns: 324 declared hypotheses, search-wide test against luck, locked check window, every rejection kept, resume after a stop; measured up to 9,924,460 variants | First campaigns on real data ran on 2026-12-24: everything rejected (P3-4). Open: campaigns in the terminal |
 | J Risk | PARTIALLY COMPLETE | Pre-trade checks, kill switch, VaR and shortfall, stress, limits; liquidation price from typed numbers; how deep an account can fall at a typed risk per trade (`drawdown_odds_v1`, exact odds) | Portfolio risk page on real holdings |
 | K Prop firm | PARTIALLY COMPLETE | Versioned rulebook, evaluator (offline); page that tries a saved strategy under typed rules; saved rules with versions; challenge odds page | A named firm (D6) |
 | L Paper and execution | PARTIALLY COMPLETE; real execution DEFERRED | Paper OMS, incubation, reconciliation, idempotency, audit | An admitted strategy; forward data |
@@ -222,7 +222,7 @@ Objective: find out which rules survive costs, luck and unseen time, and say so 
 | P3-1 | Strategies as data: 17 signals, conditions, exits, sizing, parameter ranges (`rule_strategy_v1`), exact engine and compiled kernel | DONE | None | Kernel and exact engine agree on random strategies; changing later bars never changes earlier trades | High | Done |
 | P3-2 | Discovery campaigns: `alpha_discovery_v1`, `search_statistics_v1`, `scripts/alpha_discovery.py` | DONE on generated markets | None | Measured false-alarm rate at or below the declared one (0 of 60 markets without an edge at a declared 10 %); a stopped campaign ends with the same report | High | Done |
 | P3-3 | Strategy builder page | DONE | None | A beginner sees costs, the check part and buy-and-hold next to every result | Medium | Done |
-| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns DECLARED before any result, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
+| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns DONE: declared, run, everything rejected, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
 | P3-5a | Saved tests (`strategy_log_v1`, migration `0077`): what was tried, why it was rejected, what to ask next; the builder stops at rules that were rejected before; each check states how often its prices were used | DONE | None | A rejected idea is found before it is tried again, also inside a range of values | Medium | Done |
 | P3-5b | Search reports in the terminal (`strategy_searches_v1`, migration `0078`): candidates, rejections with reasons, used prices; a report is added as a file and checked for completeness, not for truth | DONE | None | Opening a search needs no script; two searches that did not count each other are named | Medium | Done |
 | P3-6 | Funding as a dated series in the engine | Engine DONE (`funding_series_v1`): the exact engine, the search kernel, buy and hold and the campaigns (`--funding FILE`) charge each payment at its own time and price; a missing payment is refused, and where a bar leaves it open whether a position still existed, only a cost counts. The archive of BTC, ETH and SOL payments is read since 2026-12-24; one SOL payment (2022-11-10) names an interval that contradicts its time and is counted / strategies over several markets, funding in the builder page | None | Paid and received funding match the venue's published rate and time | High | 1 |
@@ -239,6 +239,18 @@ slippage, the latter an assumption for orders that fill late or not at all; a re
 Seed 1, 999 draws. Identities: BTC `6dbe9822e30e711f37d12a15cc3d0a32c70488edfcb6121177545f8381f1c32d`, ETH
 `b2cd7318a829e64b261a87cd89dfd84b2a499aff4d36cddaccd81b35eaafc977`, SOL
 `b9dbe950effe6b3a52882ef5c3f418a807c7077979cdb3e789541cda03386c7a`. Any rejection is a result and is written here.
+
+**Result, 2026-12-24: all 972 hypotheses rejected, no candidate.** The declaration above was pushed as commit `31d0b7d` before the run.
+
+| Market | Variants tried | Best chance of being luck (needed: 1.65 %) | Outcome | Report |
+| :--- | :--- | :--- | :--- | :--- |
+| BTC | 407,856 | 19.7 % | 324 not better than luck | `5df5d0ba28a22562` |
+| ETH | 407,856 | 20.5 % | 324 not better than luck | `68088719c5787109` |
+| SOL | 407,856 | 0.8 % | 323 not better than luck; one falling-trend rule passed that test and failed the overfitting gate (41 % against 30 %) | `bcacaa00e68a2e0b` |
+
+Many of them show large profits on paper in the search years; that is what the best of 400,000 attempts looks like without an edge. The last
+two years were not opened and remain unused. A wide search needs a very strong effect to pass, so this does not show that no
+edge exists. The gates stay as they are. Next: few rules fixed in advance from the literature, over the three markets together, declared the same way.
 
 Validation of every row: unit tests, a check against an independent calculation, a test that later data cannot change
 earlier results, and an independent review of the money and time logic before merge.
