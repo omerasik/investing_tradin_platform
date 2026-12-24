@@ -126,6 +126,13 @@ class RefreshPlanTests(unittest.TestCase):
                 self.assertIn(reason, row["reason"])
                 self.assertNotIn(FACTS_URL, self.client.requested)
 
+    def test_a_share_class_is_written_with_a_dash_at_the_sec(self) -> None:
+        responses = real_responses()
+        responses[INDEX_URL].update(tickers=["GME-A", "GME-B"], exchanges=["NYSE", "NYSE"])
+        listed = {"symbol": "GME.B", "venue": "XNYS", "cik": CIK, "listing_date": "2002-02-13"}
+        row = self.plan(responses, company_list(listed))["companies"][0]
+        self.assertEqual((row["symbol"], row["status"]), ("GME.B", "OK"))
+
     def test_facts_of_another_company_are_refused(self) -> None:
         responses = real_responses()
         responses[FACTS_URL]["cik"] = 320193

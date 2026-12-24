@@ -329,6 +329,53 @@ class StoreTests(unittest.TestCase):
         receipt = self.fetch(SHARE, ShareV1("OTHER", "XNAS", None), fetch=refuse)
         self.assertEqual(([row["status"] for row in receipt["shares"]], len(calls)), (["FAILED", "NOT_ATTEMPTED"], 1))
 
+    def test_an_interrupted_run_goes_on_and_keeps_the_earlier_prices(self) -> None:
+        self.begin()
+        whole = self.fetch()
+        self.assertFalse(whole["cut_short"])
+        asked: list[str] = []
+
+        def lost(url: str) -> bytes:
+            asked.append(url)
+            if len(asked) > 1:
+                raise MassiveAccessError("massive_not_reachable")
+            return self.provider(url)
+
+        cut = self.fetch(ShareV1("OTHER", "XNAS", None), SHARE, fetch=lost, now=NOW + timedelta(hours=1))
+        self.assertEqual((cut["cut_short"], cut["counts"]), (True, {"FAILED": 2}))
+        # A run that brought some of the shares does not hide the whole one before it.
+        self.store.save_receipt({**cut, "started_at": (NOW + timedelta(hours=2)).isoformat(), "counts": {"OK": 1, "FAILED": 1}})
+        self.assertEqual(self.store.newest_receipt(with_prices=True), whole)
+
+        def killed(url: str) -> bytes:
+            if "OTHER" in url:
+                raise KeyboardInterrupt
+            return self.provider(url)
+
+        self.provider.asked.clear()
+        with self.assertRaises(KeyboardInterrupt):
+            self.fetch(SHARE, ShareV1("OTHER", "XNAS", None), fetch=killed, now=NOW + timedelta(hours=3))
+        self.assertEqual(len(self.provider.asked), 5)
+        self.provider.asked.clear()
+        self.assertEqual(self.fetch(now=NOW + timedelta(hours=4))["shares"][0]["evidence_sha256"], whole["shares"][0]["evidence_sha256"])
+        self.assertEqual(self.provider.asked, [])  # everything was there already
+        self.fetch(now=NOW + timedelta(hours=5))
+        self.assertEqual(len(self.provider.asked), 5)  # a finished run is not continued
+
+    def test_one_more_share_does_not_ask_for_the_others_again(self) -> None:
+        self.begin()
+        first = self.fetch()
+        self.provider.asked.clear()
+        again = fetch_shares_v1((SHARE,), FIRST, LAST, self.provider, self.store, clock=lambda: NOW + timedelta(hours=1), reuse=True)
+        self.assertEqual((again["shares"], self.provider.asked), (first["shares"], []))
+        del self.provider.bars["results"][0]
+        fetch_shares_v1((SHARE,), FIRST + timedelta(days=1), LAST, self.provider, self.store, clock=lambda: NOW + timedelta(hours=2), reuse=True)
+        self.assertEqual(len(self.provider.asked), 5)  # another period is asked for
+        self.store.stored_files()[0].unlink()
+        self.provider.asked.clear()
+        fetch_shares_v1((SHARE,), FIRST + timedelta(days=1), LAST, self.provider, self.store, clock=lambda: NOW + timedelta(hours=3), reuse=True)
+        self.assertLessEqual(len(self.provider.asked), 1)  # a lost answer is asked for again
+
     def test_the_period_and_the_list(self) -> None:
         self.begin()
         for shares, last in (((), LAST), ((SHARE, SHARE), LAST), ((SHARE,), date(2026, 12, 14)), ((SHARE,), FIRST - timedelta(days=1))):

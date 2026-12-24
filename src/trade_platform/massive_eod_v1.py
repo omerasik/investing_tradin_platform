@@ -450,14 +450,47 @@ class PriceStoreV1:
         self._write(name, receipt)
 
     def newest_receipt(self, *, with_prices: bool = False) -> dict[str, Any]:
-        """The last run. ``with_prices`` passes over runs that brought no share at all, such as one with an expired key."""
+        """The last run. ``with_prices`` prefers the last one that asked for every share: a run that was cut short, as by a
+        lost connection, must not hide the prices of an earlier whole one. Runs that brought no share at all never count."""
+        cut_short: dict[str, Any] | None = None
         for path in reversed(self._receipt_paths()):
             receipt: dict[str, Any] = json.loads(path.read_bytes())
             if receipt.get("schema") != RECEIPT_SCHEMA_V1:
                 raise MassiveError("receipt_unexpected")
-            if not with_prices or receipt["counts"].get("OK"):
+            if not with_prices:
                 return receipt
+            if receipt["counts"].get("OK"):
+                if not receipt.get("cut_short", False):
+                    return receipt
+                cut_short = cut_short or receipt
+        if cut_short is not None:
+            return cut_short
         raise MassiveError("no_receipt")
+
+    def unfinished(self, first: date, last: date) -> dict[str, str]:
+        """Answers that a run for the same period already has, by address. Only of shares that were read without a problem."""
+        try:
+            found = json.loads((self.root / "UNFINISHED.json").read_bytes())
+            answers = found["answers"] if (found["first"], found["last"]) == (str(first), str(last)) else {}
+            return {str(url): str(sha) for url, sha in answers.items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return {}
+
+    def answered(self, first: date, last: date) -> dict[str, str]:
+        """The answers of the last run, if it was for the same period, by address. Only of shares that were read without a problem."""
+        try:
+            receipt = self.newest_receipt(with_prices=True)
+        except MassiveError:
+            return {}
+        if (receipt["first"], receipt["last"]) != (str(first), str(last)):
+            return {}
+        return {url: sha for row in receipt["shares"] if row["status"] == "OK" for url, sha in row["responses"].items()}
+
+    def save_unfinished(self, first: date, last: date, answers: Mapping[str, str]) -> None:
+        self._write("UNFINISHED.json", {"first": str(first), "last": str(last), "answers": dict(answers)})
+
+    def forget_unfinished(self) -> None:
+        (self.root / "UNFINISHED.json").unlink(missing_ok=True)
 
     def stored_files(self) -> list[Path]:
         """Every file that holds provider data. Anything that this store did not write is refused, never deleted."""
@@ -508,8 +541,11 @@ def _described(prices: SharePricesV1) -> dict[str, Any]:
 
 
 def fetch_shares_v1(shares: Sequence[ShareV1], first: date, last: date, fetch: Callable[[str], bytes], store: PriceStoreV1, *,
-                    clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> dict[str, Any]:
-    """Fetch every share, keep the answers and the receipt. One unusable share does not stop the others."""
+                    clock: Callable[[], datetime] = lambda: datetime.now(UTC), reuse: bool = False) -> dict[str, Any]:
+    """Fetch every share, keep the answers and the receipt. One unusable share does not stop the others.
+
+    A run that was interrupted goes on where it stopped: at five requests a minute a new start would take long.
+    ``reuse`` also takes the answers of the last run for the same period, so that one more share costs five requests."""
     store.check_licence()
     if not 1 <= len(shares) <= MAX_SHARES_V1 or len({share.symbol for share in shares}) != len(shares):
         raise MassiveError("list_of_shares_invalid")
@@ -518,11 +554,19 @@ def fetch_shares_v1(shares: Sequence[ShareV1], first: date, last: date, fetch: C
         raise MassiveError("period_invalid")
     rows: list[dict[str, Any]] = []
     stopped = False
+    had = {**(store.answered(first, last) if reuse else {}), **store.unfinished(first, last)}
     for share in shares:
         answers: dict[str, str] = {}
         row: dict[str, Any] = {"symbol": share.symbol, "venue": share.venue, "cik": share.cik10, "responses": answers}
 
         def get(url: str, kept: dict[str, str] = answers) -> bytes:
+            if url in had:
+                try:
+                    body = store.answers.get(had[url])
+                    kept[url] = had[url]
+                    return body
+                except SecRefreshError:
+                    pass  # lost or altered: ask again
             body = fetch(url)
             kept[url] = store.answers.put(body)
             return body
@@ -532,6 +576,8 @@ def fetch_shares_v1(shares: Sequence[ShareV1], first: date, last: date, fetch: C
         else:
             try:
                 row.update(status="OK", **_described(read_share_v1(share, first, last, get, started)))
+                had.update(answers)
+                store.save_unfinished(first, last, had)
             except MassiveError as error:
                 row.update(status="FAILED", reason=str(error)[:200])
                 stopped = isinstance(error, MassiveAccessError)
@@ -539,8 +585,10 @@ def fetch_shares_v1(shares: Sequence[ShareV1], first: date, last: date, fetch: C
     states = Counter(str(row["status"]) for row in rows)
     receipt = {"schema": RECEIPT_SCHEMA_V1, "first": str(first), "last": str(last), "started_at": started.isoformat(),
                "finished_at": clock().isoformat(), "status": "OK" if states["OK"] == len(rows) else "INCOMPLETE",
-               "counts": dict(states), "shares": rows}
+               "counts": dict(states), "cut_short": stopped, "shares": rows}
     store.save_receipt(receipt)
+    if not stopped:
+        store.forget_unfinished()
     return receipt
 
 

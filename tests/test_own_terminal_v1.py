@@ -1,0 +1,222 @@
+"""The settings, the list and the due dates of a person's own terminal. No request leaves the computer."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from unittest import mock
+from uuid import uuid4
+
+from trade_platform.massive_eod_v1 import MassiveError, PriceStoreV1, ShareV1
+from trade_platform.own_terminal_v1 import (
+    DEFAULT_FUNDS_V1,
+    FundV1,
+    OwnListV1,
+    OwnTerminalError,
+    add_v1,
+    company_list_v1,
+    filings_due_v1,
+    load_list_v1,
+    load_settings_v1,
+    new_settings_v1,
+    prices_due_v1,
+    register_funds_v1,
+    save_list_v1,
+    save_settings_v1,
+    shares_v1,
+    with_sources_v1,
+)
+from trade_platform.persistence import PostgresDatabase
+
+ROOT = Path(__file__).resolve().parents[1]
+DELIVERED = (ROOT / "scripts" / "sec_companies.json").read_bytes()
+TODAY = date(2026, 12, 14)
+NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)  # a Monday; the last finished session is Friday the 11th
+
+
+def overview(**change: Any) -> bytes:
+    return json.dumps({"status": "OK", "results": {
+        "ticker": "ACME", "market": "stocks", "primary_exchange": "XNAS", "type": "CS", "cik": "0000000042", "currency_name": "usd",
+        "list_date": "1999-01-04", **change}}).encode()
+
+
+class Folder(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+
+class SettingsTests(Folder):
+    def test_secrets_are_random_private_and_never_shown(self) -> None:
+        path, first = self.folder / "new" / "settings.json", new_settings_v1()
+        self.assertIsNone(load_settings_v1(path))
+        save_settings_v1(path, first)
+        self.assertEqual(load_settings_v1(path), first)
+        self.assertEqual(len({first.database_password, first.operator_token, first.session_secret, first.password, new_settings_v1().password}), 5)
+        self.assertNotIn(first.password, repr(first))
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_a_damaged_file_is_refused_and_not_replaced(self) -> None:
+        path = self.folder / "settings.json"
+        save_settings_v1(path, new_settings_v1())
+        whole = json.loads(path.read_text())
+        for bad in ("{", "[]", "{}", json.dumps({**whole, "schema": "other"}), json.dumps({**whole, "database_password": ""}),
+                    json.dumps({**whole, "more": "x"}), json.dumps({**whole, "massive_key": 5})):
+            path.write_text(bad)
+            with self.subTest(bad[:30]), self.assertRaises(OwnTerminalError):
+                load_settings_v1(path)
+            self.assertEqual(path.read_text(), bad)
+
+    def test_the_price_key_needs_the_day_of_acceptance(self) -> None:
+        empty = new_settings_v1()
+        self.assertEqual(with_sources_v1(empty, today=TODAY), empty)
+        for accepted, code in (("", "missing"), ("yes", "missing"), ("2026-12-15", "future")):
+            with self.subTest(accepted), self.assertRaisesRegex(OwnTerminalError, code):
+                with_sources_v1(empty, massive_key="abc", accepted_on=accepted, today=TODAY)
+        found = with_sources_v1(empty, sec_contact=" me@example.com ", massive_key=" abc ", accepted_on="2026-12-14", today=TODAY)
+        self.assertEqual((found.sec_contact, found.massive_key, found.massive_terms_accepted_on), ("me@example.com", "abc", "2026-12-14"))
+        self.assertEqual(with_sources_v1(found, today=TODAY), found)  # Enter keeps what is there
+        for contact, key in (("nobody", ""), ("me@example.com\nX-Other: 1", ""), ("", "a b"), ("", "a\nb"), ("", "schlüssel")):
+            with self.subTest(contact + key), self.assertRaises(OwnTerminalError):
+                with_sources_v1(empty, sec_contact=contact, massive_key=key, accepted_on="2026-12-14", today=TODAY)
+
+
+class ListTests(Folder):
+    def add(self, own: OwnListV1, symbol: str = "ACME", **change: Any) -> OwnListV1:
+        return add_v1(own, symbol, lambda url: overview(**change), TODAY)
+
+    def test_a_company_and_a_fund_are_told_apart(self) -> None:
+        own = self.add(self.add(OwnListV1()), "QQQ", ticker="QQQ", type="ETF", cik=None, list_date="1999-03-10")
+        self.assertEqual(own.funds, (*DEFAULT_FUNDS_V1, FundV1("QQQ", "XNAS", date(1999, 3, 10))))
+        path = self.folder / "list.json"
+        self.assertEqual(load_list_v1(path), OwnListV1())
+        save_list_v1(path, own)
+        self.assertEqual(load_list_v1(path), own)
+        shares = shares_v1(company_list_v1(DELIVERED, own), own)
+        self.assertEqual(shares[-3:], (ShareV1("ACME", "XNAS", "0000000042"), ShareV1("SPY", "ARCX", None), ShareV1("QQQ", "XNAS", None)))
+        self.assertEqual(self.add(own), own)  # twice is once
+
+    def test_a_delivered_company_counts_once(self) -> None:
+        cik = json.loads(DELIVERED)["companies"][0]["cik"]
+        own = self.add(OwnListV1(), cik=cik)
+        self.assertEqual(shares_v1(company_list_v1(DELIVERED, own), own), shares_v1(DELIVERED, OwnListV1()))
+
+    def test_other_securities_are_refused(self) -> None:
+        for change in ({"ticker": "OTHER"}, {"market": "otc"}, {"currency_name": "cad"}, {"type": "WARRANT"}, {"primary_exchange": "XASE"},
+                       {"cik": None}, {"list_date": None}, {"type": "ETF", "primary_exchange": "OTCM"}):
+            with self.subTest(change), self.assertRaises(OwnTerminalError):
+                self.add(OwnListV1(), **change)
+        with self.assertRaisesRegex(MassiveError, "symbol_invalid"):
+            self.add(OwnListV1(), "../x")
+        path = self.folder / "list.json"
+        path.write_text("{}")
+        with self.assertRaises(OwnTerminalError):
+            load_list_v1(path)
+
+
+class DueTests(Folder):
+    def test_prices_are_due_once_after_each_session(self) -> None:
+        store, share = PriceStoreV1(self.folder / "prices"), ShareV1("ACME", "XNAS", "0000000042")
+        with self.assertRaisesRegex(MassiveError, "licence_record_missing"):
+            prices_due_v1(store, [share], NOW)
+        store.begin(terms_accepted_on=TODAY, today=TODAY)
+        self.assertTrue(prices_due_v1(store, [share], NOW))
+
+        def run(last: str, status: str = "OK", at: datetime = NOW, **more: Any) -> None:
+            store.save_receipt({"schema": "massive-eod-receipt-v1", "first": "2026-11-23", "last": last, "started_at": at.isoformat(),
+                                "finished_at": at.isoformat(), "counts": {"OK": 1}, "shares": [
+                                    {"symbol": "ACME", "venue": "XNAS", "status": status, "responses": {}}], **more})
+
+        run("2026-12-11")
+        self.assertFalse(prices_due_v1(store, [share], NOW))
+        self.assertTrue(prices_due_v1(store, [share, ShareV1("SPY", "ARCX", None)], NOW))
+        self.assertTrue(prices_due_v1(store, [share], NOW + timedelta(days=1)))
+        run("2026-12-11", "FAILED", NOW + timedelta(minutes=1))
+        self.assertFalse(prices_due_v1(store, [share], NOW + timedelta(hours=6)))
+        self.assertTrue(prices_due_v1(store, [share], NOW + timedelta(hours=6, minutes=1)))
+
+    def test_filings_are_due_once_a_day_and_for_a_new_list(self) -> None:
+        path = self.folder / "receipt.json"
+        self.assertTrue(filings_due_v1(path, "a", NOW))
+
+        def ran(status: str, **counts: int) -> None:
+            path.write_text(json.dumps({"company_list_sha256": "a", "finished_at": NOW.isoformat(), "status": status, "company_counts": counts}))
+
+        ran("INCOMPLETE", FAILED=2)
+        self.assertTrue(filings_due_v1(path, "a", NOW))
+        ran("INCOMPLETE", OK=1, FAILED=1)
+        self.assertFalse(filings_due_v1(path, "a", NOW + timedelta(hours=5)))
+        self.assertTrue(filings_due_v1(path, "a", NOW + timedelta(hours=6)))
+        ran("OK", OK=2)
+        self.assertFalse(filings_due_v1(path, "a", NOW + timedelta(hours=19)))
+        self.assertTrue(filings_due_v1(path, "a", NOW + timedelta(hours=20)))
+        self.assertTrue(filings_due_v1(path, "b", NOW))
+
+
+class ScriptTests(Folder):
+    def setUp(self) -> None:
+        super().setUp()
+        spec = importlib.util.spec_from_file_location("my_terminal", ROOT / "scripts" / "my_terminal.py")
+        assert spec is not None and spec.loader is not None
+        self.script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.script)
+
+    def test_only_a_database_of_this_computer(self) -> None:
+        for dsn in ("", "postgresql://u@db.example.com/x", "postgresql://u@127.0.0.1.example.com/x"):
+            with self.subTest(dsn), mock.patch.dict("os.environ", {"SOME_DSN": dsn}), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                self.script.main(["--database", "SOME_DSN"])
+
+    def test_the_first_start_asks_and_later_ones_do_not(self) -> None:
+        path = self.folder / "settings.json"
+        with mock.patch.object(self.script, "SETTINGS", path), mock.patch.object(self.script, "say"), \
+                mock.patch("builtins.input", side_effect=["me@example.com", "", "me@example.com", "2020-01-02"]) as asked, \
+                mock.patch.object(self.script.getpass, "getpass", return_value="abc"):
+            first = self.script.own_settings(False)  # the day was left out once, so it asks again
+            self.assertEqual((first.sec_contact, first.massive_terms_accepted_on, asked.call_count), ("me@example.com", "2020-01-02", 4))
+            self.assertEqual(self.script.own_settings(False), first)
+
+    def test_the_site_is_built_again_only_for_other_sources(self) -> None:
+        web = self.folder / "web"
+        (web / "app").mkdir(parents=True)
+        (web / "app" / "page.tsx").write_text("a")
+        (web / "package.json").write_text("{}")
+        with mock.patch.object(self.script, "WEB", web):
+            before = self.script.web_fingerprint()
+            for ignored in ("dashboard.config.json", "next-env.d.ts"):
+                (web / ignored).write_text("x")
+            self.assertEqual(self.script.web_fingerprint(), before)
+            (web / "app" / "page.tsx").write_text("b")
+            self.assertNotEqual(self.script.web_fingerprint(), before)
+
+    def test_the_database_is_reachable_from_this_computer_only(self) -> None:
+        text = (ROOT / "compose.mine.yml").read_text(encoding="utf-8")
+        self.assertIn('"127.0.0.1:${MY_TERMINAL_DB_PORT:-5443}:5432"', text)
+        self.assertIn("${MY_TERMINAL_DB_PASSWORD:?", text)
+
+
+@unittest.skipUnless(os.environ.get("POSTGRES_TEST_DSN"), "requires PostgreSQL")
+class FundTests(unittest.TestCase):
+    def test_a_fund_is_entered_once(self) -> None:
+        database = PostgresDatabase(os.environ["POSTGRES_TEST_DSN"])
+        self.addCleanup(database.close)
+        fund = FundV1(f"Z{uuid4().hex[:7]}".upper(), "ARCX", date(1993, 1, 22))
+        now = datetime(2020, 1, 1, tzinfo=UTC)
+        self.assertEqual(register_funds_v1(database, [fund], now), [fund.symbol])
+        self.assertEqual(register_funds_v1(database, [fund], now), [])
+        with database.transaction() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT instrument_id, instrument_type, quote_currency, listing_date, tick_size FROM professional_instruments"
+                           " WHERE canonical_symbol=%s", (fund.symbol,))
+            self.assertEqual(cursor.fetchall(), [(f"US:ARCX:{fund.symbol}", "ETF", "USD", date(1993, 1, 22), Decimal("0.01"))])
+
+
+if __name__ == "__main__":
+    unittest.main()
