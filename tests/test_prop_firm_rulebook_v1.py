@@ -423,7 +423,7 @@ class RestrictionTests(unittest.TestCase):
 class BestDayTests(unittest.TestCase):
     def test_a_rulebook_that_does_not_state_it_keeps_its_identity(self) -> None:
         # Written before the rule existed: saved rulebooks must stay what they were.
-        self.assertEqual(rulebook().content_hash, "8b670add0ecd9dfe88309b7eddcb98d27cb4f3c12801c9732339546e3736fd51")
+        self.assertEqual(rulebook().content_hash, "8b670add0ecd9dfe88309b7eddcb98d27cb4f3c12801c9732339546e3736fd51")  # pragma: allowlist secret
         self.assertEqual(rulebook(best_day_share_percent=None).content_hash, rulebook().content_hash)
         self.assertEqual(len({rulebook(best_day_share_percent=value).content_hash for value in (None, "NOT_IN_RULEBOOK", D(50), D(30))}), 4)
         self.assertEqual(rulebook(best_day_share_percent=D("50.0")).payload()["rules"]["best_day_share_percent"], "50")

@@ -109,7 +109,8 @@ active_task:
     together (fixed_rule_trial_v1) were rejected too; 2024-11-08 to 2026-07-31 is used now for all three.
     P3-6 has its engine part: dated funding (funding_series_v1) in both engines and in the campaigns; the Binance archive of BTC, ETH and SOL is read (binance_vision_um_history_v1).
     The rejected momentum rule is followed forward with virtual money from 2027-01-01 (forward_tracking_v1, scripts/forward_tracking.py).
-    Owner 2026-12-24: 1 % risk per trade, 10 % maximum drawdown, prop firm FTMO; its rules must come from its own pages first.
+    Owner 2026-12-24: 1 % risk per trade, 10 % maximum drawdown, prop firm FTMO. Its rules were read from its page and fill in "Evaluation rules".
+    Four rules with a stop and 1 % risk (risk_sized_rules_v1) were rejected on the first window; the second was not opened.
     For shares, 2026-08-20 to 2026-12-23 has been seen and is no holdout; the crypto holdout stays closed.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.
   scope: >-

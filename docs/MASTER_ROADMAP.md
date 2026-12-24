@@ -26,7 +26,7 @@ owner's computer is still to come.
 | The hosted release is behind `main` | Schema pins name `0068`, head is `0080`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
 | Much code has no user path | 23 modules (about 8,200 lines) are reached by no service entry point, script or deployment file, including opportunity cards, attribution and the investment backtest (P2-5) |
 | Execution and risk code had optimistic errors | Section 3 |
-| No strategy is admitted | 977 ideas were tested on real BTC, ETH and SOL prices on 2026-12-24 and all rejected (P3-4). No opened holdout. One rejected rule is followed forward with virtual money from 2027-01-01 (P3-8). Nothing here may be called profitable |
+| No strategy is admitted | 981 ideas were tested on real BTC, ETH and SOL prices on 2026-12-24 and all rejected (P3-4). No opened holdout. One rejected rule is followed forward with virtual money from 2027-01-01 (P3-8). Nothing here may be called profitable |
 
 ### Module status
 
@@ -212,7 +212,7 @@ What remains of P2, each row one or more PRs:
 | P2-5 | Investment backtests: rules on fundamentals and prices | PIT filings. Engine DONE offline: shares on the sessions of their exchange with splits, dividends and the end of a listing (`session_bars_v1`), rules on annual reports and prices with a luck test (`investment_backtest_v1`) / page, real prices, delisted companies | P1-3; a source of delisted companies (none chosen) | A result without delisted companies is labelled as too good; filing dates, never period ends, decide what was known | High | 3 to 4 |
 | P2-6 | Portfolio decisions: what to add, reduce or leave | Rebalancing with typed targets / proposals within limits | P2-2, D5 | skfolio behind an adapter; proposal, its reason and "do nothing" side by side; estimates shown with their error | High | 2 to 3 |
 | P2-7 | Macro dashboard and calendars | PIT macro store / sources, page | Terms of BLS, BEA, ECB | First releases kept apart from revised values | Low | 2 to 3 |
-| P2-8 | Prop firm rules with versions, sources and simulation | Rulebook and evaluator offline, challenge odds. Simulation DONE offline (`prop_firm_simulation_v1`): a strategy from every possible first day, looked at when candles close and at their worst point. Page "Evaluation rules" DONE for saved tests on one market or on several (`prop_firm_test_v1`). Storage of rules with every version DONE (`prop_firm_rulebook_log_v1`, migration `0079`) / rules of a named firm | A generic part needs nobody; a firm's rules need D6 | Two versions of a rule stay distinguishable; a profile cites document and date | Medium | 2 to 3 |
+| P2-8 | Prop firm rules with versions, sources and simulation | Rulebook and evaluator offline, challenge odds. Simulation DONE offline (`prop_firm_simulation_v1`): a strategy from every possible first day, looked at when candles close and at their worst point. Page "Evaluation rules" DONE for saved tests on one market or on several (`prop_firm_test_v1`). Storage of rules with every version DONE (`prop_firm_rulebook_log_v1`, migration `0079`); the published rules of FTMO fill in the page, best-day rule included (2026-12-24) / news and weekend windows | The size and program of the account (D6) | Two versions of a rule stay distinguishable; a profile cites document and date | Medium | 2 to 3 |
 
 ### P3: quantitative research
 
@@ -223,7 +223,7 @@ Objective: find out which rules survive costs, luck and unseen time, and say so 
 | P3-1 | Strategies as data: 17 signals, conditions, exits, sizing, parameter ranges (`rule_strategy_v1`), exact engine and compiled kernel | DONE | None | Kernel and exact engine agree on random strategies; changing later bars never changes earlier trades | High | Done |
 | P3-2 | Discovery campaigns: `alpha_discovery_v1`, `search_statistics_v1`, `scripts/alpha_discovery.py` | DONE; used on real prices in P3-4 | None | Measured false-alarm rate at or below the declared one (0 of 60 markets without an edge at a declared 10 %); a stopped campaign ends with the same report | High | Done |
 | P3-3 | Strategy builder page | DONE | None | A beginner sees costs, the check part and buy-and-hold next to every result | Medium | Done |
-| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns and five fixed rules DONE: declared, run, everything rejected, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
+| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns, five fixed rules and four rules with 1 % risk DONE: declared, run, everything rejected, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
 | P3-5a | Saved tests (`strategy_log_v1`, migration `0077`): what was tried, why it was rejected, what to ask next; the builder stops at rules that were rejected before; each check states how often its prices were used | DONE | None | A rejected idea is found before it is tried again, also inside a range of values | Medium | Done |
 | P3-5b | Search reports in the terminal (`strategy_searches_v1`, migration `0078`): candidates, rejections with reasons, used prices; a report is added as a file and checked for completeness, not for truth | DONE | None | Opening a search needs no script; two searches that did not count each other are named | Medium | Done |
 | P3-6 | Funding as a dated series in the engine | Engine DONE (`funding_series_v1`): the exact engine, the search kernel, buy and hold and the campaigns (`--funding FILE`) charge each payment at its own time and price; a missing payment is refused, and where a bar leaves it open whether a position still existed, only a cost counts. The archive of BTC, ETH and SOL payments is read since 2026-12-24; one SOL payment (2022-11-10) names an interval that contradicts its time and is counted / strategies over several markets, funding in the builder page | None | Paid and received funding match the venue's published rate and time | High | 1 |
@@ -293,6 +293,28 @@ Known beforehand: momentum and the breakouts are the ideas of the second attempt
 only a strong effect; a rejection is likely even if a weak one exists. Next to the verdict, `alpha_discovery.py evaluate` follows the
 same rules through the programs of FTMO from every fifth day of the first window, 120 days each. That is a description, not evidence.
 The second window is not used for it unless a rule passes.
+
+**Result, 2026-12-24: no candidate.** The declaration was pushed as commit `361cadf` before the run. Report `3ffada6223c95afe`. The
+second window stayed closed, so its next use still has the level 1.67 %.
+
+| Rule | Chance of luck (needed 0.83 %) | After costs, first window | 2-Step first phase: target / limit broken / open | 1-Step: target / limit broken / open |
+| :--- | :--- | :--- | :--- | :--- |
+| Momentum 28 days | 3.7 % | +412 % | 29 / 19 / 52 % | 6 / 28 / 65 % |
+| Breakout 55/20 | 7.1 % | +255 % | 9 / 3 / 88 % | 4 / 12 / 84 % |
+| Breakout 20/10 | 16.3 % | +134 % | 23 / 15 / 62 % | 6 / 25 / 70 % |
+| Setback in a trend | 99.6 % | -28 % | 0 / 5 / 95 % | 0 / 35 / 65 % |
+
+The programs were followed from 248 first days, 120 days each, looked at when candles close; only 11 such windows share no prices, so
+the shares are rough. The gains are mostly those of SOL in one strong market and are no forecast. What they show about the rules of FTMO:
+
+- **Three coins at 1 % each lose about 3 % when all three stops are hit on one day.** That is the whole daily limit of the 1-Step and of
+  the new Swing. Costs then decide: moving the first re-entry by one hour and leaving out funding changed the broken daily limits of
+  the momentum rule from 26 to 6 of 248. The 5 % limit of the 2-Step Standard was never broken.
+- The best-day rule makes the 1-Step hard for rules that earn on few days: 16 instead of 72 targets for momentum. The limit that follows
+  the balance adds to it.
+- An evaluation without a time limit leaves slow rules open for months.
+
+The numbers of the momentum rule were calculated again without the engine and the simulation: identical in all five programs.
 
 Validation of every row: unit tests, a check against an independent calculation, a test that later data cannot change
 earlier results, and an independent review of the money and time logic before merge.
