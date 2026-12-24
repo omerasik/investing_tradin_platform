@@ -41,7 +41,7 @@ for (const code of codes) assert.ok(code in lib.REASONS, code);
 const questions = [...discovery.slice(discovery.indexOf("def _next_questions")).matchAll(/"([A-Z]+(?:_[A-Z]+){3,})"/g)].map((found) => found[1]).filter((code) => !(code in lib.REASONS));
 assert.ok(questions.length >= 5);
 for (const code of questions) assert.match(lib.questionWords(code), /\?$/, code);
-const parts = (name) => [...library.slice(library.indexOf(`${name}: Final`)).split("\n}\n")[0].matchAll(/^ {4}"([a-z_]+)": _Part/gm)].map((found) => found[1]);
+const parts = (name) => [...library.slice(library.indexOf(`${name}: Final`)).split("\n}\n")[0].matchAll(/^ {4}"([a-z_]+)": PartV1/gm)].map((found) => found[1]);
 for (const signal of parts("SIGNALS_V1")) for (const condition of parts("CONDITIONS_V1")) for (const exit of parts("EXITS_V1")) assert.doesNotMatch(lib.ideaWords(`${signal}.${condition}.${exit}.both`).title, /\./);
 assert.equal(parts("SIGNALS_V1").length, 6);
 
