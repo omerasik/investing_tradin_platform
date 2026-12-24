@@ -3,8 +3,8 @@
   "as_of": "2025-08-01T00:00:00+00:00",
   "asset_class": "EQUITY",
   "calculation_version": "sec-fundamentals-ratios-v2",
-  "concept_map_version": "us-gaap-concept-map-v3",
-  "content_hash": "ee898dc260436b37b5cfb0bd47349523976f5ca845936aa615762216543a0af0",
+  "concept_map_version": "us-gaap-concept-map-v4",
+  "content_hash": "61de9f3c5c9df012dc211c26ffd0ed5e41d2e16e0bb8f1a10c1ea5e156589fbc",
   "coverage": {
    "fact_count": 51,
    "filing_count": 3,
@@ -45,8 +45,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
      "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
      "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
      "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
@@ -130,8 +130,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -140,9 +140,7 @@
     "formula": "price / reported diluted EPS (fiscal year); EPS > 0; admitted point-in-time price",
     "needs_market": true,
     "notes": [
-     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM"
     ],
     "origin": "CALCULATED"
    },
@@ -152,8 +150,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -921,9 +919,9 @@
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2024",
@@ -1272,9 +1270,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -1282,7 +1278,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "b93b3602987de8abff2709732aac4952e7621d501f9c48df5be4d0ffa615b5e9",
+       "result_hash": "33afaf05b948b9acb0c1041a7d2c9984d59000c4e6a05c1ea1811623e8e7d51e",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -1297,9 +1293,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -1307,7 +1303,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "4d877a4a67e8c1d234a7220d76629562102447fce7e11b675d116a76211dcc5d",
+       "result_hash": "3719a9435fdb9ca612446206947e8b88102f6cfd939044059aa111154e913959",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -1322,9 +1318,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -1332,7 +1328,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "dd8127f02f9084b4cd23a3c8de0d82b195ae30f3af7e5a19f16d3c9d9b80a989",
+       "result_hash": "58101c3e0a157c0e227bf3d79b88f36436a96926e3509af7be00d15bdb551c2c",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -1348,13 +1344,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -1363,14 +1359,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "adec9ea57fca1d5fc53315bf3a3b3b1135838a43fbb6fd30b6ae2eb5a075d9c9",
+       "result_hash": "56ea14d5ce951324f77019e9eb1fb3ba9e80a573df39d1cf005fd03259c1369a",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "5679e1fecaece3df4a245a87b7037a70c5cda5c39a20d10c72f68f550bb25074",
+     "set_hash": "26985d55ebeb4a9d2d87de2a835e34a413475f12ec5bdcf4d190ea40bb1ffac1",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -2025,9 +2021,9 @@
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2023",
@@ -2376,9 +2372,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -2386,7 +2380,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7657485d8f3ae5b9b276f02d0383ccd72670345cfb62c24778aca21075445763",
+       "result_hash": "fc0d381e28f7ad5e915bf829f4ee81580493c2a39b842928afa3a787759f7a70",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2401,9 +2395,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -2411,7 +2405,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "f37191ae79459ae1e63e4c4e0798db29c72669c3d56e4305e7614ceaf9271e5a",
+       "result_hash": "173590340df572e8968f914b057aca208d64092e238593ccbc29ac4a7c40e617",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2426,9 +2420,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -2436,7 +2430,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7968b6716d3af00d6555130d7ab6db9a84bd6bee7855860528653ba4d0f3d7b9",
+       "result_hash": "4174ad3d2e00f1226de087308e1a857dd4de1ba533daea29088142d808e80421",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -2452,13 +2446,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -2467,14 +2461,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "9f10894f11d1618a8711b08975a8edf25321455c94d96c02a24754f643ad8faf",
+       "result_hash": "d26c53eb866ae41c7bc4b448e149f255b3e9a79844796ee5c3b2b9a4635ec445",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "cdca33cd981f11c0a120e115633102f2afeea1b1497e113133dfceddbbfcb0f1",
+     "set_hash": "942ea9a96a5a72f2d72d7e739d466f25d14309ab4c459451809fb7da4280062c",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -3052,9 +3046,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -3062,7 +3054,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "51ea65008832b74dfbdf070791451f59952c16b2882e6640e58fdd3f48d81f8b",
+       "result_hash": "41b7ee6b3623e022b0149ede0fa84dfe590b25132a1ad2925354829c248ed627",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -3075,9 +3067,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -3085,7 +3077,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "c1a77bf22b2181a2b49248a2e069513bc6bf9e09d9c9352c7317d04c85c37488",
+       "result_hash": "5ae8a7104c6fd890dd2db7b0c5ea88fcbd7ddf68fe7ec0b7ed63ba08495fa70d",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -3098,9 +3090,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -3108,7 +3100,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "2c0ace04108491442e816b922cf3dd143087c5b83b00965d9b736bdd809fb439",
+       "result_hash": "195b20a3a196bf06798d17d8cef4bfdcbd6adb67b87de42d29beb05a4247ddef",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -3122,13 +3114,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -3137,14 +3129,14 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "ff85ddd86b722c0956ab3d73d1b48266ed6fda9c86f4481e9c537fcf0c8dddaa",
+       "result_hash": "efe1ad131225e8e31c3b25c611db5b2549f28b9ceeb24f9a79a85193c8b034e9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "2a005b62853ec4a69a93248d4501077474b6803c55bd2f37200b81429a9ff000",
+     "set_hash": "89b88703ba8d67aaf60b9205f7c453d6c839a3aaacf0d9dfac03fc44ae3ea3de",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -3207,8 +3199,8 @@
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "EQUITY",
   "calculation_version": "sec-fundamentals-ratios-v2",
-  "concept_map_version": "us-gaap-concept-map-v3",
-  "content_hash": "fa291a7e197dbe1155afcccb8e5adca31f7081bc7320e6ecb50e4ae317ba1962",
+  "concept_map_version": "us-gaap-concept-map-v4",
+  "content_hash": "b4d78e0132f43bf4ad1a4701a224ef4d2dc0cb9ee741bef1603d9601683ffa1d",
   "coverage": {
    "fact_count": 77,
    "filing_count": 5,
@@ -3250,8 +3242,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
      "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
      "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
      "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
@@ -3335,8 +3327,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -3345,9 +3337,7 @@
     "formula": "price / reported diluted EPS (fiscal year); EPS > 0; admitted point-in-time price",
     "needs_market": true,
     "notes": [
-     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM"
     ],
     "origin": "CALCULATED"
    },
@@ -3357,8 +3347,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -4168,9 +4158,9 @@
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2025",
@@ -4520,9 +4510,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -4530,7 +4518,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "5678ef08cf3f1d6910608fa8b06c40dde965c379f2fbf2fa6fd2198b43bc6baa",
+       "result_hash": "cd0ef7486fe45dcce8ebabef1986ed0e1f5a9de23919af11e361b5aae183c99a",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -4545,9 +4533,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -4555,7 +4543,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "592ad8657215364069b36d1320f1b02a7410546e765ef03c89f323488946a4fa",
+       "result_hash": "ca1bce9c729ea389c52f4a21f041792e3f86592b8b43492981f556fde658155b",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -4570,9 +4558,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -4580,7 +4568,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "1b57c999a2192e08a6a5f0813f0d874f5227d772fc0cac80e1b7602db9b4ccaf",
+       "result_hash": "6b197d9b830fef87ed2d195da41525d8578dcab53ed7f66fc07a9b49aa123a8f",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -4596,13 +4584,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -4611,14 +4599,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "408914ff780ccb6ebcfc4aae2b29e2c6df40604433fb17c15a1e18ff00759e52",
+       "result_hash": "6faa2e4335f91408742fa8e14d182c38857e331d07652f28cf8ec5a997acb0b4",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "900bf756fd794c8041dffe045ef90e347a5a66b15a1a4f6226b8bb0a29ef30d8",
+     "set_hash": "82256076106ab0e659f2586ebf75b7f8cca957da284e36b85517de6475f5bb01",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -5273,9 +5261,9 @@
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2024",
@@ -5634,9 +5622,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -5644,7 +5630,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "b93b3602987de8abff2709732aac4952e7621d501f9c48df5be4d0ffa615b5e9",
+       "result_hash": "33afaf05b948b9acb0c1041a7d2c9984d59000c4e6a05c1ea1811623e8e7d51e",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -5661,10 +5647,10 @@
         "AMENDED_OR_REVISED_FILING_USED",
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "INPUTS_FROM_MULTIPLE_FILINGS",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -5672,7 +5658,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7a52843b9e43424170643886f89c8eee22990cb844b51a906ab854adb881e1a6",
+       "result_hash": "79fbe96e9a7ca88a3d266d4384d21e7855fa0427e47c6d98efebb907ee4029fc",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -5687,9 +5673,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -5697,7 +5683,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "dd8127f02f9084b4cd23a3c8de0d82b195ae30f3af7e5a19f16d3c9d9b80a989",
+       "result_hash": "58101c3e0a157c0e227bf3d79b88f36436a96926e3509af7be00d15bdb551c2c",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -5713,13 +5699,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -5728,14 +5714,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "adec9ea57fca1d5fc53315bf3a3b3b1135838a43fbb6fd30b6ae2eb5a075d9c9",
+       "result_hash": "56ea14d5ce951324f77019e9eb1fb3ba9e80a573df39d1cf005fd03259c1369a",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": true,
-     "set_hash": "df3642ebc54a9b3178e2c5f68c4da91b838e3019eded7647fe021852c3272d97",
+     "set_hash": "0ee34c840ca5d1e7663c66a16b0b25042908bde8e599d4c01e6a78f1c405d7b2",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -6396,9 +6382,9 @@
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2023",
@@ -6747,9 +6733,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -6757,7 +6741,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7657485d8f3ae5b9b276f02d0383ccd72670345cfb62c24778aca21075445763",
+       "result_hash": "fc0d381e28f7ad5e915bf829f4ee81580493c2a39b842928afa3a787759f7a70",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6772,9 +6756,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -6782,7 +6766,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "f37191ae79459ae1e63e4c4e0798db29c72669c3d56e4305e7614ceaf9271e5a",
+       "result_hash": "173590340df572e8968f914b057aca208d64092e238593ccbc29ac4a7c40e617",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6797,9 +6781,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -6807,7 +6791,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7968b6716d3af00d6555130d7ab6db9a84bd6bee7855860528653ba4d0f3d7b9",
+       "result_hash": "4174ad3d2e00f1226de087308e1a857dd4de1ba533daea29088142d808e80421",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -6823,13 +6807,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -6838,14 +6822,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "9f10894f11d1618a8711b08975a8edf25321455c94d96c02a24754f643ad8faf",
+       "result_hash": "d26c53eb866ae41c7bc4b448e149f255b3e9a79844796ee5c3b2b9a4635ec445",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "b395d41adf73894da54e6028d4773cda858770071a402ae3c1308634093bff4b",
+     "set_hash": "3cb5c103480d4413022f5f0ef406b90ef2e7d2ab16f4de1a316b487fadda7817",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -7423,9 +7407,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -7433,7 +7415,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "51ea65008832b74dfbdf070791451f59952c16b2882e6640e58fdd3f48d81f8b",
+       "result_hash": "41b7ee6b3623e022b0149ede0fa84dfe590b25132a1ad2925354829c248ed627",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7446,9 +7428,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -7456,7 +7438,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "c1a77bf22b2181a2b49248a2e069513bc6bf9e09d9c9352c7317d04c85c37488",
+       "result_hash": "5ae8a7104c6fd890dd2db7b0c5ea88fcbd7ddf68fe7ec0b7ed63ba08495fa70d",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7469,9 +7451,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -7479,7 +7461,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "2c0ace04108491442e816b922cf3dd143087c5b83b00965d9b736bdd809fb439",
+       "result_hash": "195b20a3a196bf06798d17d8cef4bfdcbd6adb67b87de42d29beb05a4247ddef",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -7493,13 +7475,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -7508,14 +7490,14 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "ff85ddd86b722c0956ab3d73d1b48266ed6fda9c86f4481e9c537fcf0c8dddaa",
+       "result_hash": "efe1ad131225e8e31c3b25c611db5b2549f28b9ceeb24f9a79a85193c8b034e9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "f5ab78934b73b5e07f12c38a48100c66fbe8c8fb9a53457732e2a0a99c6fea4f",
+     "set_hash": "90b7a729ff1d1052d9a92188037ff15f6b36168edc29c2604f96fb5fccc441a8",
      "valuation_binding": {
       "reason": "NO_MARKET_EVIDENCE",
       "state": "UNAVAILABLE"
@@ -7578,8 +7560,8 @@
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "EQUITY",
   "calculation_version": "sec-fundamentals-ratios-v2",
-  "concept_map_version": "us-gaap-concept-map-v3",
-  "content_hash": "58d32ec3d22424e85e5adf3a63fec2e365dc1e3a7a2ab7c2fa846c91a59aea1a",
+  "concept_map_version": "us-gaap-concept-map-v4",
+  "content_hash": "c02ffa677f9aa7e7818d671e750aac51b7cd8ff8bb2ab862b026b0b6e8c389f9",
   "coverage": {},
   "definitions": {
    "current_ratio": {
@@ -7602,8 +7584,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
      "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
      "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
      "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
@@ -7687,8 +7669,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -7697,9 +7679,7 @@
     "formula": "price / reported diluted EPS (fiscal year); EPS > 0; admitted point-in-time price",
     "needs_market": true,
     "notes": [
-     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM"
     ],
     "origin": "CALCULATED"
    },
@@ -7709,8 +7689,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -7822,8 +7802,8 @@
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "CRYPTO",
   "calculation_version": "sec-fundamentals-ratios-v2",
-  "concept_map_version": "us-gaap-concept-map-v3",
-  "content_hash": "2f9fa499cabe440a1775d9e96970d2e5c57c3cfbf319be1c2e4e474139ef7dad",
+  "concept_map_version": "us-gaap-concept-map-v4",
+  "content_hash": "a14599db3232198535732ee3e83d0b68f3672d47c97c618afac741ff436a5a40",
   "coverage": {},
   "definitions": {
    "current_ratio": {
@@ -7846,8 +7826,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
      "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
      "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
      "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
@@ -7931,8 +7911,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -7941,9 +7921,7 @@
     "formula": "price / reported diluted EPS (fiscal year); EPS > 0; admitted point-in-time price",
     "needs_market": true,
     "notes": [
-     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM"
     ],
     "origin": "CALCULATED"
    },
@@ -7953,8 +7931,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -8066,8 +8044,8 @@
   "as_of": "2026-06-01T00:00:00+00:00",
   "asset_class": "EQUITY",
   "calculation_version": "sec-fundamentals-ratios-v2",
-  "concept_map_version": "us-gaap-concept-map-v3",
-  "content_hash": "381111ec36126b369388ba6f9163697f7efde4ebe5cc20fe1eb4e515d63d5e7d",
+  "concept_map_version": "us-gaap-concept-map-v4",
+  "content_hash": "74f88f9a3a556722aad81384bf2d05ce9b0cf689077444230cb9b0429bf10b02",
   "coverage": {
    "fact_count": 77,
    "filing_count": 5,
@@ -8109,8 +8087,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
      "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
      "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
      "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
@@ -8194,8 +8172,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -8204,9 +8182,7 @@
     "formula": "price / reported diluted EPS (fiscal year); EPS > 0; admitted point-in-time price",
     "needs_market": true,
     "notes": [
-     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM"
     ],
     "origin": "CALCULATED"
    },
@@ -8216,8 +8192,8 @@
     "needs_market": true,
     "notes": [
      "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
-     "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
-     "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED"
+     "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
+     "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE"
     ],
     "origin": "CALCULATED"
    },
@@ -8382,10 +8358,11 @@
   "market": {
    "adjustment": "RAW",
    "assumptions": [
-    "Price is the latest completed RAW (unadjusted) daily close visible at as_of; no later bar or revision is used.",
+    "The price is the last daily close that was known on the as-of date, as it was traded. Nothing later is used.",
     "It values only the most recent reporting period of each class; older periods stay unavailable.",
-    "P/E divides by the filing's reported diluted EPS; no share count is derived or substituted.",
-    "P/S, P/B and EV/EBITDA need shares outstanding and every EV component from filings; each missing input keeps the ratio unavailable.",
+    "P/E divides by the filing's reported diluted EPS.",
+    "P/S, P/B and EV/EBITDA use the number of shares at the end of the reporting period and value every share class at this price.",
+    "EV/EBITDA also needs every part of debt from the filing. A missing input keeps the ratio unavailable.",
     "A split after the reporting period, or a price dated before it, refuses the valuation.",
     "Currency is the provider's published price currency and must equal the filing currency of every input."
    ],
@@ -9057,9 +9034,9 @@
       {
        "accepted_at": "2026-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2025",
@@ -9409,16 +9386,14 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
        "ratio_id": "pe_annual",
        "reasons": [],
-       "result_hash": "3bef50a79e7bd51dd5cdd1628155aae1f23fd5fd34654e26ca1c4de8d3044bf0",
+       "result_hash": "ac0cc43f5d7403cff82c2bba3dd52a12c32a032945fbd7dd7266af47e99873d8",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "21.25000000"
@@ -9433,16 +9408,16 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
        "ratio_id": "ps_annual",
        "reasons": [],
-       "result_hash": "4a18529a7d1ff18dbd66980e6991eb8f7a1348806f6cf8b02db71565db672d8d",
+       "result_hash": "d2694d5ed63c4f3718939e5469b927b1d93de74e05e4acf5f52310973c071868",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "0.85000000"
@@ -9457,16 +9432,16 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
        "ratio_id": "pb_annual",
        "reasons": [],
-       "result_hash": "e7de0bf52afeed29bb7a40b73809b8b79d71f2ddc6dcfe49875822e9e45eb3cc",
+       "result_hash": "94556b06276b8bf44955c2d579854c34db7bf90e47754b967e406d4d360b0bcc",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "1.41666667"
@@ -9482,28 +9457,28 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "MARKET_INPUT_ADMITTED_VIA_PROVIDER_CAPABILITY_ASSESSMENT",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
        "ratio_id": "ev_ebitda_annual",
        "reasons": [],
-       "result_hash": "3cba6ac859c22c021317a41679f14fca559ba46b492c7d103100495b846bf910",
+       "result_hash": "b892de71ba6804588b9dbdbfdd369dc5aac8d8e5e1ef3eeba19efbea2d859066",
        "state": "AVAILABLE",
        "unit": "ratio",
        "value": "4.32000000"
       }
      ],
      "restated": false,
-     "set_hash": "e0299c78eb8168e762bbaefae245b3027591f62f7d251f7350f5b825f9e4eca3",
+     "set_hash": "55780bcc5a5321dc60d05ac662f21448313f0b3b406778c3ab630569df214631",
      "valuation_binding": {
       "reason": null,
       "state": "BOUND"
@@ -10158,9 +10133,9 @@
       {
        "accepted_at": "2025-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2024",
@@ -10519,9 +10494,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -10529,7 +10502,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "b93b3602987de8abff2709732aac4952e7621d501f9c48df5be4d0ffa615b5e9",
+       "result_hash": "33afaf05b948b9acb0c1041a7d2c9984d59000c4e6a05c1ea1811623e8e7d51e",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10546,10 +10519,10 @@
         "AMENDED_OR_REVISED_FILING_USED",
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "INPUTS_FROM_MULTIPLE_FILINGS",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -10557,7 +10530,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7a52843b9e43424170643886f89c8eee22990cb844b51a906ab854adb881e1a6",
+       "result_hash": "79fbe96e9a7ca88a3d266d4384d21e7855fa0427e47c6d98efebb907ee4029fc",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10572,9 +10545,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -10582,7 +10555,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "dd8127f02f9084b4cd23a3c8de0d82b195ae30f3af7e5a19f16d3c9d9b80a989",
+       "result_hash": "58101c3e0a157c0e227bf3d79b88f36436a96926e3509af7be00d15bdb551c2c",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -10598,13 +10571,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -10613,14 +10586,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "adec9ea57fca1d5fc53315bf3a3b3b1135838a43fbb6fd30b6ae2eb5a075d9c9",
+       "result_hash": "56ea14d5ce951324f77019e9eb1fb3ba9e80a573df39d1cf005fd03259c1369a",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": true,
-     "set_hash": "df3642ebc54a9b3178e2c5f68c4da91b838e3019eded7647fe021852c3272d97",
+     "set_hash": "0ee34c840ca5d1e7663c66a16b0b25042908bde8e599d4c01e6a78f1c405d7b2",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -11281,9 +11254,9 @@
       {
        "accepted_at": "2024-02-20T14:00:00+00:00",
        "agreeing_concepts": [
-        "EntityCommonStockSharesOutstanding"
+        "CommonStockSharesOutstanding"
        ],
-       "concept": "dei:EntityCommonStockSharesOutstanding",
+       "concept": "us-gaap:CommonStockSharesOutstanding",
        "currency": null,
        "fact_count": 1,
        "filing_id": "FICT-2023",
@@ -11632,9 +11605,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -11642,7 +11613,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7657485d8f3ae5b9b276f02d0383ccd72670345cfb62c24778aca21075445763",
+       "result_hash": "fc0d381e28f7ad5e915bf829f4ee81580493c2a39b842928afa3a787759f7a70",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11657,9 +11628,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -11667,7 +11638,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "f37191ae79459ae1e63e4c4e0798db29c72669c3d56e4305e7614ceaf9271e5a",
+       "result_hash": "173590340df572e8968f914b057aca208d64092e238593ccbc29ac4a7c40e617",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11682,9 +11653,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -11692,7 +11663,7 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "7968b6716d3af00d6555130d7ab6db9a84bd6bee7855860528653ba4d0f3d7b9",
+       "result_hash": "4174ad3d2e00f1226de087308e1a857dd4de1ba533daea29088142d808e80421",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -11708,13 +11679,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -11723,14 +11694,14 @@
        "reasons": [
         "MARKET_INPUT_MISSING"
        ],
-       "result_hash": "9f10894f11d1618a8711b08975a8edf25321455c94d96c02a24754f643ad8faf",
+       "result_hash": "d26c53eb866ae41c7bc4b448e149f255b3e9a79844796ee5c3b2b9a4635ec445",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "b395d41adf73894da54e6028d4773cda858770071a402ae3c1308634093bff4b",
+     "set_hash": "3cb5c103480d4413022f5f0ef406b90ef2e7d2ab16f4de1a316b487fadda7817",
      "valuation_binding": {
       "reason": "VALUATION_PRICE_BOUND_TO_LATEST_PERIOD_ONLY",
       "state": "UNAVAILABLE"
@@ -12308,9 +12279,7 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -12318,7 +12287,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "51ea65008832b74dfbdf070791451f59952c16b2882e6640e58fdd3f48d81f8b",
+       "result_hash": "41b7ee6b3623e022b0149ede0fa84dfe590b25132a1ad2925354829c248ed627",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -12331,9 +12300,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -12341,7 +12310,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "c1a77bf22b2181a2b49248a2e069513bc6bf9e09d9c9352c7317d04c85c37488",
+       "result_hash": "5ae8a7104c6fd890dd2db7b0c5ea88fcbd7ddf68fe7ec0b7ed63ba08495fa70d",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -12354,9 +12323,9 @@
        "limitations": [
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
        "origin": "CALCULATED",
@@ -12364,7 +12333,7 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "2c0ace04108491442e816b922cf3dd143087c5b83b00965d9b736bdd809fb439",
+       "result_hash": "195b20a3a196bf06798d17d8cef4bfdcbd6adb67b87de42d29beb05a4247ddef",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
@@ -12378,13 +12347,13 @@
         "ANNUAL_FISCAL_YEAR_BASIS_NOT_TTM",
         "AVAILABILITY_IS_PLATFORM_DERIVED_NOT_SEC_PUBLISHED",
         "CASH_EXCLUDES_SHORT_TERM_INVESTMENTS",
-        "COVER_PAGE_SHARE_COUNT_DATE_NOT_RECORDED",
+        "EVERY_SHARE_CLASS_VALUED_AT_THIS_PRICE",
         "FINANCE_LEASE_OVERLAP_WITH_LONG_TERM_DEBT_NOT_VERIFIED",
         "OPERATING_LEASES_EXCLUDED_CONSISTENT_WITH_US_GAAP_OPERATING_EXPENSE",
         "OTHER_DEBT_TAGS_NOT_COVERED",
         "PREFERRED_AT_CARRYING_VALUE_NOT_LIQUIDATION_VALUE",
         "RETROSPECTIVE_EVIDENCE_CEILING_T1",
-        "SHARES_FROM_COVER_PAGE_NOT_BALANCE_DATE",
+        "SHARES_AT_PERIOD_END_NOT_AT_PRICE_DATE",
         "TOTAL_DEBT_IS_LONG_TERM_DEBT_PLUS_SHORT_TERM_BORROWINGS_PLUS_FINANCE_LEASES",
         "VALUES_AS_REPORTED_NO_SCALE_OR_SPLIT_ADJUSTMENT"
        ],
@@ -12393,14 +12362,14 @@
        "reasons": [
         "ANNUAL_PERIOD_REQUIRED"
        ],
-       "result_hash": "ff85ddd86b722c0956ab3d73d1b48266ed6fda9c86f4481e9c537fcf0c8dddaa",
+       "result_hash": "efe1ad131225e8e31c3b25c611db5b2549f28b9ceeb24f9a79a85193c8b034e9",
        "state": "UNAVAILABLE",
        "unit": "ratio",
        "value": null
       }
      ],
      "restated": false,
-     "set_hash": "f5ab78934b73b5e07f12c38a48100c66fbe8c8fb9a53457732e2a0a99c6fea4f",
+     "set_hash": "90b7a729ff1d1052d9a92188037ff15f6b36168edc29c2604f96fb5fccc441a8",
      "valuation_binding": {
       "reason": null,
       "state": "BOUND"

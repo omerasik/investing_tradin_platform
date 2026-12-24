@@ -111,7 +111,7 @@ test("verified synthetic price: valuation values, price timestamp, source, curre
   const latest = view.periods.annual[0];
   await expect(page.locator('[data-market-state="AVAILABLE"]')).toBeVisible();
   const evidence = page.getByTestId("market-evidence");
-  await expect(evidence).toContainText(`${view.market.price} ${view.market.currency}`);
+  await expect(evidence).toContainText(`Price used${view.market.price.replace(/\.?0+$/, "")} ${view.market.currency}`);
   await expect(evidence).toContainText(view.market.observed_at);
   await expect(evidence).toContainText(view.market.source.provider);
   await expect(evidence).toContainText(view.market.raw_payload_sha256);

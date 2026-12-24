@@ -260,7 +260,7 @@ export const LINE_ITEM_LABELS: Record<string, string> = {
   SHORT_TERM_BORROWINGS: "Short-term borrowings", FINANCE_LEASE_LIABILITY: "Finance lease liability",
   MINORITY_INTEREST: "Minority interest", PREFERRED_EQUITY: "Preferred equity", EQUITY: "Stockholders' equity",
   OPERATING_CASH_FLOW: "Operating cash flow", CAPEX: "Capital expenditure", PRODUCTIVE_ASSET_PURCHASES: "Capital expenditure incl. software and intangibles", DEPRECIATION_AMORTIZATION: "Depreciation and amortisation",
-  SHARES_OUTSTANDING: "Shares outstanding (cover page)",
+  SHARES_OUTSTANDING: "Shares outstanding",
 };
 
 export const STATEMENT_LABELS: Record<string, string> = {
@@ -310,6 +310,18 @@ export function viewReasonText(code: string | null | undefined): string {
   if (code.startsWith("COMPANY_FUNDAMENTALS_NOT_APPLICABLE_TO_ASSET_CLASS")) return "Company fundamentals apply to equities only; this instrument has a different asset class.";
   if (code === "FILING_VOLUME_EXCEEDS_READ_BOUND" || code === "FACT_VOLUME_EXCEEDS_READ_BOUND") return "The filing history exceeds the bounded read; nothing partial is shown.";
   return reasonText(code);
+}
+
+const NO_PRICE_TEXT: Record<string, string> = {
+  NO_RECORDED_PRICE_OF_THIS_SHARE: "The recorded prices do not include this share.",
+  NO_COMPLETED_RAW_DAILY_BAR_VISIBLE_AT_AS_OF: "No recorded price was here yet on this date.",
+  SHARE_PRICES_NOT_READABLE: "The recorded prices are missing, were changed, or their licence has ended. Record them again.",
+  PROVIDER_CAPABILITY_BLOCKED: "The terms of the price provider have to be read again before its prices are used.",
+};
+
+/** Why there is no price to value the company with, and what that means for the ratios. */
+export function noPriceText(reason: string | null | undefined): string {
+  return `${(reason && NO_PRICE_TEXT[reason]) || "These ratios need a price that was known at the as-of date."} Without one they stay unavailable.`;
 }
 
 /** Periods (most recent first) of the chosen basis. */

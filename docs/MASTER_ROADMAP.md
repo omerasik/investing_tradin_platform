@@ -326,13 +326,13 @@ Passing all six supports a decision. It does not promise a return.
 | ID | Decision | Unblocks |
 | :--- | :--- | :--- |
 | D1 | Decided 2026-12-22: the owner approved a contact address for the required User-Agent. It is kept in the environment variable `SEC_USER_AGENT`, never in the repository | Done with P1-2 |
-| D2 | Massive Stocks Basic (free, see below): the owner reported the account and key on 2026-12-24 and the first fetch worked (22 minutes). That store was temporary. Left: the owner starts `python scripts/my_terminal.py` on the own computer; it asks for the key and the day of acceptance and keeps both there, never in the repository | P1-3, portfolio valuation. Not the price ratios: see D8 |
+| D2 | Massive Stocks Basic (free, see below): the owner reported the account and key on 2026-12-24 and the first fetch worked (22 minutes). That store was temporary. Left: the owner starts `python scripts/my_terminal.py` on the own computer; it asks for the key and the day of acceptance and keeps both there, never in the repository | P1-3, portfolio valuation. For the price ratios: see D8 |
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
 | D4 | Source chosen: Binance Vision. The owner accepts its Dataset Terms and states the own fee tier; slippage is a visible scenario, not a decision | P3 |
 | D5 | Account and risk limits (OR-11) | Risk limits on real holdings, paper money results |
 | D6 | One prop firm, account type and dated rule document | Prop firm center |
 | D7 | Decided under the owner's delegation of 2026-12-22: both are removed | Done with P0-5 and section 6 |
-| D8 | Whether prices that must be deleted when their licence ends may be used for the price ratios of the company pages and the screener (price to earnings, sales, book, EV/EBITDA). The evidence gate (`assess_capability_v1`, purpose `PERSISTED_EVIDENCE`) refuses such data on purpose, and Massive asks for deletion. Either a second purpose "read when shown, never stored" is allowed, or the ratios wait for a source without that clause | Price ratios, comparables, the price part of P2-3 |
+| D8 | DECIDED 2026-12-24: prices that must be deleted when their licence ends may be used for the price ratios of the company pages and the screener if they are read when a page is shown and never stored (`READ_WHEN_SHOWN`, `share_price_evidence_v1`). Stored evidence still refuses them. The reading of Massive's terms gets old after 90 days (2027-03-24); then the ratios are refused until the terms were read again. Price to sales and to book take the number of shares from the balance sheet, because the cover page dates it differently and the facts table cannot hold that date. On real data of 21 companies: price to earnings 17, to sales 14, to book 14, EV/EBITDA none: it needs every part of debt by name, and no company reports them all | Comparables, the price part of P2-3 |
 
 **Data sources (decided 2026-12-22 from published terms).** Clauses marked * were read on the provider's own
 page; the others come from search summaries of the official page and must be read again before the source is
