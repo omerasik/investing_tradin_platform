@@ -222,7 +222,7 @@ Objective: find out which rules survive costs, luck and unseen time, and say so 
 | P3-1 | Strategies as data: 17 signals, conditions, exits, sizing, parameter ranges (`rule_strategy_v1`), exact engine and compiled kernel | DONE | None | Kernel and exact engine agree on random strategies; changing later bars never changes earlier trades | High | Done |
 | P3-2 | Discovery campaigns: `alpha_discovery_v1`, `search_statistics_v1`, `scripts/alpha_discovery.py` | DONE on generated markets | None | Measured false-alarm rate at or below the declared one (0 of 60 markets without an edge at a declared 10 %); a stopped campaign ends with the same report | High | Done |
 | P3-3 | Strategy builder page | DONE | None | A beginner sees costs, the check part and buy-and-hold next to every result | Medium | Done |
-| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns DONE: declared, run, everything rejected, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
+| P3-4 | First campaign on real BTC/ETH/SOL prices | Prices and funding read (`binance_vision_um_history_v1`, `scripts/binance_history.py`): BTC and ETH from 2020-01, SOL from 2020-09, to 2026-07, no hour and no payment price missing; `alpha_discovery.py run --binance-root` uses them. First campaigns and five fixed rules DONE: declared, run, everything rejected, see below | None | Declared before the first result; a documented rejection passes | High | 2 to 3 PRs |
 | P3-5a | Saved tests (`strategy_log_v1`, migration `0077`): what was tried, why it was rejected, what to ask next; the builder stops at rules that were rejected before; each check states how often its prices were used | DONE | None | A rejected idea is found before it is tried again, also inside a range of values | Medium | Done |
 | P3-5b | Search reports in the terminal (`strategy_searches_v1`, migration `0078`): candidates, rejections with reasons, used prices; a report is added as a file and checked for completeness, not for truth | DONE | None | Opening a search needs no script; two searches that did not count each other are named | Medium | Done |
 | P3-6 | Funding as a dated series in the engine | Engine DONE (`funding_series_v1`): the exact engine, the search kernel, buy and hold and the campaigns (`--funding FILE`) charge each payment at its own time and price; a missing payment is refused, and where a bar leaves it open whether a position still existed, only a cost counts. The archive of BTC, ETH and SOL payments is read since 2026-12-24; one SOL payment (2022-11-10) names an interval that contradicts its time and is counted / strategies over several markets, funding in the builder page | None | Paid and received funding match the venue's published rate and time | High | 1 |
@@ -249,8 +249,8 @@ Seed 1, 999 draws. Identities: BTC `6dbe9822e30e711f37d12a15cc3d0a32c70488edfcb6
 | SOL | 407,856 | 0.8 % | 323 not better than luck; one falling-trend rule passed that test and failed the overfitting gate (41 % against 30 %) | `bcacaa00e68a2e0b` |
 
 Many of them show large profits on paper in the search years; that is what the best of 400,000 attempts looks like without an edge. The last
-two years were not opened and remain unused. A wide search needs a very strong effect to pass, so this does not show that no
-edge exists. The gates stay as they are. 
+two years were not opened by it. A wide search needs a very strong effect to pass, so this does not show that no
+edge exists. The gates stay as they are.
 
 **Second attempt, declared 2026-12-24 before any result (P3-4): five fixed rules, three markets together**
 (`fixed_rule_trial_v1`, `alpha_discovery.py trial`). Daily bars with published funding, one setting for each rule, nothing is
@@ -263,6 +263,22 @@ Costs as above, 0.04 % a side, and positive at twice that. 50 trades together. T
 Known beforehand: the first window is a gate and not evidence, because the results of the first campaigns on it had been seen.
 On 160 invented sets of markets without an edge, 1 passed the first gate and none both. With a weak planted edge 1 of 40 passed both,
 so a rejection says little about weak effects.
+
+**Result, 2026-12-24: no candidate.** The declaration was pushed as commit `883b2a4` before the run. Report `b1ddaf1777e448a9`.
+
+| Rule | First window: chance of luck (needed 1.67 %) | Second window: chance of luck (needed 5 %) | Outcome |
+| :--- | :--- | :--- | :--- |
+| Momentum 28 days, long and short | 1.1 % | 18.1 %; +43 % after costs, holding lost 44 % | Rejected: too weak to tell from luck |
+| Momentum 28 days, long | 14.7 % | not looked at | Rejected |
+| Above the 70-day average, long | 41.9 % | not looked at | Rejected |
+| Breakout 20/10, long | 27.0 % | not looked at | Rejected |
+| Breakout 55/20, long and short | 15.5 % | not looked at | Rejected |
+
+In the second window the momentum rule earned in ETH (+137 %) and BTC (+21 %), lost in SOL (-29 %), and fell by up to 55 % on
+the way. A separate calculation gave the same trades and nearly the same numbers (18.1 % against 16.9 %). It is a rejection by the
+declared rule. The only honest way on for it is prices that nobody has seen: observing it on paper from now on, unchanged.
+**The second window is now used for all three coins**: a new idea tested there gets a stricter level, and no search may use it.
+The report was made again after a fix: the buy-and-hold comparison lived on after funding had used up its account. No rule was affected.
 
 Validation of every row: unit tests, a check against an independent calculation, a test that later data cannot change
 earlier results, and an independent review of the money and time logic before merge.

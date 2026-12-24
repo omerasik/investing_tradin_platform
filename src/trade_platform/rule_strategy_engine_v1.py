@@ -654,7 +654,8 @@ def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Dec
                     stop: int | None = None, funding: FundingSeriesV1 | None = None) -> RuleRunV1:
     """The simple alternative over the same window and costs: buy at the first open, sell at the last close.
 
-    It is held through the holes in the data, so it owes the funding of that time too.
+    It is held through the holes in the data, so it owes the funding of that time too. Funding on a risen price can use up
+    the whole account; as for a strategy, the account is then lost for good and the run ends with that bar.
     """
     end = bars.size if stop is None else stop
     if not 0 <= start < end <= bars.size or end - start < 2:
@@ -682,6 +683,12 @@ def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Dec
             return notional * costs.carry(1) * days / DAYS_PER_YEAR_V1 + owed[i - start]
 
         equity = [capital - entry_cost + quantity * (bars.close[i] - price) - carry(i) for i in range(start, end)]
+        left = [capital - entry_cost + quantity * (bars.low[i] - price) - carry(i) for i in range(start, end)]
+        lost = next((n for n, value in enumerate(left) if value <= 0), None)
+        if lost is not None:
+            return RuleRunV1("buy-and-hold", capital, bars.close_at[start:start + lost + 1],
+                             (*(v.quantize(_MONEY) for v in equity[:lost]), _ZERO), (1,) * (lost + 1), (), 0, 0, True,
+                             notional.quantize(_MONEY), bars.bars_per_year, bars.open_at[start])
         final, exit_cost = bars.close[end - 1], quantity * bars.close[end - 1] * rate
         equity[-1] -= exit_cost
         gross = quantity * (final - price)

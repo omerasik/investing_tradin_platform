@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -24,7 +25,7 @@ from trade_platform.instrument_chart_v1 import (
     ChartCoverageView,
     ChartSeriesRefView,
 )
-from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
+from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1, buy_and_hold_v1
 from trade_platform.rule_strategy_v1 import RuleStrategyRefused, parse_rule_strategy_v1
 from trade_platform.security import InMemoryRateLimiter, OperatorAuthenticator
 from trade_platform.strategy_builder_v1 import (
@@ -192,6 +193,14 @@ class RouteTests(unittest.TestCase):
     def test_catalogue(self) -> None:
         body = self.client().get("/strategy-builder/catalogue", headers={"Authorization": "Bearer test-token"}).json()
         self.assertEqual(len(body["features"]), 17)
+
+
+class CurveTests(unittest.TestCase):
+    def test_a_lost_holder_stays_at_zero_beside_the_strategy(self) -> None:
+        bars, costs = random_bars(7, 40), CostAssumptionsV1(*map(Decimal, "00000"))
+        whole = buy_and_hold_v1(bars, costs, capital=Decimal(1000))
+        lost = replace(whole, equity=(*whole.equity[:3], Decimal(0)), times=whole.times[:4])
+        self.assertEqual([row["hold"] for row in builder.account_curve_v1(whole, lost)][3:], ["0"] * (len(whole.equity) - 3))
 
 
 if __name__ == "__main__":
