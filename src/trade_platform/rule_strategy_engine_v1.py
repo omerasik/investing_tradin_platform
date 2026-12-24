@@ -19,6 +19,9 @@ Money
 Fee, half spread and slippage are percentages of the traded value, charged on both sides. Holding costs are a flat
 percentage per year of the entry value; a perpetual contract's real funding changes every few hours, so this is a
 scenario, not funding history. All five are required: a cost of zero is a statement, never a default.
+Published funding (``funding_series_v1``) replaces the flat rate. Each payment leaves or enters the account at its own
+instant, and the two cannot be combined, because that would charge the same thing twice. Where bars do not say whether a
+position was still open, a payment that costs money is charged and one that earns money is not.
 A position is sized so that its value *and* its entry cost fit into the chosen part of the equity: nothing is borrowed.
 Units are not rounded to a lot size. Equity is marked at every close, before the cost of leaving. If the worst price of a
 bar leaves nothing of the account and no stop was reached first, the account is lost there, even if the price came back.
@@ -41,6 +44,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any, Final
 
+from .funding_series_v1 import (
+    FundingByBarV1,
+    FundingSeriesV1,
+    funding_by_bar_v1,
+    require_funding_v1,
+)
 from .rule_strategy_v1 import (
     FEATURES_V1,
     FeatureKeyV1,
@@ -171,6 +180,13 @@ class CostAssumptionsV1:
 
     def payload(self) -> dict[str, str]:
         return {name: format(getattr(self, name).normalize(), "f") for name, _, _ in _COSTS}
+
+
+def check_funding_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, funding: FundingSeriesV1, start: int, stop: int) -> None:
+    """Refuse a flat holding cost next to dated funding, and a payment that is missing inside the window."""
+    if costs.long_carry_percent_per_year or costs.short_carry_percent_per_year:
+        raise RuleStrategyEngineError("holding_cost_counted_twice")
+    require_funding_v1(funding, bars.open_at[start], bars.close_at[stop - 1])
 
 
 def parse_costs_v1(raw: Mapping[str, Any]) -> CostAssumptionsV1:
@@ -452,18 +468,23 @@ class AccountBarV1:
 def run_rule_strategy_v1(
     bars: BarSeriesV1, strategy: ResolvedStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
     start: int = 0, stop: int | None = None, lines: dict[FeatureKeyV1, LineV1] | None = None,
-    book: list[AccountBarV1] | None = None,
+    book: list[AccountBarV1] | None = None, funding: FundingSeriesV1 | None = None,
 ) -> RuleRunV1:
     """Trade ``strategy`` over the bars ``[start, stop)``, flat at the beginning.
 
     Features use the bars before ``start`` as warm-up, and no result depends on a bar at or after ``stop``. ``lines``
-    keeps feature lines between calls on the *same* series. ``book`` receives the account during every bar.
+    keeps feature lines between calls on the *same* series. ``book`` receives the account during every bar. ``funding``
+    replaces the flat holding cost, which must then be zero.
     """
     end = bars.size if stop is None else stop
     if not 0 <= start < end <= bars.size or end - start < 2:
         raise RuleStrategyEngineError("window_outside_the_bars")
     if not isinstance(capital, Decimal) or not capital.is_finite() or capital <= 0:
         raise RuleStrategyEngineError("capital_must_be_a_positive_decimal")
+    funds = None
+    if funding is not None:
+        check_funding_v1(bars, costs, funding, start, end)
+        funds = funding_by_bar_v1(funding, bars.open_at, bars.close_at)
     cache: dict[FeatureKeyV1, LineV1] = {} if lines is None else lines
     for key in strategy.features():
         if key not in cache:
@@ -471,16 +492,17 @@ def run_rule_strategy_v1(
     with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
         rules = [None if rule is None else _truth(rule, bars, cache) for rule in (
             strategy.long_entry, strategy.long_exit, strategy.short_entry, strategy.short_exit)]
-        return _simulate(bars, strategy, costs, capital, start, end, rules, book)
+        return _simulate(bars, strategy, costs, capital, start, end, rules, book, funds)
 
 
 def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumptionsV1, capital: Decimal,
-              start: int, end: int, rules: Sequence[TruthV1 | None], book: list[AccountBarV1] | None) -> RuleRunV1:
+              start: int, end: int, rules: Sequence[TruthV1 | None], book: list[AccountBarV1] | None,
+              funds: FundingByBarV1 | None) -> RuleRunV1:
     long_entry, long_exit, short_entry, short_exit = rules
     rate = costs.per_side
     cash = capital
     side = 0
-    entry_price = quantity = notional = entry_cost = best = _ZERO
+    entry_price = quantity = notional = entry_cost = best = funded = _ZERO
     entry_index = 0
     last_exit: int | None = None
     pending: tuple[int, str] | None = None  # (new side, reason for leaving the old one)
@@ -498,11 +520,18 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
         days = Decimal((until - bars.open_at[entry_index]) // _SECOND) / 86_400
         return notional * costs.carry(side) * days / DAYS_PER_YEAR_V1
 
+    def pay(amount: Decimal) -> None:
+        """A funding payment leaves the account when it is due; the flat holding cost is settled with the position."""
+        nonlocal cash, funded
+        cash -= amount
+        funded += amount
+
     def close_position(price: Decimal, i: int, at: datetime, reason: str) -> None:
         nonlocal cash, side, turnover, last_exit
         gross = side * quantity * (price - entry_price)
         exit_cost, carry = quantity * price * rate, held_cost(at)
         cash += gross - exit_cost - carry
+        carry += funded
         turnover += quantity * price
         trades.append(TradeV1(
             direction=side, opened_at=bars.open_at[entry_index], closed_at=at, entry_price=entry_price, exit_price=price,
@@ -518,6 +547,8 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             target, reason = pending
             pending = None
             if side:
+                if funds is not None:
+                    pay(max(_ZERO, side * quantity * funds.at_open[i]))
                 close_position(opened, i, bars.open_at[i], reason)
                 if cash <= 0:
                     ruined = True
@@ -527,12 +558,13 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
                 quantity, entry_cost = notional / opened, notional * rate
                 cash -= entry_cost
                 turnover += notional
+                funded = _ZERO
+                if funds is not None:
+                    pay(max(_ZERO, side * quantity * funds.at_open[i]))
         in_market = side
         lost = False
+        due = worst_due = _ZERO  # funding after the open and before the close: if held to the end, and at worst
         lowest, highest, paid = cash, cash, _ZERO  # the account inside this bar; only the book reads it
-        if side and book is not None:
-            paid, at_open = held_cost(bars.close_at[i]), side * quantity * (opened - entry_price)
-            lowest, highest = cash + at_open - paid, cash + at_open
         if side:
             stop, stop_reason = None, EXIT_STOP
             if plan.stop_loss is not None:
@@ -545,31 +577,45 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             worst, favourable = (low, high) if side > 0 else (high, low)
             stopped = stop is not None and side * (worst - stop) <= TIE_TOLERANCE_V1 * stop
             reached = target_price is not None and side * (target_price - favourable) <= TIE_TOLERANCE_V1 * target_price
-            if book is not None and not (stop is not None and side * (opened - stop) <= TIE_TOLERANCE_V1 * stop) and not (
-                    target_price is not None and side * (target_price - opened) <= TIE_TOLERANCE_V1 * target_price):
+            stopped_at_open = stop is not None and side * (opened - stop) <= TIE_TOLERANCE_V1 * stop
+            left_at_open = stopped_at_open or (
+                target_price is not None and side * (target_price - opened) <= TIE_TOLERANCE_V1 * target_price)
+            if funds is not None:
+                if i != entry_index:
+                    owed = side * quantity * funds.at_open[i]
+                    pay(max(_ZERO, owed) if left_at_open else owed)
+                due = side * quantity * funds.inside[i]
+                worst_due = quantity * (funds.long_worst if side > 0 else funds.short_worst)[i]
+            if book is not None:
+                paid, at_open = held_cost(bars.close_at[i]), side * quantity * (opened - entry_price)
+                lowest, highest = cash + at_open - paid, cash + at_open
+            if book is not None and not left_at_open:
                 # Not left at the open. A stop or a target ends the position there, so no price beyond it counts.
                 low_point = stop if stopped and stop is not None else worst
                 high_point = target_price if reached and target_price is not None else favourable
-                lowest = min(lowest, cash + side * quantity * (low_point - entry_price) - paid)
-                highest = max(highest, cash + side * quantity * (high_point - entry_price))
-            if stop is not None and side * (opened - stop) <= TIE_TOLERANCE_V1 * stop:
-                close_position(opened, i, bars.close_at[i], stop_reason)
-            elif target_price is not None and side * (target_price - opened) <= TIE_TOLERANCE_V1 * target_price:
-                close_position(opened, i, bars.close_at[i], EXIT_TARGET)
+                lowest = min(lowest, cash + side * quantity * (low_point - entry_price) - paid - worst_due)
+                highest = max(highest, cash + side * quantity * (high_point - entry_price) + worst_due - due)
+            if left_at_open:
+                close_position(opened, i, bars.close_at[i], stop_reason if stopped_at_open else EXIT_TARGET)
             elif stopped and stop is not None:
                 ambiguous += reached
+                pay(worst_due)
                 close_position(stop, i, bars.close_at[i], stop_reason)
-            elif cash + side * quantity * (worst - entry_price) - held_cost(bars.close_at[i]) <= 0:
+            elif cash + side * quantity * (worst - entry_price) - held_cost(bars.close_at[i]) - worst_due <= 0:
                 lost = True
             elif reached and target_price is not None:
+                pay(worst_due)
                 close_position(target_price, i, bars.close_at[i], EXIT_TARGET)
             else:
+                pay(due)
                 best = max(best, high) if side > 0 else min(best, low)
         last = i + 1 == end
         exposure = quantity * close if side else _ZERO
         if lost:
             ruined = True
         elif side and (last or bars.run_start[i + 1] == i + 1):
+            if funds is not None:
+                pay(max(_ZERO, side * quantity * funds.at_close[i]))
             close_position(close, i, bars.close_at[i], EXIT_END if last else EXIT_GAP)
         elif not last and bars.run_start[i + 1] != i + 1:
             wants_long, wants_short = true(long_entry, i), true(short_entry, i)
@@ -605,19 +651,35 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
 
 
 def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Decimal, start: int = 0,
-                    stop: int | None = None) -> RuleRunV1:
-    """The simple alternative over the same window and costs: buy at the first open, sell at the last close."""
+                    stop: int | None = None, funding: FundingSeriesV1 | None = None) -> RuleRunV1:
+    """The simple alternative over the same window and costs: buy at the first open, sell at the last close.
+
+    It is held through the holes in the data, so it owes the funding of that time too.
+    """
     end = bars.size if stop is None else stop
     if not 0 <= start < end <= bars.size or end - start < 2:
         raise RuleStrategyEngineError("window_outside_the_bars")
+    if funding is not None:
+        check_funding_v1(bars, costs, funding, start, end)
     with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
         rate, price = costs.per_side, bars.open[start]
         notional = capital / (1 + rate)
         quantity, entry_cost = notional / price, notional * rate
+        opened, closed = bars.open_at[start], bars.close_at[end - 1]
+        payments = [] if funding is None else [
+            (at, quantity * (max(_ZERO, share * worth) if at in (opened, closed) else share * worth))
+            for at, share, worth in zip(funding.at, funding.rate, funding.price, strict=True) if opened <= at <= closed]
+        owed: list[Decimal] = []  # by the close of every bar of the window
+        total, due = _ZERO, iter([*payments, None])
+        following = next(due)
+        for i in range(start, end):
+            while following is not None and (following[0] < bars.close_at[i] or i + 1 == end):
+                total, following = total + following[1], next(due)
+            owed.append(total)
 
         def carry(i: int) -> Decimal:
             days = Decimal((bars.close_at[i] - bars.open_at[start]) // _SECOND) / 86_400
-            return notional * costs.carry(1) * days / DAYS_PER_YEAR_V1
+            return notional * costs.carry(1) * days / DAYS_PER_YEAR_V1 + owed[i - start]
 
         equity = [capital - entry_cost + quantity * (bars.close[i] - price) - carry(i) for i in range(start, end)]
         final, exit_cost = bars.close[end - 1], quantity * bars.close[end - 1] * rate
@@ -727,6 +789,7 @@ __all__ = [
     "TradeV1",
     "bar_returns_v1",
     "buy_and_hold_v1",
+    "check_funding_v1",
     "continuous_bars_v1",
     "drawdowns_v1",
     "feature_line_v1",

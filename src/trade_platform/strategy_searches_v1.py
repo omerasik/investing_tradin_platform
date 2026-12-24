@@ -91,6 +91,7 @@ class _Declaration(_Part):
     folds: int = Field(ge=1)
     chunk: int = Field(ge=1)
     incomplete_bars: int = Count
+    funding: str | None = Field(default=None, pattern=_HASH)  # absent when a flat holding cost was used
 
 
 class _Search(_Part):
@@ -423,7 +424,8 @@ def strategy_searches_router_v1(*, operator: Callable[..., Any], writer: Callabl
                    for item in stored if item is not own and share_prices_v1(own.overview, item.overview)]
         return labelled(
             search=described(own, stored), costs=report["declaration"]["costs"], gates=report["declaration"]["gates"],
-            settings={key: report["declaration"][key] for key in ("variants_per_hypothesis", "seed", "draws", "folds", "versions", "bars")},
+            settings={key: report["declaration"][key] for key in ("variants_per_hypothesis", "seed", "draws", "folds", "versions", "bars")}
+            | {"funding": report["declaration"].get("funding")},
             incomplete_bars=report["incomplete_bars"], related=related,
             reasons=dict(Counter(code for item in rejected for code in item["reasons"]).most_common()),
             candidates=[{**item, "rules": rules_v1(item)} for item in report["results"] if item["verdict"] == "CANDIDATE"],
