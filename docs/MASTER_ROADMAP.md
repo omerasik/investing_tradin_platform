@@ -326,12 +326,13 @@ Passing all six supports a decision. It does not promise a return.
 | ID | Decision | Unblocks |
 | :--- | :--- | :--- |
 | D1 | Decided 2026-12-22: the owner approved a contact address for the required User-Agent. It is kept in the environment variable `SEC_USER_AGENT`, never in the repository | Done with P1-2 |
-| D2 | Source chosen: Massive Stocks Basic (free, see below). The owner opens the account, accepts its terms, confirms non-professional use and stores the key as `MASSIVE_API_KEY`, never in the repository. Then `scripts/share_prices.py begin` and `fetch`; about 20 minutes for the 20 companies | P1-3, valuation, portfolio valuation |
+| D2 | Source chosen: Massive Stocks Basic (free, see below). The owner opens the account, accepts its terms, confirms non-professional use and stores the key as `MASSIVE_API_KEY`, never in the repository. Then `scripts/share_prices.py begin` and `fetch`; about 20 minutes for the 20 companies | P1-3, portfolio valuation. Not the price ratios: see D8 |
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
 | D4 | Source chosen: Binance Vision. The owner accepts its Dataset Terms and states the own fee tier; slippage is a visible scenario, not a decision | P3 |
 | D5 | Account and risk limits (OR-11) | Risk limits on real holdings, paper money results |
 | D6 | One prop firm, account type and dated rule document | Prop firm center |
 | D7 | Decided under the owner's delegation of 2026-12-22: both are removed | Done with P0-5 and section 6 |
+| D8 | Whether prices that must be deleted when their licence ends may be used for the price ratios of the company pages and the screener (price to earnings, sales, book, EV/EBITDA). The evidence gate (`assess_capability_v1`, purpose `PERSISTED_EVIDENCE`) refuses such data on purpose, and Massive asks for deletion. Either a second purpose "read when shown, never stored" is allowed, or the ratios wait for a source without that clause | Price ratios, comparables, the price part of P2-3 |
 
 **Data sources (decided 2026-12-22 from published terms).** Clauses marked * were read on the provider's own
 page; the others come from search summaries of the official page and must be read again before the source is
