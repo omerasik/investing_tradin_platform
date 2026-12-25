@@ -350,7 +350,7 @@ class _Bench:
                              for costs in (self.plan.costs, self.dear))
             books.append([*run.equity, *[Decimal(0)] * (stop - start - len(run.equity))])
             dear += Decimal(0) if stressed.ruined else stressed.equity[-1]
-            rows.append({"market": market.name, "net_return": _shown(books[-1][-1] / part - 1), "trades": len(run.trades),
+            rows.append({"market": market.name, "net_return": shown_v1(books[-1][-1] / part - 1), "trades": len(run.trades),
                          "wins": sum(trade.net > 0 for trade in run.trades)})
         together = [sum(values, Decimal(0)) for values in zip(*books, strict=True)]
         best, fall = Decimal(1), Decimal(0)
@@ -363,17 +363,17 @@ class _Bench:
             years[close.year] = value
         before, by_year = Decimal(1), []
         for year, value in years.items():
-            by_year.append({"year": year, "net_return": _shown(value / before - 1 if before else Decimal(0))})
+            by_year.append({"year": year, "net_return": shown_v1(value / before - 1 if before else Decimal(0))})
             before = value
-        return {"net_return": _shown(together[-1] - 1), "with_higher_costs": _shown(dear - 1), "max_drawdown": _shown(fall),
+        return {"net_return": shown_v1(together[-1] - 1), "with_higher_costs": shown_v1(dear - 1), "max_drawdown": shown_v1(fall),
                 "trades": sum(row["trades"] for row in rows), "markets": rows, "years": by_year}
 
 
-def _shown(value: Decimal) -> str:
+def shown_v1(value: Decimal) -> str:
     return format(value.quantize(Decimal("1E-6")), "f")
 
 
-def _alike(one: Sequence[float], other: Sequence[float]) -> bool:
+def alike_v1(one: Sequence[float], other: Sequence[float]) -> bool:
     import numpy as np
 
     return bool(np.corrcoef(one, other)[0, 1] > SAME_IDEA_V1)
@@ -419,18 +419,26 @@ class AutoSearchStoreV1:
             return db.execute("SELECT 1 FROM tried WHERE key = ?", (key,)).fetchone() is not None
 
     def finish(self, number: int, now: datetime, tried: Sequence[tuple[str, int, float | None, str]], board: Sequence[Mapping[str, Any]], maxima: Any) -> None:
-        import numpy as np
-
-        buffer = io.BytesIO()
-        np.save(buffer, maxima, allow_pickle=False)
         with self._open() as db:
             # A second process that finished the same round first makes this fail, and nothing is stored twice.
             db.execute("INSERT INTO round (number, finished_at, strategies, settings, listed) VALUES (?, ?, ?, ?, ?)",
                        (number, now.astimezone(UTC).isoformat(timespec="seconds"), len(tried), sum(row[1] for row in tried), sum(row[3] == "LISTED" for row in tried)))
             db.executemany("INSERT INTO tried (key, round, settings, score, outcome) VALUES (?, ?, ?, ?, ?)",
                            [(key, number, settings, score, outcome) for key, settings, score, outcome in tried])
-            db.execute("INSERT INTO state (id, board, maxima) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET board = excluded.board, maxima = excluded.maxima",
-                       (json.dumps(list(board), sort_keys=True), buffer.getvalue()))
+            self._put(db, board, maxima)
+
+    def save(self, board: Sequence[Mapping[str, Any]], maxima: Any) -> None:
+        with self._open() as db:
+            self._put(db, board, maxima)
+
+    @staticmethod
+    def _put(db: sqlite3.Connection, board: Sequence[Mapping[str, Any]], maxima: Any) -> None:
+        import numpy as np
+
+        buffer = io.BytesIO()
+        np.save(buffer, maxima, allow_pickle=False)
+        db.execute("INSERT INTO state (id, board, maxima) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET board = excluded.board, maxima = excluded.maxima",
+                   (json.dumps(list(board), sort_keys=True), buffer.getvalue()))
 
     def history(self) -> dict[str, Any]:
         with self._open() as db:
@@ -456,32 +464,41 @@ class AutoSearchV1:
         self.rulebooks, self.days, self.every, self.details = tuple(rulebooks), days, every, details
 
     def round(self, now: Callable[[], datetime]) -> dict[str, Any] | None:
-        """One whole round; returns the new report, which is also written next to the store. ``None``: nothing new can be made any more."""
+        """One whole round; returns the new report, which is also written next to the store.
+
+        ``None``: every combination was tried and every strategy of the list has its figures, so nothing is left to do.
+        """
         last, board, maxima = self.store.state()
         tried: list[tuple[str, int, float | None, str]] = []
         made = list(_make(self.plan, last + 1, board, self.store.known))
         if not made:
-            write_report_v1(self.store.root, self.report(now(), complete=True))
-            return None
+            if new := self._describe(board):
+                self.store.save(board, maxima)
+            report = write_checked_v1(self.store.root / REPORT_NAME_V1, self.report(now(), complete=True))
+            return report if new else None
         for genes, found in made:
             best = self.bench.search(found, maxima)
             outcome = best.reason or self._offer(board, genes, found, best, last + 1)
             tried.append((genes.key, best.settings, best.score, outcome))
         self.bench.forget()
-        for row in [row for row in board if row["result"] is None][:self.details]:
+        self._describe(board)
+        self.store.finish(last + 1, now(), tried, board, maxima)
+        return write_checked_v1(self.store.root / REPORT_NAME_V1, self.report(now()))
+
+    def _describe(self, board: Sequence[dict[str, Any]]) -> int:
+        """The exact figures of the best that have none yet; returns how many were made."""
+        rows = [row for row in board if row["result"] is None][:self.details]
+        for row in rows:
             row["result"] = self.bench.exact(parse_rule_strategy_v1(row["document"]))
             row["evaluations"] = self._evaluations(row) if self.rulebooks else []
-        self.store.finish(last + 1, now(), tried, board, maxima)
-        report = self.report(now())
-        write_report_v1(self.store.root, report)
-        return report
+        return len(rows)
 
     def _offer(self, board: list[dict[str, Any]], genes: GenesV1, found: HypothesisV1, best: _Best, number: int) -> str:
         assert best.score is not None and best.strategy is not None and best.point is not None  # nosec B101 - it has no reason against it
         line = [float(value) for value in best.sums]
-        if any(row["score"] >= best.score and _alike(row["line"], line) for row in board):
+        if any(row["score"] >= best.score and alike_v1(row["line"], line) for row in board):
             return "TOO_SIMILAR"
-        kept = [row for row in board if not _alike(row["line"], line)]
+        kept = [row for row in board if not alike_v1(row["line"], line)]
         if len(kept) >= BOARD_SIZE_V1 and kept[-1]["score"] >= best.score:
             return "NOT_AMONG_THE_BEST"
         fixed = _fixed(best.strategy, best.point)
@@ -516,11 +533,9 @@ class AutoSearchV1:
         rows = []
         for row, chance in zip(board, self.bench.test.p_values(np.array([row["score"] for row in board]), maxima), strict=True):
             rows.append({**{key: value for key, value in row.items() if key != "line"}, "chance_of_luck": round(float(chance), 4)})
-        report = {"schema": AUTO_SEARCH_VERSION_V1, "plan_hash": self.plan.plan_hash, "plan": self.plan.payload(), "authority": "RESEARCH_ONLY", "promotable": False,
+        return {"schema": AUTO_SEARCH_VERSION_V1, "plan_hash": self.plan.plan_hash, "plan": self.plan.payload(), "authority": "RESEARCH_ONLY", "promotable": False,
                   "data": "SYNTHETIC" if self.plan.synthetic else "RECORDED", "made_at": now.astimezone(UTC).isoformat(timespec="seconds"),
                   "complete": complete, **self.store.history(), "board": rows}
-        report["content_hash"] = sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
-        return report
 
 
 def plan_v1(markets: Sequence[TrialMarketV1], **terms: Any) -> SearchPlanV1:
@@ -532,23 +547,27 @@ def plan_v1(markets: Sequence[TrialMarketV1], **terms: Any) -> SearchPlanV1:
 # -- the report --------------------------------------------------------------------------------------------------------
 
 
-def write_report_v1(root: Path, report: Mapping[str, Any]) -> None:
-    part = root / f"{REPORT_NAME_V1}.part"
+def write_checked_v1(target: Path, body: Mapping[str, Any]) -> dict[str, Any]:
+    """Store a report together with its own hash; a reader never sees half of one."""
+    report = {name: value for name, value in body.items() if name != "content_hash"}
+    report["content_hash"] = sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
+    part = target.with_name(f"{target.name}.part")
     part.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(part, root / REPORT_NAME_V1)
+    os.replace(part, target)
+    return report
 
 
-def read_report_v1(root: Path) -> dict[str, Any] | None:
-    """The last report, or None before the first one. A changed or foreign file is refused."""
+def read_checked_v1(source: Path, schema: str, largest: int) -> dict[str, Any] | None:
+    """A stored report, or None before the first one. A changed or foreign file is refused."""
     try:
-        with (root / REPORT_NAME_V1).open("rb") as file:
-            raw = file.read(_MAX_REPORT + 1)
-        report = json.loads(raw) if len(raw) <= _MAX_REPORT else None
+        with source.open("rb") as file:
+            raw = file.read(largest + 1)
+        report = json.loads(raw) if len(raw) <= largest else None
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as error:
         raise AutoSearchError("report_unreadable") from error
-    if not isinstance(report, dict) or report.get("schema") != AUTO_SEARCH_VERSION_V1:
+    if not isinstance(report, dict) or report.get("schema") != schema:
         raise AutoSearchError("report_unreadable")
     body = {key: value for key, value in report.items() if key != "content_hash"}
     if report.get("content_hash") != sha256(json.dumps(body, sort_keys=True).encode()).hexdigest():
@@ -556,22 +575,45 @@ def read_report_v1(root: Path) -> dict[str, Any] | None:
     return report
 
 
+def read_report_v1(root: Path) -> dict[str, Any] | None:
+    return read_checked_v1(root / REPORT_NAME_V1, AUTO_SEARCH_VERSION_V1, _MAX_REPORT)
+
+
 def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
     router = APIRouter()
 
     @router.get("/auto-search")
     def read(request: Request, _: None = Depends(operator)) -> dict[str, Any]:
+        from .auto_follow_v1 import read_follow_report_v1
+
         root: Path | None = request.app.state.auto_search_root
         try:
             report = None if root is None else read_report_v1(root)
+            follow = None if root is None else read_follow_report_v1(root)
         except AutoSearchError as error:
             raise HTTPException(status_code=503, detail=error.code) from error
-        return {"version": AUTO_SEARCH_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None, "reasons": dict(REASONS_V1), "report": report}
+        return {"version": AUTO_SEARCH_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None, "reasons": dict(REASONS_V1), "report": report, "follow": follow}
 
     return router
 
 
 __all__ = [
-    "AUTO_SEARCH_VERSION_V1", "BOARD_SIZE_V1", "REASONS_V1", "REPORT_NAME_V1", "STORE_VARIABLE_V1", "AutoSearchError", "AutoSearchStoreV1", "AutoSearchV1",
-    "GenesV1", "SearchPlanV1", "auto_search_router_v1", "express_v1", "plan_v1", "read_report_v1", "write_report_v1",
+    "AUTO_SEARCH_VERSION_V1",
+    "BOARD_SIZE_V1",
+    "REASONS_V1",
+    "REPORT_NAME_V1",
+    "STORE_VARIABLE_V1",
+    "AutoSearchError",
+    "AutoSearchStoreV1",
+    "AutoSearchV1",
+    "GenesV1",
+    "SearchPlanV1",
+    "alike_v1",
+    "auto_search_router_v1",
+    "express_v1",
+    "plan_v1",
+    "read_checked_v1",
+    "read_report_v1",
+    "shown_v1",
+    "write_checked_v1",
 ]

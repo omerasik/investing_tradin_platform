@@ -1,5 +1,6 @@
 import React from "react";
 import { exitText, inHundred, shortName, type AutoSearch, type Listed, type SearchReport } from "../../lib/auto-search";
+import { FollowPanel } from "./follow-panel";
 import { formatShare, readableTimestamp } from "../../lib/format-decimal";
 import { marketName } from "../../lib/forward-tracking";
 import { DataTable } from "../data-table";
@@ -90,9 +91,10 @@ export function SearchView({ search }: { search: AutoSearch }) {
                   : <td colSpan={4} className="text-fg-muted">Calculated in a later round</td>}
               </tr>))}</tbody>
           </DataTable>
+          <FollowPanel follow={search.follow} />
           <Panel title="Rules and results"><div className="grid gap-2" data-testid="search-details">{report.board.map((row) => <Details key={row.strategy_hash} row={row} />)}</div></Panel>
         </>
-      ) : null}
+      ) : <FollowPanel follow={search.follow} />}
       <Panel title="How to read this">
         <ul className="ui m-0 grid max-w-[75ch] gap-2 pl-5 text-sm text-fg-muted">
           <li>The order follows how steadily a strategy did better than the market, not the size of its result.</li>
