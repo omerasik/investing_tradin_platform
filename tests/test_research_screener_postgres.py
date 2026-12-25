@@ -112,6 +112,15 @@ class ScreenerPostgresTests(unittest.TestCase):
     def _screen(self, **kw):
         return self.queries.screener(as_of=datetime(2026, 6, 1, tzinfo=UTC), **kw)
 
+    def test_the_opportunities_are_the_screener_rows_under_seven_questions(self) -> None:
+        view = self.queries.investment_opportunities(as_of=datetime(2026, 6, 1, tzinfo=UTC))
+        ours = {c.symbol: c for c in view.companies}
+        self.assertEqual(set(ours) & {"RSHI", "RSLO", "RSNO", "RSETF", "RSCR"}, {"RSHI", "RSLO"})
+        self.assertIn("RSNO", view.without_report)
+        growth = {f.key: f for f in ours["RSHI"].figures}["growth"]
+        self.assertEqual((growth.value, growth.verdict, growth.reason), ("1.00000000", "UNKNOWN", "TOO_FEW_COMPANIES_TO_COMPARE"))
+        self.assertEqual((ours["RSHI"].status, ours["RSHI"].close, view.price_provider), ("TOO_LITTLE_KNOWN", None, None))
+
     @staticmethod
     def _by_symbol(view):
         return {r["symbol"]: r for r in view.rows}

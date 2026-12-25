@@ -67,7 +67,13 @@ export const SECTIONS: readonly NavSection[] = [
     id: "research",
     label: "Research",
     areas: [
-      single("screener", "/instruments/screener", "Screener", "Filter companies by their reported fundamentals", ["filter", "stocks", "find", "ideas"]),
+      {
+        id: "screener", label: "Screener", summary: "Find and compare companies",
+        pages: [
+          { href: "/instruments/screener", label: "Screener", description: "Filter companies by their reported fundamentals", keywords: ["filter", "stocks", "find", "ideas"] },
+          { href: "/instruments/opportunities", label: "Opportunities", description: "Which company to look at first, with what speaks for and against it", keywords: ["ranking", "best stocks", "ideas", "compare", "invest"] },
+        ],
+      },
       single("instruments", "/instruments", "Instruments", "Every instrument on file, with its company fundamentals", ["symbols", "companies", "ticker", "fundamentals", "instrument workstation"]),
       single("valuation", "/valuation", "Valuation", "What a share is worth under your own assumptions, and what its price assumes", ["dcf", "discounted cash flow", "fair value", "intrinsic value", "reverse dcf", "calculator"]),
       {

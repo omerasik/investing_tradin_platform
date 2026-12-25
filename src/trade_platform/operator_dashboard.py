@@ -64,6 +64,10 @@ from .instrument_chart_v1 import (
     find_chart_series_v1,
     list_chart_series_v1,
 )
+from .investment_opportunities_v1 import (
+    InvestmentOpportunitiesView,
+    investment_opportunities_v1,
+)
 from .opportunity_review_v1 import OpportunityReviewPage, read_opportunity_review_v1
 from .performance_analytics_view_v1 import (
     build_performance_view_v1,
@@ -2358,6 +2362,27 @@ class PostgresOperatorDashboardQueries:
                 as_of=as_of, rows=rows, universe_size=len(ids), filters=filters, sort=sort, limit=limit,
                 offset=offset, query=query, asset_class=asset_class))
         return self._read(operation)
+
+    def investment_opportunities(self, *, as_of: datetime) -> InvestmentOpportunitiesView:
+        """Every company on file under the questions of ``investment_opportunities_v1``: the screener's figures and the recorded prices."""
+        screen = self.screener(as_of=as_of, asset_class="EQUITY", limit=MAX_UNIVERSE)
+        if not screen.rows:
+            return InvestmentOpportunitiesView(state="UNAVAILABLE", reason=screen.reason or "NO_COMPANIES_ON_FILE", as_of=as_of)
+        charts: dict[str, SharePriceChartView] = {}
+        prices = None
+        if self._share_prices is not None:
+            try:
+                prices = self._share_prices.read()
+            except SharePricesUnavailable:
+                prices = None  # the figures of the reports stay; those of the prices are unknown
+        if prices is not None:
+            ids = [str(row["instrument_id"]) for row in screen.rows]
+            def operation(cursor: _Cursor) -> list[tuple[str, str, str]]:
+                cursor.execute("SELECT instrument_id,canonical_symbol,venue FROM professional_instruments WHERE instrument_id = ANY(%s)", (ids,))
+                return [(str(row[0]), str(row[1]), str(row[2])) for row in cursor.fetchall()]
+            charts = {key: share_price_chart_v1(prices, instrument_id=key, symbol=symbol, venue=venue, as_of=as_of)
+                      for key, symbol, venue in self._read(operation)}
+        return investment_opportunities_v1(screen.rows, charts, as_of=as_of)
 
     def _equity_market_evidence(self, cursor: _Cursor, instrument_id: str, as_of: datetime) -> EquityMarketEvidenceV1:
         """The price of an admitted, stored dataset where the platform has one, else the recorded share prices of the licensed store."""

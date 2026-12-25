@@ -46,6 +46,7 @@ from .instrument_chart_v1 import (
     read_chart_candles_v1,
     read_chart_series_v1,
 )
+from .investment_opportunities_v1 import InvestmentOpportunitiesView
 from .investments import (
     InvestmentValidationError,
     SQLiteInvestmentStore,
@@ -758,6 +759,13 @@ def build_app(
     ) -> object:
         """The newest recorded close of every share and fund, read from the licensed store and never stored."""
         return read_dashboard(lambda: queries.share_price_board(as_of=datetime.now(timezone.utc)))
+
+    @app.get("/operator-dashboard/investment-opportunities", response_model=InvestmentOpportunitiesView)
+    def dashboard_investment_opportunities(
+        _: None = Depends(protected_operator), queries: PostgresOperatorDashboardQueries = Depends(dashboard_queries),
+    ) -> object:
+        """Every company on file under the same seven questions, in the order of a rule the answer spells out. Not a signal."""
+        return read_dashboard(lambda: queries.investment_opportunities(as_of=datetime.now(timezone.utc)))
 
     @app.get("/operator-dashboard/share-price-chart", response_model=SharePriceChartView)
     def dashboard_share_price_chart(

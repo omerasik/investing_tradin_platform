@@ -168,6 +168,9 @@ class FundamentalsWorkspacePostgresTests(unittest.TestCase):
         board = "/operator-dashboard/share-price-board"
         self.assertEqual(client.get(board).status_code, 401)
         self.assertEqual(client.get(board, headers=headers).json()["reason"], "SHARE_PRICES_NOT_CONNECTED")
+        opportunities = "/operator-dashboard/investment-opportunities"
+        self.assertEqual(client.get(opportunities).status_code, 401)
+        self.assertEqual(client.get(opportunities, headers=headers).json()["version"], "investment-opportunities-v1")
         chart, asked = "/operator-dashboard/share-price-chart", {"instrument_id": self.equity.instrument_id}
         self.assertEqual(client.get(chart, params=asked).status_code, 401)
         body = client.get(chart, params=asked, headers=headers).json()
