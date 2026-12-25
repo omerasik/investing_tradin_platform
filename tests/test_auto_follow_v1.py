@@ -166,6 +166,10 @@ class FollowingTests(FollowCase):
         self.assertEqual(len(judged["curve"]), 40)
         self.assertEqual(self.store.rows()[0][1]["p_value"], judged["p_value"])
 
+    def test_the_judgement_can_still_be_passed_after_five_years(self):
+        number = 5 * 12
+        self.assertLess(D(1) / (af._DRAWS + 1), af._LEVEL / (number * (number + 1)))
+
     def test_the_report_and_the_route(self):
         self.choose([row()], 2027, 1, 5)
         report = af.follow_v1(self.store, prices(date(2027, 1, 20)), morning(2027, 1, 20))

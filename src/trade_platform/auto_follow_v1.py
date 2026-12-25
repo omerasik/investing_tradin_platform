@@ -51,7 +51,7 @@ PLACES_V1: Final = 5
 DRAWDOWN_LIMIT_V1: Final = Decimal("0.10")
 LENGTH_V1: Final = timedelta(days=730)
 _LEVEL: Final = Decimal("0.05")
-_DRAWS: Final = 9_999
+_DRAWS: Final = 99_999  # the smallest p-value is 0.00001, which the level reaches only after 70 strategies, so after five years
 _DAY: Final = timedelta(days=1)
 _ONE: Final = Decimal(1)
 _ENDED: Final = ("LIMIT_BROKEN", "SHOWN_FORWARD", "NOT_SHOWN")
