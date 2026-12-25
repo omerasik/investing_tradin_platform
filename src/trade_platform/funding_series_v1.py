@@ -14,7 +14,7 @@ A position owes a payment if it was open at that instant. Bars leave this unknow
 closed at the very instant of the payment, or a stop or a target ended it somewhere inside the bar. In both cases a
 payment that costs money is charged, and one that would earn money is left out. The error therefore has a known side.
 
-A rate is known only after its period. It is used as a cost here and never as a signal.
+A rate is known only after its period. It is a cost here. ``rule_strategy_engine_v1.with_funding_v1`` gives past rates to rules.
 """
 
 from __future__ import annotations

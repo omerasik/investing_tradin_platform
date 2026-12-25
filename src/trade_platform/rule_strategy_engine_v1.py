@@ -37,9 +37,10 @@ same size.
 from __future__ import annotations
 
 import itertools
+from bisect import bisect_right
 from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any, Final
@@ -108,10 +109,26 @@ class BarSeriesV1:
     volume: tuple[Decimal, ...]
     run_start: tuple[int, ...] = field(repr=False)
     bars_per_year: Decimal
+    paid: tuple[Decimal, ...] | None = field(default=None, repr=False)  # see ``with_funding_v1``
 
     @property
     def size(self) -> int:
         return len(self.close)
+
+
+def with_funding_v1(bars: BarSeriesV1, funding: FundingSeriesV1) -> BarSeriesV1:
+    """The same bars, each with the rate that long positions paid in it, so that rules can read the funding.
+
+    A payment at the very close of a bar belongs to the next one: at that instant a rule could not have seen it yet. A payment
+    in a hole of the data belongs to no bar. Before the first and after the last record there would be no rate, not a zero one.
+    """
+    require_funding_v1(funding, bars.open_at[0], bars.close_at[-1])
+    paid = [_ZERO] * bars.size
+    for at, rate in zip(funding.at, funding.rate, strict=True):
+        i = bisect_right(bars.close_at, at)
+        if i < bars.size and bars.open_at[i] <= at:
+            paid[i] += rate
+    return replace(bars, paid=tuple(paid))
 
 
 def continuous_bars_v1(rows: Iterable[Sequence[Any]], *, step_seconds: int) -> BarSeriesV1:
@@ -320,6 +337,11 @@ def _run_feature(kind: str, lengths: tuple[int, ...], bars: BarSeriesV1, start: 
         for index, total, _ in _windows(volume, n):
             if index + 1 < size and total > 0:
                 out[index + 1] = volume[index + 1] * n / total
+    elif kind == "funding_percent_per_year":
+        if bars.paid is None:
+            raise RuleStrategyEngineError("bars_carry_no_funding")
+        for index, total, _ in _windows(bars.paid[start:stop], n):
+            out[index] = 100 * total * bars.bars_per_year / n
     elif kind == "hour_utc":
         out = [Decimal(at.hour) for at in bars.close_at[start:stop]]
     elif kind == "weekday_utc":
@@ -806,5 +828,6 @@ __all__ = [
     "rule_line_v1",
     "run_rule_strategy_v1",
     "runs_v1",
+    "with_funding_v1",
     "yearly_returns_v1",
 ]

@@ -46,6 +46,7 @@ from .rule_strategy_engine_v1 import (
     runs_v1,
 )
 from .rule_strategy_v1 import (
+    FEATURES_V1,
     RULE_SLOTS_V1,
     FeatureKeyV1,
     OperandV1,
@@ -102,7 +103,7 @@ def _volatility(close: Array, n: int) -> Array:
 
 
 def _run_feature(kind: str, lengths: tuple[int, ...], opened: Array, high: Array, low: Array, close: Array,
-                 volume: Array) -> Array:
+                 volume: Array, paid: Array) -> Array:
     size = close.size
     out = np.full(size, np.nan)
     n = lengths[0]
@@ -159,6 +160,8 @@ def _run_feature(kind: str, lengths: tuple[int, ...], opened: Array, high: Array
     elif kind == "volume_ratio" and size > n:
         average = _windowed(volume[:-1], n, lambda w: w.mean(axis=1))
         out[n:] = np.where(average > 0, volume[n:] / np.where(average > 0, average, 1.0), np.nan)
+    elif kind == "funding_percent_per_year" and size >= n:
+        out[n - 1:] = _windowed(paid, n, lambda w: w.mean(axis=1))
     return out
 
 
@@ -371,6 +374,8 @@ class RuleKernelV1:
             "volume": floats(bars.volume)}
         steps = _in_steps((bars.open, bars.high, bars.low, bars.close))
         self._steps = dict(zip(("open", "high", "low", "close"), steps, strict=True), volume=self.fields["volume"])
+        # As a yearly rate in percent for each bar; without funding there is none to read.
+        self._paid = None if bars.paid is None else floats(bars.paid) * 100.0 * float(bars.bars_per_year)
         self.run_start = np.array(bars.run_start)
         self.first = self.run_start == np.arange(bars.size)
         epoch = bars.open_at[0]
@@ -390,9 +395,11 @@ class RuleKernelV1:
                         "day_of_month_utc": lambda at: at.day}[kind]
                 line = np.array([float(part(at)) for at in self.bars.close_at])
             else:
-                f = self.fields if kind in _PRICED else self._steps
+                if self._paid is None and FEATURES_V1[kind].needs == "funding":
+                    raise RuleStrategyEngineError("bars_carry_no_funding")
+                f = {**(self.fields if kind in _PRICED else self._steps), "paid": np.zeros(self.bars.size) if self._paid is None else self._paid}
                 line = np.concatenate([
-                    _run_feature(kind, lengths, *(f[name][a:b] for name in ("open", "high", "low", "close", "volume")))
+                    _run_feature(kind, lengths, *(f[name][a:b] for name in ("open", "high", "low", "close", "volume", "paid")))
                     for a, b in runs_v1(self.bars)])
             self._lines[key] = line
         return line

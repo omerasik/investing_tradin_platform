@@ -264,7 +264,7 @@ def strategy_catalogue_v1() -> dict[str, Any]:
     return {
         "version": STRATEGY_BUILDER_VERSION_V1, "bar_fields": list(BAR_FIELDS_V1), "operators": list(OPERATORS_V1),
         "features": [{"kind": item.kind, "group": item.group, "unit": item.unit, "definition": item.definition,
-                      "lengths": [{"name": name, "lowest": lowest} for name, lowest in item.lengths]} for item in FEATURES_V1.values()],
+                      "lengths": [{"name": name, "lowest": lowest} for name, lowest in item.lengths]} for item in FEATURES_V1.values() if item.needs is None],
         "continuous_frame_kinds": sorted(CONTINUOUS_FRAME_KINDS_V1), "maximum_versions": MAX_VERSIONS_V1,
     }
 

@@ -29,6 +29,26 @@ def markets(persistence=0.25):
     return tuple(TrialMarketV1(f"M{i}", synthetic_market_v1(seed=40 + i, bars=3800, step_seconds=3600, volatility=0.006, drift=0.0, persistence=persistence)) for i in range(3))
 
 
+@cache
+def funded_markets():
+    """Prices that drift for ten days the way the funding of those days points to; the next days say nothing about the ones before."""
+    from trade_platform.funding_series_v1 import funding_series_v1
+    from trade_platform.rule_strategy_engine_v1 import continuous_bars_v1
+
+    out = []
+    for i, market in enumerate(markets(0.0)):
+        rng, bars, level, rows = np.random.default_rng(i), market.bars, 1.0, []
+        ways = rng.choice((-1, 1), size=bars.size // 240 + 2)
+        for n in range(bars.size):
+            before, level = level, level * (1 + 0.0008 * ways[n // 240])
+            values = (bars.open[n] * D(before), bars.high[n] * D(max(before, level)), bars.low[n] * D(min(before, level)), bars.close[n] * D(level))
+            rows.append((bars.open_at[n], *(value.quantize(D("0.000001")) for value in values), bars.volume[n]))
+        first = bars.open_at[0]
+        funding = funding_series_v1([(first + timedelta(hours=8 * k), D("0.0005") * int(ways[min(8 * k // 240, len(ways) - 1)]), D(100), 28_800) for k in range(bars.size // 8 + 1)])
+        out.append(TrialMarketV1(market.name, continuous_bars_v1(rows, step_seconds=3600), funding))
+    return tuple(out)
+
+
 def plan(given=None, **change):
     given = given or markets()
     bars = given[0].bars
@@ -70,6 +90,30 @@ class MakingTests(unittest.TestCase):
         self.assertEqual([int(value) * 8 for value in one["parameters"][name]["values"]][:2], [int(value) for value in eight["parameters"][name]["values"]][:2])
         self.assertIn("all", eight["long_entry"])
         self.assertIsNone(au.express_v1(au.GenesV1("trend", "trend", "always", "signal", "long", 1), risk_percent_of_part=D(3)))
+
+
+    def test_funding_parts_need_markets_with_funding(self):
+        self.assertFalse({"crowded", "eager"} & set(au._choices(False)["signal"]) or "cheap_to_hold" in au._choices(False)["condition"])
+        self.assertTrue({"crowded", "eager", "hour"} <= set(au._choices(True)["signal"]))
+        self.assertIsNone(au.express_v1(au.GenesV1("hour", au.NONE_V1, "always", "time", "both", 1), risk_percent_of_part=D(3)))
+        long = au.express_v1(au.GenesV1("crowded", au.NONE_V1, "cheap_to_hold", "signal", "both", 2), risk_percent_of_part=D(3)).strategy.document
+        self.assertEqual([part["op"] for part in long["long_entry"]["all"]], ["<", "<"])
+        self.assertEqual([part["op"] for part in long["short_entry"]["all"]], [">", ">"])
+
+    def test_the_search_finds_an_edge_that_only_the_funding_shows(self):
+        given = funded_markets()
+        search = au.AutoSearchV1(plan(given), given, Path(self.enterContext(tempfile.TemporaryDirectory())))
+        from trade_platform.alpha_discovery_v1 import bars_hash_v1
+
+        self.assertEqual(search.plan.markets[0][1], bars_hash_v1(given[0].bars))  # the plan names the recorded bars
+        scores = {}
+        for signal in ("eager", "momentum"):
+            found = au.express_v1(au.GenesV1(signal, au.NONE_V1, "always", "signal", "both", 1), risk_percent_of_part=D(3))
+            scores[signal] = search.bench.search(found, np.full(search.plan.draws, -np.inf))
+        self.assertIsNone(scores["eager"].reason)
+        fixed = au._fixed(scores["eager"].strategy, scores["eager"].point)
+        self.assertGreater(D(search.bench.exact(fixed)["net_return"]), 0)
+        self.assertGreater(scores["eager"].score, scores["momentum"].score or 0)
 
 
 class PlanTests(unittest.TestCase):

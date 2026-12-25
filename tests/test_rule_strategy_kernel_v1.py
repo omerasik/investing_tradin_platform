@@ -8,7 +8,7 @@ import unittest
 from decimal import Decimal
 from typing import Any
 
-from tests.rule_strategy_fixtures import DAY, bar, costs, document, flat_bars, random_bars
+from tests.rule_strategy_fixtures import DAY, bar, costs, document, flat_bars, funded, random_bars
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
@@ -68,13 +68,17 @@ class KernelParityTests(unittest.TestCase):
         return trades
 
     def test_features(self) -> None:
-        for bars in (random_bars(400, 3, gaps=(120, 210)), random_bars(300, 4, step=3_600, decimals=0)):
+        for bars in (funded(random_bars(400, 3, gaps=(120, 210))), funded(random_bars(300, 4, step=3_600, decimals=0))):
             kernel = RuleKernelV1(bars)
             for kind, item in FEATURES_V1.items():
                 for lengths in ((7, 20), (12, 60)):
                     key = (kind, lengths[:len(item.lengths)])
                     exact = np.array([np.nan if v is None else float(v) for v in feature_line_v1(bars, key)])
                     np.testing.assert_allclose(kernel.feature(key), exact, rtol=1e-10, atol=1e-10, err_msg=kind)
+
+    def test_bars_without_funding_have_none_to_read(self) -> None:
+        with self.assertRaisesRegex(RuleStrategyEngineError, "bars_carry_no_funding"):
+            RuleKernelV1(random_bars(40, 3)).feature(("funding_percent_per_year", (5,)))
 
     def test_a_parameter_space_with_every_exit(self) -> None:
         def values(kind: str, *items: str) -> dict[str, Any]:
@@ -124,7 +128,7 @@ class KernelParityTests(unittest.TestCase):
         def chance(value: str) -> str | None:
             return value if rng.random() < 0.5 else None
 
-        bars = random_bars(260, 8, gaps=(90,), decimals=0)  # whole prices, so that ties are frequent
+        bars = funded(random_bars(260, 8, gaps=(90,), decimals=0))  # whole prices, so that ties are frequent
         kernel, variants = RuleKernelV1(bars), []
         while len(variants) < 60:
             parts = [rule() for _ in range(4)]

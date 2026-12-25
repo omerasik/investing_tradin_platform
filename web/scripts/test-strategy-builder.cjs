@@ -10,9 +10,9 @@ for (const extension of [".tsx", ".ts"]) require.extensions[extension] = (module
 
 const lib = require(path.join(__dirname, "..", "app/lib/strategy-builder.ts"));
 
-// The form offers exactly the server's signals, with the same lengths.
+// The form offers the server's signals with the same lengths, except the ones that read funding: the candles here carry none.
 const source = fs.readFileSync(path.join(__dirname, "../../src/trade_platform/rule_strategy_v1.py"), "utf8");
-const server = [...source.matchAll(/FeatureKindV1\("([a-z_]+)", "[a-z]+", \((.*?)\), "/g)].map(([, kind, lengths]) => [kind, [...lengths.matchAll(/"([a-z_]+)"/g)].map((m) => m[1])]);
+const server = [...source.matchAll(/FeatureKindV1\("([a-z_]+)", "(?!funding")[a-z]+", \((.*?)\), "/g)].map(([, kind, lengths]) => [kind, [...lengths.matchAll(/"([a-z_]+)"/g)].map((m) => m[1])]);
 assert.equal(server.length, 17);
 const bars = ["open", "high", "low", "close", "volume"];
 assert.deepEqual(Object.fromEntries(Object.entries(lib.SIGNALS).filter(([key]) => !bars.includes(key)).map(([key, s]) => [key, s.lengths])), Object.fromEntries(server));
