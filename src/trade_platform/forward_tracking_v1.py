@@ -198,12 +198,12 @@ def _through(root: Path, symbol: str, today: date) -> tuple[date | None, tuple[d
     return last, tuple(missing)
 
 
-def _market(root: Path, symbol: str, through: date, missing: Sequence[date]) -> _Market:
+def _market(root: Path, symbol: str, through: date, missing: Sequence[date], hours_in_a_bar: int = 24) -> _Market:
     days = [FIRST_DAY_V1 + n * _DAY for n in range((through - FIRST_DAY_V1).days + 1)]
     pairs = [_day_files(symbol, day) for day in days if day not in missing]
     traded, marked = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
     hours = hours_v1(root, traded)
-    bars, _ = bars_of_hours_v1(hours, 24)
+    bars, _ = bars_of_hours_v1(hours, hours_in_a_bar)
     paid = []
     for file in _funding_files(symbol, through + _DAY):
         if not (root / file.path).exists():
@@ -226,6 +226,39 @@ def _market(root: Path, symbol: str, through: date, missing: Sequence[date]) -> 
         rows.append((at, Decimal(0), _ONE, 28_800))
         at += step
     return _Market(symbol, bars, funding_series_v1(rows), tuple(missing), settled, (*traded, *marked, *paid))
+
+
+@dataclass(frozen=True, slots=True)
+class TrackedPricesV1:
+    """The stored days of all markets as hourly bars."""
+
+    markets: tuple[_Market, ...]
+    through: date
+    settled: date | None
+    files_hash: str
+
+
+def hourly_prices_v1(root: Path, now: datetime) -> TrackedPricesV1 | None:
+    """What the tracking has stored so far, for other rules that are followed on the same days. None before two days are complete."""
+    found = {symbol: _through(root, symbol, now.astimezone(UTC).date()) for symbol in SYMBOLS_V1}
+    ends = [last for last, _ in found.values() if last is not None]
+    if len(ends) < len(found) or min(ends) < FIRST_DAY_V1 + _DAY:
+        return None
+    through = min(ends)
+    try:
+        markets = tuple(_market(root, symbol, through, [day for day in missing if day <= through], 1) for symbol, (_, missing) in found.items())
+    except ValueError as error:
+        raise ForwardTrackingError("stored_files_unusable") from error
+    settled = None if any(market.settled is None for market in markets) else min(market.settled for market in markets if market.settled is not None)
+    return TrackedPricesV1(markets, through, settled, _files_hash(root, markets))
+
+
+def _files_hash(root: Path, markets: Sequence[_Market]) -> str:
+    digest = sha256(TRACKING_VERSION_V1.encode())
+    for market in markets:
+        for file in market.files:
+            digest.update(f"\n{file.path} {sha256((root / file.path).read_bytes()).hexdigest()}".encode())
+    return digest.hexdigest()
 
 
 def _rule() -> ResolvedStrategyV1:
@@ -298,13 +331,9 @@ def _figures(root: Path, through: date, missing: Mapping[str, Sequence[date]]) -
         markets = [_market(root, symbol, through, missing[symbol]) for symbol in SYMBOLS_V1]
     except ValueError as error:
         raise ForwardTrackingError("stored_files_unusable") from error
-    digest = sha256(TRACKING_VERSION_V1.encode())
-    for market in markets:
-        for file in market.files:
-            digest.update(f"\n{file.path} {sha256((root / file.path).read_bytes()).hexdigest()}".encode())
     settled = None if any(market.settled is None for market in markets) else min(market.settled for market in markets if market.settled is not None)
     rows: list[dict[str, Any]] = [{"symbol": m.symbol, "next_position": _next_position(m.bars, through), "missing_days": [day.isoformat() for day in m.missing]} for m in markets]
-    out: dict[str, Any] = {"through": through.isoformat(), "settled": None if settled is None else settled.isoformat(), "files_hash": digest.hexdigest(), "markets": rows}
+    out: dict[str, Any] = {"through": through.isoformat(), "settled": None if settled is None else settled.isoformat(), "files_hash": _files_hash(root, markets), "markets": rows}
     days = [FIRST_DECISION_V1 + n * _DAY for n in range((through - FIRST_DECISION_V1).days + 1)]
     if len(days) < 2 or any(m.bars.size - _first(m.bars) < 2 for m in markets):
         return out
@@ -426,6 +455,6 @@ def forward_tracking_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
 
 __all__ = [
     "DECLARATION_V1", "FIRST_DAY_V1", "FIRST_DECISION_V1", "JUDGED_AFTER_V1", "REPORT_NAME_V1", "STORE_VARIABLE_V1", "TRACKING_VERSION_V1",
-    "BinanceHistoryError", "ForwardTrackingError", "declaration_hash_v1", "download_tracking_v1", "forward_tracking_router_v1", "judge_v1",
-    "read_report_v1", "tracking_report_v1", "write_report_v1",
+    "BinanceHistoryError", "ForwardTrackingError", "TrackedPricesV1", "declaration_hash_v1", "download_tracking_v1", "forward_tracking_router_v1",
+    "hourly_prices_v1", "judge_v1", "read_report_v1", "tracking_report_v1", "write_report_v1",
 ]

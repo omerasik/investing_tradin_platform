@@ -185,10 +185,12 @@ class RoundTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             search, _ = run(Path(folder), 1)
             search.store.known = lambda key: True
-            self.assertIsNone(search.round(lambda: NOW))
+            while (last := search.round(lambda: NOW)) is not None:
+                self.assertTrue(last["complete"])
             report = au.read_report_v1(Path(folder))
         self.assertTrue(report["complete"])
         self.assertEqual(report["rounds"], 1)
+        self.assertTrue(all(row["result"] is not None for row in report["board"]))
 
     def test_evaluations_describe_the_best_and_decide_nothing(self):
         from trade_platform.prop_firm_test_v1 import parse_rulebook_v1
@@ -222,7 +224,7 @@ class RoundTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             app.state.auto_search_root = Path(folder)
             self.assertIsNone(client.get("/auto-search").json()["report"])
-            au.write_report_v1(Path(folder), {**self.reports[-1], "rounds": 99})
+            (Path(folder) / au.REPORT_NAME_V1).write_text(json.dumps({**self.reports[-1], "rounds": 99}))
             self.assertEqual((client.get("/auto-search").status_code, client.get("/auto-search").json()["detail"]), (503, "report_was_altered"))
 
 

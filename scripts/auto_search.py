@@ -4,6 +4,7 @@
 
 It makes new strategies, tests them and keeps the best (``trade_platform.auto_search_v1`` says how). The first run fetches the hourly
 prices and funding of the three markets from the public Binance archive, about 500 files. Your own terminal starts it by itself.
+From 2027 on it fixes the best strategy of each month and follows it on new days with virtual money (``trade_platform.auto_follow_v1``).
 Only one can run in a folder at a time; it can be stopped at any moment and goes on where it was. Files go to
 ``~/.trade_platform/auto-search`` unless ``--root`` names another folder. They are for personal use: do not pass them on.
 
@@ -23,6 +24,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from trade_platform.auto_follow_v1 import (
+    AutoFollowStoreV1,
+    choose_v1,
+    follow_v1,
+    read_follow_report_v1,
+)
 from trade_platform.auto_search_v1 import AutoSearchError, AutoSearchV1, plan_v1
 from trade_platform.binance_vision_um_history_v1 import (
     BinanceHistoryError,
@@ -31,6 +38,7 @@ from trade_platform.binance_vision_um_history_v1 import (
     market_history_v1,
 )
 from trade_platform.fixed_rule_trial_v1 import TrialMarketV1
+from trade_platform.forward_tracking_v1 import ForwardTrackingError, hourly_prices_v1
 from trade_platform.prop_firm_test_v1 import parse_rulebook_v1
 from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
 from trade_platform.single_instance_lock_v1 import (
@@ -68,9 +76,22 @@ def prices(root: Path, note) -> list[TrialMarketV1]:
     return [TrialMarketV1(history.symbol, history.bars, history.funding) for history in histories]
 
 
+def follow(root: Path, tracking: Path, search: AutoSearchV1, now: datetime, note) -> None:
+    """Fix the best strategy of the month and look at the new days of those that are followed."""
+    store = AutoFollowStoreV1(root)
+    chosen, before = choose_v1(store, search.plan, search.store.state()[1], now), read_follow_report_v1(root)
+    if chosen is not None:
+        note(followed=chosen["strategy_hash"], starts=chosen["starts_on"])
+    elif before is not None and (not before["followed"] or before["through"] == (now.date() - timedelta(days=1)).isoformat() and before["made_at"][:10] == now.date().isoformat()):
+        return  # nothing is followed, or everything published was read today
+    report = follow_v1(store, hourly_prices_v1(tracking, now) if store.rows() else None, now)
+    note(following=len(report["followed"]), through=report["through"])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--tracking", type=Path, help="folder of the forward tracking; the best is followed on its days")
     parser.add_argument("--minutes", type=float, required=True, help="no new round begins after this time")
     args = parser.parse_args(argv)
 
@@ -95,9 +116,11 @@ def main(argv: list[str] | None = None) -> int:
                     note(search="every combination was tried")
                     break
                 note(round=report["rounds"], strategies=report["strategies"], settings=report["settings"], listed=len(report["board"]))
+            if args.tracking:
+                follow(args.root, args.tracking, search, now(), note)
     except InstanceLockHeldError:
         note(search="is already running")
-    except (AutoSearchError, BinanceHistoryError, OSError, ValueError) as error:
+    except (AutoSearchError, BinanceHistoryError, ForwardTrackingError, OSError, ValueError) as error:
         note(problem=f"{type(error).__name__}: {str(error)[:200]}")
         return 1
     return 0

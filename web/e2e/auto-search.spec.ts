@@ -14,6 +14,10 @@ test("the automatic search shows its list, what luck could do and the rules of a
   await expect(page.getByText("Invented prices", { exact: true })).toBeVisible();
   await expect(page.getByTestId("search-list").locator("tbody tr").first()).toContainText("in 100");
   await expect(page.getByText("it cannot place an order")).toBeVisible();
+  const followed = page.getByTestId("follow-list").locator("tbody tr");
+  await expect(followed).toHaveCount(2);
+  await expect(followed.first()).toContainText("Running");
+  await expect(followed.last()).toContainText("Not begun");
   const first = page.getByTestId("search-details").locator("details").first();
   await first.locator("summary").click();
   await expect(first).toContainText("Under the rules of FTMO, 20 days each");

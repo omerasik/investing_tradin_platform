@@ -419,7 +419,7 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
                                             env={**inherited, "PYTHONPATH": str(ROOT / "src"), DSN_ENV: DSN}, stdout=logs["refresh"], stderr=logs["refresh"])
             if time.monotonic() >= next_search and (searching is None or searching.poll() is not None):
                 next_search = time.monotonic() + REFRESH_SECONDS
-                searching = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "auto_search.py"), "--root", str(SEARCH), "--minutes", "10"], cwd=ROOT,
+                searching = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "auto_search.py"), "--root", str(SEARCH), "--tracking", str(TRACKING), "--minutes", "10"], cwd=ROOT,
                                              env={**inherited, **ONE_CORE}, stdout=logs["search"], stderr=logs["search"], creationflags=LOW_PRIORITY)
             time.sleep(1)
     except KeyboardInterrupt:
