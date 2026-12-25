@@ -1,0 +1,577 @@
+"""The search that goes on by itself: it makes new strategies, tests them, keeps the best and says what they are worth.
+
+``RESEARCH_ONLY``. No order, no broker, no amount of money. **A place on its list is no evidence.** All prices here have been
+seen, by this search and by the campaigns before it. The list says what to follow on prices that do not exist yet.
+
+One round
+---------
+1. *Make.* New strategies are put together from the parts of ``alpha_hypotheses_v1``: a signal, sometimes a second signal that
+   must agree, a market condition, a way out, a direction, and a pace (how many hours one step of a length is). Half of them are
+   drawn freely. The other half are strategies of the list with one part exchanged. No combination is made twice.
+2. *Test.* Every strategy gets a random sample of its settings. Each setting runs on all markets over the same hours, one equal
+   part of the money for each, net of costs and funding. Each trade has a stop and loses the declared part of the account there.
+3. *Judge.* The best setting of each strategy must pass :data:`REASONS_V1`. The exact engine then calculates the best of the list again.
+4. *Compare with luck.* :class:`MaxTestV1` keeps, for every draw, the best score that *any* setting of *any* round reaches in a
+   world without an edge. The chance next to a strategy is therefore about everything this search has ever tried, and it gets
+   worse as the search goes on. Choices that follow from earlier results are not modelled, so it is still a little too kind.
+5. *Keep.* At most :data:`BOARD_SIZE_V1` strategies stay, none of them nearly the same as a better one.
+
+What it cannot do
+-----------------
+It has no way to change its plan: costs, risk, gates, window and seed are one :class:`SearchPlanV1`, whose hash names the file it
+works in. It reads nothing after the last bar of its plan, which must lie before the untouched holdout.
+
+A round is stored as a whole or not at all, and it depends only on the plan and on the rounds before it. A search that was
+stopped therefore continues with the same results as one that was not.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sqlite3
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager
+from dataclasses import astuple, dataclass, replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from hashlib import sha256
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Final
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from .rule_strategy_engine_v1 import (
+    ENGINE_VERSION_V1,
+    CostAssumptionsV1,
+    RuleStrategyEngineError,
+    check_funding_v1,
+    run_rule_strategy_v1,
+)
+from .rule_strategy_v1 import (
+    RuleStrategyRefused,
+    RuleStrategyV1,
+    describe_rule_v1,
+    parse_rule_strategy_v1,
+)
+from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1, identity_hash_v1
+
+if TYPE_CHECKING:  # the route must not need the numerical libraries
+    from .alpha_hypotheses_v1 import HypothesisV1
+    from .fixed_rule_trial_v1 import TrialMarketV1
+    from .prop_firm_rulebook_v1 import PropFirmRulebookV1
+
+AUTO_SEARCH_VERSION_V1: Final = "auto-search-v1"
+STORE_VARIABLE_V1: Final = "TRADE_PLATFORM_AUTO_SEARCH"
+REPORT_NAME_V1: Final = "auto-search.json"
+BOARD_SIZE_V1: Final = 20
+#: Two strategies whose results rise and fall together more than this are one idea.
+SAME_IDEA_V1: Final = 0.9
+PACES_V1: Final = (1, 2, 4, 8, 24)
+NONE_V1: Final = "none"
+STOPS_V1: Final = ("2", "3", "5", "8", "12")
+PARTS_OF_TIME_V1: Final = 4
+#: Why a strategy does not reach the list, in the order in which it is asked.
+REASONS_V1: Final[Mapping[str, str]] = {
+    "TOO_FEW_TRADES": "None of its settings traded often enough.",
+    "NO_EDGE": "Its best setting earned no more than the market gave to everybody.",
+    "NO_PROFIT_AFTER_COSTS": "It loses money after costs, or as soon as costs are higher.",
+    "ONE_MARKET_ONLY": "It earned money on only one market or on none.",
+    "ONE_PERIOD_ONLY": "It was better than the market in fewer than three of four parts of the time.",
+    "TOO_SIMILAR": "A better strategy of the list does nearly the same.",
+    "NOT_AMONG_THE_BEST": "The list is full of better ones.",
+}
+_LEAVES: Final = {"signal": "Out when the reason for the position is gone.", "trailing": "Out at a stop that follows the price.", "time": "Out after a fixed time."}
+_LONGEST: Final = 1_680  # hours a rule may look back; the youngest market has no more before the window
+_COOLDOWN: Final = "24"
+_LAST_ROUNDS: Final = 30
+_MAX_REPORT: Final = 4_000_000
+
+
+class AutoSearchError(ValueError):
+    """``code`` is one word."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+# -- the plan ----------------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SearchPlanV1:
+    """None of these has a default: each says something about money or about evidence."""
+
+    markets: tuple[tuple[str, str, str | None], ...]  # name, bars hash, funding hash
+    synthetic: bool
+    start: datetime
+    stop: datetime
+    costs: CostAssumptionsV1
+    cost_stress: Decimal
+    risk_percent: Decimal  # of the whole account, on each trade
+    minimum_trades: int  # over all markets
+    strategies: int  # new ones in a round
+    settings: int  # of each strategy
+    seed: int
+    draws: int
+
+    def __post_init__(self) -> None:
+        if not self.markets or not 0 < self.risk_percent * len(self.markets) <= 100 or self.cost_stress < 1:
+            raise AutoSearchError("plan_out_of_range")
+        if self.minimum_trades < 2 or self.strategies < 2 or self.settings < 1 or self.start >= self.stop:
+            raise AutoSearchError("plan_out_of_range")
+        if min(self.costs.long_carry_percent_per_year, self.costs.short_carry_percent_per_year) < 0:
+            raise AutoSearchError("holding_income_is_not_evidence")
+        if self.stop > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
+            raise AutoSearchError("window_reaches_into_the_untouched_holdout")
+
+    def payload(self) -> dict[str, Any]:
+        from .alpha_hypotheses_v1 import LIBRARY_VERSION_V1
+        from .rule_strategy_kernel_v1 import KERNEL_VERSION_V1
+        from .search_statistics_v1 import STATISTICS_VERSION_V1
+
+        return {"versions": [AUTO_SEARCH_VERSION_V1, ENGINE_VERSION_V1, KERNEL_VERSION_V1, STATISTICS_VERSION_V1, LIBRARY_VERSION_V1],
+                "markets": [list(market) for market in self.markets], "synthetic": self.synthetic,
+                "window": [self.start.isoformat(), self.stop.isoformat()], "costs": self.costs.payload(), "cost_stress": str(self.cost_stress),
+                "risk_percent": str(self.risk_percent), "minimum_trades": self.minimum_trades, "strategies": self.strategies,
+                "settings": self.settings, "seed": self.seed, "draws": self.draws}
+
+    @property
+    def plan_hash(self) -> str:
+        return identity_hash_v1(self.payload())
+
+
+# -- making strategies -------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class GenesV1:
+    signal: str
+    second: str  # another signal that must agree, or none
+    condition: str
+    exit: str
+    direction: str
+    pace: int
+
+    @property
+    def key(self) -> str:
+        return ".".join(str(part) for part in astuple(self))
+
+
+def _choices() -> dict[str, tuple[Any, ...]]:
+    from .alpha_hypotheses_v1 import CONDITIONS_V1, DIRECTIONS_V1, SIGNALS_V1
+
+    signals = tuple(SIGNALS_V1)
+    return {"signal": signals, "second": (NONE_V1, *signals), "condition": tuple(CONDITIONS_V1),
+            "exit": ("signal", "trailing", "time", "target"), "direction": DIRECTIONS_V1, "pace": PACES_V1}
+
+
+def express_v1(genes: GenesV1, *, risk_percent_of_part: Decimal) -> HypothesisV1 | None:
+    """The strategy of these genes with its settings, or ``None`` when they do not make one."""
+    from .alpha_hypotheses_v1 import CONDITIONS_V1, EXITS_V1, SIGNALS_V1, PartV1, assemble_v1
+
+    if genes.second == genes.signal or ("weekday" in (genes.signal, genes.second) and genes.direction == "both"):
+        return None
+
+    def paced(part: PartV1) -> PartV1 | None:
+        """Every length times the pace. Lengths that look back too far fall away, and so does the part if none is left."""
+        parameters = {}
+        for name, use in part.parameters.items():
+            values = use["values"]
+            if name.endswith("_length") or name == "hold":
+                values = [str(int(value) * genes.pace) for value in values if name == "hold" or int(value) * genes.pace <= _LONGEST]
+            if not values:
+                return None
+            parameters[name] = {**use, "values": values}
+        features = {}
+        for name, use in part.features.items():
+            fixed = {key: str(int(value) * genes.pace) for key, value in use.items() if key != "kind" and not value.startswith("$")}
+            if any(int(value) > _LONGEST for value in fixed.values()):
+                return None
+            features[name] = {**use, **fixed}
+        return replace(part, parameters=parameters, features=features)
+
+    target = PartV1("Out at a profit that is a fixed distance away.", parameters={"target": {"type": "decimal", "values": ["3", "5", "8", "12", "20", "30"]}},
+                    exits={"take_profit_percent": "$target"})
+    stop = PartV1("Every trade has a stop.", parameters={"stop": {"type": "decimal", "values": list(STOPS_V1)}}, exits={"stop_loss_percent": "$stop"})
+    second = () if genes.second == NONE_V1 else (paced(SIGNALS_V1[genes.second]),)
+    entry, leave, *filters = (paced(part) for part in (SIGNALS_V1[genes.signal], target if genes.exit == "target" else replace(EXITS_V1[genes.exit], reason=_LEAVES[genes.exit]),
+                                                       CONDITIONS_V1[genes.condition]))
+    wanted = [entry, leave, *filters, *second]
+    if any(part is None for part in wanted):
+        return None
+    parts = [part for part in wanted if part is not None]
+    try:
+        return assemble_v1(genes.key, parts[0], parts[2:], (parts[1], stop), genes.direction, cooldown=_COOLDOWN,
+                           sizing={"kind": "risk", "risk_percent": format(risk_percent_of_part, "f"), "max_fraction": "1"})
+    except RuleStrategyRefused:  # for example a channel to leave by that is never shorter than the one to enter by
+        return None
+
+
+def _rng(plan: SearchPlanV1, *words: object) -> Any:
+    import numpy as np
+
+    text = "|".join(str(word) for word in (plan.seed, *words))
+    return np.random.default_rng(int.from_bytes(sha256(text.encode()).digest()[:8], "big"))
+
+
+def _make(plan: SearchPlanV1, number: int, board: Sequence[Mapping[str, Any]], known: Callable[[str], bool]) -> Iterator[tuple[GenesV1, HypothesisV1]]:
+    """Up to ``plan.strategies`` new ones; fewer when hardly any combination is left."""
+    choices, rng, seen = _choices(), _rng(plan, "make", number), set[str]()
+    risk = plan.risk_percent * len(plan.markets)
+    made = 0
+    for attempt in range(plan.strategies * 200):
+        if made == plan.strategies:
+            return
+        genes = {name: options[int(rng.integers(len(options)))] for name, options in choices.items()}
+        if board and attempt % 2:
+            parent, changed = board[int(rng.integers(len(board)))]["genes"], list(choices)[int(rng.integers(len(choices)))]
+            genes = {**parent, changed: genes[changed]}
+        new = GenesV1(**genes)
+        if new.key in seen or known(new.key):
+            continue
+        seen.add(new.key)
+        found = express_v1(new, risk_percent_of_part=risk)
+        if found is not None:
+            made += 1
+            yield new, found
+
+
+# -- testing them ------------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Best:
+    """The best setting of one strategy, or the reason why there is none."""
+
+    reason: str | None
+    score: float | None
+    settings: int
+    strategy: RuleStrategyV1 | None = None
+    point: Mapping[str, str] | None = None
+    sums: Any = None
+
+
+def _fixed(strategy: RuleStrategyV1, point: Mapping[str, str]) -> RuleStrategyV1:
+    """The strategy with one setting written into it."""
+
+    def put(raw: Any) -> Any:
+        if isinstance(raw, dict):
+            return {key: put(value) for key, value in raw.items()}
+        if isinstance(raw, list):
+            return [put(value) for value in raw]
+        return point[raw[1:]] if isinstance(raw, str) and raw.startswith("$") else raw
+
+    return parse_rule_strategy_v1({**put(strategy.canonical_document()), "parameters": {}, "constraints": []})
+
+
+class _Bench:
+    """The markets, ready to be tested on."""
+
+    def __init__(self, plan: SearchPlanV1, markets: Sequence[TrialMarketV1]) -> None:
+        from .alpha_discovery_v1 import bars_hash_v1, market_mean_v1, scaled_costs_v1
+        from .rule_strategy_kernel_v1 import RuleKernelV1
+        from .search_statistics_v1 import MaxTestV1
+
+        given = tuple((m.name, bars_hash_v1(m.bars), None if m.funding is None else m.funding.content_hash) for m in markets)
+        if given != plan.markets:
+            raise AutoSearchError("markets_are_not_the_planned_ones")
+        self.plan, self.markets, self.spans = plan, tuple(markets), []
+        for market in markets:
+            try:
+                start, stop = market.bars.open_at.index(plan.start), market.bars.close_at.index(plan.stop) + 1
+            except ValueError:
+                raise AutoSearchError("window_does_not_fit_the_bars") from None
+            if start <= _LONGEST:
+                raise AutoSearchError("too_few_bars_before_the_window")
+            if market.funding is not None:
+                if market.funding.at[-1] > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
+                    raise AutoSearchError("funding_reaches_into_the_untouched_holdout")
+                check_funding_v1(market.bars, plan.costs, market.funding, start, stop)
+            self.spans.append((start, stop))
+        if len({m.bars.open_at[a:b] for m, (a, b) in zip(markets, self.spans, strict=True)}) != 1:
+            raise AutoSearchError("markets_do_not_share_their_bars")
+        self.kernels = [RuleKernelV1(market.bars) for market in markets]
+        self.given = [market_mean_v1(kernel, plan.costs, m.funding, *span) for kernel, m, span in zip(self.kernels, markets, self.spans, strict=True)]
+        self.dear = scaled_costs_v1(plan.costs, plan.cost_stress)
+        self.test = MaxTestV1(seed=plan.seed, draws=plan.draws)
+
+    def forget(self) -> None:
+        """Drop the feature lines of a round; every round needs others."""
+        for kernel in self.kernels:
+            kernel._lines.clear()
+
+    def search(self, found: HypothesisV1, maxima: Any) -> _Best:
+        """Raises ``maxima`` in place by everything that was tried here."""
+        import numpy as np
+
+        from .rule_strategy_kernel_v1 import admissible_indices_v1
+        from .search_statistics_v1 import TEST_BLOCKS_V1, block_score_v1, timing_sums_v1
+
+        plan, strategy = self.plan, found.strategy
+        rng, size = _rng(plan, "settings", strategy.content_hash), strategy.cardinality
+        # More are drawn than needed, because some break a constraint.
+        drawn = rng.permutation(size) if size <= 200_000 else np.unique(rng.integers(size, size=plan.settings * 8))
+        indices = admissible_indices_v1(strategy, rng.permutation(drawn).astype(np.int64))[:plan.settings]
+
+        def run(points: Any, costs: CostAssumptionsV1) -> list[Any]:
+            return [kernel.evaluate_points(strategy, points, costs, start=start, stop=stop, blocks=TEST_BLOCKS_V1, funding=market.funding)
+                    for kernel, market, (start, stop) in zip(self.kernels, self.markets, self.spans, strict=True)]
+
+        if indices.size == 0:
+            return _Best("TOO_FEW_TRADES", None, 0)
+        results = run(indices, plan.costs)
+        fit = (np.sum([r.trades for r in results], axis=0) >= plan.minimum_trades) & ~np.any([r.ruined for r in results], axis=0)
+        if not fit.any():
+            return _Best("TOO_FEW_TRADES", None, int(indices.size))
+        sums = np.mean([timing_sums_v1(r.block_sums, r.block_exposure, given) for r, given in zip(results, self.given, strict=True)], axis=0)[:, fit]
+        np.maximum(maxima, self.test.maxima(sums), out=maxima)
+        scores = block_score_v1(sums)
+        at = int(np.lexsort((indices[fit], -scores))[0])
+        score, line, net = float(scores[at]), sums[:, at], np.array([r.net_return[fit][at] for r in results])
+        if score <= 0:
+            return _Best("NO_EDGE", round(score, 6) if np.isfinite(score) else None, int(indices.size))
+        dear = run(indices[fit][at:at + 1], self.dear)
+        reason = next((name for name, failed in (
+            ("NO_PROFIT_AFTER_COSTS", net.mean() <= 0 or np.mean([r.net_return[0] for r in dear]) <= 0),
+            ("ONE_MARKET_ONLY", (net > 0).sum() < min(2, len(net))),
+            ("ONE_PERIOD_ONLY", (line.reshape(PARTS_OF_TIME_V1, -1).sum(axis=1) > 0).sum() < PARTS_OF_TIME_V1 - 1)) if failed), None)
+        return _Best(reason, round(score, 6), int(indices.size), strategy, strategy.point_at(int(indices[fit][at])), line)
+
+    def exact(self, fixed: RuleStrategyV1) -> dict[str, Any]:
+        """The figures that are shown, by the exact engine; one account, an equal part for each market."""
+        resolved, part = fixed.resolve({}), Decimal(1) / len(self.markets)
+        books, rows, dear = [], [], Decimal(0)
+        for market, (start, stop) in zip(self.markets, self.spans, strict=True):
+            lines: dict[Any, Any] = {}
+            run, stressed = (run_rule_strategy_v1(market.bars, resolved, costs, capital=part, start=start, stop=stop, lines=lines, funding=market.funding)
+                             for costs in (self.plan.costs, self.dear))
+            books.append([*run.equity, *[Decimal(0)] * (stop - start - len(run.equity))])
+            dear += Decimal(0) if stressed.ruined else stressed.equity[-1]
+            rows.append({"market": market.name, "net_return": _shown(books[-1][-1] / part - 1), "trades": len(run.trades),
+                         "wins": sum(trade.net > 0 for trade in run.trades)})
+        together = [sum(values, Decimal(0)) for values in zip(*books, strict=True)]
+        best, fall = Decimal(1), Decimal(0)
+        for value in together:
+            best = max(best, value)
+            fall = max(fall, 1 - value / best)
+        closes = self.markets[0].bars.close_at[self.spans[0][0]:self.spans[0][1]]
+        years: dict[int, Decimal] = {}
+        for close, value in zip(closes, together, strict=True):
+            years[close.year] = value
+        before, by_year = Decimal(1), []
+        for year, value in years.items():
+            by_year.append({"year": year, "net_return": _shown(value / before - 1 if before else Decimal(0))})
+            before = value
+        return {"net_return": _shown(together[-1] - 1), "with_higher_costs": _shown(dear - 1), "max_drawdown": _shown(fall),
+                "trades": sum(row["trades"] for row in rows), "markets": rows, "years": by_year}
+
+
+def _shown(value: Decimal) -> str:
+    return format(value.quantize(Decimal("1E-6")), "f")
+
+
+def _alike(one: Sequence[float], other: Sequence[float]) -> bool:
+    import numpy as np
+
+    return bool(np.corrcoef(one, other)[0, 1] > SAME_IDEA_V1)
+
+
+# -- the store ---------------------------------------------------------------------------------------------------------
+
+
+class AutoSearchStoreV1:
+    """One file for each plan. Nothing in it is ever deleted; only the list of the best changes."""
+
+    def __init__(self, root: Path, plan: SearchPlanV1) -> None:
+        root.mkdir(parents=True, exist_ok=True)
+        self.root, self.plan, self.path = root, plan, root / f"search-{plan.plan_hash[:16]}.sqlite"
+        with self._open() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS plan (plan_hash TEXT PRIMARY KEY, document TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS tried (key TEXT PRIMARY KEY, round INTEGER NOT NULL, settings INTEGER NOT NULL, score REAL, outcome TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS round (number INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, strategies INTEGER NOT NULL, "
+                       "settings INTEGER NOT NULL, listed INTEGER NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 1), board TEXT NOT NULL, maxima BLOB NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO plan (plan_hash, document) VALUES (?, ?)", (plan.plan_hash, json.dumps(plan.payload(), sort_keys=True)))
+
+    @contextmanager
+    def _open(self) -> Iterator[sqlite3.Connection]:
+        """Everything inside is stored together, or nothing."""
+        with closing(sqlite3.connect(self.path, timeout=60)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+
+    def state(self) -> tuple[int, list[dict[str, Any]], Any]:
+        """The last finished round, the list, and the luck of everything tried so far."""
+        import numpy as np
+
+        with self._open() as db:
+            last = db.execute("SELECT COALESCE(MAX(number), 0) FROM round").fetchone()[0]
+            row = db.execute("SELECT board, maxima FROM state WHERE id = 1").fetchone()
+        if row is None:
+            return last, [], np.full(self.plan.draws, -np.inf)
+        return last, json.loads(row[0]), np.load(io.BytesIO(row[1]), allow_pickle=False)
+
+    def known(self, key: str) -> bool:
+        with self._open() as db:
+            return db.execute("SELECT 1 FROM tried WHERE key = ?", (key,)).fetchone() is not None
+
+    def finish(self, number: int, now: datetime, tried: Sequence[tuple[str, int, float | None, str]], board: Sequence[Mapping[str, Any]], maxima: Any) -> None:
+        import numpy as np
+
+        buffer = io.BytesIO()
+        np.save(buffer, maxima, allow_pickle=False)
+        with self._open() as db:
+            # A second process that finished the same round first makes this fail, and nothing is stored twice.
+            db.execute("INSERT INTO round (number, finished_at, strategies, settings, listed) VALUES (?, ?, ?, ?, ?)",
+                       (number, now.astimezone(UTC).isoformat(timespec="seconds"), len(tried), sum(row[1] for row in tried), sum(row[3] == "LISTED" for row in tried)))
+            db.executemany("INSERT INTO tried (key, round, settings, score, outcome) VALUES (?, ?, ?, ?, ?)",
+                           [(key, number, settings, score, outcome) for key, settings, score, outcome in tried])
+            db.execute("INSERT INTO state (id, board, maxima) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET board = excluded.board, maxima = excluded.maxima",
+                       (json.dumps(list(board), sort_keys=True), buffer.getvalue()))
+
+    def history(self) -> dict[str, Any]:
+        with self._open() as db:
+            rounds = db.execute("SELECT number, finished_at, strategies, settings, listed FROM round ORDER BY number DESC LIMIT ?", (_LAST_ROUNDS,)).fetchall()
+            count, strategies, settings, first = db.execute(
+                "SELECT COUNT(*), COALESCE(SUM(strategies), 0), COALESCE(SUM(settings), 0), MIN(finished_at) FROM round").fetchone()
+            outcomes = dict(db.execute("SELECT outcome, COUNT(*) FROM tried GROUP BY outcome").fetchall())
+        return {"rounds": count, "strategies": strategies, "settings": settings, "since": first, "outcomes": outcomes,
+                "last_rounds": [dict(zip(("number", "finished_at", "strategies", "settings", "listed"), row, strict=True)) for row in rounds]}
+
+
+# -- a round -----------------------------------------------------------------------------------------------------------
+
+
+class AutoSearchV1:
+    def __init__(self, plan: SearchPlanV1, markets: Sequence[TrialMarketV1], root: Path, *, rulebooks: Sequence[PropFirmRulebookV1] = (),
+                 days: int = 120, every: int = 30, details: int = 2) -> None:
+        """``rulebooks``: what the best of the list would have done under the rules of an evaluation; a description, never a gate.
+
+        The exact figures and the evaluations take long, so a round makes them for ``details`` strategies, the best without them first.
+        """
+        self.plan, self.bench, self.store = plan, _Bench(plan, markets), AutoSearchStoreV1(root, plan)
+        self.rulebooks, self.days, self.every, self.details = tuple(rulebooks), days, every, details
+
+    def round(self, now: Callable[[], datetime]) -> dict[str, Any] | None:
+        """One whole round; returns the new report, which is also written next to the store. ``None``: nothing new can be made any more."""
+        last, board, maxima = self.store.state()
+        tried: list[tuple[str, int, float | None, str]] = []
+        made = list(_make(self.plan, last + 1, board, self.store.known))
+        if not made:
+            write_report_v1(self.store.root, self.report(now(), complete=True))
+            return None
+        for genes, found in made:
+            best = self.bench.search(found, maxima)
+            outcome = best.reason or self._offer(board, genes, found, best, last + 1)
+            tried.append((genes.key, best.settings, best.score, outcome))
+        self.bench.forget()
+        for row in [row for row in board if row["result"] is None][:self.details]:
+            row["result"] = self.bench.exact(parse_rule_strategy_v1(row["document"]))
+            row["evaluations"] = self._evaluations(row) if self.rulebooks else []
+        self.store.finish(last + 1, now(), tried, board, maxima)
+        report = self.report(now())
+        write_report_v1(self.store.root, report)
+        return report
+
+    def _offer(self, board: list[dict[str, Any]], genes: GenesV1, found: HypothesisV1, best: _Best, number: int) -> str:
+        assert best.score is not None and best.strategy is not None and best.point is not None  # nosec B101 - it has no reason against it
+        line = [float(value) for value in best.sums]
+        if any(row["score"] >= best.score and _alike(row["line"], line) for row in board):
+            return "TOO_SIMILAR"
+        kept = [row for row in board if not _alike(row["line"], line)]
+        if len(kept) >= BOARD_SIZE_V1 and kept[-1]["score"] >= best.score:
+            return "NOT_AMONG_THE_BEST"
+        fixed = _fixed(best.strategy, best.point)
+        document = fixed.document
+        kept.append({
+            "strategy_hash": fixed.content_hash, "genes": {name: getattr(genes, name) for name in _choices()}, "found_in_round": number, "score": best.score,
+            "line": line, "reason_to_expect_it": found.reason, "document": fixed.canonical_document(),
+            "rules": {name: describe_rule_v1(document, document[name]) for name in ("long_entry", "long_exit", "short_entry", "short_exit") if document[name] is not None},
+            "exits": {name: value for name, value in document["exits"].items() if value is not None}, "result": None, "evaluations": []})
+        kept.sort(key=lambda row: (-row["score"], row["strategy_hash"]))
+        board[:] = kept[:BOARD_SIZE_V1]
+        return "LISTED"
+
+    def _evaluations(self, row: Mapping[str, Any]) -> list[dict[str, Any]]:
+        from .fixed_rule_evaluation_v1 import evaluate_fixed_rule_v1
+        from .fixed_rule_trial_v1 import FixedRuleV1
+        from .prop_firm_simulation_v1 import PropFirmSimulationRefused
+
+        rule = FixedRuleV1(row["strategy_hash"][:16], "auto search", parse_rule_strategy_v1(row["document"]))
+        try:
+            found = evaluate_fixed_rule_v1(rule, self.bench.markets, self.plan.costs, self.rulebooks, window=(self.plan.start, self.plan.stop),
+                                           days=self.days, every=self.every)
+        except (PropFirmSimulationRefused, RuleStrategyEngineError):
+            return []  # a description that cannot be made, for example after a lost account, must not stop the search
+        return [{"firm": item["firm"], "program": item["program"], "days": item["days"], "first_days": item["first_days"],
+                 "separate_windows": item["separate_windows"], "counts": item["inside_candles"]["counts"]} for item in found]
+
+    def report(self, now: datetime, *, complete: bool = False) -> dict[str, Any]:
+        import numpy as np
+
+        _, board, maxima = self.store.state()
+        rows = []
+        for row, chance in zip(board, self.bench.test.p_values(np.array([row["score"] for row in board]), maxima), strict=True):
+            rows.append({**{key: value for key, value in row.items() if key != "line"}, "chance_of_luck": round(float(chance), 4)})
+        report = {"schema": AUTO_SEARCH_VERSION_V1, "plan_hash": self.plan.plan_hash, "plan": self.plan.payload(), "authority": "RESEARCH_ONLY", "promotable": False,
+                  "data": "SYNTHETIC" if self.plan.synthetic else "RECORDED", "made_at": now.astimezone(UTC).isoformat(timespec="seconds"),
+                  "complete": complete, **self.store.history(), "board": rows}
+        report["content_hash"] = sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()
+        return report
+
+
+def plan_v1(markets: Sequence[TrialMarketV1], **terms: Any) -> SearchPlanV1:
+    from .alpha_discovery_v1 import bars_hash_v1
+
+    return SearchPlanV1(tuple((m.name, bars_hash_v1(m.bars), None if m.funding is None else m.funding.content_hash) for m in markets), **terms)
+
+
+# -- the report --------------------------------------------------------------------------------------------------------
+
+
+def write_report_v1(root: Path, report: Mapping[str, Any]) -> None:
+    part = root / f"{REPORT_NAME_V1}.part"
+    part.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(part, root / REPORT_NAME_V1)
+
+
+def read_report_v1(root: Path) -> dict[str, Any] | None:
+    """The last report, or None before the first one. A changed or foreign file is refused."""
+    try:
+        with (root / REPORT_NAME_V1).open("rb") as file:
+            raw = file.read(_MAX_REPORT + 1)
+        report = json.loads(raw) if len(raw) <= _MAX_REPORT else None
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        raise AutoSearchError("report_unreadable") from error
+    if not isinstance(report, dict) or report.get("schema") != AUTO_SEARCH_VERSION_V1:
+        raise AutoSearchError("report_unreadable")
+    body = {key: value for key, value in report.items() if key != "content_hash"}
+    if report.get("content_hash") != sha256(json.dumps(body, sort_keys=True).encode()).hexdigest():
+        raise AutoSearchError("report_was_altered")
+    return report
+
+
+def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/auto-search")
+    def read(request: Request, _: None = Depends(operator)) -> dict[str, Any]:
+        root: Path | None = request.app.state.auto_search_root
+        try:
+            report = None if root is None else read_report_v1(root)
+        except AutoSearchError as error:
+            raise HTTPException(status_code=503, detail=error.code) from error
+        return {"version": AUTO_SEARCH_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None, "reasons": dict(REASONS_V1), "report": report}
+
+    return router
+
+
+__all__ = [
+    "AUTO_SEARCH_VERSION_V1", "BOARD_SIZE_V1", "REASONS_V1", "REPORT_NAME_V1", "STORE_VARIABLE_V1", "AutoSearchError", "AutoSearchStoreV1", "AutoSearchV1",
+    "GenesV1", "SearchPlanV1", "auto_search_router_v1", "express_v1", "plan_v1", "read_report_v1", "write_report_v1",
+]

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from .api import build_app
 from .audit import SQLiteAuditStore
+from .auto_search_v1 import STORE_VARIABLE_V1 as AUTO_SEARCH_VARIABLE
 from .config import PlatformConfig
 from .first_party_capture_archive_v1 import default_archive_root
 from .forward_tracking_v1 import STORE_VARIABLE_V1 as FORWARD_TRACKING_VARIABLE
@@ -59,6 +60,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
     # Recorded share prices have no default place: without the variable they are not connected.
     share_prices = os.environ.get(STORE_VARIABLE_V1)
     forward_tracking = os.environ.get(FORWARD_TRACKING_VARIABLE)
+    auto_search = os.environ.get(AUTO_SEARCH_VARIABLE)
 
     return build_app(
         config=config,
@@ -84,6 +86,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
         ),
         share_price_root=Path(share_prices) if share_prices else None,
         forward_tracking_root=Path(forward_tracking) if forward_tracking else None,
+        auto_search_root=Path(auto_search) if auto_search else None,
         research_data_root=(
             Path(research_root) if research_root else Path.home() / ".trade_platform" / "research-data"
         ),

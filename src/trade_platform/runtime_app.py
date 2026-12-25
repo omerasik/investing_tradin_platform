@@ -30,6 +30,7 @@ from fastapi import FastAPI
 
 from .api import build_app
 from .audit import AuditStore, SQLiteAuditStore
+from .auto_search_v1 import STORE_VARIABLE_V1 as AUTO_SEARCH_VARIABLE
 from .config import PlatformConfig
 from .csrf import CsrfProtectionMiddleware
 from .external_identity import (
@@ -231,6 +232,7 @@ def compose_protected_postgres_app(
     research_data_root: Path | None = None,
     share_price_root: Path | None = None,
     forward_tracking_root: Path | None = None,
+    auto_search_root: Path | None = None,
     capture_archive_root: Path | None = None,
     universe_capture_archive_root: Path | None = None,
 ) -> FastAPI:
@@ -335,6 +337,7 @@ def compose_protected_postgres_app(
             research_data_root=research_data_root,
             share_price_root=share_price_root,
             forward_tracking_root=forward_tracking_root,
+            auto_search_root=auto_search_root,
             capture_archive_root=capture_archive_root,
             universe_capture_archive_root=universe_capture_archive_root,
             # Not wired for the protected runtime -- explicitly left unavailable
@@ -403,7 +406,8 @@ def create_runtime_app_from_environment(
         and ``TRADE_PLATFORM_UNIVERSE_CAPTURE_ARCHIVE_ROOT``: optional evidence
         roots passed to the existing readers, with no protected-runtime defaults.
         ``TRADE_PLATFORM_SHARE_PRICE_STORE`` is the same for recorded share prices and
-        ``TRADE_PLATFORM_FORWARD_TRACKING`` for the folder of the forward tracking.
+        ``TRADE_PLATFORM_FORWARD_TRACKING`` for the folder of the forward tracking,
+        ``TRADE_PLATFORM_AUTO_SEARCH`` for the folder of the automatic search.
       - ``production`` additionally requires ``TRADE_PLATFORM_OIDC_ISSUER``,
         ``TRADE_PLATFORM_OIDC_AUDIENCE``, ``TRADE_PLATFORM_OIDC_JWKS_URL``,
         ``TRADE_PLATFORM_IDENTITY_POLICY_NAME`` and ``TRADE_PLATFORM_SECRETS_DIR`` --
@@ -446,6 +450,7 @@ def create_runtime_app_from_environment(
             research_data_root=_evidence_root(env, "TRADE_PLATFORM_RESEARCH_DATA_ROOT"),
             share_price_root=_evidence_root(env, STORE_VARIABLE_V1),
             forward_tracking_root=_evidence_root(env, FORWARD_TRACKING_VARIABLE),
+            auto_search_root=_evidence_root(env, AUTO_SEARCH_VARIABLE),
             capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_CAPTURE_ARCHIVE_ROOT"),
             universe_capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_UNIVERSE_CAPTURE_ARCHIVE_ROOT"),
         )
@@ -457,6 +462,7 @@ def create_runtime_app_from_environment(
         research_data_root=_evidence_root(env, "TRADE_PLATFORM_RESEARCH_DATA_ROOT"),
         share_price_root=_evidence_root(env, STORE_VARIABLE_V1),
         forward_tracking_root=_evidence_root(env, FORWARD_TRACKING_VARIABLE),
+        auto_search_root=_evidence_root(env, AUTO_SEARCH_VARIABLE),
         capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_CAPTURE_ARCHIVE_ROOT"),
         universe_capture_archive_root=_evidence_root(env, "TRADE_PLATFORM_UNIVERSE_CAPTURE_ARCHIVE_ROOT"),
     )

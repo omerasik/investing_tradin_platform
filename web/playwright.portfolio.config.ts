@@ -7,7 +7,7 @@ const api = process.env.PORTFOLIO_E2E_API_PORT ?? "8792";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /(personal-portfolio|portfolio-performance|personal-watchlist|price-alerts|trade-planner|challenge-odds|drawdown-odds|liquidation-price|saved-screens|trade-journal|idea-log|valuation|strategy-builder|strategy-searches|strategy-watch|market-strategies|evaluation-rules|forward-tracking)\.spec\.ts/,
+  testMatch: /(personal-portfolio|portfolio-performance|personal-watchlist|price-alerts|trade-planner|challenge-odds|drawdown-odds|liquidation-price|saved-screens|trade-journal|idea-log|valuation|strategy-builder|strategy-searches|strategy-watch|market-strategies|evaluation-rules|forward-tracking|auto-search)\.spec\.ts/,
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,

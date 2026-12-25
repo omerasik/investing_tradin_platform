@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import React from "react";
+import { SearchView } from "../../../components/auto-search/search-view";
+import { StateNotice } from "../../../components/ui/panel";
+import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
+import { getAutoSearch, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+
+export const metadata: Metadata = { title: "Automatic search" };
+export const dynamic = "force-dynamic";
+
+/** The strategies that the search made by itself, the best first. */
+export default async function AutomaticSearchPage() {
+  const ctx = await getWorkspaceContext();
+  const search = await getAutoSearch(ctx);
+  return (
+    <div className="workspace-container" data-testid="automatic-page">
+      <WorkspaceToolbar title="Automatic search" subtitle="Makes strategies by itself, tests them and keeps the best." asOf={ctx.evidenceTime} />
+      {search.state === "AVAILABLE" ? <SearchView search={search.value} />
+        : <StateNotice tone="warning" title="The search could not be read" role="status">{unreadText(search)} Nothing was changed. Reload the page to try again.</StateNotice>}
+    </div>
+  );
+}

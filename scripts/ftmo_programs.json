@@ -1,0 +1,202 @@
+[
+ {
+  "rules": {
+   "currency": "USD",
+   "initial_balance": "100000",
+   "money_quantum": "0.01",
+   "time_zone": "Europe/Prague",
+   "daily_reset_local_time": "00:00",
+   "limit_comparison": "BREACH_BELOW_FLOOR",
+   "daily_loss": {
+    "amount": "5000",
+    "reference": "START_OF_DAY_BALANCE",
+    "measured_on": "EQUITY"
+   },
+   "maximum_drawdown": {
+    "amount": "10000",
+    "kind": "STATIC",
+    "measured_on": "EQUITY",
+    "peak_basis": "BALANCE",
+    "lock": "NO_LOCK"
+   },
+   "profit_target": {
+    "amount": "10000",
+    "measured_on": "BALANCE"
+   },
+   "best_day_share_percent": "NOT_IN_RULEBOOK",
+   "minimum_trading_days": "4",
+   "maximum_leverage": "NOT_IN_RULEBOOK",
+   "allowed_instruments": "NOT_IN_RULEBOOK",
+   "news_event_restriction": "NOT_IN_RULEBOOK",
+   "weekend_restriction": "NOT_IN_RULEBOOK"
+  },
+  "source": {
+   "kind": "FIRM_PUBLISHED_DOCUMENT",
+   "firm": "FTMO",
+   "program": "2-Step, first phase, 100000",
+   "document_url": "https://ftmo.com/en/trading-objectives/",
+   "document_version": "As read on 2026-12-24",
+   "retrieved_on": "2026-12-24"
+  }
+ },
+ {
+  "rules": {
+   "currency": "USD",
+   "initial_balance": "100000",
+   "money_quantum": "0.01",
+   "time_zone": "Europe/Prague",
+   "daily_reset_local_time": "00:00",
+   "limit_comparison": "BREACH_BELOW_FLOOR",
+   "daily_loss": {
+    "amount": "5000",
+    "reference": "START_OF_DAY_BALANCE",
+    "measured_on": "EQUITY"
+   },
+   "maximum_drawdown": {
+    "amount": "10000",
+    "kind": "STATIC",
+    "measured_on": "EQUITY",
+    "peak_basis": "BALANCE",
+    "lock": "NO_LOCK"
+   },
+   "profit_target": {
+    "amount": "5000",
+    "measured_on": "BALANCE"
+   },
+   "best_day_share_percent": "NOT_IN_RULEBOOK",
+   "minimum_trading_days": "4",
+   "maximum_leverage": "NOT_IN_RULEBOOK",
+   "allowed_instruments": "NOT_IN_RULEBOOK",
+   "news_event_restriction": "NOT_IN_RULEBOOK",
+   "weekend_restriction": "NOT_IN_RULEBOOK"
+  },
+  "source": {
+   "kind": "FIRM_PUBLISHED_DOCUMENT",
+   "firm": "FTMO",
+   "program": "2-Step, second phase, 100000",
+   "document_url": "https://ftmo.com/en/trading-objectives/",
+   "document_version": "As read on 2026-12-24",
+   "retrieved_on": "2026-12-24"
+  }
+ },
+ {
+  "rules": {
+   "currency": "USD",
+   "initial_balance": "100000",
+   "money_quantum": "0.01",
+   "time_zone": "Europe/Prague",
+   "daily_reset_local_time": "00:00",
+   "limit_comparison": "BREACH_BELOW_FLOOR",
+   "daily_loss": {
+    "amount": "3000",
+    "reference": "START_OF_DAY_BALANCE",
+    "measured_on": "EQUITY"
+   },
+   "maximum_drawdown": {
+    "amount": "10000",
+    "kind": "STATIC",
+    "measured_on": "EQUITY",
+    "peak_basis": "BALANCE",
+    "lock": "NO_LOCK"
+   },
+   "profit_target": {
+    "amount": "10000",
+    "measured_on": "BALANCE"
+   },
+   "best_day_share_percent": "NOT_IN_RULEBOOK",
+   "minimum_trading_days": "4",
+   "maximum_leverage": "NOT_IN_RULEBOOK",
+   "allowed_instruments": "NOT_IN_RULEBOOK",
+   "news_event_restriction": "NOT_IN_RULEBOOK",
+   "weekend_restriction": "NOT_IN_RULEBOOK"
+  },
+  "source": {
+   "kind": "FIRM_PUBLISHED_DOCUMENT",
+   "firm": "FTMO",
+   "program": "2-Step Swing with 3 % a day, first phase, 100000",
+   "document_url": "https://ftmo.com/en/trading-objectives/",
+   "document_version": "As read on 2026-12-24",
+   "retrieved_on": "2026-12-24"
+  }
+ },
+ {
+  "rules": {
+   "currency": "USD",
+   "initial_balance": "100000",
+   "money_quantum": "0.01",
+   "time_zone": "Europe/Prague",
+   "daily_reset_local_time": "00:00",
+   "limit_comparison": "BREACH_BELOW_FLOOR",
+   "daily_loss": {
+    "amount": "3000",
+    "reference": "START_OF_DAY_BALANCE",
+    "measured_on": "EQUITY"
+   },
+   "maximum_drawdown": {
+    "amount": "10000",
+    "kind": "STATIC",
+    "measured_on": "EQUITY",
+    "peak_basis": "BALANCE",
+    "lock": "NO_LOCK"
+   },
+   "profit_target": {
+    "amount": "6000",
+    "measured_on": "BALANCE"
+   },
+   "best_day_share_percent": "NOT_IN_RULEBOOK",
+   "minimum_trading_days": "4",
+   "maximum_leverage": "NOT_IN_RULEBOOK",
+   "allowed_instruments": "NOT_IN_RULEBOOK",
+   "news_event_restriction": "NOT_IN_RULEBOOK",
+   "weekend_restriction": "NOT_IN_RULEBOOK"
+  },
+  "source": {
+   "kind": "FIRM_PUBLISHED_DOCUMENT",
+   "firm": "FTMO",
+   "program": "2-Step Swing with 3 % a day, second phase, 100000",
+   "document_url": "https://ftmo.com/en/trading-objectives/",
+   "document_version": "As read on 2026-12-24",
+   "retrieved_on": "2026-12-24"
+  }
+ },
+ {
+  "rules": {
+   "currency": "USD",
+   "initial_balance": "100000",
+   "money_quantum": "0.01",
+   "time_zone": "Europe/Prague",
+   "daily_reset_local_time": "00:00",
+   "limit_comparison": "BREACH_BELOW_FLOOR",
+   "daily_loss": {
+    "amount": "3000",
+    "reference": "START_OF_DAY_BALANCE",
+    "measured_on": "EQUITY"
+   },
+   "maximum_drawdown": {
+    "amount": "10000",
+    "kind": "TRAILING_END_OF_DAY",
+    "measured_on": "EQUITY",
+    "peak_basis": "BALANCE",
+    "lock": "NO_LOCK"
+   },
+   "profit_target": {
+    "amount": "10000",
+    "measured_on": "BALANCE"
+   },
+   "best_day_share_percent": "50",
+   "minimum_trading_days": "NOT_IN_RULEBOOK",
+   "maximum_leverage": "NOT_IN_RULEBOOK",
+   "allowed_instruments": "NOT_IN_RULEBOOK",
+   "news_event_restriction": "NOT_IN_RULEBOOK",
+   "weekend_restriction": "NOT_IN_RULEBOOK"
+  },
+  "source": {
+   "kind": "FIRM_PUBLISHED_DOCUMENT",
+   "firm": "FTMO",
+   "program": "1-Step, 100000",
+   "document_url": "https://ftmo.com/en/trading-objectives/",
+   "document_version": "As read on 2026-12-24",
+   "retrieved_on": "2026-12-24"
+  }
+ }
+]

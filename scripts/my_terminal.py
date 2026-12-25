@@ -10,6 +10,7 @@ Needs Python 3.12 or newer, Node.js 20 or newer and Docker Desktop. Everything i
 Research and paper use: nothing here can place an order.
 
 While it runs, it asks for the prices of each finished session and for new filings by itself (``refresh.log`` says what it did).
+It also makes and tests new trading strategies by itself for ten minutes in every half hour, on one processor core (``search.log``).
 At each start it saves a copy of the database before it changes anything; the newest 14 copies are kept.
 """
 
@@ -39,11 +40,13 @@ WEB = ROOT / "web"
 HOME = Path.home() / ".trade_platform" / "my-terminal"
 SETTINGS, LIST, PRICES = HOME / "settings.json", HOME / "list.json", HOME / "share-prices"
 FILINGS, FILINGS_RECEIPT, BACKUPS = HOME / "sec-responses", HOME / "sec-receipt.json", HOME / "backups"
-TRACKING = HOME / "forward-tracking"
+TRACKING, SEARCH = HOME / "forward-tracking", HOME / "auto-search"
 TERMS = "https://massive.com/legal/market-data-terms-of-service"
 DB_PORT, API_PORT, WEB_PORT = 5443, 8010, 3010
 KEEP_BACKUPS = 14
 REFRESH_SECONDS = 1800
+ONE_CORE = {name: "1" for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS")}
+LOW_PRIORITY = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)  # exists on Windows only; elsewhere the search lowers itself
 PACKAGES = ("-e", ".[analytics]", "alembic>=1.14,<2")
 
 
@@ -379,17 +382,18 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
             stop(f"Something already answers on port {port}. Is the terminal already open? http://127.0.0.1:{WEB_PORT}")
     inherited = {name: value for name, value in os.environ.items() if not name.startswith(("TRADE_PLATFORM_", "POSTGRES_", "MASSIVE_", "SEC_"))}
     origin, api = f"http://127.0.0.1:{WEB_PORT}", f"http://127.0.0.1:{API_PORT}"
-    logs = {name: (HOME / f"{name}.log").open("ab") for name in ("api", "site", "refresh")}
+    logs = {name: (HOME / f"{name}.log").open("ab") for name in ("api", "site", "refresh", "search")}
     config = HOME / "site.json"  # keeps a dashboard.config.json of development out of it
     config.write_text(json.dumps({"api_base_url": api, "dashboard_origin": origin}), encoding="utf-8")
     server = {**inherited, "PYTHONPATH": str(ROOT / "src"), "POSTGRES_DSN": DSN, "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
               "TRADE_PLATFORM_ENVIRONMENT": "local_research", "TRADE_PLATFORM_SHARE_PRICE_STORE": str(PRICES),
-              "TRADE_PLATFORM_FORWARD_TRACKING": str(TRACKING)}
+              "TRADE_PLATFORM_FORWARD_TRACKING": str(TRACKING), "TRADE_PLATFORM_AUTO_SEARCH": str(SEARCH)}
     site = {**inherited, "TRADE_PLATFORM_DASHBOARD_CONFIG_PATH": str(config), "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
             "TRADE_PLATFORM_DASHBOARD_VIEW_TOKEN": settings.password, "TRADE_PLATFORM_SESSION_SECRET": settings.session_secret,
             "TRADE_PLATFORM_ENVIRONMENT": "LOCAL"}
     parts: dict[str, subprocess.Popen[bytes]] = {}
     updating: subprocess.Popen[bytes] | None = None
+    searching: subprocess.Popen[bytes] | None = None
     try:
         parts["api"] = subprocess.Popen([sys.executable, "-m", "uvicorn", "trade_platform.dev_app:create_dev_app", "--factory", "--host", "127.0.0.1",
                                          "--port", str(API_PORT), "--log-level", "warning"], cwd=ROOT, env=server, stdout=logs["api"], stderr=logs["api"])
@@ -404,7 +408,7 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
             f" ({HOME / 'refresh.log'}).\n  Leave this window open. Ctrl+C ends the terminal.\n")
         if open_browser:
             webbrowser.open(origin)
-        next_refresh = 0.0
+        next_refresh = next_search = 0.0
         while True:
             for name, part in parts.items():
                 if part.poll() is not None:
@@ -413,12 +417,16 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
                 next_refresh = time.monotonic() + REFRESH_SECONDS
                 updating = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--refresh", "--database", DSN_ENV], cwd=ROOT,
                                             env={**inherited, "PYTHONPATH": str(ROOT / "src"), DSN_ENV: DSN}, stdout=logs["refresh"], stderr=logs["refresh"])
+            if time.monotonic() >= next_search and (searching is None or searching.poll() is not None):
+                next_search = time.monotonic() + REFRESH_SECONDS
+                searching = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "auto_search.py"), "--root", str(SEARCH), "--minutes", "10"], cwd=ROOT,
+                                             env={**inherited, **ONE_CORE}, stdout=logs["search"], stderr=logs["search"], creationflags=LOW_PRIORITY)
             time.sleep(1)
     except KeyboardInterrupt:
         say("\nClosing the terminal...")
         return 0
     finally:
-        for part in (*parts.values(), *([updating] if updating else [])):
+        for part in (*parts.values(), *(part for part in (updating, searching) if part)):
             end(part)
         for log in logs.values():
             log.close()

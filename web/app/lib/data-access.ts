@@ -4,6 +4,7 @@ import { validateCombined, type CombinedPortfolios } from "./combined-portfolios
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
 import { LOG_PAGE_SIZE, validateSavedTest, validateStrategyLog, type SavedTestHistory, type StrategyLog } from "./strategy-log";
 import { validateRulebooks, type Rulebook } from "./saved-rules";
+import { validateAutoSearch, type AutoSearch } from "./auto-search";
 import { validateTracking, type Tracking } from "./forward-tracking";
 import { REJECTED_PAGE_SIZE, validateSearch, validateSearches, type SearchDetail, type SearchRow } from "./strategy-searches";
 import { IDEA_PAGE_SIZE, validateIdeaHistory, validateIdeaLog, type IdeaLog, type IdeaRevision } from "./idea-log";
@@ -2003,6 +2004,14 @@ export async function getRulebooks(ctx: WorkspaceContext): Promise<EvidenceResul
   if (result.state !== "AVAILABLE") return result as EvidenceResult<Rulebook[]>;
   const checked = validateRulebooks(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Saved rules refused: ${checked.reason}` };
+}
+
+/** The strategies that the automatic search made and kept. */
+export async function getAutoSearch(ctx: WorkspaceContext): Promise<EvidenceResult<AutoSearch>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/auto-search"), ctx.protectedApi, "The automatic search is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<AutoSearch>;
+  const checked = validateAutoSearch(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Automatic search refused: ${checked.reason}` };
 }
 
 /** The fixed rule that is followed forward with virtual money. */
