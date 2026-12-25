@@ -101,6 +101,38 @@ SIGNALS_V1: Final[dict[str, PartV1]] = {
         {"all": [_is("day", ">=", "$which_day"), _is("day", "<=", "$which_day")]}, None),
 }
 
+#: Parts that only the automatic search uses. The library above stays as it was, because earlier campaigns name it.
+#: Lengths are hours: they are read from hourly bars and stretched by the pace of a strategy like all others.
+MORE_SIGNALS_V1: Final[dict[str, PartV1]] = {
+    "hour": PartV1(
+        "Trading in Asia, Europe and America begins and ends at fixed hours, and so do its flows.",
+        {"clock": {"kind": "hour_utc"}}, {"which_hour": _integers(*range(24))},
+        {"all": [_is("clock", ">=", "$which_hour"), _is("clock", "<=", "$which_hour")]}, None,
+        {"all": [_is("clock", ">=", "$which_hour"), _is("clock", "<=", "$which_hour")]}, None),
+}
+#: The usual funding of a perpetual is about 11 % a year, paid by the long side.
+FUNDING_SIGNALS_V1: Final[dict[str, PartV1]] = {
+    "crowded": PartV1(
+        "When one side pays much to stay, it is crowded, and its positions are the first that are forced out.",
+        {"crowd": {"kind": "funding_percent_per_year", "length": "$crowd_length"}},
+        {"crowd_length": _integers(24, 72, 168, 336), "crowd_low": _decimals("-20", "-10", "0", "5"),
+         "crowd_middle": _decimals("8", "12"), "crowd_high": _decimals("20", "30", "50", "80")},
+        _is("crowd", "<", "$crowd_low"), _is("crowd", ">", "$crowd_middle"), _is("crowd", ">", "$crowd_high"), _is("crowd", "<", "$crowd_middle")),
+    "eager": PartV1(
+        "Buyers who pay much for their positions expect more than others know, and they keep buying.",
+        {"push": {"kind": "funding_percent_per_year", "length": "$push_length"}},
+        {"push_length": _integers(24, 72, 168, 336), "push_low": _decimals("-20", "-10", "0", "5"),
+         "push_middle": _decimals("8", "12"), "push_high": _decimals("15", "20", "30", "50")},
+        _is("push", ">", "$push_high"), _is("push", "<", "$push_middle"), _is("push", "<", "$push_low"), _is("push", ">", "$push_middle")),
+}
+FUNDING_CONDITIONS_V1: Final[dict[str, PartV1]] = {
+    "cheap_to_hold": PartV1(
+        "Only while the position costs little to hold or is even paid.",
+        {"price_of_time": {"kind": "funding_percent_per_year", "length": "$cost_length"}},
+        {"cost_length": _integers(24, 72, 168), "cost_long": _decimals("0", "8", "12"), "cost_short": _decimals("0", "8", "12")},
+        _is("price_of_time", "<", "$cost_long"), None, _is("price_of_time", ">", "$cost_short")),
+}
+
 CONDITIONS_V1: Final[dict[str, PartV1]] = {
     "always": PartV1("In every market."),
     "with_the_trend": PartV1(
@@ -196,7 +228,10 @@ __all__ = [
     "CONDITIONS_V1",
     "DIRECTIONS_V1",
     "EXITS_V1",
+    "FUNDING_CONDITIONS_V1",
+    "FUNDING_SIGNALS_V1",
     "LIBRARY_VERSION_V1",
+    "MORE_SIGNALS_V1",
     "SIGNALS_V1",
     "HypothesisV1",
     "PartV1",

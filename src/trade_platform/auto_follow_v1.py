@@ -17,7 +17,8 @@ How one ends
   followed. The levels of all of them together stay below 5 %, so following many does not make a lucky one look real.
 
 The days are those of ``forward_tracking_v1`` (from 2027-01-01) and are read as hourly bars. Rules that look far back must wait
-until enough of them exist; the months between the search and 2027 are not read to shorten that wait.
+until enough of them exist; the months between the search and 2027 are not read to shorten that wait. Funding is published by
+month, so rules that read it are followed as far as the last finished month.
 """
 
 from __future__ import annotations
@@ -39,8 +40,9 @@ from .rule_strategy_engine_v1 import (
     CostAssumptionsV1,
     buy_and_hold_v1,
     run_rule_strategy_v1,
+    with_funding_v1,
 )
-from .rule_strategy_v1 import parse_rule_strategy_v1
+from .rule_strategy_v1 import FEATURES_V1, parse_rule_strategy_v1
 
 if TYPE_CHECKING:
     from .auto_search_v1 import SearchPlanV1
@@ -131,17 +133,20 @@ def _figures(declared: Mapping[str, Any], prices: TrackedPricesV1) -> dict[str, 
     from .alpha_discovery_v1 import scaled_costs_v1
 
     starts, last = date.fromisoformat(declared["starts_on"]), date.fromisoformat(declared["judged_after"])
-    begin, end = _at(starts), min(_at(prices.through), _at(last)) + _DAY
-    if end - begin < _DAY:
-        return {"state": "WAITING", "through": None}
     plan = parse_rule_strategy_v1(declared["document"]).resolve({})
+    reads_funding = any(FEATURES_V1[kind].needs == "funding" for kind, _ in plan.features())
+    # A rule that reads the funding can only be followed as far as the funding is published.
+    through = prices.settled if reads_funding else prices.through
+    if through is None or through < starts:
+        return {"state": "WAITING", "through": None}
+    begin, end = _at(starts), min(_at(through), _at(last)) + _DAY
     costs = CostAssumptionsV1(**{name: Decimal(value) for name, value in declared["costs"].items()})
     dear = scaled_costs_v1(costs, Decimal(declared["cost_stress"]))
     hours = [begin + timedelta(hours=n + 1) for n in range(int((end - begin) / timedelta(hours=1)))]
     lines: dict[str, list[list[Decimal]]] = {"own": [], "dear": [], "hold": []}
     markets, parts = [], []
     for market in prices.markets:
-        bars = market.bars
+        bars = with_funding_v1(market.bars, market.funding) if reads_funding else market.bars
         start = next((i for i, at in enumerate(bars.open_at) if at >= begin), bars.size)
         stop = next((i for i in range(bars.size, 0, -1) if bars.close_at[i - 1] <= end), 0)
         if stop - start < 2:

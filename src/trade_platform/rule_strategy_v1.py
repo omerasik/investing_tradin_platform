@@ -81,6 +81,7 @@ class FeatureKindV1:
     lengths: tuple[tuple[str, int], ...]
     unit: str
     definition: str
+    needs: str | None = None  # what the bars must carry besides prices and volume
 
 
 #: Every value at bar ``i`` reads bars up to ``i`` of the same unbroken run only.
@@ -110,6 +111,8 @@ FEATURES_V1: Final[dict[str, FeatureKindV1]] = {item.kind: item for item in (
     FeatureKindV1("hour_utc", "calendar", (), "0 to 23", "UTC hour at which the bar closes and the decision is made."),
     FeatureKindV1("weekday_utc", "calendar", (), "0 to 6", "UTC weekday at which the bar closes; 0 is Monday."),
     FeatureKindV1("day_of_month_utc", "calendar", (), "1 to 31", "UTC day of the month at which the bar closes."),
+    FeatureKindV1("funding_percent_per_year", "funding", (("length", 1),), "% per year",
+                  "Funding that long positions paid within the last n bars, as a yearly rate; below 0 they received it.", "funding"),
 )}
 
 #: Asked for often, and impossible from bars. Named here so that they are refused with the reason, never approximated.
@@ -119,7 +122,7 @@ NEEDS_OTHER_DATA_V1: Final[dict[str, str]] = {
     "microprice": "recorded best bid and ask with their sizes",
     "bid_ask_spread": "recorded quotes",
     "cumulative_volume_delta": "individual trades with the aggressor side",
-    "funding_rate": "a recorded funding history bound to its publication time",
+    "funding_rate": "a forecast of the next payment; the payments made are funding_percent_per_year",
     "open_interest": "a recorded open interest history",
     "implied_volatility": "recorded option quotes",
 }

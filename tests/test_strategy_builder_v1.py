@@ -192,6 +192,7 @@ class RouteTests(unittest.TestCase):
 
     def test_catalogue(self) -> None:
         body = self.client().get("/strategy-builder/catalogue", headers={"Authorization": "Bearer test-token"}).json()
+        self.assertNotIn("funding_percent_per_year", [item["kind"] for item in body["features"]])  # the candles of the builder carry none
         self.assertEqual(len(body["features"]), 17)
 
 

@@ -5,8 +5,8 @@ seen, by this search and by the campaigns before it. The list says what to follo
 
 One round
 ---------
-1. *Make.* New strategies are put together from the parts of ``alpha_hypotheses_v1``: a signal, sometimes a second signal that
-   must agree, a market condition, a way out, a direction, and a pace (how many hours one step of a length is). Half of them are
+1. *Make.* New strategies are put together from the parts of ``alpha_hypotheses_v1``: a signal (price, volume, calendar or the
+   funding paid so far), sometimes a second signal that must agree, a market condition, a way out, a direction, and a pace (how many hours one step of a length is). Half of them are
    drawn freely. The other half are strategies of the list with one part exchanged. No combination is made twice.
 2. *Test.* Every strategy gets a random sample of its settings. Each setting runs on all markets over the same hours, one equal
    part of the money for each, net of costs and funding. Each trade has a stop and loses the declared part of the account there.
@@ -21,8 +21,9 @@ What it cannot do
 It has no way to change its plan: costs, risk, gates, window and seed are one :class:`SearchPlanV1`, whose hash names the file it
 works in. It reads nothing after the last bar of its plan, which must lie before the untouched holdout.
 
-A round is stored as a whole or not at all, and it depends only on the plan and on the rounds before it. A search that was
-stopped therefore continues with the same results as one that was not.
+A round is stored as a whole or not at all, and it depends only on the plan, on the rounds before it and on the parts there are.
+A search that was stopped therefore continues with the same results as one that was not. A later version may bring more parts:
+the search then goes on in its file, and everything it tried before still counts when luck is judged.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from .rule_strategy_engine_v1 import (
     RuleStrategyEngineError,
     check_funding_v1,
     run_rule_strategy_v1,
+    with_funding_v1,
 )
 from .rule_strategy_v1 import (
     RuleStrategyRefused,
@@ -58,7 +60,7 @@ from .rule_strategy_v1 import (
 from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1, identity_hash_v1
 
 if TYPE_CHECKING:  # the route must not need the numerical libraries
-    from .alpha_hypotheses_v1 import HypothesisV1
+    from .alpha_hypotheses_v1 import HypothesisV1, PartV1
     from .fixed_rule_trial_v1 import TrialMarketV1
     from .prop_firm_rulebook_v1 import PropFirmRulebookV1
 
@@ -160,20 +162,35 @@ class GenesV1:
         return ".".join(str(part) for part in astuple(self))
 
 
-def _choices() -> dict[str, tuple[Any, ...]]:
-    from .alpha_hypotheses_v1 import CONDITIONS_V1, DIRECTIONS_V1, SIGNALS_V1
+def _parts(funded: bool) -> tuple[dict[str, PartV1], dict[str, PartV1]]:
+    """Signals and conditions. Those that read the funding need markets that have one."""
+    from .alpha_hypotheses_v1 import (
+        CONDITIONS_V1,
+        FUNDING_CONDITIONS_V1,
+        FUNDING_SIGNALS_V1,
+        MORE_SIGNALS_V1,
+        SIGNALS_V1,
+    )
 
-    signals = tuple(SIGNALS_V1)
-    return {"signal": signals, "second": (NONE_V1, *signals), "condition": tuple(CONDITIONS_V1),
+    signals, conditions = {**SIGNALS_V1, **MORE_SIGNALS_V1}, dict(CONDITIONS_V1)
+    return ({**signals, **FUNDING_SIGNALS_V1}, {**conditions, **FUNDING_CONDITIONS_V1}) if funded else (signals, conditions)
+
+
+def _choices(funded: bool = True) -> dict[str, tuple[Any, ...]]:
+    from .alpha_hypotheses_v1 import DIRECTIONS_V1
+
+    signals, conditions = (tuple(parts) for parts in _parts(funded))
+    return {"signal": signals, "second": (NONE_V1, *signals), "condition": conditions,
             "exit": ("signal", "trailing", "time", "target"), "direction": DIRECTIONS_V1, "pace": PACES_V1}
 
 
 def express_v1(genes: GenesV1, *, risk_percent_of_part: Decimal) -> HypothesisV1 | None:
     """The strategy of these genes with its settings, or ``None`` when they do not make one."""
-    from .alpha_hypotheses_v1 import CONDITIONS_V1, EXITS_V1, SIGNALS_V1, PartV1, assemble_v1
+    from .alpha_hypotheses_v1 import EXITS_V1, PartV1, assemble_v1
 
-    if genes.second == genes.signal or ("weekday" in (genes.signal, genes.second) and genes.direction == "both"):
-        return None
+    signals, conditions = _parts(funded=True)
+    if genes.second == genes.signal or (genes.direction == "both" and {"weekday", "hour"} & {genes.signal, genes.second}):
+        return None  # both sides at the same time cancel each other
 
     def paced(part: PartV1) -> PartV1 | None:
         """Every length times the pace. Lengths that look back too far fall away, and so does the part if none is left."""
@@ -196,9 +213,9 @@ def express_v1(genes: GenesV1, *, risk_percent_of_part: Decimal) -> HypothesisV1
     target = PartV1("Out at a profit that is a fixed distance away.", parameters={"target": {"type": "decimal", "values": ["3", "5", "8", "12", "20", "30"]}},
                     exits={"take_profit_percent": "$target"})
     stop = PartV1("Every trade has a stop.", parameters={"stop": {"type": "decimal", "values": list(STOPS_V1)}}, exits={"stop_loss_percent": "$stop"})
-    second = () if genes.second == NONE_V1 else (paced(SIGNALS_V1[genes.second]),)
-    entry, leave, *filters = (paced(part) for part in (SIGNALS_V1[genes.signal], target if genes.exit == "target" else replace(EXITS_V1[genes.exit], reason=_LEAVES[genes.exit]),
-                                                       CONDITIONS_V1[genes.condition]))
+    second = () if genes.second == NONE_V1 else (paced(signals[genes.second]),)
+    entry, leave, *filters = (paced(part) for part in (signals[genes.signal], target if genes.exit == "target" else replace(EXITS_V1[genes.exit], reason=_LEAVES[genes.exit]),
+                                                       conditions[genes.condition]))
     wanted = [entry, leave, *filters, *second]
     if any(part is None for part in wanted):
         return None
@@ -219,7 +236,7 @@ def _rng(plan: SearchPlanV1, *words: object) -> Any:
 
 def _make(plan: SearchPlanV1, number: int, board: Sequence[Mapping[str, Any]], known: Callable[[str], bool]) -> Iterator[tuple[GenesV1, HypothesisV1]]:
     """Up to ``plan.strategies`` new ones; fewer when hardly any combination is left."""
-    choices, rng, seen = _choices(), _rng(plan, "make", number), set[str]()
+    choices, rng, seen = _choices(all(funding for _, _, funding in plan.markets)), _rng(plan, "make", number), set[str]()
     risk = plan.risk_percent * len(plan.markets)
     made = 0
     for attempt in range(plan.strategies * 200):
@@ -278,7 +295,9 @@ class _Bench:
         given = tuple((m.name, bars_hash_v1(m.bars), None if m.funding is None else m.funding.content_hash) for m in markets)
         if given != plan.markets:
             raise AutoSearchError("markets_are_not_the_planned_ones")
-        self.plan, self.markets, self.spans = plan, tuple(markets), []
+        # The plan names the bars as they were recorded; the rules may also read the funding that was paid in them.
+        markets = tuple(m if m.funding is None else replace(m, bars=with_funding_v1(m.bars, m.funding)) for m in markets)
+        self.plan, self.markets, self.spans = plan, markets, []
         for market in markets:
             try:
                 start, stop = market.bars.open_at.index(plan.start), market.bars.close_at.index(plan.stop) + 1

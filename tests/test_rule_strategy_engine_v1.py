@@ -4,10 +4,22 @@ from __future__ import annotations
 
 import itertools
 import unittest
+from dataclasses import replace
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
-from tests.rule_strategy_fixtures import DAY, START, bar, costs, document, flat_bars, random_bars
+from tests.rule_strategy_fixtures import (
+    DAY,
+    START,
+    bar,
+    costs,
+    document,
+    flat_bars,
+    funded,
+    random_bars,
+)
+from trade_platform.funding_series_v1 import FundingSeriesError, funding_series_v1
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
@@ -19,6 +31,7 @@ from trade_platform.rule_strategy_engine_v1 import (
     measures_v1,
     parse_costs_v1,
     run_rule_strategy_v1,
+    with_funding_v1,
     yearly_returns_v1,
 )
 from trade_platform.rule_strategy_v1 import FEATURES_V1, RuleStrategyRefused, parse_rule_strategy_v1
@@ -205,11 +218,12 @@ class TruthTests(unittest.TestCase):
 
 class CausalityTests(unittest.TestCase):
     def test_no_feature_and_no_result_depends_on_later_bars(self) -> None:
-        full = random_bars(160, 5, gaps=(60,))
+        full = funded(random_bars(160, 5, gaps=(60,)))
         for cut in (90, 131):
             rows = list(zip(full.open_at, full.open, full.high, full.low, full.close, full.volume, strict=True))
             changed = [(at, *(value * 3 for value in values)) for at, *values in rows[cut:]]
-            other = continuous_bars_v1([*rows[:cut], *changed], step_seconds=DAY)
+            assert full.paid is not None
+            other = replace(continuous_bars_v1([*rows[:cut], *changed], step_seconds=DAY), paid=(*full.paid[:cut], *(D(9) for _ in full.paid[cut:])))
             for kind, item in FEATURES_V1.items():
                 key = (kind, (5, 12)[:len(item.lengths)])
                 self.assertEqual(feature_line_v1(full, key)[:cut], feature_line_v1(other, key)[:cut], kind)
@@ -217,6 +231,21 @@ class CausalityTests(unittest.TestCase):
                 "features": {"m": {"kind": "sma", "length": "5"}}, "long_entry": {"left": "close", "op": ">", "right": "m"},
                 "long_exit": {"left": "close", "op": "<", "right": "m"}, "exits": {"trailing_stop_percent": "3"}, "stop": cut}
             self.assertEqual(run(full, "0.1", **rules), run(other, "0.1", **rules))
+
+    def test_funding_by_hand(self) -> None:
+        # Payments at the opens of the first and third bar, at the close of the third and inside the hole after it.
+        bars = continuous_bars_v1([bar(i, "100", "100", "100", "100", step=28_800) for i in (0, 1, 2, 5, 6)], step_seconds=28_800)
+        records = funding_series_v1([(START + timedelta(hours=8 * i), D(rate), D(100), 28_800)
+                                     for i, rate in enumerate(("0.0001", "0", "0.0003", "0.05", "0.05", "-0.0002", "0", "0.07"))])
+        paid = with_funding_v1(bars, records)
+        self.assertEqual(paid.paid, (D("0.0001"), D(0), D("0.0003"), D("-0.0002"), D(0)))
+        # 0.01 % three times a day is 10.95 % a year; after the hole the count begins again.
+        self.assertEqual(feature_line_v1(paid, ("funding_percent_per_year", (1,)))[0], D("10.95"))
+        self.assertEqual(feature_line_v1(paid, ("funding_percent_per_year", (2,))), [None, D("5.475"), D("16.425"), None, D("-10.95")])
+        with self.assertRaisesRegex(RuleStrategyEngineError, "bars_carry_no_funding"):
+            feature_line_v1(bars, ("funding_percent_per_year", (1,)))
+        with self.assertRaisesRegex(FundingSeriesError, "funding_ends_before_the_window"):
+            with_funding_v1(bars, funding_series_v1([(START, D(0), D(100), 28_800)]))
 
     def test_indicators_match_the_chart(self) -> None:
         bars = random_bars(120, 9, gaps=(50,))

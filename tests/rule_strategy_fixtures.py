@@ -7,10 +7,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from trade_platform.funding_series_v1 import funding_series_v1
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
     continuous_bars_v1,
+    with_funding_v1,
 )
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -42,6 +44,13 @@ def random_bars(count: int, seed: int, *, step: int = DAY, volatility: float = 0
         rows.append((START + timedelta(seconds=slot * step), o, h, lo, c, Decimal(rng.randint(0, 500))))
         slot += 1 + (3 if index in gaps else 0)
     return continuous_bars_v1(rows, step_seconds=step)
+
+
+def funded(bars: BarSeriesV1, seed: int = 1) -> BarSeriesV1:
+    """The bars with an invented payment every eight hours from the first open on."""
+    rng, count = random.Random(seed), int((bars.close_at[-1] - bars.open_at[0]) / timedelta(hours=8)) + 1
+    return with_funding_v1(bars, funding_series_v1([
+        (bars.open_at[0] + timedelta(hours=8 * i), Decimal(rng.randint(-30, 40)).scaleb(-5), Decimal(100), 8 * 3_600) for i in range(count)]))
 
 
 def costs(per_side: str = "0", carry: str = "0") -> CostAssumptionsV1:

@@ -129,6 +129,18 @@ class FollowingTests(FollowCase):
         self.assertAlmostEqual(D(found["net_return"]), sum(ends) / 3 - 1, 6)
         self.assertGreater(D(found["net_return"]), D(found["with_higher_costs"]))
 
+    def test_a_rule_that_reads_the_funding_is_followed_as_far_as_it_is_published(self):
+        genes = au.GenesV1("eager", au.NONE_V1, "always", "signal", "both", 1)
+        found = au.express_v1(genes, risk_percent_of_part=D(3)).strategy
+        point = {"push_length": "24", "push_low": "0", "push_middle": "8", "push_high": "15", "stop": "5"}
+        chosen = self.choose([row(document=au._fixed(found, point))], 2027, 1, 5)
+        self.assertEqual(af.follow_v1(self.store, prices(date(2027, 1, 30), rate="0.0002"), morning(2027, 1, 30))["followed"][0]["state"], "WAITING")
+        given = prices(date(2027, 2, 27), rate="0.0002")
+        seen = af.follow_v1(self.store, given, morning(2027, 2, 27))["followed"][0]
+        self.assertEqual((seen["state"], seen["through"]), ("RUNNING", given.settled.isoformat()))
+        self.assertLess(chosen["starts_on"], seen["through"])
+        self.assertEqual({item["position"] for item in seen["markets"]}, {"LONG"})  # 0.02 % three times a day is 21.9 % a year
+
     def test_later_days_do_not_change_earlier_ones(self):
         self.choose([row()], 2027, 1, 5)
         early = af.follow_v1(self.store, prices(date(2027, 1, 20)), morning(2027, 1, 20))["followed"][0]["curve"]
