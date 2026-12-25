@@ -50,6 +50,7 @@ import {
   type FundamentalsView,
 } from "./fundamentals-workspace";
 import { validatePriceAlerts, type PriceAlert } from "./price-alerts";
+import { validateOpportunities, type Opportunities } from "./investment-opportunities";
 import { validateSharePriceBoard, type SharePriceBoard } from "./share-price-board";
 import { validateSharePriceChart, type SharePriceChart } from "./share-price-chart";
 import {
@@ -1917,6 +1918,14 @@ export async function getSharePriceBoard(ctx: WorkspaceContext): Promise<Evidenc
   if (result.state !== "AVAILABLE") return result as EvidenceResult<SharePriceBoard>;
   const checked = validateSharePriceBoard(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Recorded prices refused: ${checked.reason}` };
+}
+
+/** Every company on file under the same seven questions; a body that contradicts itself is refused whole. */
+export async function getOpportunities(ctx: WorkspaceContext): Promise<EvidenceResult<Opportunities>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/operator-dashboard/investment-opportunities"), ctx.protectedApi, "The company comparison is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<Opportunities>;
+  const checked = validateOpportunities(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Company comparison refused: ${checked.reason}` };
 }
 
 /** The recorded daily prices of one share or fund; a body that contradicts itself is refused whole. */

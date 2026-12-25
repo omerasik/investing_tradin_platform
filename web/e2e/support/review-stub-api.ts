@@ -207,6 +207,7 @@ const INSTRUMENT_ROWS = [
 // The price fixtures are real share_price_chart_v1 and share_price_board_v1 output over invented prices (generate_share_price_fixture.py).
 function sharePriceResponse(url: URL, mode: StubMode): { status: number; body: unknown } | undefined {
   if (url.pathname === "/personal-price-alerts" && mode !== "unavailable") return { status: 200, body: { version: "personal-price-alerts-v1", maximum: 50, alerts: [] } };
+  if (url.pathname === "/operator-dashboard/investment-opportunities" && mode !== "unavailable") return { status: 200, body: JSON.parse(readFileSync(join(FIXTURES, "investment-opportunities.json"), "utf8")) };
   if (!url.pathname.startsWith("/operator-dashboard/share-price-")) return undefined;
   if (mode === "unavailable") return { status: 503, body: { detail: "Dashboard evidence unavailable." } };
   if (url.pathname.endsWith("-board")) return { status: 200, body: JSON.parse(readFileSync(join(FIXTURES, "share-price-board.json"), "utf8")) };
