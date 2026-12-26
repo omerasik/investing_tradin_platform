@@ -78,7 +78,7 @@ export function CombinedTable({ combined, today }: { combined: CombinedPortfolio
         {combined.rows.map((row) => (
           <React.Fragment key={row.portfolio_id}>
             <tr>
-              <th scope="row"><Link href={`/portfolios?selected=${encodeURIComponent(row.portfolio_id)}`} className="text-accent-fg">{row.name}</Link></th>
+              <th scope="row"><Link href={`/portfolios?selected=${encodeURIComponent(row.portfolio_id)}`} className="text-accent-fg" translate="no">{row.name}</Link></th>
               <td className="num whitespace-nowrap text-right" title={row.value ?? row.unavailable_reason ?? undefined}>{row.value === null ? <span className="text-fg-muted">Not known</span> : formatRatio(row.value)}</td>
               <td className="num text-right">{formatShare(row.weight) ?? <span className="text-fg-muted" title="Known once the total is known"><span aria-hidden="true">–</span><span className="sr-only">Not known</span></span>}</td>
               <td className="num whitespace-nowrap text-right" title={row.own_value ?? undefined}>{row.own_value === null ? <Link href={`/portfolios?selected=${encodeURIComponent(row.portfolio_id)}`} className="text-accent-fg">Enter its prices</Link> : `${formatRatio(row.own_value)} ${row.currency}`}</td>

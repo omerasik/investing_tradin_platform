@@ -14,6 +14,8 @@ const UNREADABLE = new Set(["script", "style", "code", "pre", "textarea"]);
 
 function readable(type: unknown, props: Props): boolean {
   if (typeof type === "string" ? UNREADABLE.has(type) : type !== Fragment && type !== Link) return false;
+  // translate="no" covers the elements below too, so the element itself must know the language.
+  if (typeof type === "string" && props.translate === "no") return true;
   const { children } = props;
   return isText(children) || (Array.isArray(children) && children.some(isText)) || (typeof type === "string" && READABLE.some((name) => isText(props[name])));
 }

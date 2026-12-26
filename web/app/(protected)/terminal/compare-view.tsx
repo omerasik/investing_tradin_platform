@@ -321,7 +321,7 @@ export function ComparisonTable({ comparison, selection }: { comparison: Termina
           </tr>
         ))}
         <tr>
-          <th scope="row"><span className="sr-only">Open</span></th>
+          <th scope="row"><span className="sr-only">Review</span></th>
           {rows.map((row) => (
             <td key={row.identity.trial_id}>
               <Link href={candidateHref(row.identity.study_id, row.identity.trial_id, selection)} aria-label={`Review ${candidateName(row)}`} className={buttonClass({ size: "xs" })}>Review</Link>

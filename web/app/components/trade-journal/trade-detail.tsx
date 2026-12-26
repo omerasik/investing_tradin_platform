@@ -71,9 +71,9 @@ export function TradeDetail({ revisions, today }: { revisions: JournalRevision[]
           {facts.map(([label, value], index) => <div key={index} className="min-w-0"><dt className="ui text-xs text-fg-muted">{label}</dt><dd className="ui m-0 mt-0.5 break-words text-sm font-medium text-fg">{value}</dd></div>)}
         </dl>
         <div className="flex flex-col gap-4 border-t border-line-subtle px-5 py-4 text-sm">
-          <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">Why you entered</h3><p className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{trade.reason}</p></div>
+          <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">Why you entered</h3><p translate="no" className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{trade.reason}</p></div>
           {trade.exit_date ? <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">Did you follow your plan?</h3><p className="ui m-0 mt-1 text-fg">{trade.followed_plan === null ? none("Not answered") : trade.followed_plan ? "Yes" : "No"}</p></div> : null}
-          {trade.lesson ? <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">What you learned</h3><p className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{trade.lesson}</p></div> : null}
+          {trade.lesson ? <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">What you learned</h3><p translate="no" className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{trade.lesson}</p></div> : null}
         </div>
       </Panel>
       <Panel title="History" description="Every version is kept. None can be edited or deleted." bodyClassName="p-0">
