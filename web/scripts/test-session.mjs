@@ -53,6 +53,12 @@ assert.equal((await verifySessionToken("a.b.c", secret)).valid, false);
 // 7. Constant-time comparison
 assert.equal(constantTimeCompare("secret123", "secret123"), true);
 assert.equal(constantTimeCompare("secret123", "secret124"), false);
+// Padding to equal length never makes a prefix, or a value with trailing NULs, equal.
+assert.equal(constantTimeCompare("secret", "secret123"), false);
+assert.equal(constantTimeCompare("secret123", "secret"), false);
+assert.equal(constantTimeCompare("abc", "abc\u0000"), false);
+assert.equal(constantTimeCompare("", ""), true);
+assert.equal(constantTimeCompare("", "x"), false);
 assert.equal(constantTimeCompare("short", "muchlongerstring"), false);
 assert.equal(constantTimeCompare("", ""), true);
 
