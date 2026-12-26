@@ -8,6 +8,7 @@ from __future__ import annotations
 import random
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -105,12 +106,12 @@ class AccountBookTests(unittest.TestCase):
         # In at 100 with 10 units after the first close above 100; the stop is at 90, the target at 120.
         rows = [bar(0, "100", "101", "100", "101"), bar(1, "100", "112", "95", "105"), bar(2, "105", "118", "80", "85"), bar(3, "85", "85", "85", "85")]
         book = self.one(rows, exits={"stop_loss_percent": "10", "take_profit_percent": "20"})
-        self.assertEqual([(b.lowest, b.highest, b.equity, b.balance, b.exposure, b.ordered) for b in book[:3]], [
-            (1000, 1000, 1000, 1000, 0, False), (950, 1120, 1050, 1000, 1050, True), (900, 1180, 900, 900, 0, True)])
+        self.assertEqual([(b.lowest, b.highest, b.equity, b.balance, b.exposure, b.entered) for b in book[:3]], [
+            (1000, 1000, 1000, 1000, 0, False), (950, 1120, 1050, 1000, 1050, True), (900, 1180, 900, 900, 0, False)])
         # The target is met in the third bar: its low counts, the price beyond the target does not.
         rows[2] = bar(2, "105", "130", "95", "125")
         self.assertEqual((self.one(rows, exits={"stop_loss_percent": "10", "take_profit_percent": "20"})[2]), AccountBarV1(
-            rows[2][0], rows[3][0], D(950), D(1200), D(1200), D(1200), D(0), True))
+            rows[2][0], rows[3][0], D(950), D(1200), D(1200), D(1200), D(0), False))
 
     def test_short_and_gap_at_the_open_by_hand(self) -> None:
         rows = [bar(0, "100", "100", "99", "99"), bar(1, "100", "104", "90", "95"), bar(2, "130", "150", "70", "100"), bar(3, "100", "100", "100", "100")]
@@ -161,7 +162,7 @@ class AccountBookTests(unittest.TestCase):
         book: list[AccountBarV1] = []
         run_multi_market_v1(where, parse_multi_market_strategy_v1(pair(length="4", enter_at="1", leave_at="0")), costs(), capital=D(1000), book=book)
         opened = book[4]
-        self.assertTrue(opened.ordered)
+        self.assertTrue(opened.entered)
         self.assertEqual((opened.balance, opened.equity, opened.exposure), (1000, 1000, 1000))
         self.assertEqual((opened.lowest, opened.highest), (1000 - 50 - 50, 1000 + 100 + 25))  # long A, short B
 
@@ -171,11 +172,11 @@ class AccountBookTests(unittest.TestCase):
         book: list[AccountBarV1] = []
         trade_targets_v1(where, {0: {0: D(1)}, 1: {0: D("0.5")}}, costs(), capital=D(1000), identity="x", book=book)
         # 10 units at 100; 5 of them are sold at 200, which makes 500 of the gain real.
-        self.assertEqual([(b.balance, b.equity, b.ordered) for b in book],
-                         [(1000, 1000, False), (1000, 1000, True), (1500, 2000, True), (2500, 2500, True)])
+        self.assertEqual([(b.balance, b.equity, b.entered) for b in book],
+                         [(1000, 1000, False), (1000, 1000, True), (1500, 2000, False), (2500, 2500, False)])
         book.clear()
         trade_targets_v1(where, {0: {0: D(1)}}, costs(), capital=D(1000), identity="x", book=book)
-        self.assertEqual([(b.balance, b.ordered) for b in book], [(1000, False), (1000, True), (1000, False), (3000, True)])
+        self.assertEqual([(b.balance, b.entered) for b in book], [(1000, False), (1000, True), (1000, False), (3000, False)])
 
 
 class RuleTests(unittest.TestCase):
@@ -229,6 +230,20 @@ class RuleTests(unittest.TestCase):
         open_gain = day_rows([("1000", "1100", "1100", "1000"), flat("1000")])
         self.assertEqual(follow(open_gain, profit_target=ProfitTargetRuleV1(D(100), BALANCE))[CLOSES].outcome, sim.OPEN)
 
+    def test_a_day_that_only_closes_a_position_is_no_trading_day(self) -> None:
+        # FTMO: a trading day is a day "during which at least one position is opened".
+        rows = day_rows([flat("1100")], [flat("1100")], [flat("1100")], [flat("1100")])
+        target = ProfitTargetRuleV1(D(100), BALANCE)
+        rows[1] = replace(rows[1], entered=False)
+        self.assertEqual([a.days for a in follow(rows, profit_target=target, minimum_trading_days=3).values()], [4, 4])
+        rows[3] = replace(rows[3], entered=False)
+        self.assertEqual(follow(rows, profit_target=target, minimum_trading_days=3)[CLOSES].outcome, sim.OPEN)
+
+    def test_a_balance_target_waits_for_the_loss_of_open_positions(self) -> None:
+        # The target counts "with all positions closed": closing everything here would leave 1050, then 1100.
+        rows = day_rows([("1050", "1100", "1050", "1100")], [("1050", "1100", "1100", "1100")])
+        self.assertEqual(follow(rows, profit_target=ProfitTargetRuleV1(D(100), BALANCE))[CLOSES].days, 2)
+
     def test_a_target_reached_mostly_on_one_day_waits(self) -> None:
         # The example of FTMO's page (2026-12-24): +6000, -2000, +4000, +2000 is 60 % on the best day; 12000 in total are needed for 50 %.
         path = ["1060", "1040", "1080", "1100", "1119.99", "1120"]
@@ -241,6 +256,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(follow(day_rows([flat("1020")], [flat("1100")]), profit_target=target, best_day_share_percent=D(50))[CLOSES].outcome, sim.OPEN)
         opened = day_rows([("1000", "1090", "1090", "1000")], [flat("1050")], [flat("1100")])
         self.assertEqual(follow(opened, profit_target=target, best_day_share_percent=D(50))[CLOSES].days, 3)
+        # Closing an open gain of 200 today would make this day the best with 75 %: it is not reached with all positions closed.
+        waiting = day_rows([flat("1050")], [flat("1100")], [("1300", "1300", "1300", "1100")])
+        self.assertEqual(follow(waiting[:1] + waiting[2:], profit_target=target, best_day_share_percent=D(50))[CLOSES].outcome, sim.OPEN)
 
     def test_the_best_day_rule_is_never_silently_left_out(self) -> None:
         def not_checked(**rules: Any) -> tuple[str, ...]:

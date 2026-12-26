@@ -24,7 +24,7 @@ owner's computer is still to come.
 | :--- | :--- |
 | Data, not features, is the main blocker | Filings of 20 companies, two years of share prices and six years of BTC, ETH and SOL were read and work. They are not on the hosted terminal (D3) and not yet on the owner's computer (D2) |
 | The hosted release is behind `main` | Schema pins name `0068`, head is `0080`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
-| Much code has no user path | 23 modules (about 8,200 lines) are reached by no service entry point, script or deployment file, including opportunity cards, attribution and the investment backtest (P2-5) |
+| Much code has no user path | Counted again on 2026-12-26 from the import graph: 53 of 299 modules (about 26,700 lines) are reached neither by the API nor by a script, including attribution and the investment backtest (P2-5). The older count here was 23 modules |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | 981 ideas were tested on real BTC, ETH and SOL prices on 2026-12-24 and all rejected (P3-4). No opened holdout. One rejected rule is followed forward with virtual money from 2027-01-01 (P3-8). Nothing here may be called profitable |
 
@@ -243,6 +243,9 @@ Seed 1, 999 draws. Identities: BTC `6dbe9822e30e711f37d12a15cc3d0a32c70488edfcb6
 
 **Result, 2026-12-24: all 972 hypotheses rejected, no candidate.** The declaration above was pushed as commit `31d0b7d` before the run.
 
+"Chance of luck" in this and the next tables is the p-value of the test: how often the best of the search looks at least this good
+without any edge. It is not the probability that the rule is luck.
+
 | Market | Variants tried | Best chance of being luck (needed: 1.65 %) | Outcome | Report |
 | :--- | :--- | :--- | :--- | :--- |
 | BTC | 407,856 | 19.7 % | 324 not better than luck | `5df5d0ba28a22562` |
@@ -260,7 +263,7 @@ breakout of 55 days with exit at 20 (long and short). They are simple readings o
 and Zarattini, Pagani and Barbon (2025), not copies. The owner chose to stay with three coins (2026-12-24).
 First window 2020-12-01 to 2024-08-22; second window 2024-11-08 to 2026-07-31, opened once and only for rules that pass the first.
 Costs as above, 0.04 % a side, and positive at twice that. 50 trades together. The first window was used before, so its level is
-1.67 %; the second has never been used, 5 %. Seed 1, 9,999 draws. Identity `90bc7d53b50cb2ce27e2bd0e9e88399bc96caed43926d773431fd840d252999a`.
+1.67 %; the second was declared as never used, 5 % (corrected below). Seed 1, 9,999 draws. Identity `90bc7d53b50cb2ce27e2bd0e9e88399bc96caed43926d773431fd840d252999a`.
 Known beforehand: the first window is a gate and not evidence, because the results of the first campaigns on it had been seen.
 On 160 invented sets of markets without an edge, 1 passed the first gate and none both. With a weak planted edge 1 of 40 passed both,
 so a rejection says little about weak effects.
@@ -275,10 +278,14 @@ so a rejection says little about weak effects.
 | Breakout 20/10, long | 27.0 % | not looked at | Rejected |
 | Breakout 55/20, long and short | 15.5 % | not looked at | Rejected |
 
-In the second window the momentum rule earned in ETH (+137 %) and BTC (+21 %), lost in SOL (-29 %), and fell by up to 55 % on
-the way. A separate calculation gave the same trades and nearly the same numbers (18.1 % against 16.9 %). It is a rejection by the
+In the second window the momentum rule earned in ETH (+137 %) and BTC (+21 %) and lost in SOL (-29 %). The whole account fell by
+31.5 % at its deepest, counted from daily closes. Corrected 2026-12-26: this text said "up to 55 %", which is the fall of the SOL third
+alone (BTC third 41.7 %, ETH third 37.7 %). In the first window the whole account fell by 68.6 %. A separate calculation gave the same trades and nearly the same numbers (18.1 % against 16.9 %). It is a rejection by the
 declared rule. The only honest way on for it is prices that nobody has seen: observing it on paper from now on, unchanged.
 **The second window is now used for all three coins**: a new idea tested there gets a stricter level, and no search may use it.
+Correction of 2026-12-26: it was not unused. Nine recorded studies on Bybit prices (90 candidates, `DEVELOPMENT_COST_FRAGILITY.md`) had
+used 2025-08-20 to 2026-08-18 for ETH and SOL and 2025-11-28 to 2026-08-18 for BTC, 55 % and 39 % of it. The right level was 1.67 %, and
+the next use gets 0.83 %. No verdict changes: 18.1 % fails both.
 The report was made again after a fix: the buy-and-hold comparison lived on after funding had used up its account. No rule was affected.
 
 **Third attempt, declared 2026-12-24 before any result (P3-4): four rules with a stop and the owner's risk, for FTMO**
@@ -295,17 +302,20 @@ same rules through the programs of FTMO from every fifth day of the first window
 The second window is not used for it unless a rule passes.
 
 **Result, 2026-12-24: no candidate.** The declaration was pushed as commit `361cadf` before the run. Report `3ffada6223c95afe`. The
-second window stayed closed, so its next use still has the level 1.67 %.
+second window stayed closed, so its next use has the level 0.83 % (see the correction above).
 
 | Rule | Chance of luck (needed 0.83 %) | After costs, first window | 2-Step first phase: target / limit broken / open | 1-Step: target / limit broken / open |
 | :--- | :--- | :--- | :--- | :--- |
 | Momentum 28 days | 3.7 % | +412 % | 29 / 19 / 52 % | 6 / 28 / 65 % |
-| Breakout 55/20 | 7.1 % | +255 % | 9 / 3 / 88 % | 4 / 12 / 84 % |
-| Breakout 20/10 | 16.3 % | +134 % | 23 / 15 / 62 % | 6 / 25 / 70 % |
+| Breakout 55/20 | 7.1 % | +255 % | 8 / 3 / 89 % | 4 / 12 / 84 % |
+| Breakout 20/10 | 16.3 % | +134 % | 22 / 15 / 64 % | 6 / 25 / 70 % |
 | Setback in a trend | 99.6 % | -28 % | 0 / 5 / 95 % | 0 / 35 / 65 % |
 
 The programs were followed from 248 first days, 120 days each, looked at when candles close; only 11 such windows share no prices, so
-the shares are rough. The gains are mostly those of SOL in one strong market and are no forecast. What they show about the rules of FTMO:
+the shares are rough. **The 2-Step column is the first phase only and no chance to pass**: with both phases one after the other, 120 days
+each, the momentum rule passed from 37 of 246 days (15 %). Its 29 % is about 3 of 11 separate windows, a 95 % range of 6 to 61 %.
+Corrected on 2026-12-26: a day on which a position was only closed no longer counts as a trading day (breakout 55/20 from 22 to 19
+of 248, breakout 20/10 from 58 to 54). The gains are mostly those of SOL in one strong market and are no forecast. What they show about the rules of FTMO:
 
 - **Three coins at 1 % each lose about 3 % when all three stops are hit on one day.** That is the whole daily limit of the 1-Step and of
   the new Swing. Costs then decide: moving the first re-entry by one hour and leaving out funding changed the broken daily limits of
@@ -325,10 +335,28 @@ earlier results, and an independent review of the money and time logic before me
 
 | ID | Objective | Starts when | Accepted when |
 | :--- | :--- | :--- | :--- |
-| P4-1 | **Automatic strategy search** (owner-directed 2026-12-24): the own terminal builds new ideas from the parts of the library, searches them, judges them, moves a survivor to virtual tracking and shows a list of the best, without a person starting each step. **First part DONE 2026-12-24** (`auto_search_v1`, `scripts/auto_search.py`, page Strategy lab > Automatic search): it makes, tests, judges and ranks by itself for ten minutes in each half hour while the own terminal runs. It reads only the time that was searched before (2020-12-01 to 2024-08-22), so 2024-11 to 2026-07 stays kept for one later test. Every setting of every round counts in the chance of luck. On 144 invented sets without an edge it raised a false alarm in 1.4 % at a level of 5 %; with a strong edge it spoke up in 16 of 16. **Second part DONE 2026-12-25** (`auto_follow_v1`): from 2027-01-01 it fixes one strategy each month, the best of its list whose past account never fell by 10 % or more (the owner's limit), and follows it on new days with virtual money. It ends at a fall of 10 %, or is judged once after two years at the level 0.05/(k(k+1)) for the k-th one; at most five at a time. **Third part DONE 2026-12-25:** the search also builds from the funding paid so far (`with_funding_v1`, three parts) and from the hour of the day; a rule that reads funding is followed only as far as funding is published. After 23 rounds on real prices (368 strategies, 35,328 settings) the best could be luck in 63 of 100 cases: nothing proven | P3-4 done. First on the owner's computer, so it does not wait for D3 | A run nobody watched has the same report as one started by hand. Every try is counted, and used time never becomes evidence. The search cannot change its gates, open the holdout or send an order |
+| P4-1 | **Automatic strategy search** (owner-directed 2026-12-24): the own terminal builds new ideas from the parts of the library, searches them, judges them, moves a survivor to virtual tracking and shows a list of the best, without a person starting each step. **First part DONE 2026-12-24** (`auto_search_v1`, `scripts/auto_search.py`, page Strategy lab > Automatic search): it makes, tests, judges and ranks by itself for ten minutes in each half hour while the own terminal runs. It reads only the time that was searched before (2020-12-01 to 2024-08-22), so it adds no use to 2024-11 to 2026-07, which was used before (P3-4). Every setting of every round counts in the chance of luck. On 144 invented sets without an edge it raised a false alarm in 1.4 % at a level of 5 %; with a strong edge it spoke up in 16 of 16. **Second part DONE 2026-12-25** (`auto_follow_v1`): from 2027-01-01 it fixes one strategy each month, the best of its list whose past account never fell by 10 % or more (the owner's limit), and follows it on new days with virtual money. It ends at a fall of 10 %, or is judged once after two years at the level 0.05/(k(k+1)) for the k-th one; at most five at a time. **Third part DONE 2026-12-25:** the search also builds from the funding paid so far (`with_funding_v1`, three parts) and from the hour of the day; a rule that reads funding is followed only as far as funding is published. After 28 rounds on real prices (448 strategies, 43,008 settings) the smallest p-value was 0.60: without any edge, the best of a search this large looks at least this good in 60 of 100 cases. Nothing proven. **That p-value is too small** (measured 2026-12-26): half of the ideas change one of the best so far, which the test does not model. On 221 invented sets without an edge or costs, searches of 368 strategies went to 5 % or less in 8.6 % (95 % range 5.3 to 13.1), and to 20 % or less in 38 %. No script for the older count of 144 sets was found, so it is no calibration. **Corrected 2026-12-26:** it said "everything tried" as soon as its random draws found nothing new, while 16 to 93 combinations were left in tests; it now goes through all of them. The state of the last run is shown, and tries under other terms, which the p-value does not count, are named | P3-4 done. First on the owner's computer, so it does not wait for D3 | A run nobody watched has the same report as one started by hand. Every try is counted, and used time never becomes evidence. The search cannot change its gates, open the holdout or send an order |
 | P4-2 | Research assistant that reads the ledger and proposes hypotheses | A model budget | It only writes proposals. Text from documents is data, never an instruction. It cannot open a window, change a gate or start a trade |
 | P4-3 | More machines | A declared campaign takes longer than a night on one | Same report from one machine and from many |
 | P4-4 | Monitoring, scheduled backups, high availability | Hosted release in daily use | Restore drill and alarm drill pass |
+
+### Open after the audit of 2026-12-26
+
+In this order. A row starts when the rows it needs are done; the audit itself started none of them.
+
+| ID | Gap found | Needs | Accepted when |
+| :--- | :--- | :--- | :--- |
+| A-1 | Research results lived only in temporary cloud folders. The own terminal now saves the files of its searches and tracking at each start; reports of campaigns run elsewhere are still not kept | D2 | Reports, trades and ledgers of a campaign can be brought into the own terminal and are restored in a drill |
+| A-2 | Reports of trials (`fixed-rule-trial-v1`) are refused by the page Searches: no page shows the second and third attempt | - | Both reports open in the terminal with their curve, trades, costs and reasons |
+| A-3 | No common register of used price windows: each ledger file counts for itself, and the automatic search, the studies on Bybit prices and the campaigns do not see each other | - | One register for each market and period; a new use gets its level from it; an unknown past is refused, not taken as unused |
+| A-4 | The plan identity of the automatic search holds version words, not the parts themselves: a changed part list keeps its identity | - | A changed part, rule or engine changes the identity in a test |
+| A-5 | The builder, the page for several markets and the evaluation have no recorded crypto prices in the own terminal, and the builder reads the last 5,000 bars only | D3 for the hosted part | The momentum rule of P3-4 can be run in the terminal with the figures of its report |
+| A-6 | A large campaign cannot be set up, started, watched or stopped in the terminal. The builder allows 40 versions and 250,000 bar steps at once: right for an answer while one waits, not for research | A-1, A-3 | A person starts 100,000 settings from the terminal, sees progress and time left, can pause and stop it, and finds ranked results of every setting; the identity is the same as from the command line |
+| A-7 | Stops and ruin are read from trade prices; exchanges use the mark price. On 2020-03-13 ETH traded at 323 with a mark near 119 | - | Ruin follows the mark price; the older results are given again next to it |
+| A-8 | FTMO: the two phases and the funded account are not joined; commission, spread, swap and leverage of its crypto CFDs are unknown; no gold, silver, currency or index prices | D6; a price source with bid and ask, contract sizes, trading hours and swaps | The chance of the whole way with its uncertainty, on non-overlapping windows |
+| A-9 | `investment_backtest_v1` is right on invented data and has no caller: no investment backtest on real shares exists | D2; a list of companies as it was at each date | A declared rebalancing rule on real sessions after 2024-12-24, with the ETF next to it and the survivorship limit stated |
+| A-10 | The seven questions of the opportunity list never had their value for later returns tested, and favour some sectors by construction | A-9 | A declared test with its result, or the page says that none exists |
+| A-11 | The p-value of the automatic search is too small because the search learns from its own results. The block test also lets rules with many small gains and rare large losses pass too easily: 7.5 to 10.5 % instead of 5 % on skewed invented returns | - | The whole learning search is repeated on data without an edge and gives the right share; the test holds its level on skewed returns. No gate gets easier |
 
 ### Milestones, kept apart
 
@@ -364,6 +392,12 @@ All steps from 1,296 variants up are in [`QUANT_LIBRARY_BENCHMARKS.md`](research
 | 10 million | 6 minutes | 24 seconds |
 | 100 million | 63 minutes | 4 minutes |
 | 1 billion | 10 hours | 39 minutes |
+
+Measured again on 2026-12-26 with real BTC prices, one process: 3,957 to 4,489 variants a second on 9,778 four-hour bars, 599 to 1,014
+on 40,468 hourly bars. The speed is the same as above (about 40 million bars a second for each core), but the table holds only for 2,415
+bars: one billion would take about 17 hours on four cores with four-hour bars and 4.8 days with hourly bars (estimates). The library has
+763,420 admissible settings for one market, so a billion needs about 1,310 markets or a larger library. In the test above the 9,924,460
+variants are those settings on 13 invented markets, and no hypothesis reached the check window.
 
 Time grows with the number of bars: one year of one-minute bars is about 200 times this test, which makes one billion variants on
 them about three months of work for this machine. The ledger keeps sums, not single results: about 42 MB per market here. The older study evaluator
@@ -462,8 +496,9 @@ and the daily limit is counted from the balance at that moment. Falling *below* 
 
 Programs may be traded by own software, up to 200 orders at a time and 2,000 positions a day. In the evaluation, news and weekends are free; on a funded Standard
 account they are restricted, on Swing they are not. Not readable from here: leverage, commission and swap of crypto.
-With 1 % at risk per trade, a strategy *without any edge* passes the 2-Step in about 36 of 100 cases and the 1-Step in about 41 (independent trades, losses never
-larger than planned). Passing is therefore no evidence for a strategy; it must be shown on unseen prices first.
+With 1 % at risk per trade, a strategy *without any edge* passes the 2-Step in about 36 of 100 cases and the 1-Step in about 41 (independent trades, wins as
+large as losses, losses never larger than planned, and a limit that is only touched is not broken; the odds page counts touching as
+broken and gives 33 and 39). Passing is therefore no evidence for a strategy; it must be shown on unseen prices first.
 
 Always separate approvals: production migration, deployment, paid services, accepting terms, credentials,
 irreversible data operations, opening the holdout, and anything touching real money.

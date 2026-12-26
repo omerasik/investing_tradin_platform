@@ -14,9 +14,11 @@ export type Listed = {
   result: SearchResult | null; evaluations: SearchEvaluation[];
 };
 export type SearchReport = {
-  data: "RECORDED" | "SYNTHETIC"; made_at: string; since: string | null; complete: boolean; rounds: number; strategies: number; settings: number; outcomes: Record<string, number>; board: Listed[];
+  data: "RECORDED" | "SYNTHETIC"; made_at: string; since: string | null; complete: boolean; combinations?: number; uncounted_settings?: number; rounds: number; strategies: number; settings: number; outcomes: Record<string, number>; board: Listed[];
   plan: { window: [string, string]; risk_percent: string; costs: Record<string, string>; markets: [string, string, string | null][] };
 };
+/** What the program that runs the search was last doing; an earlier version did not say. */
+export type SearchRun = { state: "WORKING" | "BUDGET_USED" | "STOPPED" | "FAILED" | "EXHAUSTED" | "SILENT"; at: string; problem: string | null };
 export type FollowState = "WAITING" | "RUNNING" | "LIMIT_BROKEN" | "SHOWN_FORWARD" | "NOT_SHOWN";
 export type Followed = {
   number: number; strategy_hash: string; chosen_on: string; starts_on: string; judged_after: string; synthetic: boolean; past: SearchResult; state: FollowState; through: string | null;
@@ -24,7 +26,7 @@ export type Followed = {
   curve?: { at: string; own: string; holding: string }[];
 };
 export type FollowReport = { made_at: string; through: string | null; places: number; first_day: string; drawdown_limit: string; followed: Followed[] };
-export type AutoSearch = { connected: boolean; reasons: Record<string, string>; report: SearchReport | null; follow: FollowReport | null };
+export type AutoSearch = { connected: boolean; reasons: Record<string, string>; report: SearchReport | null; follow: FollowReport | null; run?: SearchRun | null };
 
 const isNumber = (value: unknown): boolean => typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
@@ -46,12 +48,25 @@ function badRow(row: unknown): boolean {
 
 function badReport(report: unknown): string | null {
   if (!isObj(report) || report.authority !== "RESEARCH_ONLY" || report.promotable !== false || !["RECORDED", "SYNTHETIC"].includes(String(report.data))) return "SEARCH_REPORT_INVALID";
-  if (!isText(report.made_at) || typeof report.complete !== "boolean" || ![report.rounds, report.strategies, report.settings].every(count) || !counts(report.outcomes)) return "SEARCH_REPORT_INVALID";
+  if (!isText(report.made_at) || typeof report.complete !== "boolean" || ![report.combinations, report.uncounted_settings].every((value) => value === undefined || count(value)) || ![report.rounds, report.strategies, report.settings].every(count) || !counts(report.outcomes)) return "SEARCH_REPORT_INVALID";
   const { plan } = report;
   if (!isObj(plan) || !Array.isArray(plan.window) || plan.window.length !== 2 || !plan.window.every(isText) || !isNumber(plan.risk_percent) || !isObj(plan.costs) || !Array.isArray(plan.markets)) return "SEARCH_PLAN_INVALID";
   return Array.isArray(report.board) && !report.board.some(badRow) ? null : "SEARCH_LIST_INVALID";
 }
 
+const RUN_WORDS: Record<SearchRun["state"], [string, string]> = {
+  WORKING: ["Working", "This was its last sign of work."],
+  BUDGET_USED: ["Paused", "The time it was given was used up. It goes on at the next start."],
+  STOPPED: ["Stopped", "It was stopped from outside. It goes on at the next start."],
+  FAILED: ["Ended with an error", "It goes on at the next start."],
+  SILENT: ["No sign of life", "It was at work and was not heard of since; it was probably ended from outside. It goes on at the next start."],
+  EXHAUSTED: ["Finished", "Every combination of its parts was tried."],
+};
+export const runWords = (run: SearchRun): [string, string] => RUN_WORDS[run.state];
+/** Earlier versions also said "complete" when their random draws found nothing new. Only a report with the number of combinations went through all of them. */
+export const provenComplete = (report: SearchReport): boolean => report.complete && report.combinations !== undefined;
+
+const badRun = (run: unknown): boolean => !isObj(run) || !Object.hasOwn(RUN_WORDS, String(run.state)) || !isText(run.at) || (run.state === "FAILED" ? !isText(run.problem) : run.problem !== null);
 const isDay = (value: unknown): boolean => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 function badFollowed(row: unknown): boolean {
@@ -71,7 +86,7 @@ function badFollow(follow: unknown): boolean {
 
 export function validateAutoSearch(body: unknown): Checked<AutoSearch> {
   if (!isObj(body) || body.version !== SEARCH_VERSION || body.authority !== "RESEARCH_ONLY" || typeof body.connected !== "boolean" || !texts(body.reasons)) return { ok: false, reason: "SEARCH_LABEL_INVALID" };
-  const problem = (body.report === null ? null : badReport(body.report)) ?? (body.follow === null || !badFollow(body.follow) ? null : "SEARCH_FOLLOW_INVALID");
+  const problem = (body.report === null ? null : badReport(body.report)) ?? (body.follow === null || !badFollow(body.follow) ? null : "SEARCH_FOLLOW_INVALID") ?? (body.run === undefined || body.run === null || !badRun(body.run) ? null : "SEARCH_RUN_INVALID");
   return problem ? { ok: false, reason: problem } : { ok: true, value: body as AutoSearch };
 }
 

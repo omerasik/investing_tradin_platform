@@ -112,7 +112,7 @@ class ReportTests(unittest.TestCase):
         twice = text.replace('"candidates":', '"candidates": 0, "candidates":', 1)
         better = json.dumps({**self.found, "candidates": 6})
         for given, code in ((better, "report_was_altered"), (twice, "report_is_not_json"), ("{", "report_is_not_json"), ("[]", "not_a_search_report"),
-                            (text.replace('"draws": 199', '"draws": NaN', 1), "report_is_not_json"), ('{"schema": "other"}', "not_a_search_report"),
+                            (text.replace('"draws": 199', '"draws": NaN', 1), "report_is_not_json"), ('{"schema": "other"}', "not_a_search_report"), ('{"schema": "fixed-rule-trial-v1"}', "report_of_a_trial"),
                             (json.dumps({"schema": "\0"}), "report_is_not_json"), (json.dumps({"schema": "\ud800"}), "report_is_not_json"),
                             ("[" * 100_000, "report_is_not_json"), (" " * (MAX_REPORT_CHARS + 1), "report_is_too_large")):
             with self.subTest(code=code), self.assertRaisesRegex(ReportRefused, code):

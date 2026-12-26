@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import sys
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -30,15 +31,18 @@ from trade_platform.auto_follow_v1 import (
     follow_v1,
     read_follow_report_v1,
 )
-from trade_platform.auto_search_v1 import AutoSearchError, AutoSearchV1, plan_v1
+from trade_platform.auto_search_v1 import (
+    AutoSearchV1,
+    plan_v1,
+    write_run_v1,
+)
 from trade_platform.binance_vision_um_history_v1 import (
-    BinanceHistoryError,
     download_v1,
     files_v1,
     market_history_v1,
 )
 from trade_platform.fixed_rule_trial_v1 import TrialMarketV1
-from trade_platform.forward_tracking_v1 import ForwardTrackingError, hourly_prices_v1
+from trade_platform.forward_tracking_v1 import hourly_prices_v1
 from trade_platform.prop_firm_test_v1 import parse_rulebook_v1
 from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
 from trade_platform.single_instance_lock_v1 import (
@@ -52,8 +56,8 @@ MARKETS = (("BTCUSDT", date(2020, 1, 1)), ("ETHUSDT", date(2020, 1, 1)), ("SOLUS
 LAST_MONTH = date(2024, 8, 1)
 TERMS = {
     "synthetic": False,
-    # The time that earlier campaigns searched already. The months from 2024-11 to 2026-07 are kept for one later test, so
-    # this search never reads them, and its files end before them.
+    # The time that earlier campaigns searched already. The months from 2024-11 to 2026-07 were used by
+    # other studies too; this search never reads them, so it adds no use, and its files end before them.
     "start": datetime(2020, 12, 1, tzinfo=UTC), "stop": datetime(2024, 8, 22, tzinfo=UTC),
     # Taker fee of a normal account and slippage, for each side of a trade; funding is the published one.
     "costs": CostAssumptionsV1(Decimal("0.05"), Decimal(0), Decimal("0.02"), Decimal(0), Decimal(0)), "cost_stress": Decimal(2),
@@ -103,9 +107,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if hasattr(os, "nice"):
         os.nice(10)
-    until = now() + timedelta(minutes=args.minutes)
+    def terminated(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, terminated)
+    until, state = now() + timedelta(minutes=args.minutes), "BUDGET_USED"
     try:
         with exclusive_instance_lock_v1(args.root, "auto-search"):
+            write_run_v1(args.root, "WORKING", now())
             asked = json.loads((Path(__file__).parent / "ftmo_programs.json").read_text(encoding="utf-8"))
             rulebooks = [parse_rulebook_v1(item["rules"], item["source"], reader="auto search", today=now().date()) for item in asked]
             markets = prices(args.root, note)
@@ -113,15 +122,23 @@ def main(argv: list[str] | None = None) -> int:
             while now() < until:
                 report = search.round(now)
                 if report is None:
+                    state = "EXHAUSTED"
                     note(search="every combination was tried")
                     break
+                write_run_v1(args.root, "WORKING", now())
                 note(round=report["rounds"], strategies=report["strategies"], settings=report["settings"], listed=len(report["board"]))
             if args.tracking:
                 follow(args.root, args.tracking, search, now(), note)
+            write_run_v1(args.root, state, now())
     except InstanceLockHeldError:
-        note(search="is already running")
-    except (AutoSearchError, BinanceHistoryError, ForwardTrackingError, OSError, ValueError) as error:
-        note(problem=f"{type(error).__name__}: {str(error)[:200]}")
+        note(search="is already running")  # that one says what it is doing
+    except KeyboardInterrupt:
+        write_run_v1(args.root, "STOPPED", now())
+        note(search="was stopped and goes on at the next start")
+    except Exception as error:  # noqa: BLE001 - whatever it was, the page must not go on saying that it works
+        problem = f"{type(error).__name__}: {str(error)[:200]}"
+        note(problem=problem)
+        write_run_v1(args.root, "FAILED", now(), problem=type(error).__name__)
         return 1
     return 0
 

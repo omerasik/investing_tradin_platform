@@ -144,6 +144,7 @@ export const luck = (p: number | null | undefined): string | null => (!number(p)
 
 const REFUSALS: Record<string, string> = {
   report_is_not_json: "This file is not a search report. Choose the file that the search wrote with --report.",
+  report_of_a_trial: "This is the report of a trial of fixed rules (alpha_discovery.py trial). This page only shows searches (alpha_discovery.py run), so its figures are in the file only.",
   not_a_search_report: "This file is not a search report. Choose the file that the search wrote with --report.",
   report_was_altered: "This file was changed after the search wrote it, so it is not stored.",
   report_has_unknown_or_missing_fields: "Parts of this report are missing or unknown. It may come from another version of the search.",

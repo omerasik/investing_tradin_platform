@@ -12,7 +12,9 @@ How it works
 * A window is ``days`` trading days long. Only days whose whole window lies inside the candles are used. Keeping shorter
   windows would favor whatever ends quickly.
 * An account ends at the first broken rule or when the target is reached: at a close, with the profit target and the
-  minimum number of trading days both fulfilled. Whatever is undecided at the end of the window stays open.
+  minimum number of trading days both fulfilled. A trading day is one on which a position was opened or made larger; closing
+  one does not count, and that enlarging does is our reading. A target on the balance also needs the equity to be there, because the open positions must still be
+  closed; the costs of closing them are not taken off. Whatever is undecided at the end of the window stays open.
 
 Two readings
 ------------
@@ -59,7 +61,7 @@ from .prop_firm_rulebook_v1 import (
 )
 from .rule_strategy_engine_v1 import AccountBarV1
 
-PROP_FIRM_SIMULATION_VERSION_V1: Final = "prop-firm-simulation-v1"
+PROP_FIRM_SIMULATION_VERSION_V1: Final = "prop-firm-simulation-v2"
 AT_CLOSES: Final = "at_closes"
 INSIDE_CANDLES: Final = "inside_candles"
 
@@ -251,7 +253,7 @@ def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountB
                 peak = max(peak, balance if drawdown.peak_basis is MoneyBasisV1.BALANCE else equity)
         balance, equity = money(bar.balance), money(bar.equity)
         worst = money(bar.lowest) if inside else equity
-        if bar.ordered:
+        if bar.entered:
             traded.add(day)
         if drawdown is not None:
             if drawdown.kind is DrawdownKindV1.TRAILING_INTRADAY:
@@ -273,9 +275,10 @@ def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountB
         if equity <= 0:
             return ended(LOST, bar)
         if target is not None and len(traded) >= needed:
-            measured = balance if target.measured_on is MoneyBasisV1.BALANCE else equity
+            measured = min(balance, equity) if target.measured_on is MoneyBasisV1.BALANCE else equity
             # Too much of it on one day breaks nothing: the account goes on until the share is small enough.
-            even = share is None or max(best_day, balance - morning) * 100 <= share * (balance - capital)
+            # Closing what is open now would move its gain or loss into this day, so the share must also hold then.
+            even = share is None or all(max(best_day, money_now - morning) * 100 <= share * (money_now - capital) for money_now in (balance, equity))
             if measured - capital >= target.amount and even:
                 return ended(TARGET, bar, measured, capital + target.amount)
     return AttemptV1(started, OPEN)

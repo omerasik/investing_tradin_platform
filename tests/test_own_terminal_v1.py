@@ -5,8 +5,11 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
+import zipfile
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -31,6 +34,7 @@ from trade_platform.own_terminal_v1 import (
     save_list_v1,
     save_settings_v1,
     shares_v1,
+    spare_research_v1,
     with_password_v1,
     with_sources_v1,
 )
@@ -193,6 +197,55 @@ class ScriptTests(Folder):
         with mock.patch.object(self.script, "SETTINGS", path), mock.patch.object(self.script, "say"), \
                 mock.patch.object(self.script.getpass, "getpass", return_value="another one"):
             self.assertEqual(self.script.own_settings(False, True), with_password_v1(first, "another one"))
+
+    def test_the_research_is_saved_at_a_start_without_the_prices(self) -> None:
+        search, tracking, backups = self.folder / "auto-search", self.folder / "forward-tracking", self.folder / "backups"
+        (search / "prices").mkdir(parents=True)
+        tracking.mkdir()
+        with mock.patch.multiple(self.script, SEARCH=search, TRACKING=tracking, BACKUPS=backups, KEEP_BACKUPS=1), mock.patch.object(self.script, "say") as said:
+            self.script.back_up_research()
+            self.assertEqual(list(backups.iterdir()), [])  # nothing was searched yet
+            (search / "prices" / "x.zip").write_bytes(b"price")
+            (tracking / "BTCUSDT-1d.zip").write_bytes(b"price")
+            (tracking / "report.json").write_text("{}")
+            with closing(sqlite3.connect(search / "search-1.sqlite")) as db, db:
+                db.execute("CREATE TABLE round (settings INTEGER)")
+                db.execute("INSERT INTO round VALUES (96)")
+            (backups / "20200101T000000Z-research.zip").write_bytes(b"old")
+            self.script.back_up_research()
+            [saved] = backups.iterdir()
+            with zipfile.ZipFile(saved) as archive:
+                self.assertEqual(archive.namelist(), ["auto-search/search-1.sqlite", "forward-tracking/report.json"])
+                archive.extractall(self.folder / "again")
+            with closing(sqlite3.connect(self.folder / "again" / "auto-search" / "search-1.sqlite")) as db:
+                self.assertEqual(db.execute("SELECT settings FROM round").fetchall(), [(96,)])
+            (search / "search-2.sqlite").write_bytes(b"no database" * 100)
+            saved = saved.rename(backups / "20200102T000000Z-research.zip")
+            self.script.back_up_research()  # says so, saves the others, keeps the older copy and does not stop the terminal
+            self.assertIn("search-2.sqlite", said.call_args.args[0])
+            newest, older = sorted(backups.iterdir(), reverse=True)
+            self.assertEqual(older, saved)
+            with zipfile.ZipFile(newest) as archive:
+                self.assertEqual(archive.namelist(), ["auto-search/search-1.sqlite", "forward-tracking/report.json"])
+            (search / "search-2.sqlite").write_bytes(b"")  # SQLite calls an empty file sound
+            (tracking / "half.json").write_text('{"a":')
+            (tracking / "gone.json").symlink_to(self.folder / "nowhere")
+            self.script.back_up_research()
+            for name in ("search-2.sqlite", "half.json", "gone.json"):
+                self.assertIn(name, said.call_args.args[0])
+
+    def test_a_copy_that_holds_a_lost_file_is_never_deleted(self) -> None:
+        def archive(day: int, *names: str) -> Path:
+            path = self.folder / f"202001{day:02d}T000000Z-research.zip"
+            with zipfile.ZipFile(path, "w") as out:
+                for name in names:
+                    out.writestr(name, "x")
+            return path
+
+        whole = [archive(1, "a", "b"), archive(2, "a", "b"), archive(3, "a", "b")]
+        self.assertEqual(spare_research_v1(whole, 1), (whole[:2], []))
+        lost = [*whole, archive(4, "a"), archive(5, "a"), archive(6, "a")]
+        self.assertEqual(spare_research_v1(lost, 1), (lost[3:5], ["b"]))
 
     def test_the_site_is_built_again_only_for_other_sources(self) -> None:
         web = self.folder / "web"

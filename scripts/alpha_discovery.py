@@ -19,7 +19,7 @@ be zero, by a published funding history: a CSV file with the columns ``at,rate,p
 with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. With ``--binance-root`` the
 prices and their funding come from the files that ``scripts/binance_history.py`` stored, and the holding costs must be zero
 too. The ledger remembers how often a market was searched, so keep one
-ledger per research effort. The report is RESEARCH_ONLY and admits nothing.
+ledger per research effort. A file that does not exist yet also needs --new-ledger. The report is RESEARCH_ONLY and admits nothing.
 
 ``trial`` judges the published trend rules of ``fixed_rule_trial_v1`` on daily bars, on all named markets together. Each
 market names the ledger that knows its earlier campaigns. The windows are UTC days; the second one opens for survivors only.
@@ -267,6 +267,17 @@ def _peak() -> int:
 # ---------------------------------------------------------------------------
 
 
+_NEW_LEDGER = "begin a ledger that does not exist yet. It counts from one: only right if nobody has searched these prices before"
+
+
+def _ledger(path: Path, begin: bool) -> DiscoveryLedgerV1:
+    """A lost or mistyped file must not start the count of earlier looks again without a word."""
+    if not path.exists() and not begin:
+        raise SystemExit(f"There is no ledger at {path}. A new one forgets every earlier use of these prices, and the limits for luck become too kind. "
+                         "Name the file of the earlier searches, or add --new-ledger if there were none.")
+    return DiscoveryLedgerV1(path)
+
+
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -282,6 +293,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         run.add_argument(f"--{name}", type=lambda text: date.fromisoformat(f"{text}-01"), help="month, with --binance-root")
     run.add_argument("--timeframe", required=True)
     run.add_argument("--ledger", type=Path, required=True)
+    run.add_argument("--new-ledger", action="store_true", help=_NEW_LEDGER)
     for name in ("validation-percent", "fee-percent", "half-spread-percent", "slippage-percent", "long-carry", "short-carry", "cost-stress"):
         run.add_argument(f"--{name}", type=Decimal if name in ("validation-percent", "cost-stress") else str, required=True)
     for name in ("alpha", "maximum-overfit", "minimum-neighbours"):
@@ -295,6 +307,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--report", type=Path, help="write the full report here as JSON")
     trial, evaluation = commands.add_parser("trial"), commands.add_parser("evaluate")
     trial.add_argument("--market", action="append", nargs=3, required=True, metavar=("SYMBOL", "FIRST_MONTH", "LEDGER"), help="once for each market")
+    trial.add_argument("--new-ledger", action="store_true", help=_NEW_LEDGER)
     trial.add_argument("--risk-percent", type=_positive, help="part of the account at risk on each trade; hourly bars and rules with a stop")
     evaluation.add_argument("--market", action="append", nargs=2, required=True, metavar=("SYMBOL", "FIRST_MONTH"), help="once for each market")
     evaluation.add_argument("--risk-percent", type=_positive, required=True, help="part of the account at risk on each trade")
@@ -388,7 +401,7 @@ def fixed_rules(args: argparse.Namespace) -> int:
         if args.declare_only:
             print(json.dumps({"trial_hash": declared.trial_hash, **declared.payload()}, indent=1))
             return 0
-        report = run_trial_v1(declared, markets, {_binance_name(symbol): DiscoveryLedgerV1(Path(path)) for symbol, path in ledgers.items()},
+        report = run_trial_v1(declared, markets, {_binance_name(symbol): _ledger(Path(path), args.new_ledger) for symbol, path in ledgers.items()},
                               now=datetime.now(UTC))
     except RuleStrategyRefused as refused:
         raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
@@ -447,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(out, indent=1))
         return 0
     try:
-        report = run_campaign_v1(bars, declared, DiscoveryLedgerV1(args.ledger), now=datetime.now(UTC), workers=args.workers, funding=funding)
+        report = run_campaign_v1(bars, declared, _ledger(args.ledger, args.new_ledger), now=datetime.now(UTC), workers=args.workers, funding=funding)
     except (FundingSeriesError, RuleStrategyEngineError) as error:
         raise SystemExit(f"The campaign cannot start: {error}") from error
     assert report is not None

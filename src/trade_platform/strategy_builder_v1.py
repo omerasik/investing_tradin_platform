@@ -142,7 +142,7 @@ def _notes(versions: int, build: Mapping[str, Any], build_hold: Mapping[str, Any
     if run.trades and len(run.trades) < _FEW_TRADES:
         count = len(run.trades)
         out.append(f"Only {count} {'trade' if count == 1 else 'trades'}. So few can be luck, good or bad.")
-    if not run.trades:
+    if not run.trades and not run.ruined:  # a position that loses the whole account is never closed, so it is no trade
         out.append("The rules never opened a position.")
     if run.ruined:
         out.append("The account was lost. The test ended there.")

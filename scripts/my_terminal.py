@@ -11,7 +11,8 @@ Research and paper use: nothing here can place an order.
 
 While it runs, it asks for the prices of each finished session and for new filings by itself (``refresh.log`` says what it did).
 It also makes and tests new trading strategies by itself for ten minutes in every half hour, on one processor core (``search.log``).
-At each start it saves a copy of the database before it changes anything; the newest 14 copies are kept.
+At each start it saves a copy of the database, and one of the files of the searches and the tracking (without prices), before it
+changes anything; the newest 14 of each are kept.
 """
 
 from __future__ import annotations
@@ -232,6 +233,28 @@ def back_up(settings) -> None:
     for old in sorted(BACKUPS.glob("20*Z.dump"))[:-KEEP_BACKUPS]:
         old.unlink()
     say(f"Backup saved: {BACKUPS / name}")
+
+
+def back_up_research() -> None:
+    """The searches and the tracking keep their own files, which the copy of the database does not hold."""
+    import sqlite3
+
+    from trade_platform.own_terminal_v1 import OwnTerminalError, save_research_v1, spare_research_v1
+
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    target = BACKUPS / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-research.zip"
+    try:
+        saved = save_research_v1({"auto-search": SEARCH, "forward-tracking": TRACKING}, target)
+    except (OwnTerminalError, OSError, sqlite3.Error) as error:
+        say(f"WARNING: not every file of the searches was saved ({error}). The older copies in {BACKUPS} are kept.")
+        return
+    if saved:
+        spare, gone = spare_research_v1(list(BACKUPS.glob("20*Z-research.zip")), KEEP_BACKUPS)
+        for old in spare:
+            old.unlink()
+        say(f"Research saved: {target}")
+        if gone:
+            say(f"WARNING: these files of earlier searches are no longer there: {', '.join(gone)}. The copies in {BACKUPS} that hold them are kept.")
 
 
 def migrate() -> None:
@@ -461,6 +484,7 @@ def main(argv: list[str] | None = None) -> int:
         say("Starting the database...")
         DSN = start_database(settings)
         back_up(settings)
+    back_up_research()
     HOME.chmod(0o700)
     migrate()
     node = prepare_site()
