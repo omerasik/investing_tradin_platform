@@ -18,7 +18,7 @@ export type SearchReport = {
   plan: { window: [string, string]; risk_percent: string; costs: Record<string, string>; markets: [string, string, string | null][] };
 };
 /** What the program that runs the search was last doing; an earlier version did not say. */
-export type SearchRun = { state: "WORKING" | "BUDGET_USED" | "STOPPED" | "FAILED" | "EXHAUSTED"; at: string; problem: string | null };
+export type SearchRun = { state: "WORKING" | "BUDGET_USED" | "STOPPED" | "FAILED" | "EXHAUSTED" | "SILENT"; at: string; problem: string | null };
 export type FollowState = "WAITING" | "RUNNING" | "LIMIT_BROKEN" | "SHOWN_FORWARD" | "NOT_SHOWN";
 export type Followed = {
   number: number; strategy_hash: string; chosen_on: string; starts_on: string; judged_after: string; synthetic: boolean; past: SearchResult; state: FollowState; through: string | null;
@@ -55,11 +55,12 @@ function badReport(report: unknown): string | null {
 }
 
 const RUN_WORDS: Record<SearchRun["state"], [string, string]> = {
-  WORKING: ["Working", "A round was begun or finished then."],
+  WORKING: ["Working", "This was its last sign of work."],
   BUDGET_USED: ["Paused", "The time it was given was used up. It goes on at the next start."],
   STOPPED: ["Stopped", "It was stopped from outside. It goes on at the next start."],
   FAILED: ["Ended with an error", "It goes on at the next start."],
-  EXHAUSTED: ["Finished", "Nothing is left to try."],
+  SILENT: ["No sign of life", "It was at work and was not heard of since; it was probably ended from outside. It goes on at the next start."],
+  EXHAUSTED: ["Finished", "Every combination of its parts was tried."],
 };
 export const runWords = (run: SearchRun): [string, string] => RUN_WORDS[run.state];
 /** Earlier versions also said "complete" when their random draws found nothing new. Only a report with the number of combinations went through all of them. */

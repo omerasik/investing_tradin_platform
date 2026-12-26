@@ -13,7 +13,7 @@ How it works
   windows would favor whatever ends quickly.
 * An account ends at the first broken rule or when the target is reached: at a close, with the profit target and the
   minimum number of trading days both fulfilled. A trading day is one on which a position was opened or made larger; closing
-  one does not count. A target on the balance also needs the equity to be there, because the open positions must still be
+  one does not count, and that enlarging does is our reading. A target on the balance also needs the equity to be there, because the open positions must still be
   closed; the costs of closing them are not taken off. Whatever is undecided at the end of the window stays open.
 
 Two readings
@@ -277,7 +277,8 @@ def _attempt(rules: dict[str, Any], capital: Decimal, account: Sequence[AccountB
         if target is not None and len(traded) >= needed:
             measured = min(balance, equity) if target.measured_on is MoneyBasisV1.BALANCE else equity
             # Too much of it on one day breaks nothing: the account goes on until the share is small enough.
-            even = share is None or max(best_day, balance - morning) * 100 <= share * (balance - capital)
+            # Closing what is open now would move its gain or loss into this day, so the share must also hold then.
+            even = share is None or all(max(best_day, money_now - morning) * 100 <= share * (money_now - capital) for money_now in (balance, equity))
             if measured - capital >= target.amount and even:
                 return ended(TARGET, bar, measured, capital + target.amount)
     return AttemptV1(started, OPEN)

@@ -42,7 +42,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager, suppress
 from dataclasses import astuple, dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from itertools import islice, product
@@ -99,8 +99,11 @@ _COOLDOWN: Final = "24"
 _LAST_ROUNDS: Final = 30
 RUN_NAME_V1: Final = "auto-search-run.json"
 RUN_VERSION_V1: Final = "auto-search-run-v1"
+#: A round takes minutes, the first download of the prices at most an hour or so.
+SILENT_AFTER_V1: Final = timedelta(hours=2)
 #: What the program that runs the search was last doing. Only ``EXHAUSTED`` says that nothing is left to try.
 RUN_STATES_V1: Final[Mapping[str, str]] = {
+    "SILENT": "It said that it was working and was not heard of since; it was probably ended from outside.",
     "WORKING": "It is working on a round.",
     "BUDGET_USED": "The time it was given is used up. It goes on at the next start.",
     "STOPPED": "It was stopped from outside. It goes on at the next start.",
@@ -551,11 +554,14 @@ class AutoSearchV1:
         return write_checked_v1(self.store.root / REPORT_NAME_V1, self.report(now()))
 
     def _describe(self, board: Sequence[dict[str, Any]]) -> int:
-        """The exact figures of the best that have none yet; returns how many were made."""
-        rows = [row for row in board if row["result"] is None][:self.details]
+        """The exact figures of the best that have none yet; returns how many were made. New rules of the simulation count again."""
+        from .prop_firm_simulation_v1 import PROP_FIRM_SIMULATION_VERSION_V1 as SIMULATION
+
+        rows = sorted((row for row in board if row["result"] is None or (self.rulebooks and row.get("simulation") != SIMULATION)),
+                      key=lambda row: row["result"] is not None)[:self.details]
         for row in rows:
-            row["result"] = self.bench.exact(parse_rule_strategy_v1(row["document"]))
-            row["evaluations"] = self._evaluations(row) if self.rulebooks else []
+            row["result"] = row["result"] or self.bench.exact(parse_rule_strategy_v1(row["document"]))
+            row["evaluations"], row["simulation"] = (self._evaluations(row), SIMULATION) if self.rulebooks else ([], None)
         return len(rows)
 
     def _offer(self, board: list[dict[str, Any]], genes: GenesV1, found: HypothesisV1, best: _Best, number: int) -> str:
@@ -653,9 +659,13 @@ def write_run_v1(root: Path, state: str, now: datetime, *, problem: str | None =
     return write_checked_v1(root / RUN_NAME_V1, {"schema": RUN_VERSION_V1, "state": state, "at": now.astimezone(UTC).isoformat(timespec="seconds"), "problem": problem})
 
 
-def read_run_v1(root: Path) -> dict[str, Any] | None:
-    """``None`` for a search of an earlier version, which did not say."""
-    return read_checked_v1(root / RUN_NAME_V1, RUN_VERSION_V1, 10_000)
+def read_run_v1(root: Path, now: datetime) -> dict[str, Any] | None:
+    """``None`` for a search of an earlier version, which did not say. A program that was killed cannot say so: work that
+    was not heard of for ``SILENT_AFTER_V1`` is shown as ``SILENT``."""
+    run = read_checked_v1(root / RUN_NAME_V1, RUN_VERSION_V1, 10_000)
+    if run is not None and run["state"] == "WORKING" and now - datetime.fromisoformat(run["at"]) > SILENT_AFTER_V1:
+        return {**run, "state": "SILENT"}
+    return run
 
 
 def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
@@ -669,7 +679,7 @@ def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
         try:
             report = None if root is None else read_report_v1(root)
             follow = None if root is None else read_follow_report_v1(root)
-            run = None if root is None else read_run_v1(root)
+            run = None if root is None else read_run_v1(root, datetime.now(UTC))
         except AutoSearchError as error:
             raise HTTPException(status_code=503, detail=error.code) from error
         return {"version": AUTO_SEARCH_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None, "reasons": dict(REASONS_V1), "report": report, "follow": follow,

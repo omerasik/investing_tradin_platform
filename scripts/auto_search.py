@@ -17,7 +17,6 @@ import argparse
 import json
 import os
 import signal
-import sqlite3
 import sys
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -33,19 +32,17 @@ from trade_platform.auto_follow_v1 import (
     read_follow_report_v1,
 )
 from trade_platform.auto_search_v1 import (
-    AutoSearchError,
     AutoSearchV1,
     plan_v1,
     write_run_v1,
 )
 from trade_platform.binance_vision_um_history_v1 import (
-    BinanceHistoryError,
     download_v1,
     files_v1,
     market_history_v1,
 )
 from trade_platform.fixed_rule_trial_v1 import TrialMarketV1
-from trade_platform.forward_tracking_v1 import ForwardTrackingError, hourly_prices_v1
+from trade_platform.forward_tracking_v1 import hourly_prices_v1
 from trade_platform.prop_firm_test_v1 import parse_rulebook_v1
 from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
 from trade_platform.single_instance_lock_v1 import (
@@ -138,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         write_run_v1(args.root, "STOPPED", now())
         note(search="was stopped and goes on at the next start")
-    except (AutoSearchError, BinanceHistoryError, ForwardTrackingError, OSError, ValueError, sqlite3.Error) as error:
+    except Exception as error:  # noqa: BLE001 - whatever it was, the page must not go on saying that it works
         problem = f"{type(error).__name__}: {str(error)[:200]}"
         note(problem=problem)
         write_run_v1(args.root, "FAILED", now(), problem=type(error).__name__)

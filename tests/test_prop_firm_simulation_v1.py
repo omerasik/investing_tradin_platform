@@ -256,6 +256,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(follow(day_rows([flat("1020")], [flat("1100")]), profit_target=target, best_day_share_percent=D(50))[CLOSES].outcome, sim.OPEN)
         opened = day_rows([("1000", "1090", "1090", "1000")], [flat("1050")], [flat("1100")])
         self.assertEqual(follow(opened, profit_target=target, best_day_share_percent=D(50))[CLOSES].days, 3)
+        # Closing an open gain of 200 today would make this day the best with 75 %: it is not reached with all positions closed.
+        waiting = day_rows([flat("1050")], [flat("1100")], [("1300", "1300", "1300", "1100")])
+        self.assertEqual(follow(waiting[:1] + waiting[2:], profit_target=target, best_day_share_percent=D(50))[CLOSES].outcome, sim.OPEN)
 
     def test_the_best_day_rule_is_never_silently_left_out(self) -> None:
         def not_checked(**rules: Any) -> tuple[str, ...]:

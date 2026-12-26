@@ -219,9 +219,13 @@ class ScriptTests(Folder):
             with closing(sqlite3.connect(self.folder / "again" / "auto-search" / "search-1.sqlite")) as db:
                 self.assertEqual(db.execute("SELECT settings FROM round").fetchall(), [(96,)])
             (search / "search-2.sqlite").write_bytes(b"no database" * 100)
-            self.script.back_up_research()  # says so, keeps the older copy and does not stop the terminal
-            self.assertIn("were not saved", said.call_args.args[0])
-            self.assertEqual([path for path in backups.glob("*.zip")], [saved])
+            saved = saved.rename(backups / "20200102T000000Z-research.zip")
+            self.script.back_up_research()  # says so, saves the others, keeps the older copy and does not stop the terminal
+            self.assertIn("search-2.sqlite", said.call_args.args[0])
+            newest, older = sorted(backups.iterdir(), reverse=True)
+            self.assertEqual(older, saved)
+            with zipfile.ZipFile(newest) as archive:
+                self.assertEqual(archive.namelist(), ["auto-search/search-1.sqlite", "forward-tracking/report.json"])
 
     def test_the_site_is_built_again_only_for_other_sources(self) -> None:
         web = self.folder / "web"

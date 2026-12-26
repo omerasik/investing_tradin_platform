@@ -13,7 +13,7 @@ const RULE_WORDS: Record<string, string> = { long_entry: "Buy when", long_exit: 
 
 function Verdict({ report }: { report: SearchReport }) {
   const best = report.board[0];
-  if (!best) return <StateNotice title="No strategy has passed yet">Every one that was made so far lost money, traded too rarely or worked in one market only.</StateNotice>;
+  if (!best) return <StateNotice title="No strategy has passed yet">Every one that was made so far failed a check: for example, it lost money, traded too rarely or worked in one market only.</StateNotice>;
   if (best.chance_of_luck <= 0.05) return <StateNotice title="The best one deserves a test on new prices">In {inHundred(best.chance_of_luck)} cases, a search of this size finds one as good where nothing works. It was found on past prices that were searched before, so this is no proof. Only prices that do not exist yet can confirm it.</StateNotice>;
   return <StateNotice title="Nothing here is proven yet">In {inHundred(best.chance_of_luck)} cases, a search of this size finds one as good as the best where nothing works. Do not trade it with real money.</StateNotice>;
 }
@@ -82,7 +82,7 @@ export function SearchView({ search }: { search: AutoSearch }) {
       <Panel title="Work so far" description={report.since ? `Since ${readableTimestamp(report.since)?.text ?? report.since}. Last round: ${readableTimestamp(report.made_at)?.text ?? report.made_at}.` : undefined}>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="search-work">
           <Metric label="Strategies made" value={whole(report.strategies)} />
-          <Metric label="Settings tested" value={whole(report.settings)} hint={report.uncounted_settings ? `${whole(report.uncounted_settings)} more in searches with other terms are not counted for luck` : "Each one counts when luck is judged"} />
+          <Metric label="Settings tested" value={whole(report.settings)} hint={report.uncounted_settings ? `${whole(report.uncounted_settings)} more in searches with other terms are not counted for luck` : "Every one with enough trades counts when luck is judged"} />
           <Metric label="Rounds" value={whole(report.rounds)} />
           <Metric label="On the list" value={whole(report.board.length)} hint="At most 20 stay" />
         </div>

@@ -279,7 +279,13 @@ class RoundTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             search = au.AutoSearchV1(plan(), markets(), Path(folder), rulebooks=books[:1], days=20, details=1)
             report = search.round(lambda: NOW)
-        self.assertEqual([len(row["evaluations"]) for row in report["board"]], [1] + [0] * (len(report["board"]) - 1))
+            self.assertEqual([len(row["evaluations"]) for row in report["board"]], [1] + [0] * (len(report["board"]) - 1))
+            # Counts of an older simulation are made again, but never before the figures that are still missing.
+            with patch("trade_platform.prop_firm_simulation_v1.PROP_FIRM_SIMULATION_VERSION_V1", "newer"), patch.object(search, "details", 100):
+                _, board, _ = search.store.state()
+                self.assertEqual(search._describe(board), len(board))
+                self.assertEqual({row["simulation"] for row in board}, {"newer"})
+                self.assertEqual(search._describe(board), 0)
         self.assertEqual([row["strategy_hash"] for row in report["board"]], [row["strategy_hash"] for row in self.reports[0]["board"]])
         found = report["board"][0]["evaluations"][0]
         self.assertEqual(sum(found["counts"].values()), found["first_days"])
@@ -307,6 +313,8 @@ class RoundTests(unittest.TestCase):
             self.assertEqual(client.get("/auto-search").json()["run"]["state"], "BUDGET_USED")
             with self.assertRaises(au.AutoSearchError):
                 au.write_run_v1(Path(folder), "FAILED", NOW)
+            au.write_run_v1(Path(folder), "WORKING", NOW)  # a program that was killed cannot say so
+            self.assertEqual([au.read_run_v1(Path(folder), NOW + wait)["state"] for wait in (timedelta(hours=2), timedelta(hours=2, seconds=1))], ["WORKING", "SILENT"])
             (Path(folder) / au.REPORT_NAME_V1).write_text(json.dumps({**self.reports[-1], "rounds": 99}))
             self.assertEqual((client.get("/auto-search").status_code, client.get("/auto-search").json()["detail"]), (503, "report_was_altered"))
 
@@ -334,7 +342,7 @@ class ScriptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(StringIO()), patch.dict(scope, {
                 "prices": lambda *_: markets(), "plan_v1": lambda *_, **__: plan(), "AutoSearchV1": lambda *_, **__: SimpleNamespace(round=answer)}):
             code = scope["main"](["--root", folder, "--minutes", minutes])
-            said = au.read_run_v1(Path(folder))
+            said = au.read_run_v1(Path(folder), datetime.now(UTC))
         self.assertIn(said["state"], au.RUN_STATES_V1)
         return code, said["state"], said["problem"]
 
@@ -343,6 +351,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.outcome([done, None]), (0, "EXHAUSTED", None))
         self.assertEqual(self.outcome([], minutes="0"), (0, "BUDGET_USED", None))
         self.assertEqual(self.outcome([done, KeyboardInterrupt()]), (0, "STOPPED", None))
+        self.assertEqual(self.outcome([done, KeyError("x")]), (1, "FAILED", "KeyError"))
         self.assertEqual(self.outcome([au.AutoSearchError("x")]), (1, "FAILED", "AutoSearchError"))
 
     def test_the_terms_of_the_owners_search(self):

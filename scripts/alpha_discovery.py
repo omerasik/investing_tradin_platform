@@ -19,7 +19,7 @@ be zero, by a published funding history: a CSV file with the columns ``at,rate,p
 with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. With ``--binance-root`` the
 prices and their funding come from the files that ``scripts/binance_history.py`` stored, and the holding costs must be zero
 too. The ledger remembers how often a market was searched, so keep one
-ledger per research effort. The first search of a market also needs --new-ledger. The report is RESEARCH_ONLY and admits nothing.
+ledger per research effort. A file that does not exist yet also needs --new-ledger. The report is RESEARCH_ONLY and admits nothing.
 
 ``trial`` judges the published trend rules of ``fixed_rule_trial_v1`` on daily bars, on all named markets together. Each
 market names the ledger that knows its earlier campaigns. The windows are UTC days; the second one opens for survivors only.

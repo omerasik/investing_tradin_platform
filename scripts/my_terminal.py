@@ -246,7 +246,7 @@ def back_up_research() -> None:
     try:
         saved = save_research_v1({"auto-search": SEARCH, "forward-tracking": TRACKING}, target)
     except (OwnTerminalError, OSError, sqlite3.Error) as error:
-        say(f"WARNING: the files of the searches were not saved ({error}). The older copies in {BACKUPS} are kept.")
+        say(f"WARNING: not every file of the searches was saved ({error}). The older copies in {BACKUPS} are kept.")
         return
     if saved:
         for old in sorted(BACKUPS.glob("20*Z-research.zip"))[:-KEEP_BACKUPS]:

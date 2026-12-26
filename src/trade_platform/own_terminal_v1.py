@@ -265,9 +265,11 @@ def save_research_v1(folders: Mapping[str, Path], target: Path) -> list[str]:
     """One archive with what the searches and the tracking found: their databases and reports, never their price files.
 
     These files are not in the database of the terminal. They hold every try, every look at a period and every strategy that
-    was fixed before its first day; without them the count of tries would begin again. Returns the names inside.
+    was fixed before its first day; without them the count of tries would begin again. Returns the names inside. A damaged
+    database is left out and named in the error, after the archive of all others was stored.
     """
     names: list[str] = []
+    damaged: list[str] = []
     partial = target.with_name(target.name + ".partial")
     with tempfile.TemporaryDirectory(dir=target.parent) as between, zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
         for label, folder in sorted(folders.items()):
@@ -275,17 +277,24 @@ def save_research_v1(folders: Mapping[str, Path], target: Path) -> list[str]:
                 source = path
                 if path.suffix == ".sqlite":  # a plain copy of a database that is being written can be torn
                     source = Path(between) / f"{label}-{path.name}"
-                    with closing(sqlite3.connect(path, timeout=60)) as old, closing(sqlite3.connect(source)) as new:
-                        old.backup(new)
-                        if new.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-                            raise OwnTerminalError(f"{path.name} is damaged")
+                    try:
+                        with closing(sqlite3.connect(path, timeout=60)) as old, closing(sqlite3.connect(source)) as new:
+                            old.backup(new)
+                            sound = new.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+                    except sqlite3.DatabaseError:
+                        sound = False
+                    if not sound:
+                        damaged.append(path.name)
+                        continue
                 archive.write(source, f"{label}/{path.name}")
                 names.append(f"{label}/{path.name}")
-    if not names:
+    if names:
+        partial.chmod(0o600)
+        os.replace(partial, target)
+    else:
         partial.unlink()
-        return names
-    partial.chmod(0o600)
-    os.replace(partial, target)
+    if damaged:
+        raise OwnTerminalError(f"these files are damaged and were left out: {', '.join(damaged)}")
     return names
 
 

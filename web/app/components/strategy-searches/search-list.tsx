@@ -47,7 +47,7 @@ export function SearchList({ rows }: { rows: SearchRow[] }) {
         </>
       )}
       <TechnicalDetails summary="How to run a search">
-        <p className="ui m-0 mb-2 max-w-[80ch] text-sm text-fg-muted">Run <code>python scripts/alpha_discovery.py run --help</code> in the project folder to see every setting. Costs and limits have no preset values. Use <code>--report report.json</code> to write the file, and one <code>--ledger</code> file for all your searches, because it counts how often prices were used. The first search of a market also needs <code>--new-ledger</code>.</p>
+        <p className="ui m-0 mb-2 max-w-[80ch] text-sm text-fg-muted">Run <code>python scripts/alpha_discovery.py run --help</code> in the project folder to see every setting. Costs and limits have no preset values. Use <code>--report report.json</code> to write the file, and one <code>--ledger</code> file for all your searches, because it counts how often prices were used. The first search with a new file also needs <code>--new-ledger</code>.</p>
       </TechnicalDetails>
       <p className="ui m-0 max-w-[90ch] text-xs text-fg-muted">The server checks that a report is complete and unchanged. It cannot check that its figures are true; running the same search again can. A search admits no strategy and nothing is traded.</p>
     </div>
