@@ -59,8 +59,8 @@ MARKETS = (("BTCUSDT", date(2020, 1, 1)), ("ETHUSDT", date(2020, 1, 1)), ("SOLUS
 LAST_MONTH = date(2024, 8, 1)
 TERMS = {
     "synthetic": False,
-    # The time that earlier campaigns searched already. The months from 2024-11 to 2026-07 are kept for one later test, so
-    # this search never reads them, and its files end before them.
+    # The time that earlier campaigns searched already. The months from 2024-11 to 2026-07 were used by
+    # other studies too; this search never reads them, so it adds no use, and its files end before them.
     "start": datetime(2020, 12, 1, tzinfo=UTC), "stop": datetime(2024, 8, 22, tzinfo=UTC),
     # Taker fee of a normal account and slippage, for each side of a trade; funding is the published one.
     "costs": CostAssumptionsV1(Decimal("0.05"), Decimal(0), Decimal("0.02"), Decimal(0), Decimal(0)), "cost_stress": Decimal(2),
