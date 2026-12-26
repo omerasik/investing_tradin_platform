@@ -265,8 +265,8 @@ def save_research_v1(folders: Mapping[str, Path], target: Path) -> list[str]:
     """One archive with what the searches and the tracking found: their databases and reports, never their price files.
 
     These files are not in the database of the terminal. They hold every try, every look at a period and every strategy that
-    was fixed before its first day; without them the count of tries would begin again. Returns the names inside. A damaged
-    database is left out and named in the error, after the archive of all others was stored.
+    was fixed before its first day; without them the count of tries would begin again. Returns the names inside. A file
+    that is damaged, empty or cannot be read is left out and named in the error, after the archive of all others was stored.
     """
     names: list[str] = []
     damaged: list[str] = []
@@ -274,18 +274,22 @@ def save_research_v1(folders: Mapping[str, Path], target: Path) -> list[str]:
     with tempfile.TemporaryDirectory(dir=target.parent) as between, zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
         for label, folder in sorted(folders.items()):
             for path in sorted((*folder.glob("*.sqlite"), *folder.glob("*.json"))):
-                source = path
-                if path.suffix == ".sqlite":  # a plain copy of a database that is being written can be torn
-                    source = Path(between) / f"{label}-{path.name}"
-                    try:
+                source = Path(between) / f"{label}-{path.name}"
+                try:
+                    if path.suffix == ".sqlite":  # a plain copy of a database that is being written can be torn
                         with closing(sqlite3.connect(path, timeout=60)) as old, closing(sqlite3.connect(source)) as new:
                             old.backup(new)
-                            sound = new.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-                    except sqlite3.DatabaseError:
-                        sound = False
-                    if not sound:
-                        damaged.append(path.name)
-                        continue
+                            # An empty file passes the check of SQLite, but it holds no table.
+                            sound = new.execute("PRAGMA quick_check").fetchone()[0] == "ok" and new.execute("SELECT count(*) FROM sqlite_master").fetchone()[0] > 0
+                    else:
+                        source.write_bytes(path.read_bytes())
+                        json.loads(source.read_bytes())
+                        sound = True
+                except (sqlite3.Error, OSError, ValueError):
+                    sound = False
+                if not sound:
+                    damaged.append(path.name)
+                    continue
                 archive.write(source, f"{label}/{path.name}")
                 names.append(f"{label}/{path.name}")
     if names:
@@ -298,9 +302,24 @@ def save_research_v1(folders: Mapping[str, Path], target: Path) -> list[str]:
     return names
 
 
+def spare_research_v1(archives: Sequence[Path], keep: int) -> tuple[list[Path], list[str]]:
+    """Which older archives may go, and which files the newest one lacks. An archive that holds a file the newest lacks is never spare."""
+    held: dict[Path, set[str]] = {}
+    for path in sorted(archives):
+        try:
+            with zipfile.ZipFile(path) as archive:
+                held[path] = set(archive.namelist())
+        except (OSError, zipfile.BadZipFile):
+            held[path] = set()
+    if not held:
+        return [], []
+    newest = held[max(held)]
+    return [path for path in list(held)[:-keep] if held[path] <= newest], sorted(set().union(*held.values()) - newest)
+
+
 __all__ = [
     "DEFAULT_FUNDS_V1", "FundV1", "OwnListV1", "OwnTerminalError", "SettingsV1", "add_v1", "company_list_v1", "filings_due_v1", "load_list_v1",
-    "load_settings_v1", "new_settings_v1", "prices_due_v1", "register_funds_v1", "save_list_v1", "save_research_v1", "save_settings_v1", "shares_v1", "with_password_v1",
+    "load_settings_v1", "new_settings_v1", "prices_due_v1", "register_funds_v1", "save_list_v1", "save_research_v1", "save_settings_v1", "shares_v1", "spare_research_v1", "with_password_v1",
     "with_sources_v1",
     "write_private_v1",
 ]

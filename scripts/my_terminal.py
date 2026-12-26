@@ -239,7 +239,7 @@ def back_up_research() -> None:
     """The searches and the tracking keep their own files, which the copy of the database does not hold."""
     import sqlite3
 
-    from trade_platform.own_terminal_v1 import OwnTerminalError, save_research_v1
+    from trade_platform.own_terminal_v1 import OwnTerminalError, save_research_v1, spare_research_v1
 
     BACKUPS.mkdir(parents=True, exist_ok=True)
     target = BACKUPS / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-research.zip"
@@ -249,9 +249,12 @@ def back_up_research() -> None:
         say(f"WARNING: not every file of the searches was saved ({error}). The older copies in {BACKUPS} are kept.")
         return
     if saved:
-        for old in sorted(BACKUPS.glob("20*Z-research.zip"))[:-KEEP_BACKUPS]:
+        spare, gone = spare_research_v1(list(BACKUPS.glob("20*Z-research.zip")), KEEP_BACKUPS)
+        for old in spare:
             old.unlink()
         say(f"Research saved: {target}")
+        if gone:
+            say(f"WARNING: these files of earlier searches are no longer there: {', '.join(gone)}. The copies in {BACKUPS} that hold them are kept.")
 
 
 def migrate() -> None:

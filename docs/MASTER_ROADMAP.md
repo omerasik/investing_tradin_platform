@@ -278,8 +278,9 @@ so a rejection says little about weak effects.
 | Breakout 20/10, long | 27.0 % | not looked at | Rejected |
 | Breakout 55/20, long and short | 15.5 % | not looked at | Rejected |
 
-In the second window the momentum rule earned in ETH (+137 %) and BTC (+21 %), lost in SOL (-29 %), and fell by up to 55 % on
-the way. A separate calculation gave the same trades and nearly the same numbers (18.1 % against 16.9 %). It is a rejection by the
+In the second window the momentum rule earned in ETH (+137 %) and BTC (+21 %) and lost in SOL (-29 %). The whole account fell by
+31.5 % at its deepest, counted from daily closes. Corrected 2026-12-26: this text said "up to 55 %", which is the fall of the SOL third
+alone (BTC third 41.7 %, ETH third 37.7 %). In the first window the whole account fell by 68.6 %. A separate calculation gave the same trades and nearly the same numbers (18.1 % against 16.9 %). It is a rejection by the
 declared rule. The only honest way on for it is prices that nobody has seen: observing it on paper from now on, unchanged.
 **The second window is now used for all three coins**: a new idea tested there gets a stricter level, and no search may use it.
 Correction of 2026-12-26: it was not unused. Nine recorded studies on Bybit prices (90 candidates, `DEVELOPMENT_COST_FRAGILITY.md`) had

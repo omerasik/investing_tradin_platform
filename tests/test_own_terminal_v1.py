@@ -34,6 +34,7 @@ from trade_platform.own_terminal_v1 import (
     save_list_v1,
     save_settings_v1,
     shares_v1,
+    spare_research_v1,
     with_password_v1,
     with_sources_v1,
 )
@@ -226,6 +227,25 @@ class ScriptTests(Folder):
             self.assertEqual(older, saved)
             with zipfile.ZipFile(newest) as archive:
                 self.assertEqual(archive.namelist(), ["auto-search/search-1.sqlite", "forward-tracking/report.json"])
+            (search / "search-2.sqlite").write_bytes(b"")  # SQLite calls an empty file sound
+            (tracking / "half.json").write_text('{"a":')
+            (tracking / "gone.json").symlink_to(self.folder / "nowhere")
+            self.script.back_up_research()
+            for name in ("search-2.sqlite", "half.json", "gone.json"):
+                self.assertIn(name, said.call_args.args[0])
+
+    def test_a_copy_that_holds_a_lost_file_is_never_deleted(self) -> None:
+        def archive(day: int, *names: str) -> Path:
+            path = self.folder / f"202001{day:02d}T000000Z-research.zip"
+            with zipfile.ZipFile(path, "w") as out:
+                for name in names:
+                    out.writestr(name, "x")
+            return path
+
+        whole = [archive(1, "a", "b"), archive(2, "a", "b"), archive(3, "a", "b")]
+        self.assertEqual(spare_research_v1(whole, 1), (whole[:2], []))
+        lost = [*whole, archive(4, "a"), archive(5, "a"), archive(6, "a")]
+        self.assertEqual(spare_research_v1(lost, 1), (lost[3:5], ["b"]))
 
     def test_the_site_is_built_again_only_for_other_sources(self) -> None:
         web = self.folder / "web"
