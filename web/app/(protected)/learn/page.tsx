@@ -6,8 +6,9 @@ import type { Tone } from "../../lib/status-language";
 import { GLOSSARY, GLOSSARY_GROUPS } from "../../lib/glossary";
 import { PRODUCT_NAME } from "../../lib/brand";
 import { cn } from "../../lib/cn";
+import { titled } from "../../lib/page-title";
 
-export const metadata = { title: "Learn" };
+export const generateMetadata = titled("Learn");
 
 const HOW_TO: readonly { title: string; body: string; href: string; action: string }[] = [
   { title: "Find a company", body: "Set filters such as revenue growth or debt, then star what looks interesting to keep it in your watchlist.", href: "/instruments/screener", action: "Open the screener" },

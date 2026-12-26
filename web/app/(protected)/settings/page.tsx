@@ -5,8 +5,9 @@ import {
   DENSITY_COOKIE, INTRO_COOKIE, MARKET_COLORS_COOKIE, THEME_COOKIE,
   parseDensity, parseIntroHidden, parseMarketColors, parseTheme,
 } from "../../lib/preferences";
+import { titled } from "../../lib/page-title";
 
-export const metadata = { title: "Settings" };
+export const generateMetadata = titled("Settings");
 
 export default async function SettingsPage() {
   const store = await cookies();

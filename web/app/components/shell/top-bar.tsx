@@ -11,6 +11,7 @@ import type { Theme } from "../../lib/preferences";
 import { Kbd } from "../ui/panel";
 import { Brand, MainNav } from "./sidebar";
 import { ThemeButton } from "./theme-menu";
+import { LanguageButton } from "./language-button";
 import { EnvironmentBadge } from "./environment-badge";
 import { OPEN_PALETTE_EVENT } from "./command-palette";
 
@@ -99,6 +100,7 @@ export function TopBar({ environment, theme }: { environment: EnvironmentInfo; t
           <span className="hidden xl:inline">Live trading: disabled</span>
           <span className="sr-only xl:hidden">Live trading is disabled</span>
         </span>
+        <LanguageButton />
         <ThemeButton initial={theme} />
         <form action="/api/auth/logout" method="POST" className="m-0">
           <button type="submit" aria-label="Sign out" title="Sign out" className={ICON_BUTTON}>

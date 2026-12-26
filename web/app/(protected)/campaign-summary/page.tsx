@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import { CampaignSummaryBanner, CampaignSummaryView } from "../../components/campaign-summary-view";
 import { StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { authorityUrl, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { CAMPAIGN_SUMMARY_LIMIT, parseCampaignSummary } from "../../lib/campaign-summary";
 import { readEvidence } from "../../operator-contracts";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Research campaigns" };
+export const generateMetadata = titled("Research campaigns");
 export const dynamic = "force-dynamic";
 
 export default async function CampaignSummaryPage() {

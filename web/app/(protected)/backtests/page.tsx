@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getExperimentDetail, getExperimentDiscovery, getStrategyDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, OriginBadge, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
@@ -12,8 +11,9 @@ import { buttonClass } from "../../components/ui/button";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords } from "../../lib/status-language";
 import { formatMultiple, formatPercent, formatRatio, formatShare } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Backtests" };
+export const generateMetadata = titled("Backtests");
 export const dynamic = "force-dynamic";
 
 function parameterText(value: unknown): string {

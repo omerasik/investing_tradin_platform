@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import React from "react";
 import { JournalWorkspace } from "../../components/trade-journal/journal-workspace";
 import { StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { getTradeJournal, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { plannedTradeOf } from "../../lib/trade-journal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Trade journal" };
+export const generateMetadata = titled("Trade journal");
 export const dynamic = "force-dynamic";
 
 /** Trades made elsewhere, typed by the reader, and what they add up to. No order is placed from here. */

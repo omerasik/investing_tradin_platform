@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,8 +6,9 @@ import { buttonClass } from "../../../components/ui/button";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getJournalTrade, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Trade" };
+export const generateMetadata = titled("Trade");
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

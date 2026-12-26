@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { inReaderLanguage } from "../../../../../lib/page-title";
 import Link from "next/link";
 import {
   CHART_TIMEFRAMES,
@@ -36,7 +37,7 @@ const NOT_RECORDED_LABEL: Record<string, string> = {
 
 export async function generateMetadata({ params }: { params: Promise<{ tradeIndex: string }> }) {
   const { tradeIndex } = await params;
-  return { title: /^\d{1,6}$/.test(tradeIndex) ? `Trade #${Number(tradeIndex)}` : "Trade" };
+  return { title: await inReaderLanguage(/^\d{1,6}$/.test(tradeIndex) ? `Trade #${Number(tradeIndex)}` : "Trade") };
 }
 
 export default async function TradeDetailPage({

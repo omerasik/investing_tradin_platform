@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 import { EvaluationRules } from "../../../components/evaluation-rules/evaluation-rules";
@@ -7,8 +6,9 @@ import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getRulebooks, getSavedTest, getStrategyLog, getWorkspaceContext, unreadText } from "../../../lib/data-access";
 import { isGenerated, isUuid, marketsOf, type SavedTest } from "../../../lib/strategy-log";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Evaluation rules" };
+export const generateMetadata = titled("Evaluation rules");
 export const dynamic = "force-dynamic";
 
 const option = (test: SavedTest) => ({ id: test.test_id, label: `${test.name} (${marketsOf(test)}, ${test.result.data.timeframe})`, market: marketsOf(test), synthetic: isGenerated(test) });

@@ -5,9 +5,10 @@ import { DemoEvidenceBanner } from "../../components/demo-evidence-banner";
 import { StateNotice } from "../../components/ui/panel";
 import { ValuationWorkspace } from "../../components/valuation/valuation-workspace";
 import { filedInputs, type FiledInputs } from "../../lib/valuation-calculator";
+import { titled } from "../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Valuation" };
+export const generateMetadata = titled("Valuation");
 
 const ID = /^(?:[A-Za-z0-9_-]|\.(?!\.)|:){1,240}$/;
 

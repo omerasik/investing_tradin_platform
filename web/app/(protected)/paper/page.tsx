@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getPaperOrderDetail, getPaperOrderDiscovery, getPaperReconciliationDetail, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
@@ -14,8 +13,9 @@ import { buttonClass } from "../../components/ui/button";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords } from "../../lib/status-language";
 import { formatPrice, subtractDecimal, trimDecimal } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Paper trading" };
+export const generateMetadata = titled("Paper trading");
 export const dynamic = "force-dynamic";
 
 /** Every state the order lifecycle stores. */

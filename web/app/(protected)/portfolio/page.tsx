@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getPortfolioConstructionRun, getPortfolioConstructionRunDiscovery, getCommandCenterEvidence, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, ShareBar, When, chosen, hrefWith } from "../../components/browse";
@@ -15,8 +14,9 @@ import { buttonClass } from "../../components/ui/button";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords, statusMeaning } from "../../lib/status-language";
 import { formatMultiple, formatPrice, formatShare, trimDecimal } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Portfolio construction" };
+export const generateMetadata = titled("Portfolio construction");
 export const dynamic = "force-dynamic";
 
 const CONSTRAINT_STATE: Record<string, { status: string; label: string }> = {

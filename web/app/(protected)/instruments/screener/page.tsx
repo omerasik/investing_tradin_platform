@@ -11,9 +11,10 @@ import { StateNotice } from "../../../components/ui/panel";
 import { ScreenerControls } from "../../../components/screener/screener-workspace";
 import { SavedScreensBar } from "../../../components/screener/saved-screens";
 import { ScreenerResults } from "../../../components/screener/screener-results";
+import { titled } from "../../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Screener" };
+export const generateMetadata = titled("Screener");
 
 export default async function ScreenerPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const raw = (await searchParams) ?? {};

@@ -39,8 +39,9 @@ import { largestMoves, type SharePriceBoard } from "../../lib/share-price-board"
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
 import { statusMeaning } from "../../lib/status-language";
 import { cn } from "../../lib/cn";
+import { titled } from "../../lib/page-title";
 
-export const metadata = { title: "Home" };
+export const generateMetadata = titled("Home");
 export const dynamic = "force-dynamic";
 
 const MARKET_ROWS = 8;

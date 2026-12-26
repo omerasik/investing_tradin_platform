@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { OpportunityReviewView } from "../../components/opportunity-review-view";
 import { StateNotice } from "../../components/ui/panel";
 import { authorityUrl, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { OPPORTUNITY_REVIEW_BANNER, OPPORTUNITY_REVIEW_LIMIT, parseOpportunityReview } from "../../lib/opportunity-review";
 import { readEvidence } from "../../operator-contracts";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Review queue" };
+export const generateMetadata = titled("Review queue");
 export const dynamic = "force-dynamic";
 
 export default async function OpportunityReviewPage() {

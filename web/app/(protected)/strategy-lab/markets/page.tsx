@@ -6,9 +6,10 @@ import { builderSeries } from "../../../components/strategy-builder/builder-seri
 import { MarketsBuilder } from "../../../components/strategy-builder/markets-builder";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
+import { titled } from "../../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Several markets" };
+export const generateMetadata = titled("Several markets");
 
 export default async function MarketsPage({ searchParams }: { searchParams?: Promise<{ from?: string | string[] }> }) {
   const from = (await searchParams)?.from;

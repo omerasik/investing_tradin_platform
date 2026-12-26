@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getInstrumentDetail, getInstrumentDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
@@ -13,8 +12,9 @@ import { StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords } from "../../lib/status-language";
 import { trimDecimal } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Instruments" };
+export const generateMetadata = titled("Instruments");
 export const dynamic = "force-dynamic";
 
 /** The asset classes and lifecycle states the instrument master stores. */

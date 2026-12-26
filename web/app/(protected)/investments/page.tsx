@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getInvestmentThesis, getInvestmentThesisDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, PointList, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
@@ -14,8 +13,9 @@ import { Term } from "../../components/ui/tip";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords } from "../../lib/status-language";
 import { formatCompactAmount, formatPercent, formatPrice, formatRatio, formatShare } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Theses" };
+export const generateMetadata = titled("Theses");
 export const dynamic = "force-dynamic";
 
 const REVIEW_STATES = [{ value: "REVIEW_REQUIRED", label: "Needs review" }, { value: "BLOCKED", label: "Blocked" }];

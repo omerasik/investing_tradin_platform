@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
 import React from "react";
 import { IdeasWorkspace } from "../../../components/ideas/ideas-workspace";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getIdeaLog, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Ideas" };
+export const generateMetadata = titled("Ideas");
 export const dynamic = "force-dynamic";
 
 /** The reader's own ideas with an end date, and what became of them. */

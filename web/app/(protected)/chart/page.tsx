@@ -30,10 +30,11 @@ import { isPhase1BArchiveReplay, isSyntheticTerminalFixture } from "../../dashbo
 import { syntheticSeriesPredicate } from "../../lib/series-evidence";
 import { researchChart, researchChartHref, strategyLabHref, terminalContext, terminalQuery } from "../terminal/terminal-address";
 import { terminalSymbol } from "../terminal/terminal-address";
+import { titled } from "../../lib/page-title";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Charts" };
+export const generateMetadata = titled("Charts");
 
 /** The strongest claim each kind of bar supports, in plain words. An unknown ceiling supports none. */
 const CEILING_MEANING: Record<string, string> = {

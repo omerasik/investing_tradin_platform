@@ -50,7 +50,7 @@ Status describes the whole target module, not whether some code exists.
 | N Opportunities | PARTIALLY COMPLETE | Review queue; idea log with evidence, counterargument, expiry and outcome; how often the owner was right | Real evidence and outcomes from price history (D2) |
 | O Performance | PARTIALLY COMPLETE | Benchmark, attribution, rolling, calendar, drawdown analytics on backtests | The same analytics on the user's portfolio; paper against backtest |
 | P Alerts and automation | PARTIALLY COMPLETE | Outbox, scheduler, inert rule plans, daily summary page with open problems and data age | Alerts on crypto (D3); messages outside the terminal |
-| Q UI and UX | PARTIALLY COMPLETE, all pages redesigned (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status | Saved workspaces |
+| Q UI and UX | PARTIALLY COMPLETE, all pages redesigned (section 4) | One token set for both themes, nine areas instead of 29 loose pages, instrument search, plain-language Home, Learn, Settings, system status; English or Turkish (owner's request of 2026-12-25): a button in the top bar and in Settings, every element of every page goes through one dictionary (`web/i18n`), and a text without Turkish stays English, never hidden | Saved workspaces; Turkish for the pages not yet translated (the check `test-i18n.cjs` counts them) |
 | R Infrastructure | PARTIALLY COMPLETE | CI (8 to 14 min), keyless deploy, supply-chain checks, restore drill | A release that matches `main`, scheduled backups, monitoring |
 
 **Production-ready today:** no user-facing module. The parts that meet that bar as engineering are the audit

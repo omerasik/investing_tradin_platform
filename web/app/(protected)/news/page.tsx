@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getNewsEventDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../components/browse";
@@ -12,8 +11,9 @@ import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { newsStanding, type NewsStanding } from "../../lib/news-standing";
 import { codeWords, statusMeaning } from "../../lib/status-language";
 import { trimDecimal } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "News & events" };
+export const generateMetadata = titled("News & events");
 export const dynamic = "force-dynamic";
 
 /** The event types and revision kinds the news authority stores. */

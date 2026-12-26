@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getInvestmentPortfolio, getInvestmentPortfolioDiscovery, getWorkspaceContext, unreadText } from "../../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, RecordSection, RecordView, When, hrefWith } from "../../../components/browse";
@@ -13,8 +12,9 @@ import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { codeWords } from "../../../lib/status-language";
 import { formatPrice, formatShare } from "../../../lib/format-decimal";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Portfolio reviews" };
+export const generateMetadata = titled("Portfolio reviews");
 export const dynamic = "force-dynamic";
 
 export default async function PortfolioReviewsPage({ searchParams }: {
