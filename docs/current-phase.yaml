@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-24
+updated: 2026-12-26
 
 # Phase naming. The delivery order is MASTER_ROADMAP.md: P0 to P4 (owner-directed
 # 2026-12-22). The `status` keys below use the previous plan's names (1A to 4, in
@@ -99,7 +99,8 @@ active_task:
     P3-7 (several markets: multi_market_engine_v1, its luck test multi_market_luck_v1, and the page "Several markets" on
     multi_market_builder_v1, whose tests are saved in the same log). P2-8 has its simulation (prop_firm_simulation_v1) and the page "Evaluation rules" for saved tests
     (prop_firm_test_v1), whose rules can be saved with every version (prop_firm_rulebook_log_v1, migration 0079).
-    P2-5 has its offline engine: shares on exchange sessions (session_bars_v1) and rules on annual reports (investment_backtest_v1).
+    P2-5 has its offline engine: shares on exchange sessions (session_bars_v1) and rules on annual reports (investment_backtest_v1). Its first declared
+    trial is scripts/investment_trial.json, run by scripts/investment_trial.py; result or blocker in MASTER_ROADMAP.md (A-9).
     P1-3 has its reader, store and purge (massive_eod_v1), and read its first real answers on 2026-12-24 (21 of 21 OK).
     scripts/my_terminal.py (own_terminal_v1) starts the owner's own terminal with real filings and prices in one command.
     P2-1 values a portfolio at every recorded close and gives its time-weighted return (personal_portfolio_history_v1), checked on real prices on 2026-12-24.
@@ -112,6 +113,9 @@ active_task:
     Owner 2026-12-24: 1 % risk per trade, 10 % maximum drawdown, prop firm FTMO. Its rules were read from its page and fill in "Evaluation rules".
     Four rules with a stop and 1 % risk (risk_sized_rules_v1) were rejected on the first window; the second was not opened.
     For shares, 2026-08-20 to 2026-12-23 has been seen and is no holdout; the crypto holdout stays closed.
+    The audit of 2026-12-26 is closed. Its open rows A-1 to A-11, the owner's long-term product, the status of each capability and
+    the seven gates are in MASTER_ROADMAP.md section 4. Proposed next, not started: A-1, A-4, A-3 and A-11. Until A-11 is fixed
+    no pass of the automatic search counts as a candidate.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.

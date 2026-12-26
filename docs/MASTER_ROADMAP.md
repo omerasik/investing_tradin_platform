@@ -1,7 +1,7 @@
 # Master Roadmap
 
 The one canonical plan for this product: where it stands, what is missing, the order of work and when a
-phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses and counts checked against the code on 2026-12-24.
+phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses and counts checked against the code on 2026-12-26.
 
 - What is being worked on now: [`current-phase.yaml`](current-phase.yaml).
 - Requirement IDs (RQ-xxx), the previous delivery plan (phases 1A to 4) and all per-cycle evidence:
@@ -342,44 +342,177 @@ earlier results, and an independent review of the money and time logic before me
 
 ### Open after the audit of 2026-12-26
 
-In this order. A row starts when the rows it needs are done; the audit itself started none of them.
+In this order; a row starts when the rows it needs are done. "Changes the past" says whether a published result could turn out different.
 
-| ID | Gap found | Needs | Accepted when |
-| :--- | :--- | :--- | :--- |
-| A-1 | Research results lived only in temporary cloud folders. The own terminal now saves the files of its searches and tracking at each start; reports of campaigns run elsewhere are still not kept | D2 | Reports, trades and ledgers of a campaign can be brought into the own terminal and are restored in a drill |
-| A-2 | Reports of trials (`fixed-rule-trial-v1`) are refused by the page Searches: no page shows the second and third attempt | - | Both reports open in the terminal with their curve, trades, costs and reasons |
-| A-3 | No common register of used price windows: each ledger file counts for itself, and the automatic search, the studies on Bybit prices and the campaigns do not see each other | - | One register for each market and period; a new use gets its level from it; an unknown past is refused, not taken as unused |
-| A-4 | The plan identity of the automatic search holds version words, not the parts themselves: a changed part list keeps its identity | - | A changed part, rule or engine changes the identity in a test |
-| A-5 | The builder, the page for several markets and the evaluation have no recorded crypto prices in the own terminal, and the builder reads the last 5,000 bars only | D3 for the hosted part | The momentum rule of P3-4 can be run in the terminal with the figures of its report |
-| A-6 | A large campaign cannot be set up, started, watched or stopped in the terminal. The builder allows 40 versions and 250,000 bar steps at once: right for an answer while one waits, not for research | A-1, A-3 | A person starts 100,000 settings from the terminal, sees progress and time left, can pause and stop it, and finds ranked results of every setting; the identity is the same as from the command line |
-| A-7 | Stops and ruin are read from trade prices; exchanges use the mark price. On 2020-03-13 ETH traded at 323 with a mark near 119 | - | Ruin follows the mark price; the older results are given again next to it |
-| A-8 | FTMO: the two phases and the funded account are not joined; commission, spread, swap and leverage of its crypto CFDs are unknown; no gold, silver, currency or index prices | D6; a price source with bid and ask, contract sizes, trading hours and swaps | The chance of the whole way with its uncertainty, on non-overlapping windows |
-| A-9 | `investment_backtest_v1` is right on invented data and has no caller: no investment backtest on real shares exists | D2; a list of companies as it was at each date | A declared rebalancing rule on real sessions after 2024-12-24, with the ETF next to it and the survivorship limit stated |
-| A-10 | The seven questions of the opportunity list never had their value for later returns tested, and favour some sectors by construction | A-9 | A declared test with its result, or the page says that none exists |
-| A-11 | The p-value of the automatic search is too small because the search learns from its own results. The block test also lets rules with many small gains and rare large losses pass too easily: 7.5 to 10.5 % instead of 5 % on skewed invented returns | - | The whole learning search is repeated on data without an edge and gives the right share; the test holds its level on skewed returns. No gate gets easier |
+| ID | Gap found | Changes the past | Needs | Accepted when |
+| :--- | :--- | :--- | :--- | :--- |
+| A-1 | Research results lived only in temporary cloud folders. The own terminal saves the files of its searches and tracking at each start; reports of campaigns run elsewhere are not kept. The owner holds a private archive with checksums of campaigns A to D since 2026-12-26 | No | D2 | Reports, trades and ledgers of a campaign can be brought into the own terminal and are restored in a drill |
+| A-3 | No common register of used price windows: each ledger file counts for itself, and the automatic search, the studies on Bybit prices and the campaigns do not see each other | The level of the second attempt was wrong (5 % instead of 1.67 %); its verdict stays | - | One register for each market and period; a new use gets its level from it; an unknown past is refused, not taken as unused |
+| A-4 | The plan identity of the automatic search holds version words, not the parts themselves: a changed part list keeps its identity | No: the run was repeated from its recorded code | - | A changed part, rule or engine changes the identity in a test |
+| A-11 | **Open defect, not solved by naming it.** The p-value of the automatic search is too small, because the search learns from its own results: 8.6 % false alarms at a level of 5 %. The block test also lets rules with many small gains and rare large losses pass too easily: 7.5 to 10.5 % instead of 5 % on skewed invented returns | No rejection can turn into a find: both errors make passing easier. **Until it is fixed no pass of the automatic search counts as a candidate** | A-4 | The whole learning search is repeated on data without an edge, and at 5 % the upper end of the 95 % range of its false alarms is at most 7 % on at least 1,000 sets; the block test holds the same on skewed returns; the share of planted edges found is given next to it. No gate gets easier |
+| A-7 | Stops and ruin are read from trade prices; exchanges use the mark price. On 2020-03-13 ETH traded at 323 with a mark near 119 | Possibly: falls, ruin and the FTMO shares | - | Ruin follows the mark price; the older results are given again next to it |
+| A-2 | Reports of trials (`fixed-rule-trial-v1`, `investment-trial-report-v1`) are refused by the page Searches: no page shows them | No | A-1 | Every report opens in the terminal with its curve, trades, costs and reasons |
+| A-5 | The builder, the page for several markets and the evaluation have no recorded crypto prices in the own terminal, and the builder reads the last 5,000 bars only | No | D3 for the hosted part | The momentum rule of P3-4 can be run in the terminal with the figures of its report |
+| A-6 | A large campaign cannot be set up, started, watched or stopped in the terminal. The builder allows 40 versions and 250,000 bar steps at once: right for an answer while one waits, not for research | No | A-1, A-3, A-11 | A person starts 100,000 settings from the terminal, sees progress and time left, can pause and stop it, and finds ranked results of every setting; the identity is the same as from the command line |
+| A-9 | No investment backtest on real shares exists | No | see P2-5 | Declared and built; its result is not in yet |
+| A-10 | The seven questions of the opportunity list never had their value for later returns tested, and favour some sectors by construction | No: the page claims no value | A-9 | A declared test with its result, or the page says that none exists |
+| A-8 | FTMO: the two phases and the funded account are not joined; commission, spread, swap and leverage of its crypto CFDs are unknown; no gold, silver, currency or index prices | The shares published are descriptions of the past, not chances to pass | A-7, D6; a price source with bid and ask, contract sizes, trading hours and swaps | The chance of the whole way with its uncertainty, on windows that share no prices |
 
-### Milestones, kept apart
+**First investment backtest on real shares, declared 2026-12-26 before its prices were read (P2-5, A-9)**
+(`investment_trial_v1`, `scripts/investment_trial.py`, declaration `scripts/investment_trial.json`). One rule, "good and cheap": of the 20
+companies in `scripts/sec_companies.json`, hold the five with the best mix of high profit on equity and high profit for the price, from
+filings known at that moment; a company stays until it leaves the best eight; decided at the last close of each quarter, bought at the
+next open. Two years and eight decisions can tell only a very strong effect from luck, so a rejection is the likely outcome even for a useful rule. Compared on the same days, with the same money and accounting: equal parts of the companies that could be
+chosen, equal parts of all, and the fund SPY bought once. Costs are three invented scenarios (0, 0.1 and 0.5 % a side), not the owner's
+broker. Cash earns nothing, because no admitted interest rate is on file. Level 5 %, 999 exchanged choices, seed 1. Identity
+`78a9f805f7be73242dcf523ec99c665991281b133569d3359cbfb71ed5f7252b`.
+Known beforehand: the list was drawn up in 2026 from companies that are large today, so every account of companies is flattered (survivorship);
+which way large companies moved in 2025 and 2026 is common knowledge; there is no untouched part. A pass could only mean "worth
+new evidence". Six of the 20 (ABBV, ABNB, KO, MA, META, V) lack a needed figure on every date and take no part.
 
-| Milestone | Means | Open |
+Before any price was read an independent review tried it on invented prices. It found that splits from before the first price were not asked
+for: NVIDIA split its shares ten for one in June 2024, so its last report named a tenth of the shares and it looked ten times too cheap. Splits
+are now asked for from 2023-09-01 (`--splits-from`), and a yearly number of shares that moves by half or more without a recorded split stops the
+trial. That check also names Netflix's split of November 2025 when it is left out. A separate calculation of all four accounts in all scenarios agrees to 14 digits. On 450
+invented sets of prices without any connection to the filings the luck test went to 5 % or less in 5.6 % and 4.2 %.
+
+**Result: not in yet.** The prices are being fetched.
+
+### The product this leads to
+
+The owner's aim of 2026-12-26: a private system that searches, tests and watches by itself, explains what it finds to a beginner, and never
+claims more than its evidence. Everything in this part is a **proposal** unless a row says it exists. Each row starts only after its gate below.
+
+**A search that runs without a person.** The cycle: question, idea, construction, parameters, backtest, independent check, robustness, new days,
+paper, watching, bounded improvement. Built: construction, search, rejection log, forward tracking (P4-1). Missing, in this order:
+
+| ID | Part | Accepted when |
 | :--- | :--- | :--- |
-| Engineering complete | The code exists, is tested and merged | P2 and P3 rows above |
-| Usable | The owner does it in the hosted terminal without a script | D3, P0-6 |
-| Real data | The figures come from an admitted source | D2, D4 |
-| Financially tested | A declared campaign passed or failed on real, unseen prices | P3-4, then the holdout |
-| Operational | 30 days in daily use without a lost write | P4-4 |
+| R-1 | One searchable memory of every idea, its result and its reason, over all engines (needs A-1, A-3, A-4) | An idea that says the same in other words is found before it is tried: same trades on the same days count as the same idea |
+| R-2 | Learning from rejections: the next ideas follow from recorded reasons | On invented data with a planted edge it finds the edge with fewer tries than random search, and its false alarms still hold the level of A-11 |
+| R-3 | Follow-up questions in plain words, with the data each needs | Every proposal names its evidence; a proposal starts nothing |
+| R-4 | Schedule and budget for time, tries and storage | A run stops at its budget with a complete report |
+| R-5 | Incumbent against challenger, fading, change of market phase, version and way back | A challenger replaces nothing without new days that neither has seen; the way back is one step and tested |
 
-### Order and parallel work
+Automation may never change a risk limit, a gate, a level or a holdout, and never activates real money. "Nothing found" is a normal result of the cycle
+and is shown as such.
 
-Critical path to a first honest trading result: **D4 → P3-4 → holdout decision → paper observation.** To a useful investing
-terminal: **D3 → P0-6 and D2 → P1-3 → P2-1 → P2-3.** Both start with a decision, not with code.
+**Where new ideas could come from.** EMA, RSI and MACD are the baseline, not the goal: a new source counts only if it adds to a simple baseline
+after costs, on time it was not chosen on.
 
-| Can run in parallel now, without a decision | Must be sequential |
-| :--- | :--- |
-| The generic part of P2-8 | Every migration: one open at a time (P2-8 needs one) |
-| P2-7 after the terms are read | `api.py`, `operator_dashboard.py`, `styles.css`: one PR at a time |
-| Documentation and unused-code removal | Schema pin changes and hosted releases |
+| Source | Data and rights | Feasible at no cost | Research value |
+| :--- | :--- | :--- | :--- |
+| Funding, basis, open interest, liquidations of crypto futures | Funding on file (Binance Vision). Its other archives need their own terms check | Funding yes; the rest not checked | High: a payment with a known payer |
+| Fundamentals, revisions, accruals, insider and fund filings | SEC EDGAR, free reuse | Yes; delisted companies have no chosen source | High for investing; few independent years |
+| Relations between markets, breadth, volatility and its term structure, seasonality | Follows from prices on file; volatility indices need a source | Partly | Medium |
+| Statistics: cointegration, change points, hidden phases, symbolic regression | Prices on file | Yes | Medium; the search must be counted, symbolic regression above all |
+| Macro first releases | BLS, Treasury, Fed, BEA, ECB (P2-7) | Yes, first releases only from now on | Medium; one observation a month |
+| Order flow and order book | Needs our own recorder (P3-9) | Only forward, and storage | Unknown; costs decide |
+| Options surfaces and exposure of dealers | No free source with sufficient rights found | No | Not judged |
+| News, texts, other alternative data | SEC texts free; news archives not | Texts only | Unknown; text is data, never an instruction |
+| Machine learning | Whatever the row above provides | Yes, on this machine | Only as a challenger to a simple rule, with every try counted |
 
-At most two feature PRs are open at a time (repository rule).
+**Size of a search.** Five numbers are kept apart and shown apart: ideas that differ, settings, settings that give the same trades, repetitions
+over markets, and what was done with each (quick look, full backtest, independent check). Only the last kind is evidence.
+
+| Settings | Four-hour bars, 4 cores | Hourly bars, 4 cores | What it needs |
+| ---: | ---: | ---: | :--- |
+| 100,000 | 6 seconds | under 1 minute | A page (A-6) |
+| 1 million | 1 minute | 4 to 7 minutes | A job that survives a closed browser |
+| 10 million | 10 minutes | 41 to 70 minutes | Pause, resume, time left; more markets, because the library has 763,420 settings for one |
+| 100 million | 1.7 hours | 7 to 12 hours | Several processes on one queue, parts that can be repeated, a storage budget (5 to 15 GB) |
+| 1 billion | 17 hours | 3 to 5 days | A larger library or about 1,310 markets; 54 to 146 GB. Not planned: nothing measured says that it finds more |
+
+Times are calculated from the speeds measured in section 5, not from runs of that size. Checkpoints, resuming, repeatable parts and refusal of repeated ideas exist
+in the command-line engine. Order of work: A-6 on the queue of the database, then more processes on one machine; more machines or a graphics
+card only when a declared search is limited by them and a measurement shows the gain. No paid infrastructure is planned.
+
+**Investing.** Built: valuation with typed assumptions, rebalancing with typed targets, stress test, idea log with outcome, seven questions per
+company. Proposed, in this order: the monthly plan as a scenario with a typed amount (the owner's example is 200 euros) against the same
+amount in a fund; sectors and themes from sentences in filings (P2-4: AI, semiconductors, space, robotics, energy networks, nuclear, defence,
+biotechnology, cyber security, quantum computing and others the owner names); portfolio proposals (P2-6); entry, increase, reduce, exit and
+taking profit as proposals. Every proposal says what changed, why it matters, the evidence with its date, the horizon, the risks and the possible loss,
+the alternatives including doing nothing, what proves it wrong and what would change it. Every one is followed to its end, also those not
+taken, against a fund. The owner approves each; nothing is bought by the system.
+
+**Several markets and prop firms.** The whole way of a firm: challenge, verification, surviving when funded, payout; daily and total limits, trailing
+limits, consistency, news and nights, spread, commission, swap, leverage. Only from the official rules with their date. A share of overlapping
+windows is never called a chance to pass; the number of windows that share no prices stands next to every share, with its range (A-8).
+
+**A terminal for a beginner.** One first page that answers: what happened, what changed in my portfolio, what is worth looking at and why,
+what is risky, what must I decide, what is being researched, what failed and why, is anything out of date. Then a search in plain words that only calls checked tools and
+links each figure to its source; without a figure it says so (P4-2, needs a model budget). Every result carries one of six labels: historical simulation, exploratory,
+independent validation, forward, paper, actual execution. The expert pages stay behind it. Turkish and English, dark and light, phone and
+desktop, usable with keyboard and screen reader; more detail only on request.
+
+**Signals.** A signal is a record: instrument, direction, entry, stop, target, size at the owner's risk, expiry, evidence with its label, data age, what
+cancels it, and version of the rule. **NO TRADE is a signal and the default.** Today there is no admitted rule, so every answer is NO TRADE. Real execution
+is a separate stage with its own approval (gate 7).
+
+**Running it.** The own computer first (local), the hosted terminal second. Local: works without a development session through `scripts/my_terminal.py`, backs
+up its database, still needs its first start by the owner. Hosted: `main` cannot start there (it knows schema `0068`, the head is `0080`), portfolios are read-only, and backups, monitoring,
+job recovery and a view of the cost are open (P0-6, P4-4). Nothing here is deployed or migrated without a separate approval.
+
+**Other projects.** Names, existence and licences read on 2026-12-26 from each repository's licence file; how well they are maintained and whether they fit is
+checked in the milestone that would use them. None is added now.
+
+| Decision | Projects | Reason |
+| :--- | :--- | :--- |
+| Reused already | lightweight-charts (Apache 2.0) | Charts of the terminal |
+| Candidate behind an adapter, P2-6 | skfolio (BSD 3), PyPortfolioOpt (MIT), Riskfolio-Lib (BSD-style, to be read) | Portfolio proposals; one of them, not all |
+| Check of our numbers | quantstats (Apache 2.0), TA-Lib wrapper (BSD 2), backtesting.py (AGPL 3), backtrader (GPL 3), LEAN (Apache 2.0) | Run apart, never linked into this code; the two GPL kinds only as separate programs |
+| Reference for design | NautilusTrader (LGPL 3), Qlib (MIT), hummingbot (Apache 2.0), jesse (MIT), freqtrade (GPL 3), OpenBB (Apache 2.0) | Event engine, experiment records, connectors |
+| Reference, no evidence value | TradingAgents (Apache 2.0), ai-hedge-fund (MIT), FinRL (MIT), tensortrade (Apache 2.0) | Decisions by a model are not reproducible evidence |
+| Not used now | ccxt (MIT) | Would reach exchanges; the archives suffice, and orders are outside this plan |
+| Rejected | vectorbt (Commons Clause restricts use), yfinance (code Apache 2.0, but Yahoo bars automated collection) | Rights |
+| Reading lists | awesome, awesome-quant, awesome-open-source-trading, awesome-ai-trading, awesome_systematic_trading, awesome-algorithmic-trading | Starting points for a search, never evidence |
+
+### Where each capability stands
+
+Checked 2026-12-26. Words: NOT_IMPLEMENTED, PARTIALLY_IMPLEMENTED, SYNTHETIC_ONLY (works on invented data only), IMPLEMENTED_UNVERIFIED, VERIFIED_FROM_EXECUTION
+(run here on real data), INDEPENDENTLY_REPRODUCED (same numbers from a separate calculation or a repeated run), BLOCKED, READY_FOR_DAILY_USE. Size is counted in pull requests; at two to four a
+day (section 4) without any wait. Confidence is a judgement.
+
+| Capability | Status | The owner can use today | Evidence | Missing or blocked by | Accepted when | Size, confidence |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Crypto search and trials | INDEPENDENTLY_REPRODUCED | Results page and archive; commands | Reports A to D repeated bit for bit; trades by a separate calculation | A-3, A-4, A-7, A-11 | Those rows | 6 to 10, medium |
+| Automatic search | VERIFIED_FROM_EXECUTION, p-value wrong | Page in the own terminal | 28 rounds on real prices | A-11 | False alarms at the level | 2 to 4, low: a statistical problem |
+| Investment backtest | SYNTHETIC_ONLY | Report as a file | see above | The run on real prices; delisted companies | A-9 | 1 to 3, high |
+| Company pages, valuation, screener | VERIFIED_FROM_EXECUTION | Own terminal after its first start | Filings of 20 companies, prices of 21 | D2 | Opened on the owner's computer with real data | 0 to 2, high |
+| Opportunity list | IMPLEMENTED_UNVERIFIED | Page, as a list of questions | Its value for returns was never tested | A-10 | A declared test | 2 to 3, medium |
+| Portfolio | VERIFIED_FROM_EXECUTION | Own terminal | Checked on real prices | D2; proposals (P2-6) | Gate P2 | 4 to 7, medium |
+| Prop firm | PARTIALLY_IMPLEMENTED | Evaluation page, odds page | Five programs calculated again separately | A-8, D6 | The whole way with its range | 4 to 7, low |
+| Forward tracking | IMPLEMENTED_UNVERIFIED | Runs in the own terminal from 2027-01-01 | Tested on past days | Time; D2 | First judgement after 2029-01-27 | 0, high |
+| Paper trading | SYNTHETIC_ONLY | - | Tests | An admitted strategy; open rows of section 3 | Limits fixed beforehand are kept | 4 to 8, low |
+| Signals | NOT_IMPLEMENTED | - | - | An admitted strategy | A record with NO TRADE as default | 2 to 3, medium |
+| Assistant in plain words | NOT_IMPLEMENTED | - | - | A model budget | No figure without a source in a test set | 4 to 8, low |
+| Large searches in the terminal | NOT_IMPLEMENTED | Command line only | 9,924,460 settings in 6.2 minutes on invented prices | A-6 | A-6 | 4 to 6, medium |
+| Hosted terminal | BLOCKED | An older version with demo data | Last deployment 2026-12-15 | D3, P0-6 | Release checklist passes | 2 to 4 and owner steps, medium |
+| Real execution | NOT_IMPLEMENTED on purpose | - | - | Gate 7 | Separate approval | Not estimated |
+
+No capability is READY_FOR_DAILY_USE.
+
+### Gates in front of the owner
+
+| Gate | Open when | Rows | Work | Time that no work shortens |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 Reliable historical research | A result of the past can be found again, and no test passes too easily | A-1, A-3, A-4, A-11, A-7, A-9 | 9 to 15 PRs, 3 to 8 working days | None |
+| 2 First usable investment intelligence | The owner opens the own terminal and gets answers about real companies with their evidence | D2, A-2, A-5, A-10, first page, monthly plan | 7 to 12 PRs, 2 to 6 days | None |
+| 3 Search that runs and scales by itself | A person starts 100,000 settings, leaves, and finds an honest report | Gate 1, A-6, R-1 to R-5 | 12 to 20 PRs, 3 to 10 days | None |
+| 4 Terminal for every day | 30 days in use without a lost write | Gate 2, D3 and P0-6 for the hosted one, P4-4 | 6 to 10 PRs, 2 to 5 days | 30 days |
+| 5 Forward watching and paper | Limits fixed beforehand, results on new days | Tracking from 2027-01-01; paper needs an admitted strategy | 4 to 8 PRs | First decision 2027-01-29; first judgement after 2029-01-27, two years |
+| 6 Decisions backed by evidence | One strategy or proposal type beat a simple alternative on new days | Gates 1 and 5 | Small | Months to years; may never happen |
+| 7 Real execution | The owner approves it separately | Gate 6 | Not planned | - |
+
+Work days assume the pace of section 4 and no wait for a decision, a provider or a review. Between gate 5 and 6 no amount of code helps.
+
+**Critical path:** A-1 and A-4 → A-3 and A-11 → A-6 → searches on more data → new days → decisions. **To daily use:** D2 (first start by the
+owner) → A-2, A-5, first page → D3 only if the hosted terminal is wanted. The two paths do not wait for each other. A-7, A-8, P2-4 and P2-7 are independent of both.
+
+**Next milestone, proposed:** A-1, A-4, A-3 and A-11 together: 5 to 9 PRs. It is worth most, because every later search inherits its errors.
+
+At most two feature PRs are open at a time (repository rule); one migration at a time; `api.py`, `operator_dashboard.py` and `styles.css` in
+one PR at a time.
 
 ## 5. Billions of combinations: what it takes
 
@@ -446,7 +579,7 @@ Passing all six supports a decision. It does not promise a return.
 | ID | Decision | Unblocks |
 | :--- | :--- | :--- |
 | D1 | Decided 2026-12-22: the owner approved a contact address for the required User-Agent. It is kept in the environment variable `SEC_USER_AGENT`, never in the repository | Done with P1-2 |
-| D2 | Massive Stocks Basic (free, see below): the owner reported the account and key on 2026-12-24 and the first fetch worked (22 minutes). That store was temporary. Left: the owner starts `python scripts/my_terminal.py` on the own computer; it asks for the key and the day of acceptance and keeps both there, never in the repository | P1-3, portfolio valuation. For the price ratios: see D8 |
+| D2 | Massive Stocks Basic (free, see below): the owner reported the account and key on 2026-12-24 and the first fetch worked (22 minutes). That store was temporary, and its day of acceptance (2026-12-24) was an assumption of the agent that the owner never confirmed ([PR 447](https://github.com/omerasik/investing_tradin_platform/pull/447)); nothing else records the day. Left: the owner starts `python scripts/my_terminal.py` on the own computer; it asks for the key and the day of acceptance and keeps both there, never in the repository | P1-3, portfolio valuation. For the price ratios: see D8 |
 | D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
 | D4 | Source chosen: Binance Vision. On 2026-12-24 the owner approved the Binance conditions asked about (the Dataset Terms, version 1.1 of 2026-12-21, for personal research, and that the Binance Terms of Use allow the use from the country of residence) and chose maker orders. The owner has no Binance account (2026-12-24), so the standard rates count: 0.02 % maker, 0.05 % taker, as two independent sites report them; Binance's own table could not be opened from here. Slippage and unfilled maker orders are visible scenarios, not decisions | P3 |
 | D5 | Partly decided 2026-12-24 by the owner: 1 % of the account at risk per trade, 10 % maximum drawdown. Open: the daily limit (it follows the account type of D6) and the size of the account | Risk limits on real holdings, paper money results |
