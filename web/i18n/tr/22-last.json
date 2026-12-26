@@ -163,5 +163,8 @@
 "Invalid calculation request.": "Geçersiz hesaplama isteği.",
 "The calculation backend is unavailable.": "Hesaplama arka ucu kullanılamıyor.",
 "Server-side calculation configuration is unavailable.": "Sunucudaki hesaplama ayarı kullanılamıyor.",
-"Request too large.": "İstek çok büyük."
+"Request too large.": "İstek çok büyük.",
+"Too many failed sign-ins. Try again in {0} minutes.": "Çok fazla hatalı giriş denemesi. {0} dakika sonra tekrar deneyin.",
+"The sign-in password is too short for use over the internet. Choose one with at least 16 characters.": "Giriş şifresi internet üzerinden kullanım için çok kısa. En az 16 karakterlik bir şifre seçin.",
+"Sign-in failed.": "Giriş yapılamadı."
 }

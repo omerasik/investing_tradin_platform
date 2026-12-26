@@ -332,7 +332,7 @@ def refresh() -> int:
 def web_fingerprint() -> str:
     """What the site is built from. A new version of the repository gives a new one."""
     digest = hashlib.sha256()
-    folders = [WEB / "app", *(WEB / name for name in ("components", "lib", "public") if (WEB / name).exists())]
+    folders = [WEB / "app", *(WEB / name for name in ("components", "lib", "public", "i18n") if (WEB / name).exists())]
     files = [path for folder in folders for path in folder.rglob("*") if path.is_file()]
     files += [path for path in WEB.iterdir() if path.is_file() and path.suffix in (".ts", ".json", ".yaml", ".mjs") and not path.name.startswith("dashboard.config")
               and path.name not in ("next-env.d.ts", "tsconfig.tsbuildinfo")]

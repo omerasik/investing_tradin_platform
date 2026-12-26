@@ -41,12 +41,17 @@ function base64UrlToUint8Array(str: string): Uint8Array {
 
 export function constantTimeCompare(a: string, b: string): boolean {
   try {
+    // Both sides are padded to the longer length before the constant-time comparison, so the
+    // time taken does not reveal the expected length (it depends only on the longer input).
     const bufA = Buffer.from(a, "utf8");
     const bufB = Buffer.from(b, "utf8");
-    if (bufA.length !== bufB.length) {
-      return false;
-    }
-    return timingSafeEqual(bufA, bufB);
+    const length = Math.max(bufA.length, bufB.length, 1);
+    const paddedA = Buffer.alloc(length);
+    const paddedB = Buffer.alloc(length);
+    bufA.copy(paddedA);
+    bufB.copy(paddedB);
+    const same = timingSafeEqual(paddedA, paddedB);
+    return same && bufA.length === bufB.length;
   } catch {
     return false;
   }

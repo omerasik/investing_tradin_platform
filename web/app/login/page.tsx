@@ -8,7 +8,7 @@ import { titled } from "../lib/page-title";
 export const generateMetadata = titled("Sign in");
 
 interface LoginPageProps {
-  searchParams?: Promise<{ error?: string }>;
+  searchParams?: Promise<{ error?: string; minutes?: string }>;
 }
 
 /**
@@ -16,10 +16,21 @@ interface LoginPageProps {
  * HttpOnly session cookie; nothing about the credential is kept in the browser.
  * The page states the product boundary before anything else: research and paper only.
  */
+// The sign-in route sends a code, never free text, so a link cannot put its own message here.
+function loginError(code: unknown, minutes: unknown): string | undefined {
+  if (code === undefined) return undefined;
+  if (code === "invalid") return "Invalid dashboard credentials.";
+  if (code === "weak") return "The sign-in password is too short for use over the internet. Choose one with at least 16 characters.";
+  if (code === "throttled") {
+    const count = typeof minutes === "string" && /^[0-9]{1,2}$/.test(minutes) ? minutes : "15";
+    return `Too many failed sign-ins. Try again in ${count} minutes.`;
+  }
+  return "Sign-in failed.";
+}
+
 export default async function LoginPage(props: LoginPageProps) {
   const searchParams = await props.searchParams;
-  const rawError = searchParams?.error;
-  const error = typeof rawError === "string" ? rawError : undefined;
+  const error = loginError(searchParams?.error, searchParams?.minutes);
 
   return (
     <main id="main-content" className="ui flex min-h-dvh w-full items-center justify-center bg-bg px-4 py-10">
