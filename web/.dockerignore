@@ -9,6 +9,8 @@
 !eslint.config.mjs
 !app/
 !app/**
+!i18n/
+!i18n/**
 !public/
 !public/**
 !scripts/
