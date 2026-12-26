@@ -338,6 +338,8 @@ class DecisionV1:
     listed: tuple[int, ...]
     measured: tuple[int, ...]
     held: tuple[int, ...]
+    #: What was known of every listed company, for the record. ``held`` follows from it.
+    figures: Mapping[int, Mapping[FigureV1, Decimal]] = field(default_factory=dict, repr=False, compare=False)
 
 
 DecisionsV1 = dict[int, DecisionV1]
@@ -368,6 +370,7 @@ def decide_investments_v1(where: CompanyPanelV1, strategy: InvestmentStrategyV1,
         for slot in decision_slots_v1(panel, strategy.months, start=start, stop=stop):
             at = panel.closes[slot]
             found: dict[int, dict[FigureV1, Decimal]] = {}
+            known: dict[int, dict[FigureV1, Decimal]] = {}
             listed = []
             for market, company in enumerate(companies):
                 bar, price = panel.at[market][slot], where.closes[market].get(panel.slots[slot])
@@ -376,10 +379,11 @@ def decide_investments_v1(where: CompanyPanelV1, strategy: InvestmentStrategyV1,
                 listed.append(market)
                 figures = {figure: value for figure in strategy.figures if figure[1] and (value := lines[market, figure][bar]) is not None}
                 figures.update(_report_figures(company, strategy, price, at))
+                known[market] = figures
                 if len(figures) == len(strategy.figures):
                     found[market] = figures
             held = _choose(strategy, found, held) if len(found) >= strategy.minimum_companies else ()
-            out[slot] = DecisionV1(tuple(listed), tuple(found), held)
+            out[slot] = DecisionV1(tuple(listed), tuple(found), held, known)
     return out
 
 

@@ -53,7 +53,7 @@ from datetime import date, datetime, timedelta
 from datetime import time as time_of_day
 from decimal import Decimal
 from http.client import HTTPException
-from typing import Any
+from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
@@ -220,6 +220,8 @@ class SecSubmissions:
     exchanges: tuple[str, ...]
     filings: tuple[SecFilingHeader, ...]
     older_files: tuple[SecOlderFilingsFile, ...] = ()
+    #: The SEC's own name of the industry (SIC) as it is today; empty when it gives none.
+    industry: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,7 +261,7 @@ def parse_submissions_response(payload: dict[str, Any]) -> SecSubmissions:
         named = _OLDER_FILE.fullmatch(item.name)
         if named is None or named.group(1) != cik10:
             raise SecResponseShapeError("sec_submissions_older_file_name_unexpected")
-    return SecSubmissions(cik10, entity_name, tickers, exchanges, parse_filing_columns(recent), older)
+    return SecSubmissions(cik10, entity_name, tickers, exchanges, parse_filing_columns(recent), older, str(payload.get("sicDescription") or ""))
 
 
 def parse_filing_columns(recent: dict[str, Any]) -> tuple[SecFilingHeader, ...]:
@@ -484,8 +486,12 @@ def register_sec_cik_mapping(
     return mapping
 
 
+class OpenDaysV1(Protocol):
+    def is_open(self, venue: str, at: datetime, /, *, known_at: datetime) -> bool: ...
+
+
 def _is_business_day(
-    calendar_master: PostgresProfessionalInstrumentMaster, venue: str, day: date, known_at: datetime,
+    calendar_master: OpenDaysV1, venue: str, day: date, known_at: datetime,
 ) -> bool:
     noon = datetime.combine(day, time_of_day(12, 0), _EASTERN)
     return calendar_master.is_open(venue, noon, known_at=known_at)
@@ -495,7 +501,7 @@ def compute_research_available_at(
     accepted_at: datetime,
     *,
     venue: str,
-    calendar_master: PostgresProfessionalInstrumentMaster,
+    calendar_master: OpenDaysV1,
     known_at: datetime,
 ) -> datetime:
     """Conservative, versioned, platform-derived research-availability estimate.
