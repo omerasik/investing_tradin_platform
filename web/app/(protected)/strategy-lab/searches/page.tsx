@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
 import React from "react";
 import { SearchList } from "../../../components/strategy-searches/search-list";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getStrategySearches, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Searches" };
+export const generateMetadata = titled("Searches");
 export const dynamic = "force-dynamic";
 
 /** Reports of automated strategy searches, those that found nothing included. */

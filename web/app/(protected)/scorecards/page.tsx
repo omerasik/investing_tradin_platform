@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getScorecardDiscovery, getScorecardEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, OriginBadge, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
@@ -13,8 +12,9 @@ import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords, statusMeaning } from "../../lib/status-language";
 import { formatPercent, trimDecimal } from "../../lib/format-decimal";
 import type { ScorecardMetric } from "../../operator-contracts";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Scorecards" };
+export const generateMetadata = titled("Scorecards");
 export const dynamic = "force-dynamic";
 
 /** What each recorded group of metrics is meant to answer. */

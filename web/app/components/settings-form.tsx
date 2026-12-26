@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { INTRO_COOKIE, preferenceCookie, type Density, type MarketColors, type Theme } from "../lib/preferences";
+import { LocaleContext } from "../../i18n/locale-context";
+import type { Locale } from "../../i18n/translate";
+import { chooseLanguage } from "./shell/language-button";
 import { applyDensity, applyMarketColors, applyTheme, useTheme } from "./shell/theme-menu";
 import { Change } from "./ui/change";
 import { buttonClass } from "./ui/button";
@@ -42,8 +45,11 @@ export function SettingsForm(initial: { theme: Theme; density: Density; marketCo
   const [density, setDensity] = useState(initial.density);
   const [colors, setColors] = useState(initial.marketColors);
   const [introHidden, setIntroHidden] = useState(initial.introHidden);
+  const locale = useContext(LocaleContext);
   return (
     <div className="ui max-w-[920px] border-b border-line-subtle">
+      <Choice<Locale> name="language" legend="Language" help="The language of the pages. Names, codes and what you typed stay as they are." value={locale} onChange={chooseLanguage}
+        options={[{ value: "en", label: "English" }, { value: "tr", label: "Türkçe" }]} />
       <Choice name="theme" legend="Theme" help="Follow this device, or always use one." value={theme} onChange={applyTheme}
         options={[{ value: "system", label: "System", hint: "Follows this device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
       <Choice name="density" legend="Table density" help="Compact fits more rows on the screen." value={density}

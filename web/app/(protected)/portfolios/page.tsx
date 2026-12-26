@@ -3,9 +3,10 @@ import { getPersonalPortfolio, getPersonalPortfolioInstruments, getPersonalPortf
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { StateNotice } from "../../components/ui/panel";
 import { PortfolioWorkspace } from "../../components/personal-portfolio/portfolio-workspace";
+import { titled } from "../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Portfolios" };
+export const generateMetadata = titled("Portfolios");
 
 export default async function PortfoliosPage({ searchParams }: { searchParams?: Promise<{ selected?: string }> }) {
   const ctx = await getWorkspaceContext();

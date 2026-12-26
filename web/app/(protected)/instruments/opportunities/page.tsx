@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import React from "react";
 import { OpportunityList } from "../../../components/opportunities/opportunity-list";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getOpportunities, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Opportunities" };
+export const generateMetadata = titled("Opportunities");
 export const dynamic = "force-dynamic";
 
 /** Every company on file under the same seven questions, the strongest answers first. */

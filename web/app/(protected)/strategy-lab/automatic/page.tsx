@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
 import React from "react";
 import { SearchView } from "../../../components/auto-search/search-view";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getAutoSearch, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Automatic search" };
+export const generateMetadata = titled("Automatic search");
 export const dynamic = "force-dynamic";
 
 /** The strategies that the search made by itself, the best first. */

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,8 +8,9 @@ import { WorkspaceToolbar } from "../../../../components/workspace-toolbar";
 import { getSavedTest, getTradeJournal, getWorkspaceContext, unreadText } from "../../../../lib/data-access";
 import { isUuid } from "../../../../lib/strategy-log";
 import { closedSetups } from "../../../../lib/strategy-watch";
+import { titled } from "../../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Saved test" };
+export const generateMetadata = titled("Saved test");
 export const dynamic = "force-dynamic";
 
 export default async function SavedTestPage({ params }: { params: Promise<{ testId: string }> }) {

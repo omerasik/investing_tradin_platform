@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
 import React from "react";
 import { TrackingView } from "../../../components/forward-tracking/tracking-view";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getForwardTracking, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Forward tracking" };
+export const generateMetadata = titled("Forward tracking");
 export const dynamic = "force-dynamic";
 
 /** One fixed rule on new prices with virtual money. */

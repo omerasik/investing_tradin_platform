@@ -12,8 +12,9 @@ import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { emergencyStop, stopWords, type EmergencyStop } from "../../lib/emergency-stop";
 import { formatShare } from "../../lib/format-decimal";
 import { codeWords } from "../../lib/status-language";
+import { titled } from "../../lib/page-title";
 
-export const metadata = { title: "Operations" };
+export const generateMetadata = titled("Operations");
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

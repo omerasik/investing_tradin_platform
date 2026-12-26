@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,8 +7,9 @@ import { StateNotice } from "../../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../../components/workspace-toolbar";
 import { getStrategySearch, getWorkspaceContext, unreadText } from "../../../../lib/data-access";
 import { isReason, isSearchId } from "../../../../lib/strategy-searches";
+import { titled } from "../../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Search" };
+export const generateMetadata = titled("Search");
 export const dynamic = "force-dynamic";
 
 export default async function SearchPage({ params, searchParams }: { params: Promise<{ searchId: string }>; searchParams?: Promise<{ reason?: string; from?: string }> }) {

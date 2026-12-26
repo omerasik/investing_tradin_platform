@@ -11,6 +11,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
+    "jsxImportSource": "#i18n",
     "allowJs": false,
     "incremental": true,
     "plugins": [

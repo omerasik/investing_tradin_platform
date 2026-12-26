@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import React from "react";
 import Link from "next/link";
 import { getDailySummary, getWorkspaceContext, unreadText } from "../../lib/data-access";
@@ -12,8 +11,9 @@ import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { DATA_AGE_TEXT, RECORDED_TEXT, ageText, attentionText, neighbours } from "../../lib/daily-summary";
 import { readableTimestamp } from "../../lib/format-decimal";
 import type { DailySummary } from "../../operator-contracts";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Daily summary" };
+export const generateMetadata = titled("Daily summary");
 export const dynamic = "force-dynamic";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

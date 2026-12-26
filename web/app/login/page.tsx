@@ -1,9 +1,11 @@
 import { CircleAlert } from "lucide-react";
 import { BrandMark } from "../components/shell/brand-mark";
+import { LanguageButton } from "../components/shell/language-button";
 import { buttonClass } from "../components/ui/button";
 import { PRODUCT_NAME } from "../lib/brand";
+import { titled } from "../lib/page-title";
 
-export const metadata = { title: "Sign in" };
+export const generateMetadata = titled("Sign in");
 
 interface LoginPageProps {
   searchParams?: Promise<{ error?: string }>;
@@ -23,7 +25,7 @@ export default async function LoginPage(props: LoginPageProps) {
     <main id="main-content" className="ui flex min-h-dvh w-full items-center justify-center bg-bg px-4 py-10">
       <div className="w-full max-w-[360px]">
         <div className="mb-7">
-          <BrandMark className="size-10" />
+          <div className="flex items-start justify-between"><BrandMark className="size-10" /><LanguageButton /></div>
           <h1 className="ui m-0 mt-4 text-2xl font-semibold tracking-[-0.015em] text-fg">{PRODUCT_NAME}</h1>
           <p className="ui m-0 mt-1 text-base text-fg-muted">Research investments and test ideas against recorded data.</p>
         </div>

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { getSignalDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { FilterBar } from "../../components/filter-bar";
@@ -10,8 +9,9 @@ import { StatusPill } from "../../components/ui/badge";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords, statusMeaning } from "../../lib/status-language";
 import { trimDecimal } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Signals" };
+export const generateMetadata = titled("Signals");
 export const dynamic = "force-dynamic";
 
 /** Every state the signal lifecycle stores. */

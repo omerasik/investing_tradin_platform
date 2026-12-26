@@ -11,8 +11,9 @@ import { StatusPill } from "../../components/ui/badge";
 import { Panel, StateNotice, TechnicalDetails } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords } from "../../lib/status-language";
+import { titled } from "../../lib/page-title";
 
-export const metadata = { title: "Audit log" };
+export const generateMetadata = titled("Audit log");
 export const dynamic = "force-dynamic";
 
 /** An event name as words: "audit.event.created" and "sec_edgar_filing_ingested" are both written with separators. */

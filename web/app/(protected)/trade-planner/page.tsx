@@ -1,9 +1,10 @@
 import React from "react";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { TradePlannerWorkspace } from "../../components/trade-planner/planner-workspace";
+import { titled } from "../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Trade planner" };
+export const generateMetadata = titled("Trade planner");
 
 export default function TradePlannerPage() {
   return (

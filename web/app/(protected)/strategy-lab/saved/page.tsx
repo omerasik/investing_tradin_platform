@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
 import React from "react";
 import { SavedTests } from "../../../components/strategy-log/saved-tests";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { getStrategyLog, getWorkspaceContext, unreadText } from "../../../lib/data-access";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Saved tests" };
+export const generateMetadata = titled("Saved tests");
 export const dynamic = "force-dynamic";
 
 /** The strategy tests the reader kept, rejected ones included. */

@@ -20,6 +20,7 @@ import { PerformanceWorkspace } from "../../../../components/trade-explorer/perf
 import { parsePerformanceQuery, performanceBackendQuery } from "../../../../lib/performance-analytics";
 import { reasonText } from "../../../../lib/research-reasons";
 import { explorerHref, explorerView, ledgerHref, parseExplorerQuery, type EquityDrawdownPage, type EquityPoint } from "../../../../lib/trade-explorer";
+import { titled } from "../../../../lib/page-title";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a
 
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
-export const metadata = { title: "Trade Explorer" };
+export const generateMetadata = titled("Trade Explorer");
 
 /** What the simulated value did, bar by bar. Every figure is the recorded text. */
 function Result({ points, first }: { points: EquityPoint[]; first: EquityDrawdownPage }) {

@@ -11,9 +11,10 @@ import { FundamentalsWorkspace } from "../../../../components/fundamentals/funda
 import { PriceAlerts } from "../../../../components/price-alerts";
 import { SharePricePanel } from "../../../../components/fundamentals/share-price-panel";
 import { parseFundamentalsQuery, viewReasonText } from "../../../../lib/fundamentals-workspace";
+import { titled } from "../../../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Fundamentals" };
+export const generateMetadata = titled("Fundamentals");
 
 const ID = /^(?:[A-Za-z0-9_-]|\.(?!\.)|:){1,240}$/;
 

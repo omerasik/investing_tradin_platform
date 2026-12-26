@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import React from "react";
 import Link from "next/link";
 import { getCombinedPortfolios, getPersonalPortfolios, getWorkspaceContext, unreadText } from "../../../lib/data-access";
@@ -9,8 +8,9 @@ import { Panel, StateNotice, TechnicalDetails } from "../../../components/ui/pan
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
 import { CURRENCY, usualCurrency, type CombinedPortfolios } from "../../../lib/combined-portfolios";
 import { formatRatio, readableTimestamp } from "../../../lib/format-decimal";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "All portfolios" };
+export const generateMetadata = titled("All portfolios");
 export const dynamic = "force-dynamic";
 
 const day = (value: string) => readableTimestamp(`${value}T00:00:00Z`)?.text ?? value;

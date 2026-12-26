@@ -11,6 +11,7 @@ export const SIDEBAR_COOKIE = "tip-sidebar";
 export const DENSITY_COOKIE = "tip-density";
 export const MARKET_COLORS_COOKIE = "tip-market-colors";
 export const INTRO_COOKIE = "tip-intro";
+export const LOCALE_COOKIE = "tip-language";
 
 export type Theme = "system" | "dark" | "light";
 export type Density = "comfortable" | "compact";

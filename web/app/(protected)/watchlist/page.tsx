@@ -12,9 +12,10 @@ import { getPriceAlerts, getSharePriceBoard, getTerminalOverview, getWorkspaceCo
 import { SCREENER_METRICS, WATCHLIST_COOKIE, compareQuery, parseScreenerQuery, watchQuery } from "../../lib/research-screener";
 import { getScreener, getWatchlist } from "../../lib/research-screener-data";
 import { parseWatchlistGate } from "../../lib/watchlist-gate";
+import { titled } from "../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Watchlist" };
+export const generateMetadata = titled("Watchlist");
 
 export default async function WatchlistPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const q = watchQuery(parseScreenerQuery((await searchParams) ?? {}, SCREENER_METRICS));

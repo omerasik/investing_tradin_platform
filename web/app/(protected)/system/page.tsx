@@ -12,8 +12,9 @@ import { StatusPill } from "../../components/ui/badge";
 import { Panel, StateNotice } from "../../components/ui/panel";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords, needsAttention, statusMeaning } from "../../lib/status-language";
+import { titled } from "../../lib/page-title";
 
-export const metadata = { title: "System status" };
+export const generateMetadata = titled("System status");
 export const dynamic = "force-dynamic";
 
 /** ``ok`` and ``blocked`` say what the two usual answers mean for this part. Any other state keeps its own words. */

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getStrategyDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, OriginBadge, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
@@ -12,8 +11,9 @@ import { buttonClass } from "../../components/ui/button";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords } from "../../lib/status-language";
 import { formatShare } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Strategies" };
+export const generateMetadata = titled("Strategies");
 export const dynamic = "force-dynamic";
 
 export default async function StrategiesPage({ searchParams }: {

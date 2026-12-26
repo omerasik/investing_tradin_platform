@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { getRiskDecisions, getCommandCenterEvidence, getSreEvidence, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, When, chosen, hrefWith } from "../../components/browse";
 import { FILTER_FIELD, FILTER_INPUT, FILTER_LABEL, FilterBar } from "../../components/filter-bar";
@@ -12,8 +11,9 @@ import { StatusPill } from "../../components/ui/badge";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords } from "../../lib/status-language";
 import { formatPrice, trimDecimal } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Risk decisions" };
+export const generateMetadata = titled("Risk decisions");
 export const dynamic = "force-dynamic";
 
 function outcome(approved: boolean) {

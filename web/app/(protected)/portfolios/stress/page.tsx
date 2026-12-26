@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
 import React from "react";
 import { PortfolioCalculationPage } from "../../../components/personal-portfolio/portfolio-calculation-page";
 import { StressWorkspace } from "../../../components/personal-portfolio/stress-workspace";
+import { titled } from "../../../lib/page-title";
 
-export const metadata: Metadata = { title: "Stress test" };
+export const generateMetadata = titled("Stress test");
 export const dynamic = "force-dynamic";
 
 /** What the portfolio would be worth after price changes the owner types. It calculates only: nothing is saved. */

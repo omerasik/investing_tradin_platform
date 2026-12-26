@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { getRegimeRun, getRegimeRunDiscovery, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { BrowseLayout, BrowseList, Facts, Missing, PointList, RecordSection, RecordView, ShareBar, When, chosen, hrefWith } from "../../components/browse";
@@ -14,8 +13,9 @@ import { buttonClass } from "../../components/ui/button";
 import { WorkspaceToolbar } from "../../components/workspace-toolbar";
 import { codeWords, statusMeaning } from "../../lib/status-language";
 import { formatMultiple, formatShare, signOf, subtractDecimal } from "../../lib/format-decimal";
+import { titled } from "../../lib/page-title";
 
-export const metadata: Metadata = { title: "Market regimes" };
+export const generateMetadata = titled("Market regimes");
 export const dynamic = "force-dynamic";
 
 /** The recorded rule is that a regime only lowers risk. This checks the stored numbers exactly, without rounding. */

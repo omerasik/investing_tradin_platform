@@ -17,9 +17,10 @@ import { CHART_TIMEFRAMES, getAllHistoricalDatasets, getChartCandles, getChartSe
 import { formatPrice } from "../../../lib/format-decimal";
 import { syntheticSeriesPredicate } from "../../../lib/series-evidence";
 import { ageText } from "../../../lib/terminal-overview";
+import { titled } from "../../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Charts side by side" };
+export const generateMetadata = titled("Charts side by side");
 
 /** Fewer candles than the single chart, because up to four are read at once. */
 const CANDLES = 500;

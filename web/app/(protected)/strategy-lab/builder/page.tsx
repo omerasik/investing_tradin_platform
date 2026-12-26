@@ -6,9 +6,10 @@ import { builderSeries } from "../../../components/strategy-builder/builder-seri
 import { StrategyBuilder } from "../../../components/strategy-builder/strategy-builder";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
+import { titled } from "../../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Strategy builder" };
+export const generateMetadata = titled("Strategy builder");
 
 export default async function StrategyBuilderPage({ searchParams }: { searchParams?: Promise<{ from?: string | string[] }> }) {
   const from = (await searchParams)?.from;

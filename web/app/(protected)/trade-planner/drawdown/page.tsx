@@ -1,9 +1,10 @@
 import React from "react";
 import { DrawdownOddsWorkspace } from "../../../components/drawdown-odds/drawdown-odds-workspace";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
+import { titled } from "../../../lib/page-title";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "How deep can it fall" };
+export const generateMetadata = titled("How deep can it fall");
 
 export default function DrawdownOddsPage() {
   return (
