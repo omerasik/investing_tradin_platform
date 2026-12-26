@@ -587,6 +587,12 @@ class CommandTests(unittest.TestCase):
                 mock.patch.object(self.script, "MassiveClientV1", return_value=mock.Mock(fetch=provider)):
             code, receipt = self.run_step("fetch", *fetch, "--fund", "SPY:ARCX")
         self.assertEqual((code, receipt["counts"]), (1, {"OK": 1, "FAILED": 1}))  # the fixture knows no SPY
+        early = DAYS[-2]
+        with mock.patch.object(eod, "last_finished_session_v1", return_value=LAST), \
+                mock.patch.object(self.script, "fetch_shares_v1", return_value={"status": "OK"}) as fetched, \
+                mock.patch.object(self.script, "MassiveClientV1"):
+            self.assertEqual(self.run_step("fetch", *fetch, "--last", str(early), "--splits-from", "2020-01-02")[0], 0)
+        self.assertEqual((fetched.call_args.args[1:3], fetched.call_args.kwargs), ((FIRST, early), {"splits_from": date(2020, 1, 2)}))
         self.assertEqual(self.run_step("check"), (1, {"status": "INCOMPLETE", "read_again": ["ACME"]}))
         self.assertEqual(self.run_step("purge"), (0, {"status": "PLAN", "files_to_delete": 3}))
         self.assertEqual(self.run_step("purge", "--confirm")[1]["error"], "ended_on_missing")
