@@ -4,10 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 
-require.extensions[".ts"] = (module, file) => module._compile(
-  ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, resolveJsonModule: true } }).outputText, file);
+require.extensions[".ts"] = require.extensions[".tsx"] = (module, file) => module._compile(
+  ts.transpileModule(fs.readFileSync(file, "utf8"), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, resolveJsonModule: true, jsx: ts.JsxEmit.ReactJSX } }).outputText, file);
 const ROOT = path.join(__dirname, "..");
-const { translateTurkish, parseLocale } = require(path.join(ROOT, "i18n/translate.ts"));
+const { translateTurkish, parseLocale, PATTERN_LIMIT } = require(path.join(ROOT, "i18n/translate.ts"));
 const { turkish } = require(path.join(ROOT, "i18n/dictionary.cjs"));
 const { allTexts } = require("./i18n-texts.cjs");
 
@@ -35,6 +35,35 @@ assert.equal(translateTurkish("Speaks for it\n   "), "Lehine olanlar\n   ");
 assert.equal(translateTurkish("AAPL"), "AAPL");
 assert.equal(translateTurkish("A sentence nobody wrote down."), "A sentence nobody wrote down.");
 assert.equal(translateTurkish("12.50 USD"), "12.50 USD");
+
+// Words of trading keep their meaning: a position is long or short, a status is open.
+assert.equal(translateTurkish("Long"), "Long (alış)");
+assert.equal(translateTurkish("Short"), "Short (açığa satış)");
+assert.equal(translateTurkish("Open"), "Açık");
+
+// A long text cannot make the sentences with gaps slow: they are tried on short texts only, a long one sentence by sentence.
+{
+  const slowest = "Dividends in these days: you recorded {0} {1}, the price source lists {2} {3} before tax for what you held.";
+  const middle = slowest.split(/\{\d+\}/).slice(0, -1).join(" x ");
+  let text = "";
+  while (text.length < 1999) text += `${middle} y `;
+  const started = process.hrtime.bigint();
+  translateTurkish(`${text.slice(0, 1999)} zz`);
+  translateTurkish(`${text.slice(0, PATTERN_LIMIT)} zz`);
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(ms < 150, `a crafted long text took ${ms.toFixed(0)} ms`);
+}
+
+// translate="no" covers every element below it: what a person typed stays as it is, also inside a link or a paragraph.
+{
+  const { jsx } = require("react/jsx-runtime");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { inLocale } = require(path.join(ROOT, "i18n/element.tsx"));
+  const Text = ({ tag, given }) => inLocale("tr", tag, given);
+  const typed = (props) => jsx(Text, { tag: "div", given: { ...props, children: [jsx(Text, { tag: "p", given: { children: "Open" } }, "a"), jsx("span", { children: jsx(Text, { tag: "b", given: { title: "Long", children: "Short" } }) }, "b")] } });
+  assert.equal(renderToStaticMarkup(typed({})), '<div><p>Açık</p><span><b title="Long (alış)">Short (açığa satış)</b></span></div>');
+  assert.equal(renderToStaticMarkup(typed({ translate: "no" })), '<div translate="no"><p>Open</p><span><b title="Long">Short</b></span></div>');
+}
 
 // The language: the reader's choice first, then the browser's first language, English otherwise.
 assert.equal(parseLocale("tr", "en-US"), "tr");

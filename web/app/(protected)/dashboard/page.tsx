@@ -177,7 +177,7 @@ async function Portfolios({ ctx }: { ctx: WorkspaceContext }) {
   const views = await Promise.all(summaries.slice(0, PORTFOLIO_ROWS).map((item) => getPersonalPortfolio(ctx, item.portfolio_id)));
   return (
     <Panel title="Your portfolios" aria-label="Your portfolios" bodyClassName="p-0"
-      actions={summaries.length ? <Link href="/portfolios" className="ui text-sm text-accent-fg hover:underline">{summaries.length > PORTFOLIO_ROWS ? `All ${summaries.length}` : "Open"}</Link> : undefined}>
+      actions={summaries.length ? <Link href="/portfolios" className="ui text-sm text-accent-fg hover:underline">{summaries.length > PORTFOLIO_ROWS ? `All ${summaries.length}` : "Open portfolios"}</Link> : undefined}>
       {list.state !== "AVAILABLE" ? (
         <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">Portfolios could not be read just now. The failed read changed nothing.</p>
       ) : summaries.length === 0 ? (
@@ -218,7 +218,7 @@ async function Watchlist({ ctx, cookie, board }: { ctx: WorkspaceContext; cookie
   const priced = new Map(boardRows(prices).map((row) => [row.instrument_id, row]));
   return (
     <Panel title="Watchlist" aria-label="Watchlist" bodyClassName="p-0"
-      actions={ids.length ? <Link href="/watchlist" className="ui text-sm text-accent-fg hover:underline">Open</Link> : undefined}>
+      actions={ids.length ? <Link href="/watchlist" className="ui text-sm text-accent-fg hover:underline">Open watchlist</Link> : undefined}>
       {ids.length === 0 ? (
         <p className="ui m-0 px-4 py-4 text-sm text-fg-muted">
           Nothing here yet. Press the star beside a company in the <Link href="/instruments/screener" className="text-accent-fg">screener</Link> to follow it.

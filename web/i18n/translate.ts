@@ -21,6 +21,12 @@ const DATE = /\b(\d{1,2} )?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec) (
 
 /** What fills a gap: anything, but not across the end of a sentence, so that joined sentences are found one by one. */
 const GAP_VALUE = "((?:(?![.!?]\\s)[\\s\\S])*?)";
+/**
+ * Sentences with gaps are tried only on texts up to this length. A gap matches any run of characters, so the time to try one
+ * grows quickly with the length of the text; at this length the slowest sentence takes about 10 ms, at 2,000 it took 260 ms.
+ * The longest sentence with gaps has 274 characters. A longer text is still tried sentence by sentence.
+ */
+export const PATTERN_LIMIT = 600;
 
 type Pattern = { test: RegExp; order: number[]; to: string; weight: number };
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -50,7 +56,7 @@ const KEPT_AT_MOST = 4_000;
 function find(text: string, depth: number): string | null {
   const whole = compiled.exact.get(text);
   if (whole !== undefined) return whole;
-  if (depth > 4 || text.length > 2_000) return null;
+  if (depth > 4 || text.length > PATTERN_LIMIT) return null;
   const tried: Pattern[] = [...(compiled.byWord.get("") ?? [])];
   for (const word of new Set(text.match(/[A-Za-z]+/g) ?? [])) tried.push(...(compiled.byWord.get(word) ?? []));
   tried.sort((a, b) => b.weight - a.weight);

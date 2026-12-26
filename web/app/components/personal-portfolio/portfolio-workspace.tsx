@@ -188,7 +188,7 @@ function History({ view, onDone }: { view: PortfolioView; onDone: () => void }) 
                 <td className="num text-right">{t.price ? formatRatio(t.fee) : dash}</td>
                 <td className="num text-right">{formatRatio(t.amount ?? tradeTotal(t.transaction_type, t.quantity ?? "", t.price ?? "", t.fee)) ?? dash}</td>
                 <td className="num text-right">{t.cash_after ? formatRatio(t.cash_after) : dash}</td>
-                <td className="min-w-40 text-fg-muted">{voided ? <><span className="badge badge-neutral mr-1.5">Voided</span>{t.void_reason}</> : <>{t.corrects_transaction_id ? <span className="badge badge-neutral mr-1.5">Correction</span> : null}{t.note}</>}</td>
+                <td className="min-w-40 text-fg-muted">{voided ? <><span className="badge badge-neutral mr-1.5">Voided</span><span translate="no">{t.void_reason}</span></> : <>{t.corrects_transaction_id ? <span className="badge badge-neutral mr-1.5">Correction</span> : null}<span translate="no">{t.note}</span></>}</td>
                 <td className="cell-action">{voided ? null : <button type="button" className={buttonClass({ size: "xs", variant: "ghost" })} aria-expanded={target === t.transaction_id} onClick={() => setTarget(target === t.transaction_id ? null : t.transaction_id)}>Void</button>}</td>
               </tr>
               {target === t.transaction_id ? (
@@ -242,7 +242,7 @@ export function PortfolioWorkspace({ portfolios, selectedId, view, viewProblem, 
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <select aria-label="Select portfolio" className="ui h-9 min-w-56 max-w-full rounded-md border border-line bg-surface px-2.5 text-sm font-medium text-fg" value={selectedId ?? ""} onChange={(e) => go(e.target.value)} data-testid="portfolio-select">
-          {portfolios.map((p) => <option key={p.portfolio_id} value={p.portfolio_id}>{p.name} ({p.base_currency})</option>)}
+          {portfolios.map((p) => <option key={p.portfolio_id} value={p.portfolio_id} translate="no">{p.name} ({p.base_currency})</option>)}
         </select>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass({ size: "md" })} aria-expanded={creating} onClick={() => setCreating(!creating)}>New portfolio</button>

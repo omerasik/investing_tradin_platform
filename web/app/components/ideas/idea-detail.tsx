@@ -65,7 +65,7 @@ export function IdeaDetail({ revisions, today }: { revisions: IdeaRevision[]; to
           {facts.map(([label, value]) => <div key={label} className="min-w-0"><dt className="ui text-xs text-fg-muted">{label}</dt><dd className="ui m-0 mt-0.5 break-words text-sm font-medium text-fg">{value}</dd></div>)}
         </dl>
         <div className="grid gap-x-8 gap-y-4 border-t border-line-subtle px-5 py-4 text-sm lg:grid-cols-2">
-          {NOTES.filter(([field]) => idea[field]).map(([field, label]) => <div key={field}><h3 className="ui m-0 text-xs font-medium text-fg-muted">{label}</h3><p className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{String(idea[field])}</p></div>)}
+          {NOTES.filter(([field]) => idea[field]).map(([field, label]) => <div key={field}><h3 className="ui m-0 text-xs font-medium text-fg-muted">{label}</h3><p translate="no" className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{String(idea[field])}</p></div>)}
         </div>
       </Panel>
       <Panel title="History" description="Every version is kept. None can be edited or deleted." bodyClassName="p-0">
@@ -76,7 +76,7 @@ export function IdeaDetail({ revisions, today }: { revisions: IdeaRevision[]; to
             return (
               <tr key={row.revision}>
                 <th scope="row" className="whitespace-nowrap font-medium">{readableTimestamp(row.recorded_at)?.text ?? row.recorded_at}</th>
-                <td className="whitespace-normal">{ideaChange(row, before)}{before ? NOTES.filter(([field]) => before[field] && row[field] !== before[field]).map(([field]) => <span key={field} className="block text-xs text-fg-muted">Before: {String(before[field])}</span>) : null}</td>
+                <td className="whitespace-normal">{ideaChange(row, before)}{before ? NOTES.filter(([field]) => before[field] && row[field] !== before[field]).map(([field]) => <span key={field} className="block text-xs text-fg-muted">Before: <span translate="no">{String(before[field])}</span></span>) : null}</td>
                 <td className="whitespace-nowrap">{day(row.expires_on)}</td>
                 <td className="text-right"><Move value={row.move} /></td>
               </tr>

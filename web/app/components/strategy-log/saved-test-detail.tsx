@@ -47,7 +47,7 @@ export function SavedTestDetail({ history, setups }: { history: SavedTestHistory
       )}
       <Panel title={verdictWord(test.verdict)} data-testid="test-decision">
         <div className="grid gap-4 text-sm">
-          {test.reason ? <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">Why</h3><p className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{test.reason}</p></div> : <p className="ui m-0 text-fg-muted">You have not decided about this test yet.</p>}
+          {test.reason ? <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">Why</h3><p translate="no" className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{test.reason}</p></div> : <p className="ui m-0 text-fg-muted">You have not decided about this test yet.</p>}
           {test.next_question ? <div><h3 className="ui m-0 text-xs font-medium text-fg-muted">What to ask next</h3><p className="ui m-0 mt-1 max-w-[80ch] whitespace-pre-wrap break-words text-fg">{test.next_question}</p></div> : null}
         </div>
       </Panel>
@@ -83,8 +83,8 @@ export function SavedTestDetail({ history, setups }: { history: SavedTestHistory
         <DataTable caption="Versions of the decision" captionHidden testId="test-history" className="mb-0 rounded-none border-0">
           <thead><tr><th scope="col">Saved (UTC)</th><th scope="col">Name</th><th scope="col">Decision</th></tr></thead>
           <tbody>{revisions.map((row) => (
-            <tr key={row.revision}><th scope="row" className="whitespace-nowrap font-medium">{at(row.recorded_at)}</th><td className="whitespace-normal">{row.name}</td>
-              <td className="whitespace-normal">{row.status === "VOIDED" ? `Removed: ${row.void_reason}` : verdictWord(row.verdict)}{row.status !== "VOIDED" && row.reason ? <span className="block break-words text-xs text-fg-muted">{row.reason}</span> : null}</td></tr>
+            <tr key={row.revision}><th scope="row" className="whitespace-nowrap font-medium">{at(row.recorded_at)}</th><td className="whitespace-normal" translate="no">{row.name}</td>
+              <td className="whitespace-normal">{row.status === "VOIDED" ? <>Removed: <span translate="no">{row.void_reason}</span></> : verdictWord(row.verdict)}{row.status !== "VOIDED" && row.reason ? <span translate="no" className="block break-words text-xs text-fg-muted">{row.reason}</span> : null}</td></tr>
           ))}</tbody>
         </DataTable>
       </Panel>

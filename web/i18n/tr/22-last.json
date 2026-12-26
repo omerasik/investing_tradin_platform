@@ -100,7 +100,7 @@
 "Growth after that": "Sonrasındaki büyüme",
 "{0}: name": "{0}: ad",
 "year to {0}": "{0} sonuna kadar yıl",
-"Preparation only: no alerts, no monitoring and no notifications are sent or scheduled. Research evidence is never executable authority.": "Yalnızca hazırlık: hiçbir uyarı, izleme veya bildirim gönderilmez ya da zamanlanmaz. Araştırma kanıtı asla uygulama yetkisi değildir.",
+"Preparation only: no alerts, no monitoring and no notifications are sent or scheduled. Research evidence is never executable authority.": "Yalnızca hazırlık: hiçbir uyarı, izleme veya bildirim gönderilmez ya da zamanlanmaz. Araştırma kanıtı asla işlem yürütme yetkisi değildir.",
 "The owner has not chosen any candidates to watch.": "Sahip izlenecek hiçbir aday seçmedi.",
 "The owner has not recorded an approver and approval date.": "Sahip onaylayan ve onay tarihi kaydetmedi.",
 "Nothing is recorded under this reference.": "Bu referans altında kayıtlı bir şey yok.",
@@ -166,5 +166,6 @@
 "Request too large.": "İstek çok büyük.",
 "Too many failed sign-ins. Try again in {0} minutes.": "Çok fazla hatalı giriş denemesi. {0} dakika sonra tekrar deneyin.",
 "The sign-in password is too short for use over the internet. Choose one with at least 16 characters.": "Giriş şifresi internet üzerinden kullanım için çok kısa. En az 16 karakterlik bir şifre seçin.",
-"Sign-in failed.": "Giriş yapılamadı."
+"Sign-in failed.": "Giriş yapılamadı.",
+"Open watchlist": "İzleme listesini aç"
 }

@@ -31,7 +31,7 @@ export async function PortfolioCalculationPage({ title, subtitle, testId, reques
             <form method="get" className="mb-5 flex flex-wrap items-end gap-3">
               <label className={FILTER_FIELD}><span className={FILTER_LABEL}>Portfolio</span>
                 <select key={selected.portfolio_id} name="selected" className={FILTER_INPUT} defaultValue={selected.portfolio_id}>
-                  {portfolios.map((p) => <option key={p.portfolio_id} value={p.portfolio_id}>{`${p.name} (${p.base_currency})`}</option>)}
+                  {portfolios.map((p) => <option key={p.portfolio_id} value={p.portfolio_id} translate="no">{`${p.name} (${p.base_currency})`}</option>)}
                 </select>
               </label>
               <button type="submit" className={buttonClass()}>Show</button>

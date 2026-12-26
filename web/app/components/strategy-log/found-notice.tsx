@@ -14,9 +14,9 @@ export function FoundNotice({ found, asked, busy, onContinue }: { found: FoundTe
       <ul className="ui m-0 grid list-none gap-2 p-0" data-testid="found-tests">
         {found.tests.map((test) => (
           <li key={test.test_id}>
-            <Link href={testHref(test.test_id)} className="font-medium">{test.name}</Link>
+            <Link href={testHref(test.test_id)} className="font-medium" translate="no">{test.name}</Link>
             <span className="block text-xs text-fg-muted">{verdictWord(test.verdict)}. {marketsOf(test)}, {test.result.data.timeframe}, {readableTimestamp(test.tested_at)?.text}. Shown version: {formatPercent(test.result.build.net_return as string)} in the first part.</span>
-            {test.reason ? <span className="block whitespace-pre-wrap break-words">{test.reason}</span> : null}
+            {test.reason ? <span translate="no" className="block whitespace-pre-wrap break-words">{test.reason}</span> : null}
           </li>
         ))}
       </ul>

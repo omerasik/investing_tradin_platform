@@ -17,13 +17,13 @@ function Row({ test }: { test: SavedTest }) {
   const { result } = test; const parts = partsOf(test);
   return (
     <tr data-testid="saved-test">
-      <th scope="row" className="whitespace-normal"><Link href={testHref(test.test_id)} className="font-semibold">{test.name}</Link><span className="block text-2xs font-normal text-fg-muted">{marketsOf(test)}, {result.data.timeframe}{!result.kind && result.versions > 1 ? `, 1 of ${result.versions} versions` : ""}</span></th>
+      <th scope="row" className="whitespace-normal"><Link href={testHref(test.test_id)} className="font-semibold" translate="no">{test.name}</Link><span className="block text-2xs font-normal text-fg-muted">{marketsOf(test)}, {result.data.timeframe}{!result.kind && result.versions > 1 ? `, 1 of ${result.versions} versions` : ""}</span></th>
       <td className="whitespace-nowrap">{readableTimestamp(test.tested_at)?.text}</td>
       <td className="text-right"><Figure value={result.build.net_return} /></td>
       <td className="text-right"><Figure value={result.check?.net_return} />{test.earlier_tests_on_check ? <span className="block text-2xs text-fg-muted">Prices used {test.earlier_tests_on_check === 1 ? "once" : `${test.earlier_tests_on_check} times`} before</span> : null}</td>
       <td className="text-right"><Figure value={(parts.check_hold ?? parts.build_hold).net_return} /><span className="block text-2xs text-fg-muted">{parts.other}</span></td>
       <td className="num text-right">{result.build.trades}</td>
-      <td className="max-w-xs whitespace-normal">{verdictWord(test.verdict)}{test.reason ? <span className="block break-words text-xs text-fg-muted">{test.reason}</span> : null}</td>
+      <td className="max-w-xs whitespace-normal">{verdictWord(test.verdict)}{test.reason ? <span translate="no" className="block break-words text-xs text-fg-muted">{test.reason}</span> : null}</td>
     </tr>
   );
 }
