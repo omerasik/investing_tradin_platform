@@ -5,7 +5,12 @@
     "The rule was written down during the audit of 2026-12-26 for a test on invented prices and is used unchanged, except for the smallest number of companies. Two others (only cheap, only good) stood next to it; they are not run, and whoever runs them later has looked three times.",
     "Before this declaration only the filings were looked at, to see which figures exist: 14 of 20 companies have both on every day of decision; ABBV, ABNB, KO, MA, META and V have not, mostly for want of one number of shares.",
     "The prices of the same period were read once on 2026-12-24 to test the reader and the pages of the terminal. No strategy was tested on them, as far as the records of the project show.",
-    "How well known companies did in 2025 is common knowledge, also to whoever wrote this. The companies were chosen for the terminal and not for this test, but they were chosen today."
+    "How well known companies did in 2025 is common knowledge, also to whoever wrote this. The companies were chosen for the terminal and not for this test, but they were chosen today.",
+    "Return on equity rewards debt and buying back own shares: Apple stands near the top almost by construction. A company whose debts exceed its assets has no such figure and is left out instead of ranked last.",
+    "Verdict: the rule counts as not shown unless at most 5 % of 999 runs with exchanged choices reach at least its Sharpe ratio in the scenario 'assumed', and unless its account ends above equal parts of the eligible companies and above the fund in every scenario. Equal parts of all companies are shown and do not decide. A pass means only: worth new evidence.",
+    "There are eight decisions, on the last session of each quarter from 2024-12-31 to 2026-09-30. Equal ranks are settled by the alphabet.",
+    "The provider does not say whether its daily opening price is that of the exchange's opening auction.",
+    "Corrected before any price was read, after an independent review: splits since 2023-09-01 are asked for, because the number of shares in a report from before a split does not fit a price from after it."
   ],
   "strategy": {
     "schema": "investment-strategy-v1", "name": "Good and cheap", "note": "",
@@ -19,6 +24,7 @@
   "fund": "SPY:ARCX",
   "first": "2024-12-24",
   "last": "2026-12-23",
+  "splits_from": "2023-09-01",
   "capital": "10000",
   "costs": [
     {"name": "none", "fee_percent": "0", "half_spread_percent": "0", "slippage_percent": "0"},

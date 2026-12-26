@@ -7,7 +7,8 @@
 
 ``begin`` records the day on which you accepted the provider's terms yourself, for personal use. ``check`` reads the newest
 receipt again without the network. Without ``--last`` a fetch goes up to the newest finished session; a permission for a fixed
-period needs both days, and nothing after ``--last`` is asked for. ``purge`` deletes the stored prices when the licence has
+period needs both days, and nothing after ``--last`` is asked for. ``--splits-from`` asks for splits, and only for splits,
+from an earlier day on: a number of shares in an older report needs them. ``purge`` deletes the stored prices when the licence has
 ended; without ``--confirm`` it only says what it would delete.
 
 The terminal reads the same directory when TRADE_PLATFORM_SHARE_PRICE_STORE names it: portfolios are then valued at every close.
@@ -47,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fund", action="append", default=[], metavar="SYMBOL:EXCHANGE")
     parser.add_argument("--first", type=date.fromisoformat)
     parser.add_argument("--last", type=date.fromisoformat)
+    parser.add_argument("--splits-from", type=date.fromisoformat)
     parser.add_argument("--ended-on", type=date.fromisoformat)
     parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args(argv)
@@ -66,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
                 shares.append(ShareV1(symbol, venue, None))
             last = args.last or last_finished_session_v1(now)
             report = fetch_shares_v1(shares, args.first or last - timedelta(days=DAYS_BACK), last,
-                                     MassiveClientV1(os.environ.get(KEY_VARIABLE_V1, "")).fetch, store)
+                                     MassiveClientV1(os.environ.get(KEY_VARIABLE_V1, "")).fetch, store, splits_from=args.splits_from)
         elif args.step == "check":
             receipt = store.newest_receipt()
             report = {"status": receipt["status"], "read_again": [item.share.symbol for item in stored_shares_v1(store, receipt)]}

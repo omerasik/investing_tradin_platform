@@ -60,7 +60,7 @@ def declaration(**changes: Any) -> dict[str, Any]:
     strategy = rules(rank_by=[best("earnings_yield")], count="1", keep="1", decide_every="quarter", minimum_companies="2",
                      oldest_report_days="600")
     return {"schema": "investment-trial-v1", "why": "", "known_beforehand": [], "strategy": strategy, "company_list_sha256": "0", "fund": "ALL:ARCX",
-            "first": str(FIRST), "last": str(LAST), "capital": "1000", "wrong_runs": "19", "seed": "1", "level": "0.05",
+            "first": str(FIRST), "last": str(LAST), "splits_from": "2023-01-01", "capital": "1000", "wrong_runs": "19", "seed": "1", "level": "0.05",
             "costs": [{"name": "none", "fee_percent": "0", "half_spread_percent": "0", "slippage_percent": "0"},
                       {"name": "assumed", "fee_percent": "1", "half_spread_percent": "0", "slippage_percent": "0"}], **changes}
 
@@ -205,6 +205,30 @@ class TrialTests(unittest.TestCase):
     def test_another_period_than_the_declared_one_is_refused(self) -> None:
         with self.assertRaisesRegex(RuleStrategyEngineError, "calendar_is_not_the_declared_period"):
             self.run_trial(three(), last=str(LAST - timedelta(days=1)))
+
+
+    def test_a_split_before_the_prices_fits_an_older_number_of_shares(self) -> None:
+        at = datetime(2024, 6, 10, 9, 30, tzinfo=NEW_YORK_V1)
+        split = CorporateAction("AAA", CorporateActionType.SPLIT, at, at, at + timedelta(days=1), "test", "s", ratio=D(10))
+        plain, found = self.run_trial(three()), three()
+        known = self.run_trial(replace(found, companies=(replace(found.companies[0], actions=(split,)), *found.companies[1:])))
+        before, after = (D(item["decisions"][0]["companies"][0]["figures"]["earnings_yield"]) for item in (plain, known))
+        self.assertEqual(before, after * 10)
+        self.assertEqual((plain["decisions"][0]["held"], known["decisions"][0]["held"]), (["AAA"], ["BBB"]))
+
+    def test_a_missing_split_is_refused(self) -> None:
+        found = three()
+        later = report("AAA", 2024, datetime(2025, 2, 3, tzinfo=UTC), NetIncomeLoss="200", CommonStockSharesOutstanding="1000")
+        jumped = replace(found, companies=(replace(found.companies[0], facts=(*found.companies[0].facts, *later)), *found.companies[1:]))
+        with self.assertRaisesRegex(RuleStrategyEngineError, "number_of_shares_jumps_without_a_split:AAA"):
+            self.run_trial(jumped)
+        with self.assertRaisesRegex(RuleStrategyEngineError, "splits_do_not_reach_back"):
+            self.run_trial(found, splits_from="2024-01-01")
+
+    def test_the_figures_in_the_record_give_no_exact_price_away(self) -> None:
+        shown = [value for item in self.run_trial(three(a={date(2025, 1, 2): "10.37"}))["decisions"]
+                 for row in item["companies"] for value in row["figures"].values()]
+        self.assertTrue(all(len(value.replace(".", "").strip("0")) <= 2 for value in shown), shown)
 
 
 class AccountTests(unittest.TestCase):

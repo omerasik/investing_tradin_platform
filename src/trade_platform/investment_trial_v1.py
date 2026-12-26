@@ -5,7 +5,7 @@ is asked before anybody looks, holds all accounts to the same days, money and co
 
 The declaration
 ---------------
-Rule, period, money, cost scenarios, number of wrong runs and level belong to one document. Its hash, together with the versions of
+Rule, period, splits, money, cost scenarios, number of wrong runs and level belong to one document. Its hash, together with the versions of
 the engines, is the identity of the trial. Every scenario and every alternative is reported, whatever it shows. Costs are scenarios
 and nobody's real costs: the declaration has to name them, and the first must be free of costs so that gross and net stay apart.
 
@@ -32,11 +32,18 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from itertools import pairwise
 from typing import Any, Final
 
+from .corporate_actions import CorporateActionType
+from .fundamentals_ratio_engine_v1 import (
+    CONCEPT_MAP_VERSION,
+    DurationClassV1,
+    LineItemV1,
+    resolve_line_items_v1,
+)
 from .investment_backtest_v1 import (
     INVESTMENT_ENGINE_VERSION_V1,
     CompanyPanelV1,
@@ -50,10 +57,16 @@ from .investment_backtest_v1 import (
     parse_investment_strategy_v1,
     run_investment_v1,
 )
-from .multi_market_engine_v1 import CHOSEN_LATER, MultiMarketRunV1, trade_targets_v1
+from .multi_market_engine_v1 import (
+    CHOSEN_LATER,
+    MULTI_MARKET_ENGINE_VERSION_V1,
+    MultiMarketRunV1,
+    trade_targets_v1,
+)
 from .multi_market_luck_v1 import MAX_RUNS_V1, MIN_RUNS_V1
 from .nyse_calendar_v1 import NEW_YORK_V1
 from .rule_strategy_engine_v1 import (
+    ENGINE_VERSION_V1,
     BarSeriesV1,
     CostAssumptionsV1,
     RuleRunV1,
@@ -67,6 +80,10 @@ from .strategy_lab_study_v1 import identity_hash_v1
 
 TRIAL_SCHEMA_V1: Final = "investment-trial-v1"
 REPORT_SCHEMA_V1: Final = "investment-trial-report-v1"
+#: Raise it when anything in this module or in ``session_bars_v1`` can change a result.
+TRIAL_VERSION_V1: Final = "investment-trial-engine-v1"
+#: A yearly number of shares that moves further than this without a recorded split means that a split is missing.
+SHARE_JUMP_V1: Final = Decimal("1.5")
 NOT_SHOWN: Final = "NOT_SHOWN"
 WORTH_NEW_EVIDENCE: Final = "WORTH_NEW_EVIDENCE"
 TRIAL_LIMITATIONS_V1: Final[tuple[str, ...]] = (
@@ -74,10 +91,13 @@ TRIAL_LIMITATIONS_V1: Final[tuple[str, ...]] = (
     "Two years and a handful of decisions cannot tell skill from luck, however good or bad the result looks.",
     "The costs are invented scenarios, not the costs of a broker. Taxes, currency changes and the interest on cash are missing.",
     "Every order is filled at the opening price of the next session, in parts of shares, without moving the price.",
+    "The provider does not say whether its daily opening price is that of the exchange's opening auction.",
+    "The figures of the companies are rounded to two digits, because exact ones would give away the provider's prices.",
 )
 
-_FIELDS: Final = frozenset({"schema", "strategy", "why", "known_beforehand", "company_list_sha256", "fund", "first", "last", "capital",
-                            "costs", "wrong_runs", "seed", "level"})
+_FIELDS: Final = frozenset({"schema", "strategy", "why", "known_beforehand", "company_list_sha256", "fund", "first", "last", "splits_from",
+                            "capital",
+                                                       "costs", "wrong_runs", "seed", "level"})
 _ZERO, _ONE = Decimal(0), Decimal(1)
 _PLACES: Final = Decimal("0.0000000001")
 
@@ -88,6 +108,7 @@ class InvestmentTrialV1:
     strategy: InvestmentStrategyV1
     first: date
     last: date
+    splits_from: date
     capital: Decimal
     costs: tuple[tuple[str, CostAssumptionsV1], ...]
     wrong_runs: int
@@ -103,18 +124,20 @@ def parse_investment_trial_v1(raw: Mapping[str, Any]) -> InvestmentTrialV1:
     strategy = parse_investment_strategy_v1(raw["strategy"])
     try:
         first, last = date.fromisoformat(raw["first"]), date.fromisoformat(raw["last"])
+        splits_from = date.fromisoformat(raw["splits_from"])
         capital, level = Decimal(raw["capital"]), Decimal(raw["level"])
         runs, seed = int(raw["wrong_runs"]), int(raw["seed"])
         costs = tuple((str(item["name"]), parse_costs_v1({**item, "long_carry_percent_per_year": "0", "short_carry_percent_per_year": "0"}))
                       for item in raw["costs"])
     except (ValueError, TypeError, KeyError, ArithmeticError) as error:
         raise RuleStrategyEngineError("trial_unreadable") from error
-    if first >= last or not capital.is_finite() or capital <= 0 or not 0 < level <= Decimal("0.05") or not MIN_RUNS_V1 <= runs <= MAX_RUNS_V1:
+    if not splits_from <= first < last or not capital.is_finite() or capital <= 0 or not 0 < level <= Decimal("0.05") or not MIN_RUNS_V1 <= runs <= MAX_RUNS_V1:
         raise RuleStrategyEngineError("trial_out_of_range")
     if len(costs) < 2 or costs[0][1].per_side != 0 or any(a[1].per_side >= b[1].per_side for a, b in pairwise(costs)):
         raise RuleStrategyEngineError("costs_must_start_at_zero_and_rise")
-    identity = identity_hash_v1({"trial": dict(raw), "strategy": strategy.content_hash, "engine": INVESTMENT_ENGINE_VERSION_V1})
-    return InvestmentTrialV1(raw, strategy, first, last, capital, costs, runs, seed, level, identity)
+    identity = identity_hash_v1({"trial": dict(raw), "strategy": strategy.content_hash, "versions": [
+        TRIAL_VERSION_V1, INVESTMENT_ENGINE_VERSION_V1, MULTI_MARKET_ENGINE_VERSION_V1, ENGINE_VERSION_V1, CONCEPT_MAP_VERSION]})
+    return InvestmentTrialV1(raw, strategy, first, last, splits_from, capital, costs, runs, seed, level, identity)
 
 
 # ---------------------------------------------------------------------------
@@ -138,6 +161,11 @@ def _text(value: Decimal) -> str:
     return format(value.quantize(_PLACES, rounding=ROUND_HALF_EVEN), "f")
 
 
+def _rough(value: Decimal) -> str:
+    """Two digits: profit and shares are public, so an exact earnings yield is an exact price."""
+    return format(value.quantize(Decimal(1).scaleb(value.adjusted() - 1)), "f")
+
+
 def _fall(run: RuleRunV1) -> dict[str, Any]:
     """The deepest fall by closes: from which day, to which, and when it was made good (None: not until the end)."""
     peak, peak_at = run.capital, run.started_at
@@ -158,7 +186,9 @@ def _day(at: datetime) -> str:
 
 
 def account_view_v1(run: RuleRunV1, *, every_day: bool) -> dict[str, Any]:
-    """What a person wants to know about an account. ``every_day`` False keeps the value at the end of every month only."""
+    """What a person wants to know about an account. ``every_day`` False keeps the value at the end of every month only.
+
+    ``turnover_per_year``: everything bought and everything sold, the first purchase and the last sale included, by the money at the start."""
     with localcontext(prec=50, rounding=ROUND_HALF_EVEN):
         found = measures_v1(run)
         daily = [value / before - 1 for before, value in zip((run.capital, *run.equity), run.equity, strict=False)]
@@ -166,7 +196,7 @@ def account_view_v1(run: RuleRunV1, *, every_day: bool) -> dict[str, Any]:
         swings = (sum(((item - average) ** 2 for item in daily), _ZERO) / len(daily)).sqrt() * run.bars_per_year.sqrt()
         years = Decimal((run.times[-1] - run.started_at).total_seconds()) / (365 * 86_400)
         months = _periods(run, "%Y-%m")
-        ordered = sorted(months, key=lambda item: Decimal(item[1]))
+        ordered = sorted(months[1:] or months, key=lambda item: Decimal(item[1]))  # the first one is only the day of the start
         points = [[_day(at), _text(value)] for at, value in zip(run.times, run.equity, strict=True)]
         if not every_day:
             points = [point for point, after in zip(points, [*points[1:], ["", ""]], strict=True) if point[0][:7] != after[0][:7]]
@@ -207,6 +237,7 @@ def run_investment_trial_v1(trial: InvestmentTrialV1, data: TrialDataV1) -> dict
         raise RuleStrategyEngineError("calendar_is_not_the_declared_period")
     if data.fund.open_at != tuple(opened.astimezone(UTC) for opened, _ in data.calendar.sessions):
         raise RuleStrategyEngineError("fund_does_not_have_every_session")
+    _refuse_unknown_splits(trial, data)
     where = company_panel_v1(data.calendar, data.companies, chosen=CHOSEN_LATER, currency="USD", known_at=data.known_at)
     decided = decide_investments_v1(where, trial.strategy)
     start = next((slot for slot in sorted(decided) if decided[slot].held), None)
@@ -243,6 +274,34 @@ def run_investment_trial_v1(trial: InvestmentTrialV1, data: TrialDataV1) -> dict
         "disappeared": main.disappeared, "contributions": _contributions(main.run, data.industries, trial.capital),
         "decisions": _record(where, trial.strategy, main.decisions), "limitations": [*TRIAL_LIMITATIONS_V1, *main.limitations]}
     return {**result, "content_hash": identity_hash_v1(result)}
+
+
+def _refuse_unknown_splits(trial: InvestmentTrialV1, data: TrialDataV1) -> None:
+    """A price after a split times a number of shares before it is wrong by the whole ratio, and the company looks cheap or dear.
+
+    So splits must reach back to the oldest report that can be used, and no yearly number of shares may jump without one. The second
+    looks at later reports, but only to refuse the data, never to decide."""
+    since = datetime(trial.splits_from.year, trial.splits_from.month, trial.splits_from.day, tzinfo=NEW_YORK_V1)
+    oldest = trial.first - timedelta(days=trial.strategy.oldest_report_days)
+    if trial.splits_from > oldest:
+        raise RuleStrategyEngineError("splits_do_not_reach_back_to_the_oldest_report")
+    for company in data.companies:
+        before = None
+        for end in sorted({fact.filing.reporting_period_end for fact in company.facts if fact.filing.form_type.removesuffix("/A") == "10-K"}):
+            line = next(item.resolved for item in resolve_line_items_v1(
+                company.facts, instrument_id=company.instrument_id, period_end=end, duration_class=DurationClassV1.ANNUAL,
+                effective_at=data.known_at, known_at=data.known_at) if item.line_item is LineItemV1.SHARES_OUTSTANDING)
+            if line is None or line.accepted_at < since or line.value <= 0:
+                continue
+            if before is not None:
+                expected = before.value
+                for action in company.actions:
+                    if action.action_type is CorporateActionType.SPLIT and before.accepted_at < action.effective_at <= line.accepted_at:
+                        assert action.ratio is not None  # nosec B101 - validated with the prices
+                        expected *= action.ratio
+                if max(line.value / expected, expected / line.value) >= SHARE_JUMP_V1:
+                    raise RuleStrategyEngineError(f"number_of_shares_jumps_without_a_split:{company.name}")
+            before = line
 
 
 def _fund(bars: BarSeriesV1, costs: CostAssumptionsV1, capital: Decimal, start: int) -> RuleRunV1:
@@ -283,7 +342,7 @@ def _record(where: CompanyPanelV1, strategy: InvestmentStrategyV1, decisions: Ma
             newest = max(seen, key=lambda filing: (filing.reporting_period_end, filing.accepted_at), default=None)
             rows.append({
                 "company": names[market], "held": market in item.held,
-                "figures": {name if not sessions else f"{name}:{sessions}": _text(value) for (name, sessions), value in sorted(known.items())},
+                "figures": {name if not sessions else f"{name}:{sessions}": _rough(value) for (name, sessions), value in sorted(known.items())},
                 "missing": [name for name, sessions in strategy.figures if (name, sessions) not in known],
                 "report": None if newest is None else {
                     "accession": newest.filing_id, "form": newest.form_type, "year_end": str(newest.reporting_period_end),
@@ -307,7 +366,7 @@ def _parts(where: CompanyPanelV1, held: Sequence[int], count: int, bought: int, 
             continue
         worth[where.companies[market].name] = bars.close[last] / bars.open[first] / count
     total = sum(worth.values(), Decimal(count - len(worth)) / count)
-    return {name: _text(value / total) for name, value in worth.items()}
+    return {name: format(value / total, ".3f") for name, value in worth.items()}
 
 
 __all__ = ["NOT_SHOWN", "REPORT_SCHEMA_V1", "TRIAL_LIMITATIONS_V1", "TRIAL_SCHEMA_V1", "WORTH_NEW_EVIDENCE", "InvestmentTrialV1",

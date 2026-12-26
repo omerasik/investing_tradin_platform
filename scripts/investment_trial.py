@@ -6,12 +6,13 @@
 
 ``identity`` checks the declaration (``investment_trial.json``) and prints its identity; do that, and keep it, before any result.
 ``run`` needs prices of exactly the declared days: a store that goes further is refused, so later days cannot slip in. The report
-holds provider data in no form from which prices could be recovered; still keep it private.
+holds no price, and the figures of the companies are rounded so that none can be calculated exactly; still keep it private.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import datetime
@@ -39,8 +40,17 @@ from trade_platform.sec_fundamentals_refresh_v1 import (
     read_company_v1,
 )
 from trade_platform.session_bars_v1 import session_bars_v1
+from trade_platform.strategy_lab_study_v1 import identity_hash_v1
 
 HERE = Path(__file__).parent
+
+
+def code_sha256() -> str:
+    """The exact code of the platform that is running, so that a report names it even where no version was raised."""
+    digest = hashlib.sha256()
+    for path in sorted((HERE.parent / "src" / "trade_platform").glob("*.py")):
+        digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()
 
 
 def read_data(trial: InvestmentTrialV1, companies_file: Path, store: PriceStoreV1, archive: Path, receipt_file: Path) -> TrialDataV1:
@@ -51,6 +61,11 @@ def read_data(trial: InvestmentTrialV1, companies_file: Path, store: PriceStoreV
     prices_receipt, filings_receipt = store.newest_receipt(with_prices=True), json.loads(receipt_file.read_bytes())
     if (prices_receipt["first"], prices_receipt["last"]) != (str(trial.first), str(trial.last)):
         raise RuleStrategyEngineError("prices_are_not_of_the_declared_period")
+    if prices_receipt.get("splits_from") != str(trial.splits_from):
+        raise RuleStrategyEngineError("splits_do_not_start_on_the_declared_day")
+    if (filings_receipt["status"], filings_receipt["company_list_sha256"], filings_receipt["min_filing_date"]) != (
+            "OK", listed.sha256, str(listed.min_filing_date)):
+        raise RuleStrategyEngineError("filings_receipt_is_incomplete_or_of_another_list")
     symbol, _, venue = trial.document["fund"].partition(":")
     wanted = {ShareV1(item.symbol, item.venue, item.cik10) for item in listed.companies} | {ShareV1(symbol, venue, None)}
     shares = {item.share: item for item in stored_shares_v1(store, prices_receipt)}
@@ -75,8 +90,10 @@ def read_data(trial: InvestmentTrialV1, companies_file: Path, store: PriceStoreV
         {"prices_invented": bool(store.licence().get("invented")), "prices_read_at": prices_receipt["started_at"],
          "prices": {item.share.symbol: item.evidence_sha256() for item in shares.values()},
          "sessions": len(calendar.sessions), "splits": sum(len(item.splits) for item in shares.values()),
+         "earlier_splits": {item.share.symbol: [[str(split.day), str(split.ratio)] for split in item.earlier_splits]
+                            for item in shares.values() if item.earlier_splits}, "code": code_sha256(),
          "dividends": sum(len(item.dividends) for item in shares.values()), "filings_read_at": filings_receipt["started_at"],
-         "filings": {row["symbol"]: row["evidence_sha256"] for row in filings_receipt["companies"]}, "filings_left_out": left_out})
+         "filings": {row["symbol"]: identity_hash_v1(row["responses"]) for row in filings_receipt["companies"]}, "filings_left_out": left_out})
 
 
 def main(argv: list[str] | None = None) -> int:
