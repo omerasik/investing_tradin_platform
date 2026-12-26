@@ -19,8 +19,10 @@ One round
 4. *Compare with luck.* :class:`MaxTestV1` keeps, for every draw, the best score that *any* setting of *any* round reaches in a
    world without an edge. The chance next to a strategy is therefore about everything this search has ever tried, and it gets
    worse as the search goes on. It is a p-value under "nothing works", not the probability that a strategy is lucky or
-   profitable. Choices that follow from earlier results are not modelled, and neither are the campaigns that searched the same
-   prices before this plan. A small value is therefore a reason to look at new prices, never a finding.
+   profitable. **It is too small.** Half of the new ideas change one of the best so far, and that choice is not modelled: on 221
+   invented sets of markets without an edge, searches of 368 strategies went to 5 % or less in 8.6 % of the cases (95 % range 5.3
+   to 13.1), and searches that did not learn in none of 83. The campaigns that searched the same prices before this plan are
+   missing too. A small value is therefore a reason to look at new prices, never a finding.
 5. *Keep.* At most :data:`BOARD_SIZE_V1` strategies stay, none of them nearly the same as a better one.
 
 What it cannot do

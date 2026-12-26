@@ -105,7 +105,7 @@ export function SearchView({ search }: { search: AutoSearch }) {
       <Panel title="How to read this">
         <ul className="ui m-0 grid max-w-[75ch] gap-2 pl-5 text-sm text-fg-muted">
           <li>The order and the p-value follow how steadily a strategy did better than the market, with equal weight for each market. They do not judge the account result in the table, which also contains the rise or fall of the market.</li>
-          <li>The column on luck is a p-value: how often a search of this size finds one at least as good where nothing works. It is not the chance that a strategy is luck, and not the chance that it earns money. Earlier searches of the same prices are not in it, so it is too kind.</li>
+          <li>The column on luck is a p-value: how often a search of this size finds one at least as good where nothing works. It is not the chance that a strategy is luck, and not the chance that it earns money. It is too small, because the search learns from its own results and earlier searches of the same prices are not in it.</li>
           <li>The money is split once, equally between {report.plan.markets.map(([name]) => marketName(name)).join(", ")}. A stop costs about {report.plan.risk_percent}% of the account at the start, less when it is very near. The parts are not evened out later and can all be open at once, so one bad day can cost more.</li>
           <li>All results are from past prices, {day(from)} to {day(to)}. The search has seen them many times, so a high place is no proof.</li>
           <li>The search cannot change its own limits, and it cannot place an order.</li>
