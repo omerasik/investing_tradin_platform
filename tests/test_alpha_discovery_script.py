@@ -47,15 +47,26 @@ class ScriptTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             alpha_discovery.main(["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger",
-                                  str(self.root / "l.sqlite"), "--variants", "2", "--workers", "1", *ASSUMPTIONS])
+                                  str(self.root / "l.sqlite"), "--new-ledger", "--variants", "2", "--workers", "1", *ASSUMPTIONS])
         report = json.loads(output.getvalue())
         self.assertEqual((report["data"], report["authority"], report["market"]), ("RECORDED", "RESEARCH_ONLY", "BTCUSDT"))
+
+    def test_a_missing_ledger_is_never_begun_silently(self) -> None:
+        ledger = self.root / "l.sqlite"
+        command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(ledger),
+                   "--variants", "2", "--workers", "1", *ASSUMPTIONS]
+        with self.assertRaisesRegex(SystemExit, "There is no ledger"):
+            alpha_discovery.main(command)
+        self.assertFalse(ledger.exists())
+        with contextlib.redirect_stdout(io.StringIO()):
+            alpha_discovery.main([*command, "--new-ledger"])
+            alpha_discovery.main(command)
 
     def test_a_funding_file_replaces_the_flat_rate(self) -> None:
         good = "at,rate,price,interval_seconds\n" + "".join(
             f"{(chart_fixtures.START + timedelta(hours=h)).isoformat()},0.0001,100,3600\n" for h in range(16))
         path, report = self.root / "funding.csv", self.root / "report.json"
-        command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(self.root / "l.sqlite"),
+        command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(self.root / "l.sqlite"), "--new-ledger",
                    "--variants", "2", "--workers", "1", "--funding", str(path), "--report", str(report), *ASSUMPTIONS]
         path.write_text(good, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
@@ -77,7 +88,7 @@ class ScriptTests(unittest.TestCase):
         binance = self.root / "binance"
         fixtures.store(binance, date(2026, 6, 1), date(2026, 7, 1))
         report, months = self.root / "report.json", ["--symbol", "BTCUSDT", "--first", "2026-06", "--last", "2026-07"]
-        command = ["run", "--binance-root", str(binance), *months, "--timeframe", "1h", "--ledger", str(self.root / "l.sqlite"),
+        command = ["run", "--binance-root", str(binance), *months, "--timeframe", "1h", "--ledger", str(self.root / "l.sqlite"), "--new-ledger",
                    "--variants", "2", "--workers", "1", "--report", str(report), *ASSUMPTIONS]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             alpha_discovery.main(command)
@@ -107,8 +118,11 @@ class ScriptTests(unittest.TestCase):
             alpha_discovery.main([*command, "--declare-only", "--risk-percent", "1"])
         self.assertEqual([key for key, _ in json.loads(output.getvalue())["rules"]],
                          ["risk-momentum-28", "risk-breakout-20-10", "risk-breakout-55-20", "risk-pullback-70"])
-        with self.assertRaisesRegex(SystemExit, "too_short"):
+        with self.assertRaisesRegex(SystemExit, "There is no ledger"):
             alpha_discovery.main(command)
+        self.assertFalse(ledger.exists())
+        with self.assertRaisesRegex(SystemExit, "too_short"):
+            alpha_discovery.main([*command, "--new-ledger"])
         with self.assertRaisesRegex(SystemExit, "each market once"):
             alpha_discovery.main([*command, "--market", "BTCUSDT", "2026-06", "other.sqlite"])
 

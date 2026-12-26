@@ -45,7 +45,7 @@ def _together(books: Sequence[Sequence[AccountBarV1]]) -> list[AccountBarV1]:
         if len({(row.opened_at, row.closed_at) for row in rows}) != 1:
             raise RuleStrategyEngineError("markets_do_not_share_their_bars")
         totals = {name: sum((getattr(row, name) for row in rows), Decimal(0)) for name in ("lowest", "highest", "equity", "balance", "exposure")}
-        out.append(AccountBarV1(rows[0].opened_at, rows[0].closed_at, **totals, ordered=any(row.ordered for row in rows)))
+        out.append(AccountBarV1(rows[0].opened_at, rows[0].closed_at, **totals, entered=any(row.entered for row in rows)))
     return out
 
 

@@ -7,13 +7,20 @@ One round
 ---------
 1. *Make.* New strategies are put together from the parts of ``alpha_hypotheses_v1``: a signal (price, volume, calendar or the
    funding paid so far), sometimes a second signal that must agree, a market condition, a way out, a direction, and a pace (how many hours one step of a length is). Half of them are
-   drawn freely. The other half are strategies of the list with one part exchanged. No combination is made twice.
+   drawn freely. The other half are strategies of the list with one part exchanged. No combination is made twice. When the
+   draws find nothing new, all combinations are gone through one by one; only that can show that none is left.
 2. *Test.* Every strategy gets a random sample of its settings. Each setting runs on all markets over the same hours, one equal
-   part of the money for each, net of costs and funding. Each trade has a stop and loses the declared part of the account there.
+   part of the money for each, net of costs and funding. Each trade has a stop and loses about the declared part of
+   the account there: less when the stop is very near, because nothing is borrowed, and more or less of the whole account once the parts
+   have grown apart, because they are never evened out.
+   The score is the mean over its deviation of what a strategy earned beyond the average move of its markets, with equal weights in
+   every hour. It ranks the timing; the account figures of the list are another thing and also hold the move of the markets.
 3. *Judge.* The best setting of each strategy must pass :data:`REASONS_V1`. The exact engine then calculates the best of the list again.
 4. *Compare with luck.* :class:`MaxTestV1` keeps, for every draw, the best score that *any* setting of *any* round reaches in a
    world without an edge. The chance next to a strategy is therefore about everything this search has ever tried, and it gets
-   worse as the search goes on. Choices that follow from earlier results are not modelled, so it is still a little too kind.
+   worse as the search goes on. It is a p-value under "nothing works", not the probability that a strategy is lucky or
+   profitable. Choices that follow from earlier results are not modelled, and neither are the campaigns that searched the same
+   prices before this plan. A small value is therefore a reason to look at new prices, never a finding.
 5. *Keep.* At most :data:`BOARD_SIZE_V1` strategies stay, none of them nearly the same as a better one.
 
 What it cannot do
@@ -33,11 +40,13 @@ import json
 import os
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from dataclasses import astuple, dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import sha256
+from itertools import islice, product
+from math import prod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -88,6 +97,16 @@ _LEAVES: Final = {"signal": "Out when the reason for the position is gone.", "tr
 _LONGEST: Final = 1_680  # hours a rule may look back; the youngest market has no more before the window
 _COOLDOWN: Final = "24"
 _LAST_ROUNDS: Final = 30
+RUN_NAME_V1: Final = "auto-search-run.json"
+RUN_VERSION_V1: Final = "auto-search-run-v1"
+#: What the program that runs the search was last doing. Only ``EXHAUSTED`` says that nothing is left to try.
+RUN_STATES_V1: Final[Mapping[str, str]] = {
+    "WORKING": "It is working on a round.",
+    "BUDGET_USED": "The time it was given is used up. It goes on at the next start.",
+    "STOPPED": "It was stopped from outside. It goes on at the next start.",
+    "FAILED": "It ended with an error.",
+    "EXHAUSTED": "Every combination of its parts was tried.",
+}
 _MAX_REPORT: Final = 4_000_000
 
 
@@ -234,9 +253,22 @@ def _rng(plan: SearchPlanV1, *words: object) -> Any:
     return np.random.default_rng(int.from_bytes(sha256(text.encode()).digest()[:8], "big"))
 
 
+def _funded(plan: SearchPlanV1) -> bool:
+    return all(funding for _, _, funding in plan.markets)
+
+
+def _untried(plan: SearchPlanV1, known: Callable[[str], bool]) -> Iterator[tuple[GenesV1, HypothesisV1]]:
+    """Every combination of the parts that makes a strategy and was never tried, one by one."""
+    risk = plan.risk_percent * len(plan.markets)
+    for values in product(*_choices(_funded(plan)).values()):
+        genes = GenesV1(*values)
+        if not known(genes.key) and (found := express_v1(genes, risk_percent_of_part=risk)) is not None:
+            yield genes, found
+
+
 def _make(plan: SearchPlanV1, number: int, board: Sequence[Mapping[str, Any]], known: Callable[[str], bool]) -> Iterator[tuple[GenesV1, HypothesisV1]]:
-    """Up to ``plan.strategies`` new ones; fewer when hardly any combination is left."""
-    choices, rng, seen = _choices(all(funding for _, _, funding in plan.markets)), _rng(plan, "make", number), set[str]()
+    """Up to ``plan.strategies`` new ones, drawn at random. None or few of them do not mean that no combination is left."""
+    choices, rng, seen = _choices(_funded(plan)), _rng(plan, "make", number), set[str]()
     risk = plan.risk_percent * len(plan.markets)
     made = 0
     for attempt in range(plan.strategies * 200):
@@ -433,9 +465,10 @@ class AutoSearchStoreV1:
             return last, [], np.full(self.plan.draws, -np.inf)
         return last, json.loads(row[0]), np.load(io.BytesIO(row[1]), allow_pickle=False)
 
-    def known(self, key: str) -> bool:
+    def keys(self) -> frozenset[str]:
+        """Every combination that was ever tried."""
         with self._open() as db:
-            return db.execute("SELECT 1 FROM tried WHERE key = ?", (key,)).fetchone() is not None
+            return frozenset(key for key, in db.execute("SELECT key FROM tried"))
 
     def finish(self, number: int, now: datetime, tried: Sequence[tuple[str, int, float | None, str]], board: Sequence[Mapping[str, Any]], maxima: Any) -> None:
         with self._open() as db:
@@ -469,6 +502,16 @@ class AutoSearchStoreV1:
                 "last_rounds": [dict(zip(("number", "finished_at", "strategies", "settings", "listed"), row, strict=True)) for row in rounds]}
 
 
+    def settings_elsewhere(self) -> int:
+        """Settings that searches with other terms tried in this folder. The chance of luck of this search leaves them out."""
+        total = 0
+        for path in sorted(self.root.glob("search-*.sqlite")):
+            if path != self.path:
+                with suppress(sqlite3.DatabaseError), closing(sqlite3.connect(path, timeout=60)) as db:  # a damaged file is no reason to stop
+                    total += int(db.execute("SELECT COALESCE(SUM(settings), 0) FROM round").fetchone()[0])
+        return total
+
+
 # -- a round -----------------------------------------------------------------------------------------------------------
 
 
@@ -486,10 +529,13 @@ class AutoSearchV1:
         """One whole round; returns the new report, which is also written next to the store.
 
         ``None``: every combination was tried and every strategy of the list has its figures, so nothing is left to do.
+        That is only ever said after all combinations were gone through, not because the random draws found nothing new.
         """
         last, board, maxima = self.store.state()
         tried: list[tuple[str, int, float | None, str]] = []
-        made = list(_make(self.plan, last + 1, board, self.store.known))
+        known = self.store.keys().__contains__
+        # The draws of a round depend on its number, so a round that drew nothing new would draw nothing new for ever.
+        made = list(_make(self.plan, last + 1, board, known)) or list(islice(_untried(self.plan, known), self.plan.strategies))
         if not made:
             if new := self._describe(board):
                 self.store.save(board, maxima)
@@ -546,6 +592,7 @@ class AutoSearchV1:
                  "separate_windows": item["separate_windows"], "counts": item["inside_candles"]["counts"]} for item in found]
 
     def report(self, now: datetime, *, complete: bool = False) -> dict[str, Any]:
+        """``complete`` needs the proof that ``_untried`` gives; the report carries its size, so that a reader can check it."""
         import numpy as np
 
         _, board, maxima = self.store.state()
@@ -554,7 +601,8 @@ class AutoSearchV1:
             rows.append({**{key: value for key, value in row.items() if key != "line"}, "chance_of_luck": round(float(chance), 4)})
         return {"schema": AUTO_SEARCH_VERSION_V1, "plan_hash": self.plan.plan_hash, "plan": self.plan.payload(), "authority": "RESEARCH_ONLY", "promotable": False,
                   "data": "SYNTHETIC" if self.plan.synthetic else "RECORDED", "made_at": now.astimezone(UTC).isoformat(timespec="seconds"),
-                  "complete": complete, **self.store.history(), "board": rows}
+                  "uncounted_settings": self.store.settings_elsewhere(), "complete": complete, "combinations": prod(len(options) for options in _choices(_funded(self.plan)).values()),
+                  **self.store.history(), "board": rows}
 
 
 def plan_v1(markets: Sequence[TrialMarketV1], **terms: Any) -> SearchPlanV1:
@@ -598,6 +646,18 @@ def read_report_v1(root: Path) -> dict[str, Any] | None:
     return read_checked_v1(root / REPORT_NAME_V1, AUTO_SEARCH_VERSION_V1, _MAX_REPORT)
 
 
+def write_run_v1(root: Path, state: str, now: datetime, *, problem: str | None = None) -> dict[str, Any]:
+    """Say what the program that runs the search is doing, or why it ended."""
+    if state not in RUN_STATES_V1 or (state == "FAILED") is (problem is None):
+        raise AutoSearchError("run_state_unknown")
+    return write_checked_v1(root / RUN_NAME_V1, {"schema": RUN_VERSION_V1, "state": state, "at": now.astimezone(UTC).isoformat(timespec="seconds"), "problem": problem})
+
+
+def read_run_v1(root: Path) -> dict[str, Any] | None:
+    """``None`` for a search of an earlier version, which did not say."""
+    return read_checked_v1(root / RUN_NAME_V1, RUN_VERSION_V1, 10_000)
+
+
 def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
     router = APIRouter()
 
@@ -609,9 +669,11 @@ def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
         try:
             report = None if root is None else read_report_v1(root)
             follow = None if root is None else read_follow_report_v1(root)
+            run = None if root is None else read_run_v1(root)
         except AutoSearchError as error:
             raise HTTPException(status_code=503, detail=error.code) from error
-        return {"version": AUTO_SEARCH_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None, "reasons": dict(REASONS_V1), "report": report, "follow": follow}
+        return {"version": AUTO_SEARCH_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None, "reasons": dict(REASONS_V1), "report": report, "follow": follow,
+                "run": run, "run_states": dict(RUN_STATES_V1)}
 
     return router
 
@@ -621,6 +683,8 @@ __all__ = [
     "BOARD_SIZE_V1",
     "REASONS_V1",
     "REPORT_NAME_V1",
+    "RUN_NAME_V1",
+    "RUN_STATES_V1",
     "STORE_VARIABLE_V1",
     "AutoSearchError",
     "AutoSearchStoreV1",
@@ -633,6 +697,8 @@ __all__ = [
     "plan_v1",
     "read_checked_v1",
     "read_report_v1",
+    "read_run_v1",
     "shown_v1",
     "write_checked_v1",
+    "write_run_v1",
 ]

@@ -16,6 +16,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
+import sqlite3
 import sys
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -30,7 +32,12 @@ from trade_platform.auto_follow_v1 import (
     follow_v1,
     read_follow_report_v1,
 )
-from trade_platform.auto_search_v1 import AutoSearchError, AutoSearchV1, plan_v1
+from trade_platform.auto_search_v1 import (
+    AutoSearchError,
+    AutoSearchV1,
+    plan_v1,
+    write_run_v1,
+)
 from trade_platform.binance_vision_um_history_v1 import (
     BinanceHistoryError,
     download_v1,
@@ -103,9 +110,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if hasattr(os, "nice"):
         os.nice(10)
-    until = now() + timedelta(minutes=args.minutes)
+    def terminated(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, terminated)
+    until, state = now() + timedelta(minutes=args.minutes), "BUDGET_USED"
     try:
         with exclusive_instance_lock_v1(args.root, "auto-search"):
+            write_run_v1(args.root, "WORKING", now())
             asked = json.loads((Path(__file__).parent / "ftmo_programs.json").read_text(encoding="utf-8"))
             rulebooks = [parse_rulebook_v1(item["rules"], item["source"], reader="auto search", today=now().date()) for item in asked]
             markets = prices(args.root, note)
@@ -113,15 +125,23 @@ def main(argv: list[str] | None = None) -> int:
             while now() < until:
                 report = search.round(now)
                 if report is None:
+                    state = "EXHAUSTED"
                     note(search="every combination was tried")
                     break
+                write_run_v1(args.root, "WORKING", now())
                 note(round=report["rounds"], strategies=report["strategies"], settings=report["settings"], listed=len(report["board"]))
             if args.tracking:
                 follow(args.root, args.tracking, search, now(), note)
+            write_run_v1(args.root, state, now())
     except InstanceLockHeldError:
-        note(search="is already running")
-    except (AutoSearchError, BinanceHistoryError, ForwardTrackingError, OSError, ValueError) as error:
-        note(problem=f"{type(error).__name__}: {str(error)[:200]}")
+        note(search="is already running")  # that one says what it is doing
+    except KeyboardInterrupt:
+        write_run_v1(args.root, "STOPPED", now())
+        note(search="was stopped and goes on at the next start")
+    except (AutoSearchError, BinanceHistoryError, ForwardTrackingError, OSError, ValueError, sqlite3.Error) as error:
+        problem = f"{type(error).__name__}: {str(error)[:200]}"
+        note(problem=problem)
+        write_run_v1(args.root, "FAILED", now(), problem=type(error).__name__)
         return 1
     return 0
 

@@ -475,6 +475,7 @@ class AccountBarV1:
     ``lowest`` and ``highest`` take the worst and the best price of the bar while a position was open. Which of the two
     came first is not known. ``balance`` has every closed gain and every cost paid so far, but no open gain. ``exposure``
     is the value of all positions at the close, before a position is closed because the bars or the window end there.
+    ``entered``: a position was opened or made larger during the bar; closing one is not enough.
     """
 
     opened_at: datetime
@@ -484,7 +485,7 @@ class AccountBarV1:
     equity: Decimal
     balance: Decimal
     exposure: Decimal
-    ordered: bool
+    entered: bool
 
 
 def run_rule_strategy_v1(
@@ -564,7 +565,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
 
     for i in range(start, end):
         opened, high, low, close = bars.open[i], bars.high[i], bars.low[i], bars.close[i]
-        turnover_before = turnover
+        entered = False
         if pending is not None:
             target, reason = pending
             pending = None
@@ -580,6 +581,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
                 quantity, entry_cost = notional / opened, notional * rate
                 cash -= entry_cost
                 turnover += notional
+                entered = True
                 funded = _ZERO
                 if funds is not None:
                     pay(max(_ZERO, side * quantity * funds.at_open[i]))
@@ -662,7 +664,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
         held.append(in_market)
         if book is not None:
             book.append(AccountBarV1(bars.open_at[i], bars.close_at[i], min(lowest, marked), max(highest, marked), equity[-1],
-                                     _ZERO if ruined else cash, exposure, turnover != turnover_before))
+                                     _ZERO if ruined else cash, exposure, entered))
         if ruined:
             break
     count = len(equity)

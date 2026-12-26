@@ -14,7 +14,11 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import sqlite3
+import tempfile
+import zipfile
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -254,9 +258,40 @@ def filings_due_v1(receipt: Path, companies_sha256: str, now: datetime) -> bool:
         return True
 
 
+# -- the research files -------------------------------------------------------------------------------------------------
+
+
+def save_research_v1(folders: Mapping[str, Path], target: Path) -> list[str]:
+    """One archive with what the searches and the tracking found: their databases and reports, never their price files.
+
+    These files are not in the database of the terminal. They hold every try, every look at a period and every strategy that
+    was fixed before its first day; without them the count of tries would begin again. Returns the names inside.
+    """
+    names: list[str] = []
+    partial = target.with_name(target.name + ".partial")
+    with tempfile.TemporaryDirectory(dir=target.parent) as between, zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
+        for label, folder in sorted(folders.items()):
+            for path in sorted((*folder.glob("*.sqlite"), *folder.glob("*.json"))):
+                source = path
+                if path.suffix == ".sqlite":  # a plain copy of a database that is being written can be torn
+                    source = Path(between) / f"{label}-{path.name}"
+                    with closing(sqlite3.connect(path, timeout=60)) as old, closing(sqlite3.connect(source)) as new:
+                        old.backup(new)
+                        if new.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                            raise OwnTerminalError(f"{path.name} is damaged")
+                archive.write(source, f"{label}/{path.name}")
+                names.append(f"{label}/{path.name}")
+    if not names:
+        partial.unlink()
+        return names
+    partial.chmod(0o600)
+    os.replace(partial, target)
+    return names
+
+
 __all__ = [
     "DEFAULT_FUNDS_V1", "FundV1", "OwnListV1", "OwnTerminalError", "SettingsV1", "add_v1", "company_list_v1", "filings_due_v1", "load_list_v1",
-    "load_settings_v1", "new_settings_v1", "prices_due_v1", "register_funds_v1", "save_list_v1", "save_settings_v1", "shares_v1", "with_password_v1",
+    "load_settings_v1", "new_settings_v1", "prices_due_v1", "register_funds_v1", "save_list_v1", "save_research_v1", "save_settings_v1", "shares_v1", "with_password_v1",
     "with_sources_v1",
     "write_private_v1",
 ]

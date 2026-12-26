@@ -225,16 +225,50 @@ class RoundTests(unittest.TestCase):
                 search.store.finish(1, NOW, [("x", 1, None, "NO_EDGE")], [], maxima)
             self.assertEqual(search.store.state()[1], board)
 
-    def test_the_end_of_all_combinations_is_said(self):
+    @staticmethod
+    def mark(search, keys):
+        """Say that these combinations were tried, as a search that ran for days would."""
+        with search.store._open() as db:
+            db.executemany("INSERT INTO tried (key, round, settings, score, outcome) VALUES (?, 0, 0, NULL, 'NO_EDGE')", [(key,) for key in keys])
+
+    def test_the_end_of_all_combinations_is_said_when_all_were_tried(self):
         with tempfile.TemporaryDirectory() as folder:
             search, _ = run(Path(folder), 1)
-            search.store.known = lambda key: True
+            self.mark(search, [genes.key for genes, _ in au._untried(search.plan, search.store.keys().__contains__)])
             while (last := search.round(lambda: NOW)) is not None:
                 self.assertTrue(last["complete"])
             report = au.read_report_v1(Path(folder))
         self.assertTrue(report["complete"])
-        self.assertEqual(report["rounds"], 1)
+        self.assertEqual((report["rounds"], report["combinations"]), (1, 20_160))
         self.assertTrue(all(row["result"] is not None for row in report["board"]))
+
+    def test_tries_of_a_search_with_other_terms_are_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first, reports = run(Path(folder), 1)
+            self.assertEqual(reports[-1]["uncounted_settings"], 0)
+            (Path(folder) / "search-damaged.sqlite").write_bytes(b"no database" * 100)
+            other = au.AutoSearchV1(plan(seed=99), markets(), Path(folder)).report(NOW)
+        self.assertNotEqual(other["plan_hash"], first.plan.plan_hash)
+        self.assertEqual((other["settings"], other["uncounted_settings"]), (0, reports[-1]["settings"]))
+
+    def test_draws_that_find_nothing_new_are_not_the_end(self):
+        with tempfile.TemporaryDirectory() as folder:
+            search, _ = run(Path(folder), 1)
+            left = [genes.key for genes, _ in au._untried(search.plan, search.store.keys().__contains__)]
+            # Every combination but three that the random draws of the next round happen to miss.
+            _, board, _ = search.store.state()
+            drawn = set()
+            self.assertEqual(list(au._make(search.plan, 2, board, lambda key: drawn.add(key) or True)), [])
+            missed = [key for key in left if key not in drawn][:3]
+            self.assertEqual(len(missed), 3)
+            self.mark(search, set(left) - set(missed))
+            self.assertEqual(list(au._make(search.plan, 2, board, search.store.keys().__contains__)), [])  # the draws give up
+            report = search.round(lambda: NOW)
+            self.assertFalse(report["complete"])
+            self.assertEqual(report["rounds"], 2)
+            self.assertTrue(set(missed) <= search.store.keys())  # and yet these were made and tried
+            while (report := search.round(lambda: NOW)) is not None:
+                self.assertTrue(report["complete"])
 
     def test_evaluations_describe_the_best_and_decide_nothing(self):
         from trade_platform.prop_firm_test_v1 import parse_rulebook_v1
@@ -268,11 +302,49 @@ class RoundTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             app.state.auto_search_root = Path(folder)
             self.assertIsNone(client.get("/auto-search").json()["report"])
+            self.assertIsNone(client.get("/auto-search").json()["run"])
+            au.write_run_v1(Path(folder), "BUDGET_USED", NOW)
+            self.assertEqual(client.get("/auto-search").json()["run"]["state"], "BUDGET_USED")
+            with self.assertRaises(au.AutoSearchError):
+                au.write_run_v1(Path(folder), "FAILED", NOW)
             (Path(folder) / au.REPORT_NAME_V1).write_text(json.dumps({**self.reports[-1], "rounds": 99}))
             self.assertEqual((client.get("/auto-search").status_code, client.get("/auto-search").json()["detail"]), (503, "report_was_altered"))
 
 
 class ScriptTests(unittest.TestCase):
+    def outcome(self, rounds, *, minutes="1"):
+        """What the program says about its end when its rounds go like this."""
+        import runpy
+        import signal
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from types import SimpleNamespace
+
+        script, before = runpy.run_path(str(Path(__file__).parents[1] / "scripts" / "auto_search.py")), signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+        answers = iter(rounds)
+
+        def answer(_now):
+            found = next(answers)
+            if isinstance(found, BaseException):
+                raise found
+            return found
+
+        scope = script["main"].__globals__
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(StringIO()), patch.dict(scope, {
+                "prices": lambda *_: markets(), "plan_v1": lambda *_, **__: plan(), "AutoSearchV1": lambda *_, **__: SimpleNamespace(round=answer)}):
+            code = scope["main"](["--root", folder, "--minutes", minutes])
+            said = au.read_run_v1(Path(folder))
+        self.assertIn(said["state"], au.RUN_STATES_V1)
+        return code, said["state"], said["problem"]
+
+    def test_the_end_of_a_run_has_its_own_name(self):
+        done = {"rounds": 1, "strategies": 1, "settings": 1, "board": []}
+        self.assertEqual(self.outcome([done, None]), (0, "EXHAUSTED", None))
+        self.assertEqual(self.outcome([], minutes="0"), (0, "BUDGET_USED", None))
+        self.assertEqual(self.outcome([done, KeyboardInterrupt()]), (0, "STOPPED", None))
+        self.assertEqual(self.outcome([au.AutoSearchError("x")]), (1, "FAILED", "AutoSearchError"))
+
     def test_the_terms_of_the_owners_search(self):
         import runpy
 

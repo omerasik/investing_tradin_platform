@@ -5,8 +5,11 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
+import zipfile
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -193,6 +196,32 @@ class ScriptTests(Folder):
         with mock.patch.object(self.script, "SETTINGS", path), mock.patch.object(self.script, "say"), \
                 mock.patch.object(self.script.getpass, "getpass", return_value="another one"):
             self.assertEqual(self.script.own_settings(False, True), with_password_v1(first, "another one"))
+
+    def test_the_research_is_saved_at_a_start_without_the_prices(self) -> None:
+        search, tracking, backups = self.folder / "auto-search", self.folder / "forward-tracking", self.folder / "backups"
+        (search / "prices").mkdir(parents=True)
+        tracking.mkdir()
+        with mock.patch.multiple(self.script, SEARCH=search, TRACKING=tracking, BACKUPS=backups, KEEP_BACKUPS=1), mock.patch.object(self.script, "say") as said:
+            self.script.back_up_research()
+            self.assertEqual(list(backups.iterdir()), [])  # nothing was searched yet
+            (search / "prices" / "x.zip").write_bytes(b"price")
+            (tracking / "BTCUSDT-1d.zip").write_bytes(b"price")
+            (tracking / "report.json").write_text("{}")
+            with closing(sqlite3.connect(search / "search-1.sqlite")) as db, db:
+                db.execute("CREATE TABLE round (settings INTEGER)")
+                db.execute("INSERT INTO round VALUES (96)")
+            (backups / "20200101T000000Z-research.zip").write_bytes(b"old")
+            self.script.back_up_research()
+            [saved] = backups.iterdir()
+            with zipfile.ZipFile(saved) as archive:
+                self.assertEqual(archive.namelist(), ["auto-search/search-1.sqlite", "forward-tracking/report.json"])
+                archive.extractall(self.folder / "again")
+            with closing(sqlite3.connect(self.folder / "again" / "auto-search" / "search-1.sqlite")) as db:
+                self.assertEqual(db.execute("SELECT settings FROM round").fetchall(), [(96,)])
+            (search / "search-2.sqlite").write_bytes(b"no database" * 100)
+            self.script.back_up_research()  # says so, keeps the older copy and does not stop the terminal
+            self.assertIn("were not saved", said.call_args.args[0])
+            self.assertEqual([path for path in backups.glob("*.zip")], [saved])
 
     def test_the_site_is_built_again_only_for_other_sources(self) -> None:
         web = self.folder / "web"

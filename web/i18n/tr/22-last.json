@@ -64,6 +64,7 @@
 "The best value lies at the end of its range. Is there a better one beyond it?": "En iyi değer aralığının ucunda. Ötesinde daha iyisi var mı?",
 "It worked first and not later. What changed?": "Önce işe yaradı, sonra yaramadı. Ne değişti?",
 "below 0.1%": "%0,1'in altında",
+"This is the report of a trial of fixed rules (alpha_discovery.py trial). This page only shows searches (alpha_discovery.py run), so its figures are in the file only.": "Bu, sabit kurallarla yapılan bir denemenin raporu (alpha_discovery.py trial). Bu sayfa yalnızca aramaları gösterir (alpha_discovery.py run), bu yüzden rakamları yalnızca dosyada bulunur.",
 "This file is not a search report. Choose the file that the search wrote with --report.": "Bu dosya bir arama raporu değil. Aramanın --report ile yazdığı dosyayı seçin.",
 "This file was changed after the search wrote it, so it is not stored.": "Bu dosya arama yazdıktan sonra değiştirildi, bu yüzden saklanmadı.",
 "Parts of this report are missing or unknown. It may come from another version of the search.": "Bu raporun bazı bölümleri eksik veya bilinmiyor. Aramanın başka bir sürümünden gelmiş olabilir.",

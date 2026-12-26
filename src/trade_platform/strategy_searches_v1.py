@@ -211,6 +211,8 @@ def parse_report_v1(text: str) -> dict[str, Any]:
             raise ValueError("text_that_cannot_be_stored")
     except (ValueError, RecursionError) as error:
         raise ReportRefused("report_is_not_json") from error
+    if isinstance(raw, dict) and raw.get("schema") == "fixed-rule-trial-v1":
+        raise ReportRefused("report_of_a_trial")
     if not isinstance(raw, dict) or raw.get("schema") != REPORT_SCHEMA:
         raise ReportRefused("not_a_search_report")
     body = {key: value for key, value in raw.items() if key != "content_hash"}

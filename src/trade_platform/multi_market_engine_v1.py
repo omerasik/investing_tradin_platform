@@ -622,7 +622,7 @@ class _Account:
         self.holdings: dict[int, _Holding] = {}
         self.trades: list[TradeV1] = []
         self.names: list[str] = []
-        self.orders = self.missed = self.holes = 0
+        self.orders = self.entries = self.missed = self.holes = 0
         self.turnover = _ZERO
 
     def value(self, slot: int, prices: str, short_prices: str | None = None) -> Decimal:
@@ -658,6 +658,7 @@ class _Account:
         now.basis = now.basis + value if change * now.side > 0 else now.basis * quantity / held
         now.quantity = quantity
         if change * now.side > 0:
+            self.entries += 1
             now.added += abs(change)
             now.added_value += value
         else:
@@ -698,7 +699,7 @@ class _Account:
         ruined = False
         for slot in range(start, end):
             bar_part = Decimal(panel.paid_for[slot] // _SECOND) / year
-            orders, lowest, highest, value = self.orders, _ZERO, _ZERO, _ZERO
+            entries, lowest, highest, value = self.entries, _ZERO, _ZERO, _ZERO
             if slot > start and slot - 1 in targets:
                 ruined = not self.rebalance(slot, targets[slot - 1])
             held.append(len(self.holdings))
@@ -725,7 +726,7 @@ class _Account:
                 balance = self.cash + sum((item.side * item.basis for item in self.holdings.values()), _ZERO)
                 opened = panel.slots[slot]
                 book.append(AccountBarV1(opened, panel.closes[slot], _ZERO if ruined else min(lowest, marked), max(highest, equity[-1]),
-                                         equity[-1], _ZERO if ruined else balance, value, self.orders != orders))
+                                         equity[-1], _ZERO if ruined else balance, value, self.entries != entries))
             if ruined:
                 break
         account = RuleRunV1(
