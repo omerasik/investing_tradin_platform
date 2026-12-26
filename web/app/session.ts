@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export const SESSION_COOKIE_NAME = "dashboard_session";
 export const DEFAULT_SESSION_MAX_AGE_SECONDS = 28800; // 8 hours
@@ -41,12 +41,10 @@ function base64UrlToUint8Array(str: string): Uint8Array {
 
 export function constantTimeCompare(a: string, b: string): boolean {
   try {
-    const bufA = Buffer.from(a, "utf8");
-    const bufB = Buffer.from(b, "utf8");
-    if (bufA.length !== bufB.length) {
-      return false;
-    }
-    return timingSafeEqual(bufA, bufB);
+    // Compare digests of equal length, so the time taken does not reveal the expected length.
+    const digestA = createHash("sha256").update(a, "utf8").digest();
+    const digestB = createHash("sha256").update(b, "utf8").digest();
+    return timingSafeEqual(digestA, digestB) && a === b;
   } catch {
     return false;
   }
