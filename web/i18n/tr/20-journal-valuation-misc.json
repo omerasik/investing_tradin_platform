@@ -184,7 +184,7 @@
 "Enter the date of the rate. It cannot be in the future.": "Kurun tarihini girin. Gelecekte olamaz.",
 "Say where you read the rate, for example the central bank's website.": "Kuru nerede okuduğunuzu yazın, örneğin merkez bankasının sitesi.",
 "The risk check refused paper orders": "Risk kontrolü sanal emirleri reddetti",
-"Paper execution missed its quality limits": "Sanal uygulama kalite sınırlarını tutturamadı",
+"Paper execution missed its quality limits": "Sanal işlem yürütme kalite sınırlarını tutturamadı",
 "A paper run differs from its shadow run": "Bir sanal çalıştırma gölge çalıştırmasından farklı",
 "Paper orders and records do not agree": "Sanal emirler ve kayıtlar uyuşmuyor",
 "A thesis no longer matches its evidence": "Bir tez artık kanıtıyla uyuşmuyor",

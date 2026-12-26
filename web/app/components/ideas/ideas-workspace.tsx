@@ -25,7 +25,7 @@ function Ideas({ log }: { log: IdeaLog }) {
         </tr></thead>
         <tbody>{log.ideas.map((idea) => (
           <tr key={idea.idea_id} data-testid={`idea-${idea.instrument_name}`}>
-            <th scope="row"><Link href={`/investments/ideas/${idea.idea_id}`} className="font-semibold">{idea.instrument_name}</Link>{ideaNotes(idea).map((note) => <span key={note} className="block whitespace-normal text-2xs font-normal text-fg-muted">{note}</span>)}</th>
+            <th scope="row"><Link href={`/investments/ideas/${idea.idea_id}`} className="font-semibold" translate="no">{idea.instrument_name}</Link>{ideaNotes(idea).map((note) => <span key={note} className="block whitespace-normal text-2xs font-normal text-fg-muted">{note}</span>)}</th>
             <td>{idea.direction === "UP" ? "Price rises" : "Price falls"}</td>
             <td className="whitespace-nowrap"><span className="num" title={idea.start_price}>{formatPrice(idea.start_price)}</span><span className="block text-xs text-fg-muted">{day(idea.start_date)}</span></td>
             <td className="whitespace-nowrap">{day(idea.expires_on)}{idea.overdue ? <span className="block text-xs font-medium text-warning-fg">Outcome missing</span> : null}</td>

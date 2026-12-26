@@ -105,7 +105,7 @@
 "{0} practises with pretend money. No broker is connected, and nothing here can place, change or cancel a real order.": "{0} sahte parayla pratik yapar. Hiçbir aracı kurum bağlı değildir ve burada hiçbir şey gerçek bir emir veremez, değiştiremez veya iptal edemez.",
 "practises with pretend money. No broker is connected, and nothing here can place, change or cancel a real order.": "sahte parayla pratik yapar. Hiçbir aracı kurum bağlı değildir ve burada hiçbir şey gerçek bir emir veremez, değiştiremez veya iptal edemez.",
 "Paper order filters": "Sanal emir süzgeçleri",
-"Filled": "Gerçekleşti",
+"Filled": "Gerçekleşen (sanal)",
 "Account check": "Hesap kontrolü",
 "Exact account ID": "Tam hesap kimliği",
 "Account": "Hesap",

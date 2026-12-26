@@ -56,7 +56,7 @@ export function SavedScreensBar({ saved, current }: { saved: SavedScreens | null
             const active = item === open;
             return (
               <li key={item.name} className={cn("ui inline-flex h-8 max-w-full items-center rounded-md border bg-surface text-sm", active ? "border-accent-solid" : "border-line")}>
-                <Link href={screenHref(item.screen)} aria-current={active ? "page" : undefined} title={item.name} className="ui min-w-0 truncate py-1 pl-2.5 pr-1 text-fg no-underline hover:text-accent-fg">{item.name}</Link>
+                <Link href={screenHref(item.screen)} aria-current={active ? "page" : undefined} title={item.name} translate="no" className="ui min-w-0 truncate py-1 pl-2.5 pr-1 text-fg no-underline hover:text-accent-fg">{item.name}</Link>
                 <button type="button" aria-label={`Remove saved screen ${item.name}`} onClick={() => { setRemoving(item.name); setProblem(null); }}
                   className="ui mr-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm border-0 bg-transparent p-0 text-fg-muted hover:bg-surface-2 hover:text-fg"><X aria-hidden="true" className="size-3.5" /></button>
               </li>
