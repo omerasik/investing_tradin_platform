@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE_NAME,
 } from "../../../session";
 import { resolveCookieSecurity } from "../../../lib/cookie-security";
+import { clientKey, loginThrottle } from "../../../lib/login-throttle";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,24 @@ export async function POST(request: Request) {
             : "";
     }
 
+    const client = clientKey(request.headers.get("x-forwarded-for"));
+    const now = Date.now();
+    const gate = loginThrottle.check(client, now);
+    if (!gate.allowed) {
+      const minutes = Math.ceil(gate.retryAfterMs / 60_000);
+      const message = `Too many failed sign-ins. Try again in ${minutes} minutes.`;
+      const retryAfter = String(Math.ceil(gate.retryAfterMs / 1000));
+      if (isFormSubmit) {
+        const loginUrl = new URL(`/login?error=${encodeURIComponent(message)}`, getBaseUrl(request));
+        const response = NextResponse.redirect(loginUrl, { status: 303 });
+        response.headers.set("Retry-After", retryAfter);
+        return response;
+      }
+      return NextResponse.json({ detail: message }, { status: 429, headers: { "Retry-After": retryAfter } });
+    }
+
     if (!credential || !constantTimeCompare(credential, expected)) {
+      loginThrottle.fail(client, now);
       if (isFormSubmit) {
         const baseUrl = getBaseUrl(request);
         const loginUrl = new URL("/login?error=Invalid+dashboard+credentials.", baseUrl);
@@ -73,6 +91,7 @@ export async function POST(request: Request) {
       );
     }
 
+    loginThrottle.succeed(client);
     const token = await createSessionToken(secret);
     const security = resolveCookieSecurity(
       request.url,
