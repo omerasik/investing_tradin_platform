@@ -498,7 +498,7 @@ day (section 4) without any wait. Confidence is a judgement.
 | Capability | Status | The owner can use today | Evidence | Missing or blocked by | Accepted when | Size, confidence |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Crypto search and trials | INDEPENDENTLY_REPRODUCED | Results page and archive; commands | Reports A to D repeated bit for bit; trades by a separate calculation | A-3, A-4, A-7, A-11 | Those rows | 6 to 10, medium |
-| Automatic search | VERIFIED_FROM_EXECUTION, p-value wrong | Page in the own terminal | 28 rounds on real prices | A-11 | False alarms at the level | 2 to 4, low: a statistical problem |
+| Automatic search | VERIFIED_FROM_EXECUTION; confirmation calibrated where measured, screen not | Page in the own terminal | 28 rounds on real prices; 1,120 invented null sets: 5.0 % at 5 % (A-11) | The open part of A-11 | Every null kind alone at the level, and real lengths and costs | 2 to 4, medium |
 | Investment backtest | INDEPENDENTLY_REPRODUCED for one declared rule; rejected | Private page with the result | see above | A page in the terminal (A-2); delisted companies | A-9 | 1 to 3, high |
 | Company pages, valuation, screener | VERIFIED_FROM_EXECUTION | Own terminal after its first start | Filings of 20 companies, prices of 21 | D2 | Opened on the owner's computer with real data | 0 to 2, high |
 | Opportunity list | IMPLEMENTED_UNVERIFIED | Page, as a list of questions | Its value for returns was never tested | A-10 | A declared test | 2 to 3, medium |
@@ -531,7 +531,7 @@ Work days assume the pace of section 4 and no wait for a decision, a provider or
 **Critical path:** A-1 and A-4 → A-3 and A-11 → A-6 → searches on more data → new days → decisions. **To daily use:** D2 (first start by the
 owner) → A-2, A-5, first page → D3 only if the hosted terminal is wanted. The two paths do not wait for each other. A-7, A-8, P2-4 and P2-7 are independent of both.
 
-**Next milestone, proposed:** A-1, A-4, A-3 and A-11 together: 5 to 9 PRs. It is worth most, because every later search inherits its errors.
+**Delivered 2026-12-27:** A-1, A-4, A-3 and A-11 (PRs #468 to #471). **Next milestone, proposed:** A-7 and the open part of A-11: a drift taken outside the confirmation time, every null kind gated alone (the kind with rare crashes first), and the lengths and costs of the real search. Together they close gate 1. Then A-6.
 
 At most two feature PRs are open at a time (repository rule); one migration at a time; `api.py`, `operator_dashboard.py` and `styles.css` in
 one PR at a time.

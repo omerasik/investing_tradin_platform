@@ -115,8 +115,14 @@ active_task:
     Four rules with a stop and 1 % risk (risk_sized_rules_v1) were rejected on the first window; the second was not opened.
     For shares, 2026-08-20 to 2026-12-23 has been seen and is no holdout; the crypto holdout stays closed.
     The audit of 2026-12-26 is closed. Its open rows A-1 to A-11, the owner's long-term product, the status of each capability and
-    the seven gates are in MASTER_ROADMAP.md section 4. Proposed next, not started: A-1, A-4, A-3 and A-11. Until A-11 is fixed
-    no pass of the automatic search counts as a candidate.
+    the seven gates are in MASTER_ROADMAP.md section 4. The milestone A-1, A-4, A-3 and A-11 was delivered on 2026-12-27 (PRs #468
+    to #471):
+    a checked vault of evidence with export, import and restore (research_evidence_v1, scripts/research_evidence.py; the owner's
+    private archive is not in it yet); the whole identity of a search plan; one register of research for every engine
+    (research_registry_v1, ~/.trade_platform/research-registry.sqlite); a confirmation of the automatic search at a calibrated level.
+    A pass of the automatic search is still never a candidate by itself: the confirmation holds 5 % only where it was measured, the
+    screen and the kind with rare crashes are not shown, and the confirmation time of the real search was used before.
+    Proposed next, not started: A-7 and the open part of A-11. A-2, A-5 and A-6 are not started.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.
