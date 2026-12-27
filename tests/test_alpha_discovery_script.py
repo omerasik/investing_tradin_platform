@@ -8,14 +8,16 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
 from tests import test_binance_vision_um_history_v1 as fixtures
 from tests import test_instrument_chart_v1 as chart_fixtures
+from trade_platform.alpha_discovery_v1 import AlphaDiscoveryError
 from trade_platform.research_data_plane_v1 import ResearchFrameStoreV1
+from trade_platform.research_registry_v1 import ResearchRegistryV1, record_documented_v1
 
 HAS_ANALYTICS = importlib.util.find_spec("numba") is not None
 if HAS_ANALYTICS:
@@ -35,6 +37,15 @@ class ScriptTests(unittest.TestCase):
         rows = [chart_fixtures._row(chart_fixtures.START + timedelta(minutes=m), (m * 7) % 11) for m in range(900)]
         self.series = chart_fixtures._write_window(
             ResearchFrameStoreV1(self.root), "BTCUSDT", "2026-08-01", "2026-08-01", rows)["bar_frame_manifest_hash"]
+        # A register that has known every use since 2020; the script adds the documented history to it.
+        self.registry = self.root / "registry.sqlite"
+        ResearchRegistryV1(self.registry, now=datetime(2020, 1, 1, tzinfo=UTC))
+        self.shared = ["--registry", str(self.registry)]
+        # The invented prices carry a real market name on days that the documented history marks as searched; that refusal is
+        # tested on its own below, the rest of the command line here.
+        documented = patch.object(alpha_discovery, "record_documented_v1", lambda registry, now: 0)
+        documented.start()
+        self.addCleanup(documented.stop)
 
     def test_all_pages_are_read_once_and_in_order(self) -> None:
         with patch.object(alpha_discovery, "MAX_CHART_CANDLES_V1", 70):
@@ -47,14 +58,14 @@ class ScriptTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             alpha_discovery.main(["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger",
-                                  str(self.root / "l.sqlite"), "--new-ledger", "--variants", "2", "--workers", "1", *ASSUMPTIONS])
+                                  str(self.root / "l.sqlite"), "--new-ledger", "--variants", "2", "--workers", "1", *self.shared, *ASSUMPTIONS])
         report = json.loads(output.getvalue())
         self.assertEqual((report["data"], report["authority"], report["market"]), ("RECORDED", "RESEARCH_ONLY", "BTCUSDT"))
 
     def test_a_missing_ledger_is_never_begun_silently(self) -> None:
         ledger = self.root / "l.sqlite"
         command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(ledger),
-                   "--variants", "2", "--workers", "1", *ASSUMPTIONS]
+                   "--variants", "2", "--workers", "1", *self.shared, *ASSUMPTIONS]
         with self.assertRaisesRegex(SystemExit, "There is no ledger"):
             alpha_discovery.main(command)
         self.assertFalse(ledger.exists())
@@ -67,7 +78,7 @@ class ScriptTests(unittest.TestCase):
             f"{(chart_fixtures.START + timedelta(hours=h)).isoformat()},0.0001,100,3600\n" for h in range(16))
         path, report = self.root / "funding.csv", self.root / "report.json"
         command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(self.root / "l.sqlite"), "--new-ledger",
-                   "--variants", "2", "--workers", "1", "--funding", str(path), "--report", str(report), *ASSUMPTIONS]
+                   "--variants", "2", "--workers", "1", "--funding", str(path), "--report", str(report), *self.shared, *ASSUMPTIONS]
         path.write_text(good, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             alpha_discovery.main(command)
@@ -89,7 +100,7 @@ class ScriptTests(unittest.TestCase):
         fixtures.store(binance, date(2026, 6, 1), date(2026, 7, 1))
         report, months = self.root / "report.json", ["--symbol", "BTCUSDT", "--first", "2026-06", "--last", "2026-07"]
         command = ["run", "--binance-root", str(binance), *months, "--timeframe", "1h", "--ledger", str(self.root / "l.sqlite"), "--new-ledger",
-                   "--variants", "2", "--workers", "1", "--report", str(report), *ASSUMPTIONS]
+                   "--variants", "2", "--workers", "1", "--report", str(report), *self.shared, *ASSUMPTIONS]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             alpha_discovery.main(command)
         with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()):
@@ -108,7 +119,7 @@ class ScriptTests(unittest.TestCase):
         fixtures.store(binance, date(2026, 6, 1), date(2026, 7, 1))
         command = ["trial", "--binance-root", str(binance), "--market", "BTCUSDT", "2026-06", str(ledger), "--last", "2026-07",
                    "--first-window", "2026-06-10", "2026-06-30", "--second-window", "2026-07-01", "2026-07-30", "--fee-percent", "0.02",
-                   "--half-spread-percent", "0", "--slippage-percent", "0.02", "--alpha", "0.1", "--minimum-trades", "50", "--cost-stress", "2"]
+                   "--half-spread-percent", "0", "--slippage-percent", "0.02", "--alpha", "0.1", "--minimum-trades", "50", "--cost-stress", "2", *self.shared]
         with contextlib.redirect_stdout(io.StringIO()) as output:
             alpha_discovery.main([*command, "--declare-only"])
         found = json.loads(output.getvalue())
@@ -125,6 +136,23 @@ class ScriptTests(unittest.TestCase):
             alpha_discovery.main([*command, "--new-ledger"])
         with self.assertRaisesRegex(SystemExit, "each market once"):
             alpha_discovery.main([*command, "--market", "BTCUSDT", "2026-06", "other.sqlite"])
+
+    def test_the_shared_register_refuses_a_validation_on_searched_or_unknown_time(self) -> None:
+        command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(self.root / "l.sqlite"),
+                   "--new-ledger", "--variants", "2", "--workers", "1", *ASSUMPTIONS]
+        with self.assertRaisesRegex(SystemExit, "--registry"):
+            alpha_discovery.main(command)
+        with self.assertRaisesRegex(SystemExit, "There is no register"):
+            alpha_discovery.main([*command, "--registry", str(self.root / "none.sqlite")])
+        self.assertFalse((self.root / "none.sqlite").exists())
+        # A new register knows nothing before today: the validation of a window in the past is refused.
+        with self.assertRaisesRegex(AlphaDiscoveryError, "window_history_unknown"):
+            alpha_discovery.main([*command, "--registry", str(self.root / "new.sqlite"), "--new-registry"])
+        # The documented history: these days of BTCUSDT were looked at by earlier studies.
+        with patch.object(alpha_discovery, "record_documented_v1", record_documented_v1), self.assertRaisesRegex(AlphaDiscoveryError, "searched"):
+            alpha_discovery.main([*command, *self.shared])
+        uses = ResearchRegistryV1(self.registry, now=datetime.now(UTC)).uses()
+        self.assertIn(("alpha-discovery-v1", "SEARCHED"), {(row["kind"], row["purpose"]) for row in uses})
 
     def test_a_negative_fee_is_refused(self) -> None:
         wrong = [{"0.05": "-0.05"}.get(value, value) for value in ASSUMPTIONS]
