@@ -147,3 +147,41 @@ class WalkForwardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StudentizedMaxTestTests(unittest.TestCase):
+    def test_it_agrees_with_resampling_written_out(self):
+        from trade_platform.search_statistics_v1 import StudentizedMaxTestV1
+
+        rng = np.random.default_rng(4)
+        sums = rng.standard_normal((16, 3)) + np.array([0.0, 0.3, -0.2])
+        test = StudentizedMaxTestV1(seed=9, draws=199, blocks=16)
+        weights = np.random.default_rng(9).multinomial(16, np.full(16, 1 / 16), 199)
+        maxima = []
+        for row in weights:
+            picked = np.repeat(np.arange(16), row)  # the blocks of one draw, written out
+            values = []
+            for column in range(3):
+                drawn, own = sums[picked, column], sums[:, column]
+                error = drawn.std() / np.sqrt(15)
+                values.append((drawn.mean() - own.mean()) / error)
+            maxima.append(max(values))
+        np.testing.assert_allclose(test.maxima(sums), maxima, rtol=1e-9)
+        t = sums.mean(axis=0) / (sums.std(axis=0) / np.sqrt(15))
+        np.testing.assert_allclose(test.t_values(sums), t, rtol=1e-12)
+        expected = [(1 + sum(m >= value for m in maxima)) / 200 for value in t]
+        np.testing.assert_allclose(test.adjusted_p_values(sums), expected)
+
+    def test_a_candidate_that_never_varies_never_passes_and_a_family_counts_all(self):
+        from trade_platform.search_statistics_v1 import SearchStatisticsError, StudentizedMaxTestV1
+
+        test = StudentizedMaxTestV1(seed=1, draws=99, blocks=8)
+        sums = np.column_stack([np.zeros(8), np.linspace(-1, 2, 8)])
+        p = test.adjusted_p_values(sums)
+        self.assertEqual(p[0], 1.0)
+        alone = test.adjusted_p_values(sums[:, 1:])
+        self.assertEqual(p[1], alone[0])  # a still candidate adds nothing to the draws
+        bigger = test.adjusted_p_values(np.column_stack([sums, np.random.default_rng(2).standard_normal((8, 20))]))
+        self.assertGreaterEqual(bigger[1], p[1])  # more candidates can only make passing harder
+        with self.assertRaises(SearchStatisticsError):
+            test.adjusted_p_values(np.zeros((9, 2)))
