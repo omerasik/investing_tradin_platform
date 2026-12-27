@@ -9,6 +9,10 @@ in its trial: it earned money on the second window, but luck does as well in 18 
 on, on prices that did not exist when everything here was fixed. :data:`DECLARATION_V1` is that promise; its hash is
 its identity, and a change of anything in it is another tracking.
 
+The first declaration (2026-12-24) named the engine that read ruin from traded prices. It was replaced on 2026-12-27, five
+days before its first day and with no day read, by one that names the engine liquidating at the mark price (A-7); nothing
+else changed.
+
 Time
 ----
 * Prices from 20 August 2026 are kept closed. This tracking neither reads nor needs them: it begins with its own first day,
@@ -74,6 +78,7 @@ from .rule_strategy_engine_v1 import (
 from .strategy_lab_study_v1 import identity_hash_v1
 
 if TYPE_CHECKING:
+    from .research_registry_v1 import ResearchRegistryV1, StandingV1
     from .rule_strategy_v1 import ResolvedStrategyV1
 
 TRACKING_VERSION_V1: Final = "forward-tracking-v1"
@@ -91,7 +96,8 @@ STRESS_V1: Final = Decimal(2)
 DEAR_V1: Final = CostAssumptionsV1(COSTS_V1.fee_percent * STRESS_V1, COSTS_V1.half_spread_percent * STRESS_V1, COSTS_V1.slippage_percent * STRESS_V1,
                                    Decimal(0), Decimal(0))
 DECLARATION_V1: Final[Mapping[str, Any]] = {
-    "version": TRACKING_VERSION_V1, "declared_on": "2026-12-24", "authority": "RESEARCH_ONLY", "money": "VIRTUAL",
+    "version": TRACKING_VERSION_V1, "declared_on": "2026-12-27", "authority": "RESEARCH_ONLY", "money": "VIRTUAL",
+    # Replaces the declaration of 2026-12-24 (f598f963...) before its first day: positions are liquidated at the mark price (A-7).
     "rule": {"key": "momentum-28-both", "strategy_hash": "8674428d2e2919291bbe9603d6a25bddfa89c57ad44ac9e97cfb0b67dd4e21c2",  # pragma: allowlist secret
              "verdict_of_its_trial": "REJECTED"},
     "engine": ENGINE_VERSION_V1, "source": HISTORY_VERSION_V1, "markets": list(SYMBOLS_V1), "costs": COSTS_V1.payload(),
@@ -202,15 +208,15 @@ def _market(root: Path, symbol: str, through: date, missing: Sequence[date], hou
     days = [FIRST_DAY_V1 + n * _DAY for n in range((through - FIRST_DAY_V1).days + 1)]
     pairs = [_day_files(symbol, day) for day in days if day not in missing]
     traded, marked = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
-    hours = hours_v1(root, traded)
-    bars, _ = bars_of_hours_v1(hours, hours_in_a_bar)
+    hours, mark_hours = hours_v1(root, traded), hours_v1(root, marked)
+    bars, _ = bars_of_hours_v1(hours, hours_in_a_bar, mark_hours)
     paid = []
     for file in _funding_files(symbol, through + _DAY):
         if not (root / file.path).exists():
             break
         paid.append(file)
     # A payment in a missing hour has no mark price; the last traded price before it stands in.
-    price, last, mark = {hour[0]: hour[4] for hour in hours}, hours[0][1], {hour[0]: hour[1] for hour in hours_v1(root, marked)}
+    price, last, mark = {hour[0]: hour[4] for hour in hours}, hours[0][1], {hour[0]: hour[1] for hour in mark_hours}
     at = _at(FIRST_DAY_V1)
     while at <= _at(through + _DAY):
         mark.setdefault(at, last)
@@ -311,6 +317,28 @@ def _line(run: RuleRunV1, days: Sequence[date]) -> list[Decimal]:
 # -- the report --------------------------------------------------------------------------------------------------------
 
 
+def tracked_through_v1(root: Path, now: datetime) -> date | None:
+    """The last day that a report made now would read on every market, or ``None`` before there is one."""
+    ends = [_through(root, symbol, now.astimezone(UTC).date())[0] for symbol in SYMBOLS_V1]
+    return None if any(end is None for end in ends) else min(end for end in ends if end is not None)
+
+
+def register_tracking_v1(registry: ResearchRegistryV1, root: Path, now: datetime, *, independent: bool) -> list[StandingV1]:
+    """Record the days a report made now reads in the shared register (A-3), *before* it reads them.
+
+    The days are ``TRACKED`` from the first day of the tracking on; recording them again changes nothing, so a crashed update
+    records the same days again. Reserved time is always refused. With ``independent`` (the judgement) time that another
+    experiment searched, or that is not known, is refused too; the daily report only records, so that someone else's look
+    at the same days is counted against the judgement instead of stopping the report.
+    """
+    from .research_registry_uses_v1 import register_uses_v1, tracking_uses_v1
+
+    through = tracked_through_v1(root, now)
+    if through is None:
+        return []
+    return register_uses_v1(registry, tracking_uses_v1(declaration_hash_v1(), SYMBOLS_V1, FIRST_DAY_V1, through), now=now, independent=independent)
+
+
 def tracking_report_v1(root: Path, now: datetime) -> dict[str, Any]:
     """Everything calculated again from the stored files. The same files give the same report, apart from ``made_at``."""
     today = now.astimezone(UTC).date()
@@ -394,8 +422,13 @@ def read_report_v1(root: Path) -> dict[str, Any] | None:
 # -- the judgement -----------------------------------------------------------------------------------------------------
 
 
-def judge_v1(root: Path, now: datetime) -> dict[str, Any]:
-    """The one judgement. Refused until every day of its window is settled; the same files always give the same answer."""
+def judge_v1(root: Path, now: datetime, standings: Sequence[StandingV1] | None = None) -> dict[str, Any]:
+    """The one judgement. Refused until every day of its window is settled; the same files always give the same answer.
+
+    ``standings`` are what the shared register said when the judged days were recorded (``register_tracking_v1`` with
+    ``independent``). The level spent is the declared one or the register's stricter one, where other experiments tested the
+    same days. Without them the verdict cannot be ``SHOWN_FORWARD``: an unrecorded judgement is no independent evidence.
+    """
     report = tracking_report_v1(root, now)
     if report["settled"] is None or date.fromisoformat(report["settled"]) < JUDGED_AFTER_V1:
         raise ForwardTrackingError("too_early_to_judge")
@@ -426,11 +459,13 @@ def judge_v1(root: Path, now: datetime) -> dict[str, Any]:
     column = np.mean(sums, axis=0)[:, None]
     test = MaxTestV1(seed=terms["seed"], draws=terms["draws"])
     p = float(test.p_values(block_score_v1(column), test.maxima(column))[0])
+    levels = [float(terms["level"])] + ([] if standings is None else [item.level(float(terms["level"])) or 0.0 for item in standings])
+    level = min(levels)
     net, dear_net = (sum((end[i] for end in ends), Decimal(0)) / len(ends) - 1 for i in (0, 1))
-    reasons = [name for name, failed in (("NOT_BETTER_THAN_LUCK", p > float(terms["level"])), ("NO_PROFIT_AFTER_COSTS", net <= 0),
-                                         ("FAILS_WITH_HIGHER_COSTS", dear_net <= 0)) if failed]
+    reasons = [name for name, failed in (("NOT_BETTER_THAN_LUCK", p > level), ("NO_PROFIT_AFTER_COSTS", net <= 0),
+                                         ("FAILS_WITH_HIGHER_COSTS", dear_net <= 0), ("NOT_RECORDED_IN_THE_REGISTER", not standings)) if failed]
     return {"schema": TRACKING_VERSION_V1, "declaration_hash": declaration_hash_v1(), "files_hash": report["files_hash"], "p_value": round(p, 6),
-            "net_return": _shown(net), "with_double_costs": _shown(dear_net), "reasons": reasons, "verdict": "NOT_SHOWN" if reasons else "SHOWN_FORWARD",
+            "level": level, "register": None if standings is None else [item.standing for item in standings], "net_return": _shown(net), "with_double_costs": _shown(dear_net), "reasons": reasons, "verdict": "NOT_SHOWN" if reasons else "SHOWN_FORWARD",
             "authority": "RESEARCH_ONLY", "promotable": False}
 
 

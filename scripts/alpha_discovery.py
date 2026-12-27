@@ -14,8 +14,9 @@
 
 ``run`` reads the catalogued research windows only, so holdout cut, hash checks and claim ceiling are those of the chart.
 ``--declare-only`` prints the identity of the campaign without a single result, so that it can be written down first.
-Costs and gates are required: this script knows none. ``--funding FILE`` replaces the flat holding costs, which must then
-be zero, by a published funding history: a CSV file with the columns ``at,rate,price,interval_seconds``, times in ISO 8601
+Costs and gates are required: this script knows none. ``--funding FILE`` would replace the flat holding costs, which must then
+be zero, by a published funding history. Since A-7 it is refused with catalogued candles: a contract that pays funding is
+liquidated at its mark price, which they do not carry. The file format stays as it was: a CSV file with the columns ``at,rate,price,interval_seconds``, times in ISO 8601
 with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. With ``--binance-root`` the
 prices and their funding come from the files that ``scripts/binance_history.py`` stored, and the holding costs must be zero
 too. The ledger remembers how often a market was searched, so keep one
@@ -458,6 +459,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.binance_root is None:
         bars, market, incomplete = read_bars(args.research_root, args.series, args.timeframe)
         funding = None if args.funding is None else read_funding(args.funding)
+        if funding is not None:
+            # Funding is paid on perpetual contracts, which are liquidated at their mark price; catalogued candles carry none.
+            raise SystemExit("A funding file needs the mark price of the same contract (mark_price_required_with_funding). "
+                             "Catalogued candles carry none; use --binance-root, whose files bring both.")
     else:
         try:
             history = market_history_v1(args.binance_root, args.symbol, args.first, args.last, timeframe=args.timeframe)

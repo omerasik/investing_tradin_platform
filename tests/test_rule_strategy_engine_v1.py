@@ -20,18 +20,22 @@ from tests.rule_strategy_fixtures import (
     random_bars,
 )
 from trade_platform.funding_series_v1 import FundingSeriesError, funding_series_v1
+from trade_platform.liquidation_price_v1 import calculate_liquidation
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
+    MarginTermsV1,
     RuleRunV1,
     RuleStrategyEngineError,
     buy_and_hold_v1,
     continuous_bars_v1,
     feature_line_v1,
+    invented_marks_v1,
     measures_v1,
     parse_costs_v1,
     run_rule_strategy_v1,
     with_funding_v1,
+    with_marks_v1,
     yearly_returns_v1,
 )
 from trade_platform.rule_strategy_v1 import FEATURES_V1, RuleStrategyRefused, parse_rule_strategy_v1
@@ -216,6 +220,158 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(result.trades, ())
 
 
+def marked(rows: tuple[tuple[str, str, str, str], ...], marks: tuple[tuple[str, str, str, str], ...]) -> BarSeriesV1:
+    """Traded bars and their published marks, one row each."""
+    return with_marks_v1(series(*rows), [(START + timedelta(days=i), *map(D, row)) for i, row in enumerate(marks)])
+
+
+SHORT: dict[str, Any] = {"long_entry": None, "long_exit": None, "short_entry": ALWAYS, "short_exit": NEVER}
+
+
+def margined(bars: BarSeriesV1, rate: str | None, per_side: str = "0", funding: Any = None, **changes: Any) -> RuleRunV1:
+    strategy = parse_rule_strategy_v1(document(**changes)).resolve({})
+    terms = None if rate is None else MarginTermsV1(D(rate), "test")
+    return run_rule_strategy_v1(bars, strategy, costs(per_side), capital=D(1000), margin=terms, funding=funding)
+
+
+class MarkPriceTests(unittest.TestCase):
+    """A-7: liquidation at the mark price with a declared maintenance rate; stops on traded prices."""
+
+    def test_a_liquidation_at_a_pending_exit_closes_no_trade_after_it(self):
+        flat = ("100", "100", "100", "100")
+        bars = marked((flat, flat, flat), (flat, flat, ("200", "200", "100", "100")))
+        run = margined(bars, "0.05", **SHORT, exits={"max_holding_bars": "1"})
+        self.assertEqual((run.liquidated, run.ruined, run.equity[-1]), (True, True, D(0)))
+        self.assertEqual(run.trades, ())  # the account is lost at the open; nothing is closed at the end of the window
+        import numpy as np
+
+        from trade_platform.rule_strategy_kernel_v1 import RuleKernelV1
+        found = RuleKernelV1(bars).evaluate_points(parse_rule_strategy_v1(document(**SHORT, exits={"max_holding_bars": "1"})),
+                                                   np.zeros(1, dtype=np.int64), costs("0"), start=0, stop=3, blocks=1,
+                                                   margin=MarginTermsV1(D("0.05"), "test"))
+        self.assertEqual((int(found.trades[0]), bool(found.liquidated[0])), (0, True))
+
+    def liquidation_price(self, side: str, rate: str) -> Decimal:
+        # The independent calculator: one position of 10 units at 100, with the whole account of 1000 behind it.
+        answer = calculate_liquidation({"side": side, "entry_price": "100", "quantity": "10", "contract_multiplier": "1",
+                                        "margin": "1000", "maintenance_percent": str(D(rate) * 100), "maintenance_deduction": "0",
+                                        "liquidation_fee_percent": "0"})
+        return D(str(answer["liquidation_price"]))
+
+    def test_a_short_is_liquidated_where_the_calculator_says(self) -> None:
+        price = self.liquidation_price("SHORT", "0.05")  # 2000 / (10 * 1.05) = 190.476...
+        self.assertAlmostEqual(price, D(2000) / D("10.5"), 6)
+        traded = (("100", "100", "100", "100"), ("100", "101", "99", "100"), ("100", "100", "100", "100"))
+        for high, lost in ((price - D("0.01"), False), (price + D("0.01"), True)):
+            bars = marked(traded, (("100", "100", "100", "100"), ("100", str(high), "99", "100"), ("100", "100", "100", "100")))
+            result = margined(bars, "0.05", **SHORT)
+            self.assertEqual((result.ruined, result.liquidated), (lost, lost), high)
+            self.assertEqual(result.liquidation_basis, "MARK")
+            if lost:
+                self.assertEqual((result.equity[-1], len(result.equity)), (D(0), 2))
+            else:
+                # Equity at the worst mark over the value there: (2000 - 10 high) / (10 high), just above the rate.
+                self.assertAlmostEqual(result.lowest_margin_ratio, ((2000 - 10 * high) / (10 * high)).quantize(D("1E-12")), 11)
+
+    def test_a_long_is_liquidated_only_once_funding_has_used_its_margin(self) -> None:
+        # Fully paid, a long position keeps its whole value as equity: no rate below 100 % liquidates it by price alone.
+        self.assertEqual(calculate_liquidation({"side": "LONG", "entry_price": "100", "quantity": "10", "contract_multiplier": "1",
+                                                "margin": "1000", "maintenance_percent": "5", "maintenance_deduction": "0",
+                                                "liquidation_fee_percent": "0"})["liquidation_price"], None)
+        crash = (("100", "100", "100", "100"), ("100", "100", "100", "100"), ("100", "100", "2", "3"), ("3", "3", "3", "3"))
+        held = margined(marked(crash, crash), "0.05", long_entry=ALWAYS, long_exit=NEVER)
+        self.assertFalse(held.ruined)
+        self.assertAlmostEqual(held.lowest_margin_ratio, D(1), 9)
+        # Funding of 10 % at the open of bar 2 takes 100 of the 1000: equity at a mark of 9 is 10 * 9 - 100 + ... <= 5 % of 90.
+        payments = funding_series_v1([(START + timedelta(days=d), D(rate), D(100), DAY) for d, rate in enumerate(("0", "0", "0.1", "0", "0"))])
+        drop = (("100", "100", "100", "100"), ("100", "100", "100", "100"), ("100", "100", "10", "12"), ("12", "12", "12", "12"))
+        lost = margined(marked(drop, drop), "0.05", funding=payments, long_entry=ALWAYS, long_exit=NEVER)
+        # At 10: equity 1000 - 100 (paid) + 10 * (10 - 100) = 0, needed 5 % of 100 = 5.
+        self.assertEqual((lost.ruined, lost.liquidated, len(lost.equity)), (True, True, 3))
+
+    def test_a_traded_wick_without_a_mark_wick_does_not_ruin(self) -> None:
+        # ETHUSDT on 2020-03-13: traded far above while the mark stayed near; only the mark liquidates.
+        traded = (("100", "100", "100", "100"), ("100", "260", "99", "100"), ("100", "100", "100", "100"))
+        marks = (("100", "100", "100", "100"), ("100", "103", "99", "100"), ("100", "100", "100", "100"))
+        old = run(series(*traded), **SHORT)
+        new = margined(marked(traded, marks), "0.05", **SHORT)
+        self.assertEqual((old.ruined, old.liquidation_basis), (True, "TRADED"))  # what the traded prices said
+        self.assertEqual((new.ruined, new.liquidated, new.equity[-1]), (False, False, D(1000)))
+        # And the reverse: a mark wick with calm trades liquidates.
+        spike = margined(marked(marks, traded), "0.05", **SHORT)
+        self.assertEqual((spike.ruined, spike.liquidated), (True, True))
+
+    def test_a_stop_on_traded_prices_against_a_mark_liquidation_in_one_bar(self) -> None:
+        traded = (("100", "100", "100", "100"), ("100", "110", "99", "100"), ("100", "100", "100", "100"))
+        marks = (("100", "100", "100", "100"), ("100", "200", "99", "100"), ("100", "100", "100", "100"))
+        result = margined(marked(traded, marks), "0.05", **SHORT, exits={"stop_loss_percent": "5"})
+        # Which came first cannot be told: the worse one is taken and counted.
+        self.assertEqual((result.ruined, result.liquidated, result.ambiguous_liquidations), (True, True, 1))
+        # On one price series the stop is passed first, so it is taken.
+        alone = margined(series(*marks), "0.05", **SHORT, exits={"stop_loss_percent": "5"})
+        self.assertEqual((alone.ruined, alone.trades[0].exit_price, alone.trades[0].exit_reason), (False, D(105), "STOP_LOSS"))
+        # A stop beyond the liquidation price on one series is never reached.
+        far = margined(series(*marks), "0.05", **SHORT, exits={"stop_loss_percent": "95"})
+        self.assertEqual((far.ruined, far.liquidated, far.trades), (True, True, ()))
+
+    def test_a_gap_beyond_the_stop_is_judged_at_the_mark_of_the_open(self) -> None:
+        traded = (("100", "100", "100", "100"), ("100", "100", "100", "100"), ("150", "150", "150", "150"), ("150", "150", "150", "150"))
+        marks = (("100", "100", "100", "100"), ("100", "100", "100", "100"), ("195", "195", "195", "195"), ("150", "150", "150", "150"))
+        result = margined(marked(traded, marks), "0.05", **SHORT, exits={"stop_loss_percent": "5"})
+        self.assertEqual((result.ruined, result.liquidated, result.ambiguous_liquidations), (True, True, 0))
+        calm = margined(marked(traded, traded), "0.05", **SHORT, exits={"stop_loss_percent": "5"})
+        self.assertEqual((calm.ruined, calm.trades[0].exit_price, calm.trades[0].exit_reason), (False, D(150), "STOP_LOSS"))
+        self.assertAlmostEqual(calm.equity[-1], D(500), 9)  # filled at the open of the gap, not at the stop
+
+    def test_a_liquidated_account_is_lost_for_good(self) -> None:
+        # After the liquidation the prices fall back far below the entry; a short would earn, but nothing is left to trade.
+        traded = (("100", "100", "100", "100"), ("100", "196", "99", "150"), ("50", "50", "50", "50"), ("10", "10", "10", "10"))
+        result = margined(marked(traded, traded), "0.05", **SHORT)
+        self.assertEqual((result.ruined, result.liquidated, len(result.equity), result.equity[-1]), (True, True, 2, D(0)))
+        self.assertEqual(measures_v1(result)["net_return"], D(-1))
+
+    def test_costs_and_funding_reconcile_with_the_equity(self) -> None:
+        payments = funding_series_v1([(START + timedelta(days=d), D(rate), D(100), DAY) for d, rate in enumerate(("0", "0.001", "-0.002", "0.003", "0", "0", "0"))])
+        rows = (("100", "100", "100", "100"), ("100", "104", "97", "101"), ("101", "130", "99", "120"), ("120", "121", "110", "111"),
+                ("111", "112", "100", "100"), ("100", "100", "100", "100"))
+        result = margined(marked(rows, rows), "0.05", per_side="0.1", funding=payments, short_entry=ALWAYS, short_exit=NEVER,
+                          long_entry=None, long_exit=None, exits={"max_holding_bars": "3"})
+        self.assertFalse(result.ruined)
+        total = sum((t.net for t in result.trades), D(0))
+        self.assertAlmostEqual(result.equity[-1] - D(1000), total, 9)
+
+    def test_missing_or_misaligned_marks_are_refused(self) -> None:
+        rows = (("100", "100", "100", "100"), ("100", "101", "99", "100"))
+        with self.assertRaisesRegex(RuleStrategyEngineError, "mark_price_missing"):
+            with_marks_v1(series(*rows), [(START, *map(D, rows[0]))])
+        with self.assertRaisesRegex(RuleStrategyEngineError, "mark_price_without_a_bar"):
+            with_marks_v1(series(*rows), [(START + timedelta(days=i), *map(D, rows[0])) for i in range(3)])
+        with self.assertRaisesRegex(RuleStrategyEngineError, "mark_values_contradict"):
+            with_marks_v1(series(*rows), [(START + timedelta(days=i), D(100), D(99), D(101), D(100)) for i in range(2)])
+        with self.assertRaisesRegex(RuleStrategyEngineError, "mark_price_missing"):
+            with_marks_v1(series(*rows), [(START + timedelta(days=i, hours=1), *map(D, rows[0])) for i in range(2)])
+        payments = funding_series_v1([(START + timedelta(days=d), D(0), D(100), DAY) for d in range(3)])
+        with self.assertRaisesRegex(RuleStrategyEngineError, "mark_price_required_with_funding"):
+            margined(series(*rows), None, funding=payments)
+        with self.assertRaisesRegex(RuleStrategyEngineError, "bars_carry_published_marks"):
+            invented_marks_v1(marked(rows, rows))
+        for rate, source in (("1", "x"), ("-0.1", "x"), ("0.05", " ")):
+            with self.assertRaises(RuleStrategyEngineError):
+                MarginTermsV1(D(rate), source)
+
+    def test_spot_and_long_only_equity_are_unchanged(self) -> None:
+        bars = random_bars(300, 4)
+        strategy = {"features": {"m": {"kind": "sma", "length": "10"}}, "long_entry": {"left": "close", "op": ">", "right": "m"},
+                    "long_exit": {"left": "close", "op": "<", "right": "m"}, "exits": {"stop_loss_percent": "3"}}
+        traded = run(bars, "0.1", **strategy)
+        self.assertEqual(traded.liquidation_basis, "TRADED")
+        # The same prices as their own mark (an invented market) and as published marks give the same account.
+        for same in (invented_marks_v1(bars), with_marks_v1(bars, zip(bars.open_at, bars.open, bars.high, bars.low, bars.close, strict=True))):
+            again = run(same, "0.1", **strategy)
+            self.assertEqual((again.equity, again.trades), (traded.equity, traded.trades))
+        self.assertGreater(traded.lowest_margin_ratio, D("0.99"))
+
+
 class CausalityTests(unittest.TestCase):
     def test_no_feature_and_no_result_depends_on_later_bars(self) -> None:
         full = funded(random_bars(160, 5, gaps=(60,)))
@@ -223,7 +379,8 @@ class CausalityTests(unittest.TestCase):
             rows = list(zip(full.open_at, full.open, full.high, full.low, full.close, full.volume, strict=True))
             changed = [(at, *(value * 3 for value in values)) for at, *values in rows[cut:]]
             assert full.paid is not None
-            other = replace(continuous_bars_v1([*rows[:cut], *changed], step_seconds=DAY), paid=(*full.paid[:cut], *(D(9) for _ in full.paid[cut:])))
+            other = replace(continuous_bars_v1([*rows[:cut], *changed], step_seconds=DAY), paid=(*full.paid[:cut], *(D(9) for _ in full.paid[cut:])),
+                            mark_source=full.mark_source)
             for kind, item in FEATURES_V1.items():
                 key = (kind, (5, 12)[:len(item.lengths)])
                 self.assertEqual(feature_line_v1(full, key)[:cut], feature_line_v1(other, key)[:cut], kind)

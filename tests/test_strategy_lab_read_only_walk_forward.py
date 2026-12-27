@@ -208,6 +208,7 @@ class ReadOnlyWalkForwardTests(unittest.TestCase):
                 "--first-test-start", "2026-06-01T12:00:00Z", "--evaluation-end", "2026-06-03T00:00:00Z",
                 "--selection-metric", "total_return", "--selection-direction", "HIGHER_IS_BETTER"]
         with patch("sys.argv", argv), patch.object(cli, "build_study", return_value=self.study), \
+                patch.object(cli, "register_study") as registered, patch.object(cli, "load_research_bar_dataset_v1"), \
                 patch.object(cli, "PostgresDatabase") as db, \
                 patch.object(cli, "run_read_only_walk_forward_command", return_value={"outcome": "UNAVAILABLE"}), \
                 patch.object(cli, "run_walk_forward_command") as persisted, \
@@ -217,6 +218,7 @@ class ReadOnlyWalkForwardTests(unittest.TestCase):
         self.assertEqual({"outcome": "UNAVAILABLE"}, json.loads(output.getvalue()))
         db.return_value.close.assert_called_once()
         persisted.assert_not_called()
+        registered.assert_called_once()  # the window is recorded in the register before anything reads it
 
 
 if __name__ == "__main__":

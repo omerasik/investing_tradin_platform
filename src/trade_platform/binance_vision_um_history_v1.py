@@ -24,6 +24,9 @@ A funding payment needs the value of the contract at its instant. The archive do
 open of the mark price hour that begins at that instant is used, which is a derived figure. The venue stamps payments some
 milliseconds late; up to :data:`MAX_STAMP_DELAY_MS_V1` is read as the full hour.
 
+The bars carry the mark price of their hours as well (``with_marks_v1``): the venue liquidates at the mark, not at the
+last trade, and the engines read it there. A traded hour without its mark hour is refused, never filled with a traded price.
+
 Each payment names the hours since the one before. Where the venue changed its interval, one record (SOLUSDT, 2022-11-10
 04:00) already names the new interval although the old one had passed. Such a payment is read with the time that did pass,
 and counted in ``odd_intervals``: whether a payment in between is missing cannot be told from the files. Any other gap is refused.
@@ -43,10 +46,10 @@ from pathlib import Path
 from typing import Final, Literal
 
 from .funding_series_v1 import FundingSeriesV1, funding_series_v1, require_funding_v1
-from .rule_strategy_engine_v1 import BarSeriesV1, continuous_bars_v1
+from .rule_strategy_engine_v1 import BarSeriesV1, continuous_bars_v1, with_marks_v1
 from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1
 
-HISTORY_VERSION_V1: Final = "binance-vision-um-history-v1"
+HISTORY_VERSION_V1: Final = "binance-vision-um-history-v2"  # v2: bars carry the mark price of their hours (A-7)
 SYMBOLS_V1: Final = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 BASE_URL_V1: Final = "https://data.binance.vision/data/futures/um/"
 TERMS_URL_V1: Final = "https://raw.githubusercontent.com/binance/binance-public-data/master/TERMS_AND_CONDITIONS.md"
@@ -310,14 +313,31 @@ def payments_v1(root: Path, files: Sequence[ArchiveFileV1], mark: dict[datetime,
     return funding_series_v1(out), odd
 
 
-def bars_of_hours_v1(hours: Sequence[_Hour], size: int) -> tuple[BarSeriesV1, int]:
-    """Bars of ``size`` hours on UTC boundaries, and how many of them lack an hour."""
+def bars_of_hours_v1(hours: Sequence[_Hour], size: int, marks: Sequence[_Hour] | None = None) -> tuple[BarSeriesV1, int]:
+    """Bars of ``size`` hours on UTC boundaries, and how many of them lack an hour.
+
+    With ``marks`` (the hours of the mark price klines) every bar carries the mark price of the same hours. A traded hour
+    without its mark hour is refused: a traded price never stands in for a mark (see ``rule_strategy_engine_v1``).
+    """
     buckets: dict[datetime, list[_Hour]] = {}
     for hour in hours:
         buckets.setdefault(_bar_start(hour[0], size), []).append(hour)
     bars = continuous_bars_v1(
         ((at, rows[0][1], max(r[2] for r in rows), min(r[3] for r in rows), rows[-1][4], sum((r[5] for r in rows), Decimal(0)))
          for at, rows in buckets.items()), step_seconds=size * 3_600)
+    if marks is not None:
+        mark = {hour[0]: hour for hour in marks}
+        missing = [hour[0] for hour in hours if hour[0] not in mark]
+        if missing:
+            raise BinanceHistoryError("no_mark_price_for_an_hour", f"{missing[0].isoformat()}:{len(missing)}")
+        # Every mark hour from the first traded hour of a bar to its end counts, also one whose traded hour is missing: the
+        # position was held through it, and its mark could liquidate it.
+        by_bar: dict[datetime, list[_Hour]] = {}
+        for one in sorted(mark.values(), key=lambda one: one[0]):
+            by_bar.setdefault(_bar_start(one[0], size), []).append(one)
+        groups = [[one for one in by_bar[start] if one[0] >= rows[0][0]] for start, rows in buckets.items()]
+        bars = with_marks_v1(bars, ((at, rows[0][1], max(r[2] for r in rows), min(r[3] for r in rows), rows[-1][4])
+                                    for at, rows in zip(buckets, groups, strict=True)))
     return bars, sum(len(rows) != size for rows in buckets.values())
 
 
@@ -346,10 +366,10 @@ def market_history_v1(root: Path, symbol: str, first: date, last: date, *, timef
     months, size = months_v1(first, last), TIMEFRAMES_V1[timeframe]
     traded, marked = _price_files(root, "klines", symbol, months), _price_files(root, "markPriceKlines", symbol, months)
     paid = [HistoryFileV1("fundingRate", symbol, month) for month in months]
-    hours = hours_v1(root, traded)
-    funding, odd = payments_v1(root, paid, {hour[0]: hour[1] for hour in hours_v1(root, marked)}, _bar_start(hours[0][0], size))
+    hours, mark_hours = hours_v1(root, traded), hours_v1(root, marked)
+    funding, odd = payments_v1(root, paid, {hour[0]: hour[1] for hour in mark_hours}, _bar_start(hours[0][0], size))
     until = funding.at[-1] + timedelta(seconds=funding.interval_seconds[-1])
-    bars, incomplete = bars_of_hours_v1([hour for hour in hours if _bar_start(hour[0], size) + size * _HOUR < until], size)
+    bars, incomplete = bars_of_hours_v1([hour for hour in hours if _bar_start(hour[0], size) + size * _HOUR < until], size, mark_hours)
     if bars.close_at[-1] > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
         raise BinanceHistoryError("bars_reach_the_holdout")
     require_funding_v1(funding, bars.open_at[0], bars.close_at[-1])

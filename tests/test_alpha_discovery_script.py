@@ -80,20 +80,17 @@ class ScriptTests(unittest.TestCase):
         command = ["run", "--research-root", str(self.root), "--series", self.series, "--timeframe", "1m", "--ledger", str(self.root / "l.sqlite"), "--new-ledger",
                    "--variants", "2", "--workers", "1", "--funding", str(path), "--report", str(report), *self.shared, *ASSUMPTIONS]
         path.write_text(good, encoding="utf-8")
-        with contextlib.redirect_stdout(io.StringIO()):
+        self.assertEqual(alpha_discovery.read_funding(path).at[0], chart_fixtures.START)
+        # A-7: a contract that pays funding is liquidated at its mark price, which catalogued candles do not carry.
+        with self.assertRaisesRegex(SystemExit, "mark_price_required_with_funding"):
             alpha_discovery.main(command)
-        self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["declaration"]["funding"], alpha_discovery.read_funding(path).content_hash)
         lines = good.splitlines(keepends=True)
-        for wrong, message in (("".join(lines[:5] + lines[6:]), "missing_or_out_of_order"), ("".join(lines[:5]), "funding_ends_before"),
+        for wrong, message in (("".join(lines[:5] + lines[6:]), "missing_or_out_of_order"),
                                (good.replace("rate", "fee", 1), "needs the columns"), (good.replace("0.0001", "x", 1), "cannot be used"),
                                (lines[0], "no_funding_records"), (lines[0] + "2026-08-01T00:00:00+00:00\n", "cannot be used")):
             path.write_text(wrong, encoding="utf-8")
             with self.assertRaisesRegex(SystemExit, message):
                 alpha_discovery.main(command)
-        path.write_text(good, encoding="utf-8")
-        at = command.index("--long-carry") + 1
-        with self.assertRaisesRegex(SystemExit, "holding_cost_counted_twice"):
-            alpha_discovery.main([*command[:at], "1", *command[at + 1:]])
 
     def test_stored_binance_files_bring_their_own_funding(self) -> None:
         binance = self.root / "binance"

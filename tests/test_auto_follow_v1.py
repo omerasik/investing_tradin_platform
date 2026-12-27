@@ -114,6 +114,19 @@ class ChoosingTests(FollowCase):
 
 
 class FollowingTests(FollowCase):
+    def test_the_days_followed_are_recorded_in_the_register_first(self):
+        from trade_platform.research_registry_v1 import ResearchRegistryV1
+
+        registry = ResearchRegistryV1(self.store.root / "registry.sqlite", now=datetime(2026, 12, 27, tzinfo=UTC))
+        self.choose([row()], 2027, 1, 5)
+        af.follow_v1(self.store, prices(date(2027, 1, 20)), morning(2027, 1, 20), registry)
+        af.follow_v1(self.store, prices(date(2027, 1, 20)), morning(2027, 1, 20), registry)  # again: nothing new
+        uses = registry.uses()
+        self.assertEqual([(u["purpose"], u["instrument"].split(":")[1]) for u in uses],
+                         [("TRACKED", coin + "-USDT") for coin in ("BTC", "ETH", "SOL")])
+        declared = self.store.rows()[0][0]
+        self.assertEqual({(u["start"][:10], u["stop"][:10]) for u in uses}, {(declared["starts_on"], "2027-01-20")})  # through the last day read, 2027-01-19
+
     def test_waiting_then_the_same_as_the_engine_alone(self):
         chosen = self.choose([row()], 2027, 1, 5)
         self.assertEqual(af.follow_v1(self.store, None, morning(2027, 1, 5))["followed"][0]["state"], "WAITING")

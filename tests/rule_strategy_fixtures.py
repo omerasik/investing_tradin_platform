@@ -12,7 +12,9 @@ from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
     continuous_bars_v1,
+    invented_marks_v1,
     with_funding_v1,
+    with_marks_v1,
 )
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -49,8 +51,19 @@ def random_bars(count: int, seed: int, *, step: int = DAY, volatility: float = 0
 def funded(bars: BarSeriesV1, seed: int = 1) -> BarSeriesV1:
     """The bars with an invented payment every eight hours from the first open on."""
     rng, count = random.Random(seed), int((bars.close_at[-1] - bars.open_at[0]) / timedelta(hours=8)) + 1
-    return with_funding_v1(bars, funding_series_v1([
+    return with_funding_v1(bars if bars.mark_source else invented_marks_v1(bars), funding_series_v1([
         (bars.open_at[0] + timedelta(hours=8 * i), Decimal(rng.randint(-30, 40)).scaleb(-5), Decimal(100), 8 * 3_600) for i in range(count)]))
+
+
+def random_marks(bars: BarSeriesV1, seed: int, *, spread: float = 0.01, spikes: float = 0.0) -> BarSeriesV1:
+    """The bars with an invented mark price near their traded one; ``spikes`` of the bars get a mark wick of up to 80 %."""
+    rng, rows = random.Random(seed), []
+    for at, o, h, lo, c in zip(bars.open_at, bars.open, bars.high, bars.low, bars.close, strict=True):
+        mo, mc = (float(v) * (1 + rng.gauss(0, spread)) for v in (o, c))
+        mh = max(mo, mc, float(h) * (1 + rng.gauss(0, spread))) * (1 + (rng.random() * 0.8 if rng.random() < spikes else 0.0))
+        ml = min(mo, mc, float(lo) * (1 + rng.gauss(0, spread))) * (1 - (rng.random() * 0.6 if rng.random() < spikes else 0.0))
+        rows.append((at, *(Decimal(repr(round(v, 6))) for v in (mo, max(mh, mo, mc), min(ml, mo, mc), mc))))
+    return with_marks_v1(bars, rows)
 
 
 def costs(per_side: str = "0", carry: str = "0") -> CostAssumptionsV1:

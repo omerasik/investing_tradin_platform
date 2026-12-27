@@ -26,6 +26,50 @@ A position is sized so that its value *and* its entry cost fit into the chosen p
 Units are not rounded to a lot size. Equity is marked at every close, before the cost of leaving. If the worst price of a
 bar leaves nothing of the account and no stop was reached first, the account is lost there, even if the price came back.
 
+Mark price, margin and liquidation (A-7)
+----------------------------------------
+Every position here is at most as large as the equity: nothing is borrowed, so the account is a margin account at one times
+leverage at most. A perpetual contract on a venue is valued and liquidated at its *mark price*, not at the last trade: on
+2020-03-13 ETHUSDT traded at 323 for a moment while its mark stood near 119. Bars that carry published mark prices
+(:func:`with_marks_v1`) are therefore judged like this:
+
+* *Stops and targets* rest on the traded price and fill at their level, or at the open of a bar that opens beyond them, with
+  the costs of a trade (slippage included). That is the default of a stop order on the venues read here; a stop on the mark
+  price is not modelled. The fill of a stop in a fast market can be worse than its level; only the declared slippage is charged.
+* *Liquidation* is read from the mark price: the account is liquidated in the first bar in which its equity at the worst
+  mark of the bar (the low for a long, the high for a short position) is not above the maintenance margin, the declared
+  maintenance rate (:class:`MarginTermsV1`) times the value of the position at that mark. Open gains and losses, the costs
+  of the position and the funding owed so far count. Without declared terms the rate is taken as zero: the account is then
+  liquidated only where the mark leaves nothing, which is the most favourable case and never a basis for a pass.
+* *A liquidated account is lost for good*: its equity is zero and the run ends there. A venue may leave a rest or take
+  more, through its insurance fund and fees; neither is counted, so nothing can be won back by trading on after it.
+* *Order within a bar.* Where the stop and the liquidation are read from one price series, the price passes the stop on
+  its way to any worse price, so the stop comes first if the account still holds its margin there. Where the stop rests on
+  the traded price and the liquidation on the mark, a bar does not say which came first: the liquidation is taken, the
+  worse of the two, and the bar is counted (``ambiguous_liquidations``); so is a bar that reaches the target and the
+  liquidation. A position that is left at the open of a bar (a gap beyond its stop or target, or a signal) is checked
+  against the mark at that open only.
+* :attr:`RuleRunV1.lowest_margin_ratio` is the lowest equity at the worst mark over the value of the position there. A run
+  holds for every maintenance rate below it, and only for those: a result read without declared terms is stated with that
+  condition ("holds while the maintenance rate stays below ..."), never as if no rate could matter. A fully paid long
+  position keeps a ratio near one; a short position at one times its equity falls to a third when the mark rises by half.
+* Returns value the account at the traded close of each bar, the price it could be closed at; the venue's own balance
+  follows the mark. A traded close that leaves nothing still ends the run, although the mark may not have liquidated it.
+* Bars without published mark prices (spot, shares) are judged by the traded price in the same way, and every run says
+  which (``liquidation_basis``). Funding is paid on perpetual contracts only, so bars with funding must carry their mark,
+  or be an invented market declared as such (``invented_marks_v1``). A mark price that is missing for a bar, or that does
+  not fit its bar, is refused: it is never replaced by a traded price.
+
+Sources, read 2026-12-27. Bybit V5 (bybit-exchange.github.io/docs/v5): ``order/create-order`` -- ``tpTriggerBy`` and
+``slTriggerBy`` are ``MarkPrice``, ``IndexPrice``, "default: ``LastPrice``"; ``position`` -- ``positionMM`` is the
+"maintenance margin calculated by mark price"; ``enum`` (``CreateByTakeOver_PassThrough``) -- a position that does not meet
+its maintenance margin is taken over by the liquidation engine and closed at the bankruptcy price. Binance USD-M: its
+documentation site was not readable from here (a challenge page); its own connector
+(github.com/binance/binance-futures-connector-python, ``um_futures/account.py``) says that ``stopPrice`` is "triggered by
+``MARK_PRICE``, ``CONTRACT_PRICE``. Default ``CONTRACT_PRICE``". That Binance liquidates at the mark is therefore not read
+from its documentation here; it is the treatment that Bybit documents, and the one that a traded wick cannot trigger. No
+maintenance rate is declared anywhere in this code: the venues publish only their current tiers, not the historical ones.
+
 Comparing numbers
 -----------------
 Two values that differ by less than one part in 10^10 count as equal, also when a price reaches a stop or a target. Both
@@ -62,7 +106,7 @@ from .rule_strategy_v1 import (
 from .technical_indicators_v1 import ema_line, wilder_line
 from .trade_planner_v1 import PlanReason, read_number
 
-ENGINE_VERSION_V1: Final = "rule-strategy-engine-v1"
+ENGINE_VERSION_V1: Final = "rule-strategy-engine-v2"  # v2: liquidation at the mark price (A-7)
 TIE_TOLERANCE_V1: Final = Decimal("1E-10")
 DAYS_PER_YEAR_V1: Final = 365
 _PRECISION: Final = 50
@@ -84,7 +128,12 @@ LIMITATIONS_V1: Final[tuple[str, ...]] = (
     "Orders are assumed to fill completely at the open, the stop or the target. Market impact is not modelled.",
     "The holding cost is one flat rate. Real funding or borrowing cost changes over time.",
     "Positions are not rounded to a lot size, and leverage is not possible here.",
+    ("Liquidation follows the mark price where it is published and the declared maintenance rate; a liquidated account is "
+     "lost whole. A stop fills at its level or at a gapped open, plus the declared slippage."),
 )
+BASIS_MARK_V1: Final = "MARK"  # published mark prices
+BASIS_TRADED_V1: Final = "TRADED"  # no mark price exists for these bars: spot or shares
+BASIS_INVENTED_V1: Final = "INVENTED"  # an invented market: its one invented price is its mark
 
 
 class RuleStrategyEngineError(ValueError):
@@ -110,6 +159,8 @@ class BarSeriesV1:
     run_start: tuple[int, ...] = field(repr=False)
     bars_per_year: Decimal
     paid: tuple[Decimal, ...] | None = field(default=None, repr=False)  # see ``with_funding_v1``
+    marks: tuple[tuple[Decimal, Decimal, Decimal, Decimal], ...] | None = field(default=None, repr=False)  # see ``with_marks_v1``
+    mark_source: str | None = None  # None, MARK (published, in ``marks``) or INVENTED (``invented_marks_v1``)
 
     @property
     def size(self) -> int:
@@ -129,6 +180,64 @@ def with_funding_v1(bars: BarSeriesV1, funding: FundingSeriesV1) -> BarSeriesV1:
         if i < bars.size and bars.open_at[i] <= at:
             paid[i] += rate
     return replace(bars, paid=tuple(paid))
+
+
+def with_marks_v1(bars: BarSeriesV1, rows: Iterable[Sequence[Any]]) -> BarSeriesV1:
+    """The same bars, each with the published mark price of its interval: rows of ``(open_at, open, high, low, close)``.
+
+    Every bar needs the mark bar that opens at the same instant; a missing, extra or contradictory one is refused by name. A
+    mark bar is a series of its own, so its range is not required to lie inside the traded one.
+    """
+    marks: dict[datetime, tuple[Decimal, Decimal, Decimal, Decimal]] = {}
+    for row in rows:
+        at, *numbers = tuple(row)
+        if not isinstance(at, datetime) or at.tzinfo is None:
+            raise RuleStrategyEngineError("mark_time_must_be_timezone_aware")
+        if len(numbers) != 4 or any(not isinstance(value, Decimal) or not value.is_finite() for value in numbers):
+            raise RuleStrategyEngineError("mark_values_must_be_finite_decimals")
+        opened, high, low, close = numbers
+        if low <= 0 or not low <= min(opened, close) or not high >= max(opened, close):
+            raise RuleStrategyEngineError(f"mark_values_contradict_each_other:{at.astimezone(UTC).isoformat()}")
+        if at.astimezone(UTC) in marks:
+            raise RuleStrategyEngineError(f"mark_time_twice:{at.astimezone(UTC).isoformat()}")
+        marks[at.astimezone(UTC)] = (opened, high, low, close)
+    missing = [at for at in bars.open_at if at not in marks]
+    if missing:
+        raise RuleStrategyEngineError(f"mark_price_missing:{missing[0].isoformat()}:{len(missing)}")
+    if len(marks) != bars.size:
+        raise RuleStrategyEngineError("mark_price_without_a_bar")
+    return replace(bars, marks=tuple(marks[at] for at in bars.open_at), mark_source=BASIS_MARK_V1)
+
+
+def invented_marks_v1(bars: BarSeriesV1) -> BarSeriesV1:
+    """Bars of an *invented* market, whose single invented price stands for its trades and its mark alike.
+
+    Only for markets that a program made up (tests, probes, calibration). Bars of a real market have their published mark
+    price (``with_marks_v1``) or none: there a traded price never stands in for it.
+    """
+    if bars.marks is not None:
+        raise RuleStrategyEngineError("bars_carry_published_marks")
+    return replace(bars, mark_source=BASIS_INVENTED_V1)
+
+
+@dataclass(frozen=True, slots=True)
+class MarginTermsV1:
+    """The maintenance rate of the venue for the position, as a fraction of its value, and where that rate was read.
+
+    There is no default: a rate is an economic fact of one venue, contract, size and time, and must be declared with its source.
+    """
+
+    maintenance_rate: Decimal
+    source: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.maintenance_rate, Decimal) or not self.maintenance_rate.is_finite() or not 0 <= self.maintenance_rate < 1:
+            raise RuleStrategyEngineError("maintenance_rate_out_of_range")
+        if not isinstance(self.source, str) or not self.source.strip():
+            raise RuleStrategyEngineError("maintenance_rate_without_a_source")
+
+    def payload(self) -> dict[str, str]:
+        return {"maintenance_rate": format(self.maintenance_rate.normalize(), "f"), "source": self.source}
 
 
 def continuous_bars_v1(rows: Iterable[Sequence[Any]], *, step_seconds: int) -> BarSeriesV1:
@@ -200,9 +309,14 @@ class CostAssumptionsV1:
 
 
 def check_funding_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, funding: FundingSeriesV1, start: int, stop: int) -> None:
-    """Refuse a flat holding cost next to dated funding, and a payment that is missing inside the window."""
+    """Refuse a flat holding cost next to dated funding, a payment that is missing inside the window, and bars without marks.
+
+    Funding is paid on perpetual contracts, and those are liquidated at their mark price: such bars must carry it.
+    """
     if costs.long_carry_percent_per_year or costs.short_carry_percent_per_year:
         raise RuleStrategyEngineError("holding_cost_counted_twice")
+    if bars.mark_source is None:
+        raise RuleStrategyEngineError("mark_price_required_with_funding")
     require_funding_v1(funding, bars.open_at[start], bars.close_at[stop - 1])
 
 
@@ -466,6 +580,11 @@ class RuleRunV1:
     turnover: Decimal
     bars_per_year: Decimal
     started_at: datetime  # the open of the first bar of the window
+    liquidation_basis: str = BASIS_TRADED_V1
+    maintenance_rate: Decimal | None = None  # declared; None: taken as zero, see "Mark price, margin and liquidation"
+    lowest_margin_ratio: Decimal | None = None  # None: never in a position
+    liquidated: bool = False  # the account ended at a liquidation; ``ruined`` is then true too
+    ambiguous_liquidations: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -491,7 +610,7 @@ class AccountBarV1:
 def run_rule_strategy_v1(
     bars: BarSeriesV1, strategy: ResolvedStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,
     start: int = 0, stop: int | None = None, lines: dict[FeatureKeyV1, LineV1] | None = None,
-    book: list[AccountBarV1] | None = None, funding: FundingSeriesV1 | None = None,
+    book: list[AccountBarV1] | None = None, funding: FundingSeriesV1 | None = None, margin: MarginTermsV1 | None = None,
 ) -> RuleRunV1:
     """Trade ``strategy`` over the bars ``[start, stop)``, flat at the beginning.
 
@@ -515,12 +634,12 @@ def run_rule_strategy_v1(
     with localcontext(prec=_PRECISION, rounding=ROUND_HALF_EVEN):
         rules = [None if rule is None else _truth(rule, bars, cache) for rule in (
             strategy.long_entry, strategy.long_exit, strategy.short_entry, strategy.short_exit)]
-        return _simulate(bars, strategy, costs, capital, start, end, rules, book, funds)
+        return _simulate(bars, strategy, costs, capital, start, end, rules, book, funds, margin)
 
 
 def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumptionsV1, capital: Decimal,
               start: int, end: int, rules: Sequence[TruthV1 | None], book: list[AccountBarV1] | None,
-              funds: FundingByBarV1 | None) -> RuleRunV1:
+              funds: FundingByBarV1 | None, margin: MarginTermsV1 | None = None) -> RuleRunV1:
     long_entry, long_exit, short_entry, short_exit = rules
     rate = costs.per_side
     cash = capital
@@ -534,7 +653,23 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
     held: list[int] = []
     turnover = _ZERO
     ambiguous = conflicts = 0
-    ruined = False
+    ruined = liquidated = False
+    maintenance = _ZERO if margin is None else margin.maintenance_rate
+    lowest_ratio: Decimal | None = None
+    ambiguous_liquidations = 0
+
+    def mark(i: int) -> tuple[Decimal, Decimal, Decimal]:
+        """Open, worst and best mark of bar ``i`` for the open position; the traded prices where no mark is published."""
+        if bars.marks is None:
+            opened_, high_, low_ = bars.open[i], bars.high[i], bars.low[i]
+        else:
+            opened_, high_, low_, _ = bars.marks[i]
+        return (opened_, low_, high_) if side > 0 else (opened_, high_, low_)
+
+    def margin_left(price: Decimal, owed: Decimal, until: datetime) -> tuple[Decimal, Decimal]:
+        """Equity at the mark ``price`` and the maintenance margin there."""
+        equity_ = cash + side * quantity * (price - entry_price) - held_cost(until) - owed
+        return equity_, maintenance * quantity * price
 
     def true(line: TruthV1 | None, i: int) -> bool:
         return line is not None and line[i] is True
@@ -572,7 +707,14 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             if side:
                 if funds is not None:
                     pay(max(_ZERO, side * quantity * funds.at_open[i]))
-                close_position(opened, i, bars.open_at[i], reason)
+                at_mark = mark(i)[0]
+                equity_at_mark, needed = margin_left(at_mark, _ZERO, bars.open_at[i])
+                ratio = equity_at_mark / (quantity * at_mark)
+                lowest_ratio = ratio if lowest_ratio is None else min(lowest_ratio, ratio)
+                if equity_at_mark <= needed:
+                    ruined = liquidated = True
+                else:
+                    close_position(opened, i, bars.open_at[i], reason)
                 if cash <= 0:
                     ruined = True
             if target and not ruined:
@@ -589,7 +731,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
         lost = False
         due = worst_due = _ZERO  # funding after the open and before the close: if held to the end, and at worst
         lowest, highest, paid = cash, cash, _ZERO  # the account inside this bar; only the book reads it
-        if side:
+        if side and not ruined:
             stop, stop_reason = None, EXIT_STOP
             if plan.stop_loss is not None:
                 stop = entry_price * (1 - side * plan.stop_loss)
@@ -619,14 +761,26 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
                 high_point = target_price if reached and target_price is not None else favourable
                 lowest = min(lowest, cash + side * quantity * (low_point - entry_price) - paid - worst_due)
                 highest = max(highest, cash + side * quantity * (high_point - entry_price) + worst_due - due)
-            if left_at_open:
+            mark_open, mark_worst, _ = mark(i)
+            at_mark = mark_open if left_at_open else mark_worst
+            if not left_at_open and stopped and stop is not None and bars.marks is None:
+                # One price series: it passes the stop on its way to any worse price, so the stop is checked there.
+                stop_equity, stop_needed = margin_left(stop, worst_due, bars.close_at[i])
+                if stop_equity > stop_needed:
+                    at_mark = stop
+            equity_at_mark, needed = margin_left(at_mark, _ZERO if left_at_open else worst_due,
+                                                 bars.open_at[i] if left_at_open else bars.close_at[i])
+            ratio = equity_at_mark / (quantity * at_mark)
+            lowest_ratio = ratio if lowest_ratio is None else min(lowest_ratio, ratio)
+            if equity_at_mark <= needed:
+                lost = liquidated = True
+                ambiguous_liquidations += bool(not left_at_open and (stopped or reached))
+            elif left_at_open:
                 close_position(opened, i, bars.close_at[i], stop_reason if stopped_at_open else EXIT_TARGET)
             elif stopped and stop is not None:
                 ambiguous += reached
                 pay(worst_due)
                 close_position(stop, i, bars.close_at[i], stop_reason)
-            elif cash + side * quantity * (worst - entry_price) - held_cost(bars.close_at[i]) - worst_due <= 0:
-                lost = True
             elif reached and target_price is not None:
                 pay(worst_due)
                 close_position(target_price, i, bars.close_at[i], EXIT_TARGET)
@@ -635,7 +789,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
                 best = max(best, high) if side > 0 else min(best, low)
         last = i + 1 == end
         exposure = quantity * close if side else _ZERO
-        if lost:
+        if lost or ruined:  # liquidated in this bar, also at the open of a pending exit: nothing is closed after it
             ruined = True
         elif side and (last or bars.run_start[i + 1] == i + 1):
             if funds is not None:
@@ -656,7 +810,7 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
             elif (wants_long or wants_short) and (last_exit is None or i - last_exit >= plan.cooldown_bars):
                 pending = (1 if wants_long else -1, EXIT_SIGNAL)
         marked = cash
-        if side:
+        if side and not ruined:
             marked += side * quantity * (close - entry_price) - held_cost(bars.close_at[i])
         if marked <= 0:
             ruined = True
@@ -671,12 +825,19 @@ def _simulate(bars: BarSeriesV1, plan: ResolvedStrategyV1, costs: CostAssumption
     return RuleRunV1(
         variant_hash=plan.variant_hash, capital=capital, times=bars.close_at[start:start + count], equity=tuple(equity),
         held=tuple(held), trades=tuple(trades), ambiguous_bars=ambiguous, conflicting_entries=conflicts, ruined=ruined,
-        turnover=turnover.quantize(_MONEY), bars_per_year=bars.bars_per_year, started_at=bars.open_at[start])
+        turnover=turnover.quantize(_MONEY), bars_per_year=bars.bars_per_year, started_at=bars.open_at[start],
+        liquidation_basis=bars.mark_source or BASIS_TRADED_V1,
+        maintenance_rate=None if margin is None else margin.maintenance_rate,
+        lowest_margin_ratio=None if lowest_ratio is None else lowest_ratio.quantize(_MONEY), liquidated=liquidated,
+        ambiguous_liquidations=ambiguous_liquidations)
 
 
 def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Decimal, start: int = 0,
-                    stop: int | None = None, funding: FundingSeriesV1 | None = None) -> RuleRunV1:
+                    stop: int | None = None, funding: FundingSeriesV1 | None = None, margin: MarginTermsV1 | None = None) -> RuleRunV1:
     """The simple alternative over the same window and costs: buy at the first open, sell at the last close.
+
+    With ``margin`` it is liquidated as a strategy is, at the low mark against the maintenance margin; a traded close that
+    leaves nothing ends it too.
 
     It is held through the holes in the data, so it owes the funding of that time too. Funding on a risen price can use up
     the whole account; as for a strategy, the account is then lost for good and the run ends with that bar.
@@ -707,12 +868,16 @@ def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Dec
             return notional * costs.carry(1) * days / DAYS_PER_YEAR_V1 + owed[i - start]
 
         equity = [capital - entry_cost + quantity * (bars.close[i] - price) - carry(i) for i in range(start, end)]
-        left = [capital - entry_cost + quantity * (bars.low[i] - price) - carry(i) for i in range(start, end)]
-        lost = next((n for n, value in enumerate(left) if value <= 0), None)
+        lows = bars.low if bars.marks is None else tuple(mark[2] for mark in bars.marks)  # liquidated at the mark
+        maintenance = _ZERO if margin is None else margin.maintenance_rate
+        left = [capital - entry_cost + quantity * (lows[i] - price) - carry(i) - maintenance * quantity * lows[i] for i in range(start, end)]
+        lost = next((n for n, (value, closed_at) in enumerate(zip(left, equity, strict=True)) if value <= 0 or closed_at <= 0), None)
+        basis = bars.mark_source or BASIS_TRADED_V1
         if lost is not None:
             return RuleRunV1("buy-and-hold", capital, bars.close_at[start:start + lost + 1],
                              (*(v.quantize(_MONEY) for v in equity[:lost]), _ZERO), (1,) * (lost + 1), (), 0, 0, True,
-                             notional.quantize(_MONEY), bars.bars_per_year, bars.open_at[start])
+                             notional.quantize(_MONEY), bars.bars_per_year, bars.open_at[start], liquidation_basis=basis,
+                             maintenance_rate=None if margin is None else margin.maintenance_rate, liquidated=True)
         final, exit_cost = bars.close[end - 1], quantity * bars.close[end - 1] * rate
         equity[-1] -= exit_cost
         gross = quantity * (final - price)
@@ -721,7 +886,8 @@ def buy_and_hold_v1(bars: BarSeriesV1, costs: CostAssumptionsV1, *, capital: Dec
                         (gross - entry_cost - exit_cost - carry(end - 1)).quantize(_MONEY), end - start, EXIT_END)
         return RuleRunV1("buy-and-hold", capital, bars.close_at[start:end], tuple(v.quantize(_MONEY) for v in equity),
                          (1,) * (end - start), (trade,), 0, 0, False,
-                         (notional + quantity * final).quantize(_MONEY), bars.bars_per_year, bars.open_at[start])
+                         (notional + quantity * final).quantize(_MONEY), bars.bars_per_year, bars.open_at[start],
+                         liquidation_basis=basis, maintenance_rate=None if margin is None else margin.maintenance_rate)
 
 
 # ---------------------------------------------------------------------------
@@ -810,11 +976,15 @@ def yearly_returns_v1(run: RuleRunV1) -> list[tuple[int, Decimal]]:
 
 
 __all__ = [
+    "BASIS_INVENTED_V1",
+    "BASIS_MARK_V1",
+    "BASIS_TRADED_V1",
     "ENGINE_VERSION_V1",
     "LIMITATIONS_V1",
     "AccountBarV1",
     "BarSeriesV1",
     "CostAssumptionsV1",
+    "MarginTermsV1",
     "RuleRunV1",
     "RuleStrategyEngineError",
     "TradeV1",
@@ -825,11 +995,13 @@ __all__ = [
     "drawdowns_v1",
     "feature_line_v1",
     "has_absolute_floor_v1",
+    "invented_marks_v1",
     "measures_v1",
     "parse_costs_v1",
     "rule_line_v1",
     "run_rule_strategy_v1",
     "runs_v1",
     "with_funding_v1",
+    "with_marks_v1",
     "yearly_returns_v1",
 ]

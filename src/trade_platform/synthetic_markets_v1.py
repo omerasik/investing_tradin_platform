@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import numpy as np
 
-from .rule_strategy_engine_v1 import BarSeriesV1, continuous_bars_v1
+from .rule_strategy_engine_v1 import BarSeriesV1, continuous_bars_v1, invented_marks_v1
 
 SYNTHETIC_START_V1 = datetime(2010, 1, 1, tzinfo=UTC)
 
@@ -46,7 +46,7 @@ def synthetic_market_v1(*, seed: int, bars: int, step_seconds: int = 86_400, per
         o, h, lo, c = (Decimal(repr(round(float(value), 8))) for value in (opened, high, low, level))
         rows.append((SYNTHETIC_START_V1 + timedelta(seconds=i * step_seconds), o, max(h, o, c), min(lo, o, c), c,
                      Decimal(repr(round(float(volume[i]), 3)))))
-    return continuous_bars_v1(rows, step_seconds=step_seconds)
+    return invented_marks_v1(continuous_bars_v1(rows, step_seconds=step_seconds))  # an invented price is its own mark
 
 
 __all__ = ["SYNTHETIC_START_V1", "synthetic_market_v1"]

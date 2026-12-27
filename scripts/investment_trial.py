@@ -15,7 +15,7 @@ import argparse
 import hashlib
 import json
 import sys
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ from trade_platform.investment_trial_v1 import (
     TrialDataV1,
     parse_investment_trial_v1,
     run_investment_trial_v1,
+    trial_symbols_v1,
 )
 from trade_platform.massive_eod_v1 import (
     MassiveError,
@@ -34,6 +35,8 @@ from trade_platform.massive_eod_v1 import (
     stored_shares_v1,
 )
 from trade_platform.nyse_calendar_v1 import NEW_YORK_V1, nyse_sessions_v1
+from trade_platform.research_registry_uses_v1 import investment_trial_uses_v1, register_uses_v1
+from trade_platform.research_registry_v1 import RegistryError, default_registry_v1
 from trade_platform.rule_strategy_engine_v1 import RuleStrategyEngineError
 from trade_platform.rule_strategy_v1 import RuleStrategyRefused
 from trade_platform.sec_edgar import SecEdgarError
@@ -127,15 +130,18 @@ def main(argv: list[str] | None = None) -> int:
                 raise RuleStrategyEngineError("name_the_prices_the_filings_their_receipt_and_the_report")
             if args.report.exists():
                 raise RuleStrategyEngineError("report_exists")
-            report = run_investment_trial_v1(
-                trial, read_data(trial, args.companies, PriceStoreV1(args.prices), args.filings, args.filings_receipt))
+            data = read_data(trial, args.companies, PriceStoreV1(args.prices), args.filings, args.filings_receipt)
+            # The one look is recorded in the shared register before the rule is run (A-3); a refusal stops it here.
+            now = datetime.now(UTC)
+            register_uses_v1(default_registry_v1(now), investment_trial_uses_v1(trial, trial_symbols_v1(data)), now=now, independent=True)
+            report = run_investment_trial_v1(trial, data)
             args.report.write_text(json.dumps(report, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
             told |= {"report": report["content_hash"], "verdict": report["verdict"], "reasons": report["reasons"], "chance": report["luck"]["chance"],
                      "net_return": {name: row["net_return"] for name, row in report["scenarios"][1]["accounts"].items()}}
     except RuleStrategyRefused as error:
         print(json.dumps({"status": "REFUSED", "error": [reason.message for reason in error.reasons]}))
         return 2
-    except (RuleStrategyEngineError, MassiveError, SecRefreshError, SecEdgarError, OSError, ValueError, KeyError) as error:
+    except (RuleStrategyEngineError, MassiveError, SecRefreshError, SecEdgarError, RegistryError, OSError, ValueError, KeyError) as error:
         print(json.dumps({"status": "REFUSED", "error": str(error)[:200]}))
         return 2
     print(json.dumps(told, indent=2, sort_keys=True))
