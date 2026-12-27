@@ -202,7 +202,9 @@ class ScriptTests(Folder):
         search, tracking, backups = self.folder / "auto-search", self.folder / "forward-tracking", self.folder / "backups"
         (search / "prices").mkdir(parents=True)
         tracking.mkdir()
-        with mock.patch.multiple(self.script, SEARCH=search, TRACKING=tracking, BACKUPS=backups, KEEP_BACKUPS=1), mock.patch.object(self.script, "say") as said:
+        registry = self.folder / "research-registry.sqlite"
+        with mock.patch.multiple(self.script, SEARCH=search, TRACKING=tracking, BACKUPS=backups, KEEP_BACKUPS=1, HOME=self.folder), \
+                mock.patch.dict("os.environ", {"TRADE_PLATFORM_RESEARCH_REGISTRY": str(registry)}), mock.patch.object(self.script, "say") as said:
             self.script.back_up_research()
             self.assertEqual(list(backups.iterdir()), [])  # nothing was searched yet
             (search / "prices" / "x.zip").write_bytes(b"price")
@@ -219,10 +221,18 @@ class ScriptTests(Folder):
                 archive.extractall(self.folder / "again")
             with closing(sqlite3.connect(self.folder / "again" / "auto-search" / "search-1.sqlite")) as db:
                 self.assertEqual(db.execute("SELECT settings FROM round").fetchall(), [(96,)])
+            # The same start keeps the files, one by one and checked, in the vault of evidence; a search file of no known kind is named.
+            from trade_platform.research_evidence_v1 import bundles_v1
+            left_out = [{one["path"]: one["reason"] for one in bundle["left_out"]} for bundle in bundles_v1(self.folder / "evidence")]
+            self.assertIn({"auto-search/prices/": "provider_data", "auto-search/search-1.sqlite": "unknown_kind",
+                           "forward-tracking/BTCUSDT-1d.zip": "provider_data", "forward-tracking/report.json": "unknown_kind"}, left_out)
+            self.assertTrue(any("Evidence kept: 0 files" in call.args[0] for call in said.call_args_list))
             (search / "search-2.sqlite").write_bytes(b"no database" * 100)
             saved = saved.rename(backups / "20200102T000000Z-research.zip")
+            said.reset_mock()
             self.script.back_up_research()  # says so, saves the others, keeps the older copy and does not stop the terminal
             self.assertIn("search-2.sqlite", said.call_args.args[0])
+            self.assertTrue(any("Evidence kept" in call.args[0] for call in said.call_args_list))  # the vault was not skipped
             newest, older = sorted(backups.iterdir(), reverse=True)
             self.assertEqual(older, saved)
             with zipfile.ZipFile(newest) as archive:
