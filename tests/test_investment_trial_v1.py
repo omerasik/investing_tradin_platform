@@ -34,7 +34,13 @@ from trade_platform.investment_trial_v1 import (
     parse_investment_trial_v1,
     run_investment_trial_v1,
 )
-from trade_platform.nyse_calendar_v1 import NEW_YORK_V1, nyse_sessions_v1
+from trade_platform.massive_eod_v1 import SharePricesV1, ShareV1
+from trade_platform.nyse_calendar_v1 import (
+    NEW_YORK_V1,
+    nyse_open_v1,
+    nyse_session_days_v1,
+    nyse_sessions_v1,
+)
 from trade_platform.rule_strategy_engine_v1 import RuleRunV1, RuleStrategyEngineError
 from trade_platform.sec_fundamentals_refresh_v1 import (
     ReplayFetcherV1,
@@ -274,6 +280,20 @@ class FiledFactsTests(unittest.TestCase):
 
 
 class ScriptTests(unittest.TestCase):
+    def test_only_a_gap_before_the_declared_period_is_accepted(self) -> None:
+        spec = importlib.util.spec_from_file_location("investment_trial_script", ROOT / "scripts/investment_trial.py")
+        assert spec is not None and spec.loader is not None
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        days = nyse_session_days_v1(date(2024, 12, 24), date(2024, 12, 31))
+        prices = tuple(SessionPriceV1(nyse_open_v1(day), D(1), D(1), D(1), D(1), D(1)) for day in days[1:])
+        share = SharePricesV1(ShareV1("AAA", "XNAS", None), "F", "USD", days[0], days[-1], prices, (), (), (days[0],), KNOWN)
+        self.assertEqual(script.prices_from(share, days[1]), prices)
+        self.assertEqual(script.prices_from(share, days[2]), prices[1:])
+        for first, missing in ((days[0], (days[0],)), (days[1], (days[0], days[3]))):
+            with self.assertRaisesRegex(RuleStrategyEngineError, "sessions_missing_in_the_declared_period"):
+                script.prices_from(replace(share, missing=missing), first)
+
     def test_nothing_is_overwritten_and_missing_answers_are_named(self) -> None:
         spec = importlib.util.spec_from_file_location("investment_trial_script", ROOT / "scripts/investment_trial.py")
         assert spec is not None and spec.loader is not None

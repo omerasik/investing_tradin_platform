@@ -10,7 +10,8 @@
     "Verdict: the rule counts as not shown unless at most 5 % of 999 runs with exchanged choices reach at least its Sharpe ratio in the scenario 'assumed', and unless its account ends above equal parts of the eligible companies and above the fund in every scenario. Equal parts of all companies are shown and do not decide. A pass means only: worth new evidence.",
     "There are eight decisions, on the last session of each quarter from 2024-12-31 to 2026-09-30. Equal ranks are settled by the alphabet.",
     "The provider does not say whether its daily opening price is that of the exchange's opening auction.",
-    "Corrected before any price was read, after an independent review: splits since 2023-09-01 are asked for, because the number of shares in a report from before a split does not fit a price from after it."
+    "Corrected before any price was read, after an independent review: splits since 2023-09-01 are asked for, because the number of shares in a report from before a split does not fit a price from after it.",
+    "Corrected after the prices were fetched and before the rule was run on them: the first session is 2024-12-26 and not 2024-12-24, because the free plan reaches back two years from the day of asking and gave no prices for 2024-12-24. No account uses a day before 2024-12-31. Until then the prices had only been checked for gaps, splits and dividends; that check also showed the moves of single shares of more than 12 % overnight. Rule, costs, level, runs and verdict stayed as declared (identity before: 78a9f805…)."
   ],
   "strategy": {
     "schema": "investment-strategy-v1", "name": "Good and cheap", "note": "",
@@ -22,7 +23,7 @@
   },
   "company_list_sha256": "d169ed1227ce3295b007b77a21bb104dd39a4db77fc6451a9580ad7e775b3fd3",
   "fund": "SPY:ARCX",
-  "first": "2024-12-24",
+  "first": "2024-12-26",
   "last": "2026-12-23",
   "splits_from": "2023-09-01",
   "capital": "10000",

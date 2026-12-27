@@ -15,7 +15,7 @@ import argparse
 import hashlib
 import json
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +26,14 @@ from trade_platform.investment_trial_v1 import (
     parse_investment_trial_v1,
     run_investment_trial_v1,
 )
-from trade_platform.massive_eod_v1 import MassiveError, PriceStoreV1, ShareV1, stored_shares_v1
-from trade_platform.nyse_calendar_v1 import nyse_sessions_v1
+from trade_platform.massive_eod_v1 import (
+    MassiveError,
+    PriceStoreV1,
+    SharePricesV1,
+    ShareV1,
+    stored_shares_v1,
+)
+from trade_platform.nyse_calendar_v1 import NEW_YORK_V1, nyse_sessions_v1
 from trade_platform.rule_strategy_engine_v1 import RuleStrategyEngineError
 from trade_platform.rule_strategy_v1 import RuleStrategyRefused
 from trade_platform.sec_edgar import SecEdgarError
@@ -39,7 +45,7 @@ from trade_platform.sec_fundamentals_refresh_v1 import (
     parse_company_list_v1,
     read_company_v1,
 )
-from trade_platform.session_bars_v1 import session_bars_v1
+from trade_platform.session_bars_v1 import SessionPriceV1, session_bars_v1
 from trade_platform.strategy_lab_study_v1 import identity_hash_v1
 
 HERE = Path(__file__).parent
@@ -53,13 +59,20 @@ def code_sha256() -> str:
     return digest.hexdigest()
 
 
+def prices_from(item: SharePricesV1, first: date) -> tuple[SessionPriceV1, ...]:
+    """The prices from the declared first session on. Days missing before it change nothing; one missing after it is refused."""
+    if any(day >= first for day in item.missing):
+        raise RuleStrategyEngineError("sessions_missing_in_the_declared_period")
+    return tuple(price for price in item.prices if price.opened.astimezone(NEW_YORK_V1).date() >= first)
+
+
 def read_data(trial: InvestmentTrialV1, companies_file: Path, store: PriceStoreV1, archive: Path, receipt_file: Path) -> TrialDataV1:
     """Everything the trial needs, from the exact answers on file. Refuses another list, another period and a missing share."""
     listed = parse_company_list_v1(companies_file.read_bytes())
     if listed.sha256 != trial.document["company_list_sha256"]:
         raise RuleStrategyEngineError("company_list_is_not_the_declared_one")
     prices_receipt, filings_receipt = store.newest_receipt(with_prices=True), json.loads(receipt_file.read_bytes())
-    if (prices_receipt["first"], prices_receipt["last"]) != (str(trial.first), str(trial.last)):
+    if date.fromisoformat(prices_receipt["first"]) > trial.first or prices_receipt["last"] != str(trial.last):
         raise RuleStrategyEngineError("prices_are_not_of_the_declared_period")
     if prices_receipt.get("splits_from") != str(trial.splits_from):
         raise RuleStrategyEngineError("splits_do_not_start_on_the_declared_day")
@@ -71,22 +84,21 @@ def read_data(trial: InvestmentTrialV1, companies_file: Path, store: PriceStoreV
     shares = {item.share: item for item in stored_shares_v1(store, prices_receipt)}
     if set(shares) != wanted:
         raise RuleStrategyEngineError("shares_are_not_the_declared_ones")
-    if any(item.last > trial.last or item.missing for item in shares.values()):
-        raise RuleStrategyEngineError("sessions_missing_or_after_the_declared_period")
+    traded = {key: prices_from(item, trial.first) for key, item in shares.items()}
     calendar, fetcher = nyse_sessions_v1(trial.first, trial.last), ReplayFetcherV1(filings_receipt, ResponseArchiveV1(archive))
     known_at = datetime.fromisoformat(filings_receipt["started_at"])
     found, industries, left_out = [], {}, {}
     for item in listed.companies:
-        share = shares[ShareV1(item.symbol, item.venue, item.cik10)]
+        key = ShareV1(item.symbol, item.venue, item.cik10)
         evidence = read_company_v1(item, listed.min_filing_date, fetcher)
         facts, refused = filed_facts_v1(item, evidence, instrument_id=item.symbol, known_at=known_at)
         industries[item.symbol] = evidence.submissions.industry
         if refused:
             left_out[item.symbol] = [list(row) for row in refused]
-        found.append(CompanyV1(item.symbol, item.symbol, share.prices[0].opened, share.prices, share.actions(item.symbol), facts))
-    fund = shares[ShareV1(symbol, venue, None)]
+        found.append(CompanyV1(item.symbol, item.symbol, traded[key][0].opened, traded[key], shares[key].actions(item.symbol), facts))
+    fund = ShareV1(symbol, venue, None)
     return TrialDataV1(
-        calendar, tuple(found), industries, symbol, session_bars_v1(calendar, fund.prices, fund.actions(symbol), currency="USD"), known_at,
+        calendar, tuple(found), industries, symbol, session_bars_v1(calendar, traded[fund], shares[fund].actions(symbol), currency="USD"), known_at,
         {"prices_invented": bool(store.licence().get("invented")), "prices_read_at": prices_receipt["started_at"],
          "prices": {item.share.symbol: item.evidence_sha256() for item in shares.values()},
          "sessions": len(calendar.sessions), "splits": sum(len(item.splits) for item in shares.values()),

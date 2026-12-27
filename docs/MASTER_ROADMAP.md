@@ -365,7 +365,7 @@ filings known at that moment; a company stays until it leaves the best eight; de
 next open. Two years and eight decisions can tell only a very strong effect from luck, so a rejection is the likely outcome even for a useful rule. Compared on the same days, with the same money and accounting: equal parts of the companies that could be
 chosen, equal parts of all, and the fund SPY bought once. Costs are three invented scenarios (0, 0.1 and 0.5 % a side), not the owner's
 broker. Cash earns nothing, because no admitted interest rate is on file. Level 5 %, 999 exchanged choices, seed 1. Identity
-`78a9f805f7be73242dcf523ec99c665991281b133569d3359cbfb71ed5f7252b`.
+`e6c8e85427839c74c6905f0c5f3997f1aadf989f2fecef0fbb71d8147c475a46`.
 Known beforehand: the list was drawn up in 2026 from companies that are large today, so every account of companies is flattered (survivorship);
 which way large companies moved in 2025 and 2026 is common knowledge; there is no untouched part. A pass could only mean "worth
 new evidence". Six of the 20 (ABBV, ABNB, KO, MA, META, V) lack a needed figure on every date and take no part.
