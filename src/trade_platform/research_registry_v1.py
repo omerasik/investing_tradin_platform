@@ -412,15 +412,15 @@ DOCUMENTED_V1: Final[tuple[dict[str, Any], ...]] = (
     *({"experiment": hash_, "kind": "alpha-discovery-v1", "instrument": coin, "start": "2020-01-01" if coin != "SOLUSDT" else "2020-09-01",
        "stop": "2024-08-22" if coin != "SOLUSDT" else "2024-11-07", "purpose": "SEARCHED", "evaluations": 407_856,
        "note": "P3-4 first campaign on 4-hour bars (search start = first archive month, as P3-4 reads it); validation window not opened."}
-      for coin, hash_ in (("BTCUSDT", "6dbe9822e30e711f37d12a15cc3d0a32c70488edfcb6121177545f8381f1c32d"),
-                          ("ETHUSDT", "b2cd7318a829e64b261a87cd89dfd84b2a499aff4d36cddaccd81b35eaafc977"),
-                          ("SOLUSDT", "b9dbe950effe6b3a52882ef5c3f418a807c7077979cdb3e789541cda03386c7a"))),
-    *({"experiment": "90bc7d53b50cb2ce27e2bd0e9e88399bc96caed43926d773431fd840d252999a", "kind": "fixed-rule-trial-v1", "instrument": coin,
+      for coin, hash_ in (("BTCUSDT", "6dbe9822e30e711f37d12a15cc3d0a32c70488edfcb6121177545f8381f1c32d"),  # pragma: allowlist secret
+                          ("ETHUSDT", "b2cd7318a829e64b261a87cd89dfd84b2a499aff4d36cddaccd81b35eaafc977"),  # pragma: allowlist secret
+                          ("SOLUSDT", "b9dbe950effe6b3a52882ef5c3f418a807c7077979cdb3e789541cda03386c7a"))),  # pragma: allowlist secret
+    *({"experiment": "90bc7d53b50cb2ce27e2bd0e9e88399bc96caed43926d773431fd840d252999a", "kind": "fixed-rule-trial-v1", "instrument": coin,  # pragma: allowlist secret
        "start": start, "stop": stop, "purpose": purpose, "evaluations": rules, "note": note}
       for coin in ("BTCUSDT", "ETHUSDT", "SOLUSDT")
       for start, stop, purpose, rules, note in (("2020-12-01", "2024-08-22", "SEARCHED", 5, "P3-4 second attempt, first window: five fixed rules."),
                                                  ("2024-11-08", "2026-07-31", "EVALUATED", 1, "P3-4 second attempt, second window: opened once for the momentum rule."))),
-    *({"experiment": "dfca53174ac302cc6b4fb0f232543675c13791f6cf8c72e71ab7e261f26f5144", "kind": "fixed-rule-trial-v1", "instrument": coin,
+    *({"experiment": "dfca53174ac302cc6b4fb0f232543675c13791f6cf8c72e71ab7e261f26f5144", "kind": "fixed-rule-trial-v1", "instrument": coin,  # pragma: allowlist secret
        "start": "2020-12-01", "stop": "2024-08-22", "purpose": "SEARCHED", "evaluations": 4,
        "note": "P3-4 third attempt (1 % risk, FTMO): four rules on the first window; the second window stayed closed."}
       for coin in ("BTCUSDT", "ETHUSDT", "SOLUSDT")),
@@ -433,7 +433,7 @@ DOCUMENTED_V1: Final[tuple[dict[str, Any], ...]] = (
        "start": start, "stop": "2026-08-18", "purpose": "SEARCHED", "evaluations": None,
        "note": "Nine recorded studies, 90 candidates, on the inaccessible research host; counts per market not recorded here."}
       for coin, start in (("BTCUSDT", "2025-11-28"), ("ETHUSDT", "2025-08-20"), ("SOLUSDT", "2025-08-20"))),
-    *({"experiment": "e6c8e85427839c74c6905f0c5f3997f1aadf989f2fecef0fbb71d8147c475a46", "kind": "investment-trial-engine-v1", "instrument": f"us-equity:{symbol}",
+    *({"experiment": "e6c8e85427839c74c6905f0c5f3997f1aadf989f2fecef0fbb71d8147c475a46", "kind": "investment-trial-engine-v1", "instrument": f"us-equity:{symbol}",  # pragma: allowlist secret
        "start": "2024-12-26", "stop": "2026-12-24", "purpose": "EVALUATED", "evaluations": 1,
        "note": "P2-5 first investment trial, good and cheap, run once and rejected; these two years are a second look for this kind of rule."}
       for symbol in ("AAPL", "ABBV", "ABNB", "AMZN", "CSCO", "GOOGL", "JNJ", "JPM", "KO", "MA", "META", "MSFT", "NFLX", "NVDA", "PG", "PYPL", "TSLA",
