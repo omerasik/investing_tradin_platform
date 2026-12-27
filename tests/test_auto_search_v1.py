@@ -363,5 +363,104 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual([name for name, _ in script["MARKETS"]], ["BTCUSDT", "ETHUSDT", "SOLUSDT"])
 
 
+class IdentityTests(unittest.TestCase):
+    """A-4: the identity holds the parts, the engine and the judgement, not only their version words."""
+
+    def setUp(self):
+        self.base = plan().plan_hash
+
+    def changed(self, target, name, value, *, space=False):
+        """Each recount of the parts takes some seconds, so it is made only where a part changes."""
+        clear = [au.probes_v1, *([au.search_space_v1] if space else [])]
+        try:
+            with patch.object(target, name, value):
+                for cached in clear:
+                    cached.cache_clear()
+                return plan().plan_hash
+        finally:
+            for cached in clear:
+                cached.cache_clear()
+
+    def test_a_changed_part_rule_or_range_changes_the_identity(self):
+        from trade_platform import alpha_hypotheses_v1 as library
+
+        part = library.SIGNALS_V1["trend"]
+        name = next(iter(part.parameters))
+        wider = replace(part, parameters={**part.parameters, name: {**part.parameters[name], "values": [*part.parameters[name]["values"], "999"]}})
+        hashes = {self.base,
+                  self.changed(library, "SIGNALS_V1", {**library.SIGNALS_V1, "trend": wider}, space=True),
+                  self.changed(au, "STOPS_V1", ("2", "3", "5", "8"), space=True),
+                  self.changed(au, "_COOLDOWN", "12", space=True)}
+        self.assertEqual(len(hashes), 4)
+        self.assertEqual(plan().plan_hash, self.base)  # nothing stays changed
+
+    def test_a_changed_engine_kernel_drawing_or_test_changes_the_identity(self):
+        from trade_platform import rule_strategy_kernel_v1 as kernel
+        from trade_platform import search_statistics_v1 as statistics
+
+        original_run, original_points, original_score = au.run_rule_strategy_v1, kernel.RuleKernelV1.evaluate_points, statistics.block_score_v1
+
+        def dearer(bars, strategy, costs, **rest):  # the same version word, other costs charged
+            return original_run(bars, strategy, replace(costs, fee_percent=costs.fee_percent * 2), **rest)
+
+        def fewer(self, strategy, indices, costs, **rest):
+            return original_points(self, strategy, indices, replace(costs, slippage_percent=costs.slippage_percent + D("0.01")), **rest)
+
+        hashes = {self.base,
+                  self.changed(au, "run_rule_strategy_v1", dearer),
+                  self.changed(kernel.RuleKernelV1, "evaluate_points", fewer),
+                  self.changed(statistics, "block_score_v1", lambda sums: original_score(sums) * 1.01),
+                  self.changed(au, "MUTATE_EVERY_V1", 3),
+                  self.changed(au, "SAMPLE_FACTOR_V1", 9)}
+        self.assertEqual(len(hashes), 6)
+
+    def test_the_probes_see_trades_and_equal_input_in_another_order_is_the_same_identity(self):
+        probes = au.probes_v1()
+        self.assertEqual(set(probes), {"generation", "settings", "engine", "kernel", "statistics"})
+        terms = {"synthetic": True, "start": markets()[0].bars.open_at[1700], "stop": markets()[0].bars.close_at[-1], "costs": COSTS, "cost_stress": D(2),
+                 "risk_percent": D(1), "minimum_trades": 10, "strategies": 6, "settings": 24, "seed": 3, "draws": 199}
+        backwards = dict(reversed(list(terms.items())))
+        self.assertEqual(au.plan_v1(markets(), **terms).plan_hash, au.plan_v1(markets(), **backwards).plan_hash)
+        self.assertEqual(au.plan_v1(markets(), **{**terms, "risk_percent": D("1.0")}).plan_hash, au.plan_v1(markets(), **terms).plan_hash)
+        payload = plan().payload()
+        self.assertEqual(payload["identity"], au.PLAN_IDENTITY_V2)
+        self.assertEqual(payload["space"]["combinations"], 20_160)  # markets without funding
+        self.assertGreater(payload["space"]["strategies"], 5_000)
+        found = au.express_v1(au.GenesV1("trend", au.NONE_V1, "always", "signal", "both", 1), risk_percent_of_part=D(3)).strategy
+        from trade_platform.rule_strategy_v1 import parse_rule_strategy_v1
+
+        reordered = parse_rule_strategy_v1(json.loads(json.dumps(dict(reversed(list(found.canonical_document().items()))))))
+        self.assertEqual(reordered.content_hash, found.content_hash)
+
+    def test_a_file_of_another_plan_is_refused_and_a_first_plan_is_named(self):
+        import sqlite3
+        from contextlib import closing
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            search, _ = run(root, 1)
+            with closing(sqlite3.connect(search.store.path)) as db, db:
+                db.execute("UPDATE plan SET document = replace(document, '\"seed\": 3', '\"seed\": 4')")
+            with self.assertRaises(au.AutoSearchError) as caught:
+                au.AutoSearchStoreV1(root, search.plan)
+            self.assertEqual(caught.exception.code, "plan_conflict")
+            # A file of the first plans: version words only. It is listed with its tries, never resumed.
+            old = plan(seed=7)
+            with closing(sqlite3.connect(root / f"search-{old.legacy_plan_hash_v1[:16]}.sqlite")) as db, db:
+                db.execute("CREATE TABLE plan (plan_hash TEXT PRIMARY KEY, document TEXT NOT NULL)")
+                db.execute("CREATE TABLE round (number INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, strategies INTEGER NOT NULL, settings INTEGER NOT NULL, listed INTEGER NOT NULL)")
+                db.execute("INSERT INTO plan VALUES (?, ?)", (old.legacy_plan_hash_v1, json.dumps(old.legacy_payload_v1(), sort_keys=True)))
+                db.execute("INSERT INTO round VALUES (1, '2026-12-24T00:00:00+00:00', 16, 1536, 3)")
+            listed = {row["file"]: row for row in au.searches_in_folder_v1(root)}
+            fresh = au.AutoSearchV1(plan(seed=8), markets(), root).report(NOW)
+        legacy = listed[f"search-{old.legacy_plan_hash_v1[:16]}.sqlite"]
+        self.assertEqual((legacy["identity"], legacy["settings"], legacy["strategies"]), ("INCOMPLETE_V1", 1536, 16))
+        self.assertEqual(listed[search.store.path.name]["identity"], "COMPLETE_V2")
+        self.assertEqual(old.legacy_payload_v1()["versions"][0], au.AUTO_SEARCH_VERSION_V1)
+        self.assertNotEqual(old.legacy_plan_hash_v1, old.plan_hash)
+        self.assertGreaterEqual(fresh["uncounted_settings"], 1536)
+        self.assertIn("INCOMPLETE_V1", {row["identity"] for row in fresh["other_searches"]})
+
+
 if __name__ == "__main__":
     unittest.main()

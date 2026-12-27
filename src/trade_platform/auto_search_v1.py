@@ -30,6 +30,21 @@ What it cannot do
 It has no way to change its plan: costs, risk, gates, window and seed are one :class:`SearchPlanV1`, whose hash names the file it
 works in. It reads nothing after the last bar of its plan, which must lie before the untouched holdout.
 
+What its identity holds (``auto-search-plan-v2``)
+-------------------------------------------------
+The first plans (``auto-search-plan-v1``) named their parts by version words only, so a changed part kept its identity. A plan
+now holds, besides its terms and the hashes of its markets:
+
+* *the parts themselves*: the hash of every strategy that every combination of the parts makes, with its signals, conditions,
+  ways out, directions, paces, stops, targets, sizing and the ranges of its settings (:func:`search_space_v1`);
+* *how it makes and judges*: what fixed probes give for the way new strategies are drawn and mutated, the way settings are
+  sampled, the exact engine and the search kernel on a fixed invented market, and the score and test of luck
+  (:func:`probes_v1`), next to the declared constants of the judgement.
+
+A changed part, rule, engine or way of judging therefore makes another identity and another file; equal parts given in another
+order make the same one. A file whose stored plan is not the plan given is refused (``plan_conflict``) instead of resumed.
+Files of the first plans stay as they are and are listed as ``INCOMPLETE_V1``; their tries are still named next to the report.
+
 A round is stored as a whole or not at all, and it depends only on the plan, on the rounds before it and on the parts there are.
 A search that was stopped therefore continues with the same results as one that was not. A later version may bring more parts:
 the search then goes on in its file, and everything it tried before still counts when luck is judged.
@@ -46,6 +61,7 @@ from contextlib import closing, contextmanager, suppress
 from dataclasses import astuple, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import cache
 from hashlib import sha256
 from itertools import islice, product
 from math import prod
@@ -76,6 +92,15 @@ if TYPE_CHECKING:  # the route must not need the numerical libraries
     from .prop_firm_rulebook_v1 import PropFirmRulebookV1
 
 AUTO_SEARCH_VERSION_V1: Final = "auto-search-v1"
+#: What a plan's identity holds; see the module text. The first plans held version words only.
+PLAN_IDENTITY_V2: Final = "auto-search-plan-v2"
+PLAN_IDENTITY_V1: Final = "auto-search-plan-v1"
+#: Every second draw of a round changes one part of a strategy of the list; a round makes at most this many draws for each new strategy.
+MUTATE_EVERY_V1: Final = 2
+ATTEMPTS_PER_STRATEGY_V1: Final = 200
+#: All settings of a strategy are permuted up to this many; above it, ``SAMPLE_FACTOR_V1`` times the wanted number are drawn.
+PERMUTE_UP_TO_V1: Final = 200_000
+SAMPLE_FACTOR_V1: Final = 8
 STORE_VARIABLE_V1: Final = "TRADE_PLATFORM_AUTO_SEARCH"
 REPORT_NAME_V1: Final = "auto-search.json"
 BOARD_SIZE_V1: Final = 20
@@ -154,19 +179,42 @@ class SearchPlanV1:
             raise AutoSearchError("window_reaches_into_the_untouched_holdout")
 
     def payload(self) -> dict[str, Any]:
+        """Everything the results depend on; see "What its identity holds". Its hash is :attr:`plan_hash`."""
+        from .alpha_hypotheses_v1 import LIBRARY_VERSION_V1
+        from .rule_strategy_kernel_v1 import KERNEL_VERSION_V1
+        from .search_statistics_v1 import STATISTICS_VERSION_V1, TEST_BLOCKS_V1
+
+        return {"identity": PLAN_IDENTITY_V2,
+                "versions": {"search": AUTO_SEARCH_VERSION_V1, "engine": ENGINE_VERSION_V1, "kernel": KERNEL_VERSION_V1,
+                             "statistics": STATISTICS_VERSION_V1, "library": LIBRARY_VERSION_V1},
+                "space": search_space_v1(_funded(self)), "probes": probes_v1(),
+                "judgement": {"reasons": list(REASONS_V1), "board_size": BOARD_SIZE_V1, "same_idea": str(SAME_IDEA_V1), "parts_of_time": PARTS_OF_TIME_V1,
+                              "blocks": TEST_BLOCKS_V1, "score": "block-score-of-timing-sums", "best_setting": "highest-score-then-lowest-index"},
+                "generation": {"mutate_every": MUTATE_EVERY_V1, "attempts_per_strategy": ATTEMPTS_PER_STRATEGY_V1, "permute_up_to": PERMUTE_UP_TO_V1,
+                               "sample_factor": SAMPLE_FACTOR_V1, "when_draws_find_nothing": "every-untried-combination-in-order"},
+                **self._terms(lambda value: format(value.normalize(), "f"))}
+
+    def _terms(self, number: Callable[[Decimal], str]) -> dict[str, Any]:
+        return {"markets": [list(market) for market in self.markets], "synthetic": self.synthetic,
+                "window": [self.start.isoformat(), self.stop.isoformat()], "costs": self.costs.payload(), "cost_stress": number(self.cost_stress),
+                "risk_percent": number(self.risk_percent), "minimum_trades": self.minimum_trades, "strategies": self.strategies,
+                "settings": self.settings, "seed": self.seed, "draws": self.draws}
+
+    def legacy_payload_v1(self) -> dict[str, Any]:
+        """The identity the first plans had: version words instead of parts. Kept to recognise their files, never to resume them."""
         from .alpha_hypotheses_v1 import LIBRARY_VERSION_V1
         from .rule_strategy_kernel_v1 import KERNEL_VERSION_V1
         from .search_statistics_v1 import STATISTICS_VERSION_V1
 
-        return {"versions": [AUTO_SEARCH_VERSION_V1, ENGINE_VERSION_V1, KERNEL_VERSION_V1, STATISTICS_VERSION_V1, LIBRARY_VERSION_V1],
-                "markets": [list(market) for market in self.markets], "synthetic": self.synthetic,
-                "window": [self.start.isoformat(), self.stop.isoformat()], "costs": self.costs.payload(), "cost_stress": str(self.cost_stress),
-                "risk_percent": str(self.risk_percent), "minimum_trades": self.minimum_trades, "strategies": self.strategies,
-                "settings": self.settings, "seed": self.seed, "draws": self.draws}
+        return {"versions": [AUTO_SEARCH_VERSION_V1, ENGINE_VERSION_V1, KERNEL_VERSION_V1, STATISTICS_VERSION_V1, LIBRARY_VERSION_V1], **self._terms(str)}
 
     @property
     def plan_hash(self) -> str:
         return identity_hash_v1(self.payload())
+
+    @property
+    def legacy_plan_hash_v1(self) -> str:
+        return identity_hash_v1(self.legacy_payload_v1())
 
 
 # -- making strategies -------------------------------------------------------------------------------------------------
@@ -276,11 +324,11 @@ def _make(plan: SearchPlanV1, number: int, board: Sequence[Mapping[str, Any]], k
     choices, rng, seen = _choices(_funded(plan)), _rng(plan, "make", number), set[str]()
     risk = plan.risk_percent * len(plan.markets)
     made = 0
-    for attempt in range(plan.strategies * 200):
+    for attempt in range(plan.strategies * ATTEMPTS_PER_STRATEGY_V1):
         if made == plan.strategies:
             return
         genes = {name: options[int(rng.integers(len(options)))] for name, options in choices.items()}
-        if board and attempt % 2:
+        if board and attempt % MUTATE_EVERY_V1:
             parent, changed = board[int(rng.integers(len(board)))]["genes"], list(choices)[int(rng.integers(len(choices)))]
             genes = {**parent, changed: genes[changed]}
         new = GenesV1(**genes)
@@ -293,7 +341,89 @@ def _make(plan: SearchPlanV1, number: int, board: Sequence[Mapping[str, Any]], k
             yield new, found
 
 
+# -- what an identity holds -------------------------------------------------------------------------------------------
+
+
+@cache
+def search_space_v1(funded: bool) -> dict[str, Any]:
+    """Every combination of the parts, with the hash of the strategy it makes or the word that it makes none.
+
+    The strategies are made with a risk of 1 % of a part; the risk itself is a term of the plan. Takes some seconds, once.
+    """
+    digest, made, combinations = sha256(), 0, 0
+    for values in product(*_choices(funded).values()):
+        genes, combinations = GenesV1(*values), combinations + 1
+        found = express_v1(genes, risk_percent_of_part=Decimal(1))
+        made += found is not None
+        digest.update(f"{genes.key}={'-' if found is None else found.strategy.content_hash}\n".encode())  # the reason is a description
+    return {"funded": funded, "combinations": combinations, "strategies": made, "hash": digest.hexdigest()}
+
+
+@cache
+def probes_v1() -> dict[str, str]:
+    """What the drawing, the sampling of settings, the exact engine, the kernel and the test of luck give on fixed input.
+
+    A change of their behaviour that kept its version word changes one of these hashes. The figures of the kernel are rounded to
+    nine significant digits, so that a computer that adds in another order does not make another identity.
+    """
+    import numpy as np
+
+    from .alpha_discovery_v1 import market_mean_v1
+    from .funding_series_v1 import funding_series_v1
+    from .rule_strategy_kernel_v1 import RuleKernelV1
+    from .search_statistics_v1 import MaxTestV1, block_score_v1, timing_sums_v1
+    from .synthetic_markets_v1 import synthetic_market_v1
+
+    def hashed(value: Any) -> str:
+        return sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+    def rounded(values: Any) -> list[str]:
+        return [format(float(value), ".9g") for value in np.ravel(values)]
+
+    bars = synthetic_market_v1(seed=20261227, bars=1_900, step_seconds=3600, volatility=0.006, drift=0.0, persistence=0.2)
+    funding = funding_series_v1([(bars.open_at[0] + timedelta(hours=8 * k), Decimal("0.0001") * (1 if k % 3 else -2), Decimal(100), 28_800)
+                                 for k in range(bars.size // 8 + 1)])
+    funded = with_funding_v1(bars, funding)
+    costs = CostAssumptionsV1(Decimal("0.05"), Decimal("0.01"), Decimal("0.02"), Decimal(0), Decimal(0))
+    plan = SearchPlanV1((("P", "0" * 64, funding.content_hash),), True, bars.open_at[1_700], bars.close_at[-1], costs, Decimal(2), Decimal(1), 2, 4, 6, 1, 99)
+    genes = [GenesV1("trend", NONE_V1, "always", "signal", "both", 1), GenesV1("breakout", "momentum", "calm", "trailing", "long", 2),
+             GenesV1("eager", NONE_V1, "cheap_to_hold", "target", "short", 1), GenesV1("reversion", NONE_V1, "with_the_trend", "time", "both", 4)]
+    board = [{"genes": {name: getattr(one, name) for name in _choices()}} for one in genes[:2]]
+    drawn = [found.key for found, _ in _make(plan, 3, board, lambda key: key.startswith("hour"))]
+    kernel, engine, sampled = RuleKernelV1(funded), [], []
+    start, stop = 1_700, bars.size
+    given = market_mean_v1(kernel, costs, funding, start, stop)
+    for one in genes:
+        found = express_v1(one, risk_percent_of_part=Decimal(1))
+        assert found is not None  # nosec B101 - fixed genes that make a strategy
+        indices = settings_of_v1(plan, found.strategy)
+        sampled.append([int(index) for index in indices])
+        result = kernel.evaluate_points(found.strategy, indices, costs, start=start, stop=stop, blocks=8, funding=funding)
+        sums = timing_sums_v1(result.block_sums, result.block_exposure, given)
+        engine.append({"trades": [int(value) for value in result.trades], "ruined": [bool(value) for value in result.ruined],
+                       "net": rounded(result.net_return), "sums": rounded(sums), "score": rounded(block_score_v1(sums))})
+        exact = run_rule_strategy_v1(funded, _fixed(found.strategy, found.strategy.point_at(int(indices[0]))).resolve({}), costs, capital=Decimal(1),
+                                     start=start, stop=stop, funding=funding)
+        engine[-1]["exact"] = [str(exact.equity[-1]), len(exact.trades), [str(trade.net) for trade in exact.trades]]
+    test, sums = MaxTestV1(seed=5, draws=99, blocks=8), np.asarray([[float(k % 5) - 2 + j / 7 for j in range(3)] for k in range(8)])
+    statistics = {"maxima": rounded(test.maxima(sums)), "p": rounded(test.p_values(np.array([0.5, 1.5]), test.maxima(sums)))}
+    return {"generation": hashed(drawn), "settings": hashed(sampled), "engine": hashed([row.pop("exact") for row in engine]),
+            "kernel": hashed(engine), "statistics": hashed(statistics)}
+
+
 # -- testing them ------------------------------------------------------------------------------------------------------
+
+
+def settings_of_v1(plan: SearchPlanV1, strategy: RuleStrategyV1) -> Any:
+    """The settings of a strategy that a plan tests: a random sample that depends on the plan's seed and the strategy alone."""
+    import numpy as np
+
+    from .rule_strategy_kernel_v1 import admissible_indices_v1
+
+    rng, size = _rng(plan, "settings", strategy.content_hash), strategy.cardinality
+    # More are drawn than needed, because some break a constraint.
+    drawn = rng.permutation(size) if size <= PERMUTE_UP_TO_V1 else np.unique(rng.integers(size, size=plan.settings * SAMPLE_FACTOR_V1))
+    return admissible_indices_v1(strategy, rng.permutation(drawn).astype(np.int64))[:plan.settings]
 
 
 @dataclass(frozen=True, slots=True)
@@ -363,14 +493,10 @@ class _Bench:
         """Raises ``maxima`` in place by everything that was tried here."""
         import numpy as np
 
-        from .rule_strategy_kernel_v1 import admissible_indices_v1
         from .search_statistics_v1 import TEST_BLOCKS_V1, block_score_v1, timing_sums_v1
 
         plan, strategy = self.plan, found.strategy
-        rng, size = _rng(plan, "settings", strategy.content_hash), strategy.cardinality
-        # More are drawn than needed, because some break a constraint.
-        drawn = rng.permutation(size) if size <= 200_000 else np.unique(rng.integers(size, size=plan.settings * 8))
-        indices = admissible_indices_v1(strategy, rng.permutation(drawn).astype(np.int64))[:plan.settings]
+        indices = settings_of_v1(plan, strategy)
 
         def run(points: Any, costs: CostAssumptionsV1) -> list[Any]:
             return [kernel.evaluate_points(strategy, points, costs, start=start, stop=stop, blocks=TEST_BLOCKS_V1, funding=market.funding)
@@ -450,7 +576,11 @@ class AutoSearchStoreV1:
             db.execute("CREATE TABLE IF NOT EXISTS round (number INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, strategies INTEGER NOT NULL, "
                        "settings INTEGER NOT NULL, listed INTEGER NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 1), board TEXT NOT NULL, maxima BLOB NOT NULL)")
-            db.execute("INSERT OR IGNORE INTO plan (plan_hash, document) VALUES (?, ?)", (plan.plan_hash, json.dumps(plan.payload(), sort_keys=True)))
+            document = json.dumps(plan.payload(), sort_keys=True)
+            stored = db.execute("SELECT plan_hash, document FROM plan").fetchall()
+            if stored and stored != [(plan.plan_hash, document)]:
+                raise AutoSearchError("plan_conflict")  # another plan, or a file that was changed: never resumed
+            db.execute("INSERT OR IGNORE INTO plan (plan_hash, document) VALUES (?, ?)", (plan.plan_hash, document))
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:
@@ -509,12 +639,25 @@ class AutoSearchStoreV1:
 
     def settings_elsewhere(self) -> int:
         """Settings that searches with other terms tried in this folder. The chance of luck of this search leaves them out."""
-        total = 0
-        for path in sorted(self.root.glob("search-*.sqlite")):
-            if path != self.path:
-                with suppress(sqlite3.DatabaseError), closing(sqlite3.connect(path, timeout=60)) as db:  # a damaged file is no reason to stop
-                    total += int(db.execute("SELECT COALESCE(SUM(settings), 0) FROM round").fetchone()[0])
-        return total
+        return sum(other["settings"] or 0 for other in searches_in_folder_v1(self.root) if other["file"] != self.path.name)
+
+
+def searches_in_folder_v1(root: Path) -> list[dict[str, Any]]:
+    """Every search file of a folder with the identity its plan has: ``COMPLETE_V2``, ``INCOMPLETE_V1`` (version words only) or
+    ``UNREADABLE``. Nothing is opened for writing; a damaged file is named, not skipped in silence."""
+    found = []
+    for path in sorted(root.glob("search-*.sqlite")):
+        row: dict[str, Any] = {"file": path.name, "identity": "UNREADABLE", "plan_hash": None, "rounds": None, "strategies": None, "settings": None,
+                               "window": None, "markets": None}
+        with suppress(sqlite3.DatabaseError, ValueError, TypeError, KeyError), closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=60)) as db:
+            plan_hash, document = db.execute("SELECT plan_hash, document FROM plan").fetchone()
+            payload = json.loads(document)
+            rounds, strategies, settings = db.execute("SELECT COUNT(*), COALESCE(SUM(strategies), 0), COALESCE(SUM(settings), 0) FROM round").fetchone()
+            row.update(identity="COMPLETE_V2" if payload.get("identity") == PLAN_IDENTITY_V2 else "INCOMPLETE_V1", plan_hash=plan_hash,
+                       rounds=int(rounds), strategies=int(strategies), settings=int(settings), window=payload["window"],
+                       markets=[market[0] for market in payload["markets"]])
+        found.append(row)
+    return found
 
 
 # -- a round -----------------------------------------------------------------------------------------------------------
@@ -609,7 +752,8 @@ class AutoSearchV1:
             rows.append({**{key: value for key, value in row.items() if key != "line"}, "chance_of_luck": round(float(chance), 4)})
         return {"schema": AUTO_SEARCH_VERSION_V1, "plan_hash": self.plan.plan_hash, "plan": self.plan.payload(), "authority": "RESEARCH_ONLY", "promotable": False,
                   "data": "SYNTHETIC" if self.plan.synthetic else "RECORDED", "made_at": now.astimezone(UTC).isoformat(timespec="seconds"),
-                  "uncounted_settings": self.store.settings_elsewhere(), "complete": complete, "combinations": prod(len(options) for options in _choices(_funded(self.plan)).values()),
+                  "plan_identity": PLAN_IDENTITY_V2, "uncounted_settings": self.store.settings_elsewhere(),
+                  "other_searches": [row for row in searches_in_folder_v1(self.store.root) if row["file"] != self.store.path.name], "complete": complete, "combinations": prod(len(options) for options in _choices(_funded(self.plan)).values()),
                   **self.store.history(), "board": rows}
 
 
@@ -693,6 +837,8 @@ def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
 __all__ = [
     "AUTO_SEARCH_VERSION_V1",
     "BOARD_SIZE_V1",
+    "PLAN_IDENTITY_V1",
+    "PLAN_IDENTITY_V2",
     "REASONS_V1",
     "REPORT_NAME_V1",
     "RUN_NAME_V1",
@@ -707,9 +853,13 @@ __all__ = [
     "auto_search_router_v1",
     "express_v1",
     "plan_v1",
+    "probes_v1",
     "read_checked_v1",
     "read_report_v1",
     "read_run_v1",
+    "search_space_v1",
+    "searches_in_folder_v1",
+    "settings_of_v1",
     "shown_v1",
     "write_checked_v1",
     "write_run_v1",
