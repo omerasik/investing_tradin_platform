@@ -25,6 +25,37 @@ One round
    missing too. A small value is therefore a reason to look at new prices, never a finding.
 5. *Keep.* At most :data:`BOARD_SIZE_V1` strategies stay, none of them nearly the same as a better one.
 
+Confirm (``auto-search-plan-v3``, A-11)
+---------------------------------------
+The chance of step 4 is a screen (:data:`SCREENING_V1`), never a test. The test is one look at a later time that the search never
+reads. After ``confirm_after`` rounds, :meth:`AutoSearchV1.confirm` takes the best ``candidates`` of the list as they stand, at
+their fixed settings, and judges them together on ``[confirm_start, confirm_stop]`` with :class:`StudentizedMaxTestV1`. That test is a
+single-step max-T bootstrap-t over ``confirm_blocks`` blocks: each candidate's mean is divided by its own error, so a rule with rare
+large losses cannot pass on its many small gains. The candidates were chosen on the search's time alone, so the way the search learned cannot have shaped their
+results there. The level is ``alpha/(k(k+1))`` for the k-th use of that time on those markets in the shared register
+(``research_registry_v1``). Over all uses together that spends at most ``alpha``. A time whose history is unknown gives
+``WINDOW_NOT_INDEPENDENT`` and passes nothing. The look is recorded first and stored once, so a second look cannot happen in silence.
+A pass also needs a profit at both costs.
+
+Calibration (``scripts/calibrate_auto_search.py``, protocol ``scripts/auto_search_calibration.json``, hash ``23059b34…``,
+frozen 2026-12-27 15:16 UTC before its acceptance seeds were drawn; development seeds are separate and were never reused):
+
+* The whole search and its confirmation ran on 1,120 invented null sets of markets: 160 each of normal, clustered t5, heavy
+  t3, rare crashes, correlated, volatility shift and steady drift. It passed at 5 % in 56 of them, 5.0 % (95 % range 3.8 to
+  6.4). By kind: 6.9, 5.0, 3.8, 7.5, 4.4, 4.4 and 3.1 %. The kind with rare crashes is not shown to hold 5 % on its own: 12
+  of 160, with a range up to 12.7.
+* The test alone, on 5,000 sets of each kind of skewed returns, stays at or below 5.8 % (upper range 6.5 %), where the earlier
+  block test reached 21.9 %. On returns that are mostly zero with rare jumps it seldom passes, because a sample without a jump has
+  no spread (Bahadur and Savage): it then fails closed.
+* Planted edges: a clear trend state is found in 60 of 60 sets, and so is a trend with crashes. A weak trend is found in 7
+  of 60. An autocorrelated edge is found in 4 of 60, which is no better than luck: the parts of the search do not reach it.
+* In the same runs, the screen of the list passed in 4.6 % of the null sets (3.4 to 5.9). The 8.6 % of step 4 came from longer
+  searches; how far the screen errs depends on how long the search learns, so it stays uncalibrated.
+
+What is not established (:data:`CONFIRMATION_STANDING_V1`): other numbers of candidates (a single candidate with few trades is too
+liberal), other lengths, real costs and real markets. The market's mean is also taken over the confirmation time itself, which tilts
+the test against trend rules and towards rules that buy after falls. A pass is therefore never promotable by itself.
+
 What it cannot do
 -----------------
 It has no way to change its plan: costs, risk, gates, window and seed are one :class:`SearchPlanV1`, whose hash names the file it
@@ -100,7 +131,9 @@ if TYPE_CHECKING:  # the route must not need the numerical libraries
 
 AUTO_SEARCH_VERSION_V1: Final = "auto-search-v1"
 #: What a plan's identity holds; see the module text. The first plans held version words only.
-PLAN_IDENTITY_V2: Final = "auto-search-plan-v2"
+PLAN_IDENTITY_V2: Final = "auto-search-plan-v3"  # v3: with its confirmation (A-11)
+#: The complete identity without the confirmation (main from 2026-12-27, before A-11). Its files are listed, never resumed by v3.
+PLAN_IDENTITY_UNCONFIRMED: Final = "auto-search-plan-v2"
 PLAN_IDENTITY_V1: Final = "auto-search-plan-v1"
 #: Every second draw of a round changes one part of a strategy of the list; a round makes at most this many draws for each new strategy.
 MUTATE_EVERY_V1: Final = 2
@@ -145,6 +178,23 @@ RUN_STATES_V1: Final[Mapping[str, str]] = {
     "EXHAUSTED": "Every combination of its parts was tried.",
 }
 _MAX_REPORT: Final = 4_000_000
+#: What the figure next to each strategy of the list is, and what it is not.
+SCREENING_V1: Final[Mapping[str, Any]] = {
+    "calibrated": False,
+    "meaning": "The chance of luck of the list ranks strategies on the time the search learned from. It can be too small, because the "
+               "search learned from its own results (8.6 % false alarms at 5 % in the audit of 2026-12-26, 4.6 % in the shorter searches "
+               "of the calibration of 2026-12-27). Only the confirmation is a test.",
+}
+
+#: What a pass of the confirmation is worth today (A-11). It is never a candidate by itself.
+CONFIRMATION_STANDING_V1: Final[Mapping[str, Any]] = {
+    "promotable": False,
+    "measured_for": "the configuration of scripts/auto_search_calibration.json on invented markets: 4,600 hourly bars, 5 candidates, "
+                    "128 blocks, no costs",
+    "not_established_for": "other numbers of candidates (one candidate with few trades is too liberal), other lengths, real costs and real markets",
+    "known_bias": "the market's mean is taken over the confirmation time itself, which tilts the test by type of rule: against trend rules, "
+                  "towards rules that buy after falls",
+}
 
 
 class AutoSearchError(ValueError):
@@ -164,8 +214,14 @@ class SearchPlanV1:
 
     markets: tuple[tuple[str, str, str | None], ...]  # name, bars hash, funding hash
     synthetic: bool
-    start: datetime
+    start: datetime  # the search reads [start, stop] and nothing else
     stop: datetime
+    confirm_start: datetime  # the confirmation reads [confirm_start, confirm_stop] once, never the search
+    confirm_stop: datetime
+    confirm_after: int  # rounds after which the best of the list are confirmed
+    candidates: int  # how many of the best are confirmed together
+    confirm_blocks: int
+    alpha: Decimal  # what all confirmations on overlapping time may spend together
     costs: CostAssumptionsV1
     cost_stress: Decimal
     risk_percent: Decimal  # of the whole account, on each trade
@@ -182,8 +238,12 @@ class SearchPlanV1:
             raise AutoSearchError("plan_out_of_range")
         if min(self.costs.long_carry_percent_per_year, self.costs.short_carry_percent_per_year) < 0:
             raise AutoSearchError("holding_income_is_not_evidence")
-        if self.stop > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
+        if self.stop > UNTOUCHED_HOLDOUT_BOUNDARY_V1 or self.confirm_stop > UNTOUCHED_HOLDOUT_BOUNDARY_V1:
             raise AutoSearchError("window_reaches_into_the_untouched_holdout")
+        if self.confirm_start < self.stop or self.confirm_start >= self.confirm_stop:
+            raise AutoSearchError("confirmation_must_follow_the_search")
+        if not 1 <= self.candidates <= BOARD_SIZE_V1 or self.confirm_after < 1 or self.confirm_blocks < 8 or not 0 < self.alpha < 1:
+            raise AutoSearchError("plan_out_of_range")
 
     def payload(self) -> dict[str, Any]:
         """Everything the results depend on; see "What its identity holds". Its hash is :attr:`plan_hash`."""
@@ -199,7 +259,7 @@ class SearchPlanV1:
                               "blocks": TEST_BLOCKS_V1, "score": "block-score-of-timing-sums", "best_setting": "highest-score-then-lowest-index"},
                 "generation": {"mutate_every": MUTATE_EVERY_V1, "attempts_per_strategy": ATTEMPTS_PER_STRATEGY_V1, "permute_up_to": PERMUTE_UP_TO_V1,
                                "sample_factor": SAMPLE_FACTOR_V1, "when_draws_find_nothing": "every-untried-combination-in-order"},
-                **self._terms(lambda value: format(value.normalize(), "f"))}
+                "confirmation": self._confirmation(), **self._terms(lambda value: format(value.normalize(), "f"))}
 
     def _terms(self, number: Callable[[Decimal], str]) -> dict[str, Any]:
         window = (self.start, self.stop) if number is str else (self.start.astimezone(UTC), self.stop.astimezone(UTC))
@@ -207,6 +267,13 @@ class SearchPlanV1:
                 "window": [at.isoformat() for at in window], "costs": self.costs.payload(), "cost_stress": number(self.cost_stress),
                 "risk_percent": number(self.risk_percent), "minimum_trades": self.minimum_trades, "strategies": self.strategies,
                 "settings": self.settings, "seed": self.seed, "draws": self.draws}
+
+    def _confirmation(self) -> dict[str, Any]:
+        from .search_statistics_v1 import STATISTICS_VERSION_V1
+
+        return {"window": [at.astimezone(UTC).isoformat() for at in (self.confirm_start, self.confirm_stop)], "after_round": self.confirm_after, "candidates": self.candidates,
+                "blocks": self.confirm_blocks, "alpha": format(self.alpha.normalize(), "f"), "test": f"{STATISTICS_VERSION_V1}:studentized-max-t",
+                "level": "alpha/(k(k+1)) for the k-th confirmation on overlapping time of these markets", "passes": "adjusted-p-at-level-and-profit-at-both-costs"}
 
     def legacy_payload_v1(self) -> dict[str, Any]:
         """The identity the first plans had: version words instead of parts. Kept to recognise their files, never to resume them."""
@@ -416,7 +483,8 @@ def probes_v1() -> dict[str, str]:
     bars, markets = _probe_markets()
     costs = CostAssumptionsV1(Decimal("0.05"), Decimal("0.01"), Decimal("0.02"), Decimal(0), Decimal(0))
     plan = SearchPlanV1(tuple((m.name, bars_hash_v1(m.bars), m.funding.content_hash) for m in markets if m.funding), True, bars.open_at[PROBE_START_V1],
-                        bars.close_at[-1], costs, Decimal(2), Decimal("0.5"), 2, 4, 6, 1, 99)
+                        bars.close_at[-1], bars.close_at[-1] + timedelta(hours=1), bars.close_at[-1] + timedelta(hours=2), 1, 1, 8, Decimal("0.1"),
+                        costs, Decimal(2), Decimal("0.5"), 2, 4, 6, 1, 99)
     genes = probe_genes_v1()
     board = [{"genes": {name: getattr(one, name) for name in _choices()}} for one in genes[:2]]
     drawn = [found.key for found, _ in _make(plan, 3, board, lambda key: key.startswith("hour"))]
@@ -493,7 +561,8 @@ def _fixed(strategy: RuleStrategyV1, point: Mapping[str, str]) -> RuleStrategyV1
 class _Bench:
     """The markets, ready to be tested on."""
 
-    def __init__(self, plan: SearchPlanV1, markets: Sequence[TrialMarketV1]) -> None:
+    def __init__(self, plan: SearchPlanV1, markets: Sequence[TrialMarketV1], window: tuple[datetime, datetime] | None = None) -> None:
+        """``window``: the time to test on; the search's own when none is given."""
         from .alpha_discovery_v1 import bars_hash_v1, market_mean_v1, scaled_costs_v1
         from .rule_strategy_kernel_v1 import RuleKernelV1
         from .search_statistics_v1 import MaxTestV1
@@ -506,7 +575,8 @@ class _Bench:
         self.plan, self.markets, self.spans = plan, markets, []
         for market in markets:
             try:
-                start, stop = market.bars.open_at.index(plan.start), market.bars.close_at.index(plan.stop) + 1
+                first, last = window or (plan.start, plan.stop)
+                start, stop = market.bars.open_at.index(first), market.bars.close_at.index(last) + 1
             except ValueError:
                 raise AutoSearchError("window_does_not_fit_the_bars") from None
             if start <= _LONGEST:
@@ -636,6 +706,7 @@ class AutoSearchStoreV1:
             db.execute("CREATE TABLE IF NOT EXISTS round (number INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, strategies INTEGER NOT NULL, "
                        "settings INTEGER NOT NULL, listed INTEGER NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 1), board TEXT NOT NULL, maxima BLOB NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS confirmation (id INTEGER PRIMARY KEY CHECK (id = 1), document TEXT NOT NULL)")
             document = json.dumps(plan.payload(), sort_keys=True)
             stored = db.execute("SELECT plan_hash, document FROM plan").fetchall()
             if stored and stored != [(plan.plan_hash, document)]:
@@ -674,6 +745,19 @@ class AutoSearchStoreV1:
                            [(key, number, settings, score, outcome) for key, settings, score, outcome in tried])
             self._put(db, board, maxima)
 
+    def confirmation(self) -> dict[str, Any] | None:
+        with self._open() as db:
+            row = db.execute("SELECT document FROM confirmation WHERE id = 1").fetchone()
+        return None if row is None else dict(json.loads(row[0]))
+
+    def confirm(self, document: Mapping[str, Any]) -> dict[str, Any]:
+        """Store the one confirmation; a second one is refused, and the first stays."""
+        with self._open() as db:
+            if db.execute("SELECT 1 FROM confirmation WHERE id = 1").fetchone() is not None:
+                raise AutoSearchError("confirmation_already_made")
+            db.execute("INSERT INTO confirmation (id, document) VALUES (1, ?)", (json.dumps(dict(document), sort_keys=True),))
+        return dict(document)
+
     def save(self, board: Sequence[Mapping[str, Any]], maxima: Any) -> None:
         with self._open() as db:
             self._put(db, board, maxima)
@@ -696,6 +780,10 @@ class AutoSearchStoreV1:
         return {"rounds": count, "strategies": strategies, "settings": settings, "since": first, "outcomes": outcomes,
                 "last_rounds": [dict(zip(("number", "finished_at", "strategies", "settings", "listed"), row, strict=True)) for row in rounds]}
 
+    def rounds(self) -> list[tuple[int, int]]:
+        """Every finished round with the settings it tried."""
+        with self._open() as db:
+            return [(int(number), int(settings)) for number, settings in db.execute("SELECT number, settings FROM round ORDER BY number")]
 
     def settings_elsewhere(self) -> int:
         """Settings that searches with other terms tried in this folder. The chance of luck of this search leaves them out."""
@@ -703,7 +791,8 @@ class AutoSearchStoreV1:
 
 
 def searches_in_folder_v1(root: Path) -> list[dict[str, Any]]:
-    """Every search file of a folder with the identity its plan has: ``COMPLETE_V2``, ``INCOMPLETE_V1`` (version words only) or
+    """Every search file of a folder with the identity its plan has: ``COMPLETE_V2`` (with its confirmation), ``COMPLETE_UNCONFIRMED``
+    (``auto-search-plan-v2``: whole identity, no confirmation), ``INCOMPLETE_V1`` (version words only) or
     ``UNREADABLE``. Nothing is opened for writing; a damaged file is named, not skipped in silence. A file that a crash left with a
     write to undo (a ``-journal`` next to it) cannot be read without writing, so it is ``UNREADABLE`` too and its tries are not
     counted until the search that owns it is opened again."""
@@ -717,7 +806,8 @@ def searches_in_folder_v1(root: Path) -> list[dict[str, Any]]:
             if not isinstance(payload, dict):
                 raise TypeError("the plan is not a document")
             rounds, strategies, settings = db.execute("SELECT COUNT(*), COALESCE(SUM(strategies), 0), COALESCE(SUM(settings), 0) FROM round").fetchone()
-            row.update(identity="COMPLETE_V2" if payload.get("identity") == PLAN_IDENTITY_V2 else "INCOMPLETE_V1", plan_hash=plan_hash,
+            identity = {PLAN_IDENTITY_V2: "COMPLETE_V2", PLAN_IDENTITY_UNCONFIRMED: "COMPLETE_UNCONFIRMED"}.get(str(payload.get("identity")), "INCOMPLETE_V1")
+            row.update(identity=identity, plan_hash=plan_hash,
                        rounds=int(rounds), strategies=int(strategies), settings=int(settings), window=payload["window"],
                        markets=[market[0] for market in payload["markets"]])
         found.append(row)
@@ -727,15 +817,25 @@ def searches_in_folder_v1(root: Path) -> list[dict[str, Any]]:
 # -- a round -----------------------------------------------------------------------------------------------------------
 
 
+def unknown_use_v1(plan: SearchPlanV1) -> int | None:
+    """Without a register of earlier research nobody can say that the confirmation time was never used: it is not independent."""
+    return None
+
+
 class AutoSearchV1:
     def __init__(self, plan: SearchPlanV1, markets: Sequence[TrialMarketV1], root: Path, *, rulebooks: Sequence[PropFirmRulebookV1] = (),
-                 days: int = 120, every: int = 30, details: int = 2) -> None:
+                 days: int = 120, every: int = 30, details: int = 2, open_confirmation: Callable[[SearchPlanV1], int | None] = unknown_use_v1) -> None:
         """``rulebooks``: what the best of the list would have done under the rules of an evaluation; a description, never a gate.
 
         The exact figures and the evaluations take long, so a round makes them for ``details`` strategies, the best without them first.
+        ``open_confirmation`` records that the confirmation time is looked at and returns which use of that time this is, counted over
+        all research on the same markets, or ``None`` when that cannot be known. It is called once, just before the look.
         """
         self.plan, self.bench, self.store = plan, _Bench(plan, markets), AutoSearchStoreV1(root, plan)
+        self.markets = tuple(markets)
         self.rulebooks, self.days, self.every, self.details = tuple(rulebooks), days, every, details
+        self.open_confirmation = open_confirmation
+        _Bench(plan, markets, (plan.confirm_start, plan.confirm_stop))  # a confirmation time that does not fit is refused at once
 
     def round(self, now: Callable[[], datetime]) -> dict[str, Any] | None:
         """One whole round; returns the new report, which is also written next to the store.
@@ -751,6 +851,9 @@ class AutoSearchV1:
         if not made:
             if new := self._describe(board):
                 self.store.save(board, maxima)
+            if self.store.confirmation() is None and last:  # everything was tried before the round of the confirmation
+                self.confirm(now())
+                new = new or 1
             report = write_checked_v1(self.store.root / REPORT_NAME_V1, self.report(now(), complete=True))
             return report if new else None
         for genes, found in made:
@@ -760,7 +863,54 @@ class AutoSearchV1:
         self.bench.forget()
         self._describe(board)
         self.store.finish(last + 1, now(), tried, board, maxima)
+        if last + 1 >= self.plan.confirm_after and self.store.confirmation() is None:
+            self.confirm(now())
         return write_checked_v1(self.store.root / REPORT_NAME_V1, self.report(now()))
+
+    def confirm(self, now: datetime) -> dict[str, Any]:
+        """The one look at the confirmation time: the best of the list as it stands, all together, by a test that the search never saw.
+
+        The candidates were chosen on the search's time alone, so their results here cannot have shaped them; that is what makes this
+        test keep its level however the search learned. Stored once and never made again, so a second look cannot happen in silence.
+        """
+        import numpy as np
+
+        from .alpha_discovery_v1 import level_v1
+        from .search_statistics_v1 import StudentizedMaxTestV1, timing_sums_v1
+
+        if (stored := self.store.confirmation()) is not None:
+            return stored
+        _, board, _ = self.store.state()
+        plan, rows = self.plan, sorted(board, key=lambda row: (-row["score"], row["strategy_hash"]))[:self.plan.candidates]
+        ordinal = self.open_confirmation(plan)
+        bench = _Bench(plan, self.markets, (plan.confirm_start, plan.confirm_stop))
+        columns, figures = [], []
+        for row in rows:
+            fixed = parse_rule_strategy_v1(row["document"])
+            point: Any = np.zeros(1, dtype=np.int64)
+            runs = [kernel.evaluate_points(fixed, point, costs, start=start, stop=stop, blocks=plan.confirm_blocks, funding=market.funding)
+                    for costs in (plan.costs, bench.dear) for kernel, market, (start, stop) in zip(bench.kernels, bench.markets, bench.spans, strict=True)]
+            own, dear = runs[:len(bench.markets)], runs[len(bench.markets):]
+            columns.append(np.mean([timing_sums_v1(r.block_sums, r.block_exposure, given) for r, given in zip(own, bench.given, strict=True)], axis=0)[:, 0])
+            figures.append({"strategy_hash": row["strategy_hash"], "found_in_round": row["found_in_round"], "screening_score": row["score"],
+                            "trades": int(sum(int(r.trades[0]) for r in own)), "ruined": bool(any(bool(r.ruined[0]) for r in own)),
+                            "net_return": round(float(np.mean([r.net_return[0] for r in own])), 6),
+                            "with_higher_costs": round(float(np.mean([r.net_return[0] for r in dear])), 6)})
+        bench.forget()
+        test = StudentizedMaxTestV1(seed=int.from_bytes(sha256(f"{plan.seed}|confirm".encode()).digest()[:8], "big"), draws=plan.draws, blocks=plan.confirm_blocks)
+        adjusted = test.adjusted_p_values(np.column_stack(columns)) if columns else np.array([])
+        t_values = test.t_values(np.column_stack(columns)) if columns else np.array([])
+        level = None if ordinal is None else level_v1(float(plan.alpha), ordinal)
+        for figure, chance, t in zip(figures, adjusted, t_values, strict=True):
+            figure.update(adjusted_p_value=round(float(chance), 6), t_value=round(float(t), 6) if np.isfinite(t) else None,
+                          passes=bool(level is not None and chance <= level and not figure["ruined"] and figure["net_return"] > 0 and figure["with_higher_costs"] > 0))
+        verdict = ("NO_CANDIDATES" if not figures else "WINDOW_NOT_INDEPENDENT" if level is None else
+                   "PASSED_LEVEL" if any(figure["passes"] for figure in figures) else "NOT_BETTER_THAN_LUCK")
+        document = {"window": [plan.confirm_start.isoformat(), plan.confirm_stop.isoformat()], "after_round": plan.confirm_after,
+                    "made_at": now.astimezone(UTC).isoformat(timespec="seconds"), "use_of_the_time": ordinal, "level": level, "draws": plan.draws,
+                    "blocks": plan.confirm_blocks, "family_p_value": round(float(adjusted.min()), 6) if figures else None, "verdict": verdict,
+                    "candidates": figures}
+        return self.store.confirm(document)
 
     def _describe(self, board: Sequence[dict[str, Any]]) -> int:
         """The exact figures of the best that have none yet; returns how many were made. New rules of the simulation count again."""
@@ -795,7 +945,10 @@ class AutoSearchV1:
         rows = []
         for row, chance in zip(board, self.bench.test.p_values(np.array([row["score"] for row in board]), maxima), strict=True):
             rows.append({**{key: value for key, value in row.items() if key != "line"}, "chance_of_luck": round(float(chance), 4)})
+        confirmation = self.store.confirmation() or {"verdict": "PENDING", "after_round": self.plan.confirm_after,
+                                                     "window": [self.plan.confirm_start.isoformat(), self.plan.confirm_stop.isoformat()]}
         return {"schema": AUTO_SEARCH_VERSION_V1, "plan_hash": self.plan.plan_hash, "plan": self.plan.payload(), "authority": "RESEARCH_ONLY", "promotable": False,
+                "screening": SCREENING_V1, "confirmation": confirmation, "confirmation_standing": CONFIRMATION_STANDING_V1,
                   "data": "SYNTHETIC" if self.plan.synthetic else "RECORDED", "made_at": now.astimezone(UTC).isoformat(timespec="seconds"),
                   "plan_identity": PLAN_IDENTITY_V2, "uncounted_settings": self.store.settings_elsewhere(),
                   "other_searches": [row for row in searches_in_folder_v1(self.store.root) if row["file"] != self.store.path.name], "complete": complete, "combinations": prod(len(options) for options in _choices(_funded(self.plan)).values()),
@@ -882,12 +1035,14 @@ def auto_search_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
 __all__ = [
     "AUTO_SEARCH_VERSION_V1",
     "BOARD_SIZE_V1",
+    "CONFIRMATION_STANDING_V1",
     "PLAN_IDENTITY_V1",
     "PLAN_IDENTITY_V2",
     "REASONS_V1",
     "REPORT_NAME_V1",
     "RUN_NAME_V1",
     "RUN_STATES_V1",
+    "SCREENING_V1",
     "STORE_VARIABLE_V1",
     "AutoSearchError",
     "AutoSearchStoreV1",
@@ -906,6 +1061,7 @@ __all__ = [
     "searches_in_folder_v1",
     "settings_of_v1",
     "shown_v1",
+    "unknown_use_v1",
     "write_checked_v1",
     "write_run_v1",
 ]

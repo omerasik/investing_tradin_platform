@@ -22,6 +22,16 @@ the chance of finding at least one such result anywhere in the search if nothing
 * A variant with few trades has a meaningless error estimate. The caller must exclude such variants beforehand, by their
   number of trades and never by their result.
 
+The test of a few fixed candidates
+----------------------------------
+:class:`MaxTestV1` is not studentized, which lets rules with many small gains and rare large losses pass too often: with 32
+blocks, 7 to 14 % instead of 5 % on such invented returns. For a few candidates fixed beforehand,
+:class:`StudentizedMaxTestV1` divides every draw by its own error estimate (bootstrap-t, Hall 1992), which corrects the
+skewness of the t value to the first order, and is used with more and shorter blocks; under a null whose returns cannot be
+foreseen (martingale differences) the block sums are uncorrelated however long a position is held. With 128 blocks it held
+5.0 to 5.3 % on the same returns in development. It is meant for families of a few dozen candidates at most: in a family of
+very many, the few that rarely trade dominate every draw.
+
 Return above the market
 -----------------------
 In a rising market every rule that is mostly invested earns money. :func:`timing_sums_v1` takes away what the same
@@ -100,6 +110,53 @@ class MaxTestV1:
         ordered = np.sort(maxima)
         reached = self.draws - np.searchsorted(ordered, np.asarray(scores), side="left")
         return np.asarray((1.0 + reached) / (1.0 + self.draws))
+
+
+class StudentizedMaxTestV1:
+    """Bootstrap-t of the largest t value over a family of fixed candidates. Equal seeds draw equal blocks."""
+
+    def __init__(self, *, seed: int, draws: int, blocks: int) -> None:
+        if draws < 99 or blocks < 8:
+            raise SearchStatisticsError("too_few_draws_or_blocks")
+        self.draws, self.blocks = draws, blocks
+        self._weights = np.random.default_rng(seed).multinomial(blocks, np.full(blocks, 1.0 / blocks), draws).astype(float)
+
+    def t_values(self, sums: Array) -> Array:
+        """Mean over its standard error, per candidate (column); ``-inf`` for one that never varies."""
+        mean, error = self._moments(sums)
+        still = error <= np.sqrt(_STILL)
+        return np.where(still, -np.inf, mean / np.where(still, 1.0, error))
+
+    def _moments(self, sums: Array) -> tuple[Array, Array]:
+        if sums.ndim != 2 or sums.shape[0] != self.blocks:
+            raise SearchStatisticsError("block_count_mismatch")
+        mean = sums.mean(axis=0)
+        variance = np.maximum((sums * sums).mean(axis=0) - mean * mean, 0.0)
+        return mean, np.sqrt(variance / (self.blocks - 1))
+
+    def maxima(self, sums: Array) -> Array:
+        """Largest t value per draw of the world without an edge: every candidate centred on its own mean."""
+        mean, error = self._moments(sums)
+        varies = error > np.sqrt(_STILL)
+        out: Array = np.full(self.draws, -np.inf)
+        if not varies.any():
+            return out
+        y, mean, error = sums[:, varies], mean[varies], error[varies]
+        drawn = (self._weights @ y) / self.blocks
+        drawn_variance = np.maximum((self._weights @ (y * y)) / self.blocks - drawn * drawn, 0.0)
+        drawn_error = np.sqrt(drawn_variance / (self.blocks - 1))
+        # A draw whose blocks are all alike has no error: it counts as reaching everything, which can only make passing harder.
+        t = np.where(drawn_error > 0, (drawn - mean) / np.where(drawn_error > 0, drawn_error, 1.0), np.inf)
+        return np.asarray(t.max(axis=1))
+
+    def adjusted_p_values(self, sums: Array) -> Array:
+        """Single-step adjusted p-value of each candidate: the share of draws whose largest t value reaches its own.
+
+        Keeps the family-wise error (the chance that any candidate passes when none has an edge) for any dependence between them.
+        """
+        ordered, observed = np.sort(self.maxima(sums)), self.t_values(sums)
+        reached = self.draws - np.searchsorted(ordered, observed, side="left")
+        return np.where(np.isfinite(observed), (1.0 + reached) / (1.0 + self.draws), 1.0)
 
 
 def holm_v1(p_values: Sequence[float]) -> list[float]:
@@ -248,6 +305,7 @@ __all__ = [
     "MaxTestV1",
     "OverfitV1",
     "SearchStatisticsError",
+    "StudentizedMaxTestV1",
     "WalkForwardV1",
     "block_score_v1",
     "expected_maximum_sharpe_v1",

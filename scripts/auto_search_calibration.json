@@ -1,0 +1,36 @@
+{
+  "schema": "auto-search-calibration-protocol-v1",
+  "purpose": "A-11 of MASTER_ROADMAP.md: false alarms of the whole learning automatic search with its one confirmation, and the share of planted edges it finds. Development and acceptance use different seeds; this file is fixed before the acceptance stage runs and its hash is recorded in the roadmap.",
+  "nominal_level": "0.05",
+  "acceptance": {"min_null_sets": 1000, "upper_interval_at_most": "0.07", "interval": "clopper-pearson-95", "also": "the block test on skewed returns, every kind of block_test separately, same bound"},
+  "search": {
+    "bars": 4600, "search_bars": [1700, 3200], "confirmation_bars": [3224, 4600],
+    "rounds": 24, "strategies": 8, "settings": 24, "draws": 999, "minimum_trades": 10,
+    "candidates": 5, "confirmation_blocks": 128, "alpha": "0.1",
+    "costs": ["0", "0", "0", "0", "0"], "cost_stress": "2", "risk_percent": "1"
+  },
+  "null_kinds": {
+    "normal": {"noise": "normal", "garch": false},
+    "clusters_t5": {"noise": "t5", "garch": true},
+    "heavy_t3": {"noise": "t3", "garch": false},
+    "rare_crashes": {"noise": "crash", "garch": true},
+    "correlated": {"noise": "t5", "garch": true, "rho": 0.8},
+    "volatility_shift": {"noise": "normal", "garch": true, "shift": 3.0},
+    "steady_drift": {"noise": "t5", "garch": true, "drift": 0.0002}
+  },
+  "edge_kinds": {
+    "trend_state_weak": {"noise": "t5", "garch": true, "edge": "state", "strength": 0.1},
+    "trend_state": {"noise": "t5", "garch": true, "edge": "state", "strength": 0.25},
+    "autocorrelated": {"noise": "normal", "garch": true, "edge": "ar1", "strength": 0.1},
+    "trend_with_crashes": {"noise": "crash", "garch": true, "edge": "state", "strength": 0.25}
+  },
+  "stages": {
+    "development": {"null_sets_per_kind": 30, "edge_sets_per_kind": 15},
+    "acceptance": {"null_sets_per_kind": 160, "edge_sets_per_kind": 60}
+  },
+  "block_test": {
+    "kinds": ["normal", "t3", "crash_0.002", "crash_0.005", "crash_0.02", "jackpot_0.005", "partly_invested_crash"],
+    "sets": {"development": 4000, "acceptance": 5000}, "bars": 2048, "blocks": 128, "draws": 999,
+    "seed": {"development": 1000, "acceptance": 7000000}
+  }
+}

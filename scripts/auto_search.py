@@ -5,7 +5,9 @@
 It makes new strategies, tests them and keeps the best (``trade_platform.auto_search_v1`` says how). The first run fetches the hourly
 prices and funding of the three markets from the public Binance archive, about 500 files. Your own terminal starts it by itself.
 From 2027 on it fixes the best strategy of each month and follows it on new days with virtual money (``trade_platform.auto_follow_v1``).
-Only one can run in a folder at a time; it can be stopped at any moment and goes on where it was. Files go to
+Every use of the prices is recorded in the register of research that every engine shares (``research_registry_v1``; the file is
+``~/.trade_platform/research-registry.sqlite`` unless ``TRADE_PLATFORM_RESEARCH_REGISTRY`` names another), and the confirmation of
+the best gets its level from there. Only one can run in a folder at a time; it can be stopped at any moment and goes on where it was. Files go to
 ``~/.trade_platform/auto-search`` unless ``--root`` names another folder. They are for personal use: do not pass them on.
 
 The terms of the search are fixed below. A change of any of them starts a new search with a new count of tries.
@@ -44,6 +46,7 @@ from trade_platform.binance_vision_um_history_v1 import (
 from trade_platform.fixed_rule_trial_v1 import TrialMarketV1
 from trade_platform.forward_tracking_v1 import hourly_prices_v1
 from trade_platform.prop_firm_test_v1 import parse_rulebook_v1
+from trade_platform.research_registry_v1 import UseV1, default_registry_v1, strictest_v1
 from trade_platform.rule_strategy_engine_v1 import CostAssumptionsV1
 from trade_platform.single_instance_lock_v1 import (
     InstanceLockHeldError,
@@ -58,7 +61,12 @@ TERMS = {
     "synthetic": False,
     # The time that earlier campaigns searched already. The months from 2024-11 to 2026-07 were used by
     # other studies too; this search never reads them, so it adds no use, and its files end before them.
-    "start": datetime(2020, 12, 1, tzinfo=UTC), "stop": datetime(2024, 8, 22, tzinfo=UTC),
+    # The search learns on the first part; the best five of its list are confirmed once on the last part, which it never reads,
+    # after a week that neither reads. That part was searched before by the first plan and by the campaigns, so the register of
+    # research (A-3) does not let the confirmation count as independent; the test is still made and shown.
+    "start": datetime(2020, 12, 1, tzinfo=UTC), "stop": datetime(2023, 5, 1, tzinfo=UTC),
+    "confirm_start": datetime(2023, 5, 8, tzinfo=UTC), "confirm_stop": datetime(2024, 8, 22, tzinfo=UTC),
+    "confirm_after": 60, "candidates": 5, "confirm_blocks": 128, "alpha": Decimal("0.1"),
     # Taker fee of a normal account and slippage, for each side of a trade; funding is the published one.
     "costs": CostAssumptionsV1(Decimal("0.05"), Decimal(0), Decimal("0.02"), Decimal(0), Decimal(0)), "cost_stress": Decimal(2),
     "risk_percent": Decimal(1),  # of the account on each trade, set by the owner
@@ -78,6 +86,26 @@ def prices(root: Path, note) -> list[TrialMarketV1]:
         note(prices="complete", new_files=new)
     histories = [market_history_v1(folder, symbol, first, LAST_MONTH, timeframe="1h") for symbol, first in MARKETS]
     return [TrialMarketV1(history.symbol, history.bars, history.funding) for history in histories]
+
+
+def registered(registry, plan, markets, now):
+    """The search records in the shared register (A-3) what it learns from, and the confirmation which use of its time it is."""
+    searched = [UseV1(plan.plan_hash, "auto-search-v1", market.name, plan.start, plan.stop, "SEARCHED", note="the time the search learns on")
+                for market in markets]
+    for use in searched:
+        registry.record(use, now=now())
+
+    def counted(store) -> None:
+        for number, settings in store.rounds():
+            for use in searched:
+                registry.count(use, f"round-{number}", settings, now=now())
+
+    def open_confirmation(plan) -> int | None:
+        found = strictest_v1(registry.record(UseV1(plan.plan_hash, "auto-search-v1", market.name, plan.confirm_start, plan.confirm_stop, "CONFIRMED",
+                                                   note="the best of the list, confirmed once"), now=now()) for market in markets)
+        return found.ordinal if found is not None and found.standing in ("USED", "UNUSED") else None
+
+    return counted, open_confirmation
 
 
 def follow(root: Path, tracking: Path, search: AutoSearchV1, now: datetime, note) -> None:
@@ -118,9 +146,12 @@ def main(argv: list[str] | None = None) -> int:
             asked = json.loads((Path(__file__).parent / "ftmo_programs.json").read_text(encoding="utf-8"))
             rulebooks = [parse_rulebook_v1(item["rules"], item["source"], reader="auto search", today=now().date()) for item in asked]
             markets = prices(args.root, note)
-            search = AutoSearchV1(plan_v1(markets, **TERMS), markets, args.root, rulebooks=rulebooks)
+            plan = plan_v1(markets, **TERMS)
+            counted, open_confirmation = registered(default_registry_v1(now()), plan, markets, now)
+            search = AutoSearchV1(plan, markets, args.root, rulebooks=rulebooks, open_confirmation=open_confirmation)
             while now() < until:
                 report = search.round(now)
+                counted(search.store)
                 if report is None:
                     state = "EXHAUSTED"
                     note(search="every combination was tried")

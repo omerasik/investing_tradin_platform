@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -53,7 +54,8 @@ def funded_markets():
 def plan(given=None, **change):
     given = given or markets()
     bars = given[0].bars
-    terms = {"synthetic": True, "start": bars.open_at[1700], "stop": bars.close_at[-1], "costs": COSTS, "cost_stress": D(2), "risk_percent": D(1),
+    terms = {"synthetic": True, "start": bars.open_at[1700], "stop": bars.close_at[3199], "confirm_start": bars.open_at[3200], "confirm_stop": bars.close_at[-1],
+             "confirm_after": 2, "candidates": 3, "confirm_blocks": 32, "alpha": D("0.1"), "costs": COSTS, "cost_stress": D(2), "risk_percent": D(1),
              "minimum_trades": 10, "strategies": 6, "settings": 24, "seed": 3, "draws": 199}
     return au.plan_v1(given, **{**terms, **change})
 
@@ -341,7 +343,8 @@ class ScriptTests(unittest.TestCase):
 
         scope = script["main"].__globals__
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(StringIO()), patch.dict(scope, {
-                "prices": lambda *_: markets(), "plan_v1": lambda *_, **__: plan(), "AutoSearchV1": lambda *_, **__: SimpleNamespace(round=answer)}):
+                "prices": lambda *_: markets(), "plan_v1": lambda *_, **__: plan(), "AutoSearchV1": lambda *_, **__: SimpleNamespace(round=answer, store=None),
+                "registered": lambda *_: (lambda store: None, lambda plan: None), "default_registry_v1": lambda *_: None}):
             code = scope["main"](["--root", folder, "--minutes", minutes])
             said = au.read_run_v1(Path(folder), datetime.now(UTC))
         self.assertIn(said["state"], au.RUN_STATES_V1)
@@ -355,12 +358,37 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.outcome([done, KeyError("x")]), (1, "FAILED", "KeyError"))
         self.assertEqual(self.outcome([au.AutoSearchError("x")]), (1, "FAILED", "AutoSearchError"))
 
+    def test_the_search_and_its_confirmation_are_recorded_in_the_shared_register(self):
+        import runpy
+
+        from trade_platform.research_registry_v1 import ResearchRegistryV1
+
+        registered = runpy.run_path(str(Path(__file__).parents[1] / "scripts" / "auto_search.py"))["registered"]
+        named = tuple(replace(market, name=name) for market, name in zip(markets(), ("BTCUSDT", "ETHUSDT", "SOLUSDT"), strict=True))
+        given = plan()
+        with tempfile.TemporaryDirectory() as folder:
+            known = ResearchRegistryV1(Path(folder) / "known.sqlite", now=datetime(2000, 1, 1, tzinfo=UTC))  # invented prices of 2010
+            counted, open_confirmation = registered(known, given, named, lambda: NOW)
+            counted(SimpleNamespace(rounds=lambda: [(1, 96), (2, 96)]))
+            counted(SimpleNamespace(rounds=lambda: [(1, 96), (2, 96), (3, 90)]))  # a round is counted once
+            self.assertEqual(open_confirmation(given), 1)
+            self.assertEqual(open_confirmation(given), 1)  # again after a crash: the same use
+            other = au.plan_v1(named, **{**{name: getattr(given, name) for name in au.SearchPlanV1.__dataclass_fields__ if name != "markets"}, "seed": 99})
+            self.assertEqual(registered(known, other, named, lambda: NOW)[1](other), 2)  # the second confirmation on this time: a stricter level
+            uses = known.uses()
+            fresh = ResearchRegistryV1(Path(folder) / "fresh.sqlite", now=NOW)
+            self.assertIsNone(registered(fresh, given, named, lambda: NOW)[1](given))  # an unknown history gives no level
+        self.assertEqual({(row["purpose"], row["evaluations"]) for row in uses if row["experiment"] == given.plan_hash},
+                         {("SEARCHED", 282), ("CONFIRMED", None)})
+        self.assertEqual(len(uses), 12)
+
     def test_the_terms_of_the_owners_search(self):
         import runpy
 
         script = runpy.run_path(str(Path(__file__).parents[1] / "scripts" / "auto_search.py"))
         terms = script["TERMS"]
-        self.assertEqual((terms["risk_percent"], terms["stop"], script["LAST_MONTH"].isoformat()), (D(1), datetime(2024, 8, 22, tzinfo=UTC), "2024-08-01"))
+        self.assertEqual((terms["risk_percent"], terms["stop"], terms["confirm_stop"], script["LAST_MONTH"].isoformat()),
+                         (D(1), datetime(2023, 5, 1, tzinfo=UTC), datetime(2024, 8, 22, tzinfo=UTC), "2024-08-01"))
         self.assertEqual([name for name, _ in script["MARKETS"]], ["BTCUSDT", "ETHUSDT", "SOLUSDT"])
 
 
@@ -418,8 +446,7 @@ class IdentityTests(unittest.TestCase):
     def test_the_probes_see_trades_and_equal_input_in_another_order_is_the_same_identity(self):
         probes = au.probes_v1()
         self.assertEqual(set(probes), {"generation", "settings", "engine", "kernel", "statistics", "judgement"})
-        terms = {"synthetic": True, "start": markets()[0].bars.open_at[1700], "stop": markets()[0].bars.close_at[-1], "costs": COSTS, "cost_stress": D(2),
-                 "risk_percent": D(1), "minimum_trades": 10, "strategies": 6, "settings": 24, "seed": 3, "draws": 199}
+        terms = {name: getattr(plan(), name) for name in au.SearchPlanV1.__dataclass_fields__ if name != "markets"}
         backwards = dict(reversed(list(terms.items())))
         self.assertEqual(au.plan_v1(markets(), **terms).plan_hash, au.plan_v1(markets(), **backwards).plan_hash)
         self.assertEqual(au.plan_v1(markets(), **{**terms, "risk_percent": D("1.0")}).plan_hash, au.plan_v1(markets(), **terms).plan_hash)
@@ -446,7 +473,8 @@ class IdentityTests(unittest.TestCase):
         used = {feature["kind"] for part in (*signals.values(), *conditions.values()) for feature in part.features.values()}
         bars, probe_markets = au._probe_markets()
         given = au.SearchPlanV1(tuple((m.name, bars_hash_v1(m.bars), m.funding.content_hash) for m in probe_markets), True, bars.open_at[au.PROBE_START_V1],
-                                bars.close_at[-1], COSTS, D(2), D("0.5"), 2, 4, 6, 1, 99)
+                                bars.close_at[-1], bars.close_at[-1] + timedelta(hours=1), bars.close_at[-1] + timedelta(hours=2), 1, 1, 8, D("0.1"),
+                                COSTS, D(2), D("0.5"), 2, 4, 6, 1, 99)
         bench = au._Bench(given, probe_markets)
         kernel, (start, stop), kinds = RuleKernelV1(bench.markets[0].bars), bench.spans[0], set()
         for one in genes:
@@ -506,6 +534,11 @@ class IdentityTests(unittest.TestCase):
                 db.execute("CREATE TABLE round (number INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, strategies INTEGER NOT NULL, settings INTEGER NOT NULL, listed INTEGER NOT NULL)")
                 db.execute("INSERT INTO plan VALUES (?, ?)", (old.legacy_plan_hash_v1, json.dumps(old.legacy_payload_v1(), sort_keys=True)))
                 db.execute("INSERT INTO round VALUES (1, '2026-12-24T00:00:00+00:00', 16, 1536, 3)")
+            # A file of the whole identity before the confirmation (auto-search-plan-v2): listed as such, never resumed.
+            with closing(sqlite3.connect(root / "search-1111111111111111.sqlite")) as db, db:
+                db.execute("CREATE TABLE plan (plan_hash TEXT PRIMARY KEY, document TEXT NOT NULL)")
+                db.execute("CREATE TABLE round (number INTEGER PRIMARY KEY, finished_at TEXT NOT NULL, strategies INTEGER NOT NULL, settings INTEGER NOT NULL, listed INTEGER NOT NULL)")
+                db.execute("INSERT INTO plan VALUES (?, ?)", ("1" * 64, json.dumps({**old.payload(), "identity": au.PLAN_IDENTITY_UNCONFIRMED}, sort_keys=True)))
             listed = {row["file"]: row for row in au.searches_in_folder_v1(root)}
             with closing(sqlite3.connect(root / "search-0000000000000000.sqlite")) as db, db:  # a plan that is no document
                 db.execute("CREATE TABLE plan (plan_hash TEXT PRIMARY KEY, document TEXT NOT NULL)")
@@ -520,11 +553,74 @@ class IdentityTests(unittest.TestCase):
         legacy = listed[f"search-{old.legacy_plan_hash_v1[:16]}.sqlite"]
         self.assertEqual((legacy["identity"], legacy["settings"], legacy["strategies"]), ("INCOMPLETE_V1", 1536, 16))
         self.assertEqual(listed[search.store.path.name]["identity"], "COMPLETE_V2")
+        self.assertEqual(listed["search-1111111111111111.sqlite"]["identity"], "COMPLETE_UNCONFIRMED")
         self.assertEqual(relative, {**{name: row["identity"] for name, row in listed.items()}, "search-0000000000000000.sqlite": "UNREADABLE"})
         self.assertEqual(old.legacy_payload_v1()["versions"][0], au.AUTO_SEARCH_VERSION_V1)
         self.assertNotEqual(old.legacy_plan_hash_v1, old.plan_hash)
         self.assertGreaterEqual(fresh["uncounted_settings"], 1536)
         self.assertIn("INCOMPLETE_V1", {row["identity"] for row in fresh["other_searches"]})
+
+
+class ConfirmationTests(unittest.TestCase):
+    """A-11: the best of the list are tested once on time the search never read."""
+
+    def test_the_confirmation_is_made_once_after_its_round_and_says_what_it_may(self):
+        with tempfile.TemporaryDirectory() as folder:
+            search, reports = run(Path(folder), 3)
+            first = reports[0]["confirmation"]
+            done = reports[1]["confirmation"]
+            again = search.confirm(NOW + timedelta(days=1))
+            with self.assertRaises(au.AutoSearchError) as caught:
+                search.store.confirm({"verdict": "NOT_BETTER_THAN_LUCK"})
+        self.assertEqual(first["verdict"], "PENDING")
+        self.assertEqual(done, reports[2]["confirmation"])
+        self.assertEqual(again, done)
+        self.assertEqual(caught.exception.code, "confirmation_already_made")
+        # Without a register of earlier research nobody knows the time was unused: no level, no pass, but the test is shown.
+        self.assertEqual((done["verdict"], done["level"], done["use_of_the_time"]), ("WINDOW_NOT_INDEPENDENT", None, None))
+        self.assertEqual(len(done["candidates"]), 3)
+        self.assertTrue(all(0 < row["adjusted_p_value"] <= 1 and not row["passes"] for row in done["candidates"]))
+        self.assertEqual(done["family_p_value"], min(row["adjusted_p_value"] for row in done["candidates"]))
+        self.assertFalse(reports[2]["screening"]["calibrated"])
+
+    def test_a_known_first_use_gets_its_level_and_the_search_never_reads_the_confirmation_time(self):
+        uses = []
+        with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
+            search = au.AutoSearchV1(plan(), markets(), Path(one), open_confirmation=lambda p: uses.append(p.plan_hash) or 1)
+            reports = [search.round(lambda: NOW) for _ in range(2)]
+            # Other prices in the confirmation time only: the search must find exactly the same.
+            other = tuple(replace(m, bars=_spliced(m.bars, markets(0.0)[i].bars, 3200)) for i, m in enumerate(markets()))
+            changed = au.AutoSearchV1(plan(other), other, Path(two), open_confirmation=lambda p: 1)
+            again = [changed.round(lambda: NOW) for _ in range(2)]
+        done = reports[1]["confirmation"]
+        self.assertEqual(uses, [search.plan.plan_hash])
+        self.assertEqual(done["level"], 0.1 / 2)
+        self.assertIn(done["verdict"], {"PASSED_LEVEL", "NOT_BETTER_THAN_LUCK"})
+        self.assertEqual([row["score"] for row in reports[1]["board"]], [row["score"] for row in again[1]["board"]])
+        self.assertEqual([row["chance_of_luck"] for row in reports[1]["board"]], [row["chance_of_luck"] for row in again[1]["board"]])
+        self.assertNotEqual(done["candidates"], again[1]["confirmation"]["candidates"])
+
+    def test_a_confirmation_that_does_not_follow_the_search_is_refused(self):
+        bars = markets()[0].bars
+        for change in ({"confirm_start": bars.open_at[3100]}, {"confirm_stop": bars.open_at[3200]}):
+            with self.subTest(change=change), self.assertRaises(au.AutoSearchError) as caught:
+                plan(**change)
+            self.assertEqual(caught.exception.code, "confirmation_must_follow_the_search")
+        with self.assertRaises(au.AutoSearchError):
+            plan(candidates=0)
+
+
+def _spliced(bars, other, at):
+    """``bars`` up to ``at``, then the moves of ``other`` from the last close on."""
+    from trade_platform.rule_strategy_engine_v1 import continuous_bars_v1
+
+    rows, scale = [], bars.close[at - 1] / other.close[at - 1]
+    for n in range(bars.size):
+        if n < at:
+            rows.append((bars.open_at[n], bars.open[n], bars.high[n], bars.low[n], bars.close[n], bars.volume[n]))
+        else:
+            rows.append((bars.open_at[n], *((value * scale).quantize(D("0.00000001")) for value in (other.open[n], other.high[n], other.low[n], other.close[n])), other.volume[n]))
+    return continuous_bars_v1(rows, step_seconds=3600)
 
 
 if __name__ == "__main__":
