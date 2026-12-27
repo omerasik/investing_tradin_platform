@@ -55,7 +55,7 @@ from hashlib import sha256
 from math import ceil, isfinite, sqrt
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Any, Final, Protocol
+from typing import TYPE_CHECKING, Any, Final, Protocol
 
 import numpy as np
 
@@ -96,6 +96,9 @@ from .search_statistics_v1 import (
     timing_sums_v1,
 )
 from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1, identity_hash_v1
+
+if TYPE_CHECKING:
+    from .research_registry_v1 import ResearchRegistryV1
 
 DISCOVERY_VERSION_V1: Final = "alpha-discovery-v1"
 CHUNK_V1: Final = 8_192
@@ -356,10 +359,16 @@ class LedgerEntryV1(Protocol):
 
 
 class DiscoveryLedgerV1:
-    """Every campaign, its finished chunks, its report, and every opening of a window. Nothing is ever deleted."""
+    """Every campaign, its finished chunks, its report, and every opening of a window. Nothing is ever deleted.
 
-    def __init__(self, path: Path) -> None:
-        self.path = path
+    With a ``registry`` (``research_registry_v1``) every window is also counted against the uses of every other engine there,
+    and recorded there before it is opened: the stricter of both counts holds. Time that is kept back is then never opened, and
+    time whose history the register does not know is never opened for a validation; a search may learn there, its count of
+    earlier uses being a lower bound.
+    """
+
+    def __init__(self, path: Path, *, registry: ResearchRegistryV1 | None = None, kind: str = "alpha-discovery-v1") -> None:
+        self.path, self.registry, self.kind = path, registry, kind
         with closing(self._connect()) as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS campaign (
@@ -391,7 +400,22 @@ class DiscoveryLedgerV1:
     def use_of_window(self, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
         """What opening this window would mean now, or meant when this campaign opened it. Records nothing."""
         with closing(self._connect()) as db:
-            return self._use(db, campaign, role, start_at, stop_at)
+            return self._shared(self._use(db, campaign, role, start_at, stop_at), campaign, role, start_at, stop_at, None)
+
+    def _shared(self, use: WindowUseV1, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime, now: datetime | None) -> WindowUseV1:
+        if self.registry is None:
+            return use
+        from .research_registry_v1 import UseV1
+
+        shared = UseV1(campaign.campaign_hash, self.kind, campaign.market, start_at, stop_at, "SEARCHED" if role == "SEARCH" else "EVALUATED")
+        found = self.registry.recorded(shared) or self.registry.standing(shared.instrument, start_at, stop_at, experiment=shared.experiment)
+        if found.standing == "RESERVED":
+            raise AlphaDiscoveryError("window_is_reserved")
+        if found.standing == "UNKNOWN" and role != "SEARCH":  # a search claims nothing by itself; a validation would claim independence
+            raise AlphaDiscoveryError("window_history_unknown")
+        if now is not None:
+            found = self.registry.record(shared, now=now)  # what it was when first recorded, if it was before
+        return WindowUseV1(max(use.ordinal, found.experiments + 1), use.campaigns, use.searched or found.standing == "SEARCHED")
 
     @staticmethod
     def _use(db: sqlite3.Connection, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
@@ -409,7 +433,11 @@ class DiscoveryLedgerV1:
         """Record that this campaign looks at the window. Opening it again changes nothing."""
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
-            use = self._use(db, campaign, role, start_at, stop_at)
+            try:
+                use = self._shared(self._use(db, campaign, role, start_at, stop_at), campaign, role, start_at, stop_at, now)
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
             db.execute("INSERT OR IGNORE INTO opening (campaign_hash, role, market, start_at, stop_at, ordinal, campaigns, opened_at) "
                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                        (campaign.campaign_hash, role, _market_key(campaign.market), start_at.isoformat(), stop_at.isoformat(),

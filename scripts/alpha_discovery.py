@@ -19,7 +19,9 @@ be zero, by a published funding history: a CSV file with the columns ``at,rate,p
 with their offset. The file is yours; nothing is downloaded, and a missing payment is refused. With ``--binance-root`` the
 prices and their funding come from the files that ``scripts/binance_history.py`` stored, and the holding costs must be zero
 too. The ledger remembers how often a market was searched, so keep one
-ledger per research effort. A file that does not exist yet also needs --new-ledger. The report is RESEARCH_ONLY and admits nothing.
+ledger per research effort. A file that does not exist yet also needs --new-ledger. ``--registry`` names the register that every
+engine shares (``research_registry_v1``): each window is counted against all uses there and recorded before it is opened, and a
+validation on time whose history it does not know is refused. A new register needs --new-registry and knows nothing before today. The report is RESEARCH_ONLY and admits nothing.
 
 ``trial`` judges the published trend rules of ``fixed_rule_trial_v1`` on daily bars, on all named markets together. Each
 market names the ledger that knows its earlier campaigns. The windows are UTC days; the second one opens for survivors only.
@@ -90,6 +92,7 @@ from trade_platform.instrument_chart_v1 import (
 from trade_platform.prop_firm_rulebook_v1 import PropFirmRulebookV1
 from trade_platform.prop_firm_simulation_v1 import PropFirmSimulationRefused
 from trade_platform.prop_firm_test_v1 import PropFirmTestRefused, parse_rulebook_v1
+from trade_platform.research_registry_v1 import ResearchRegistryV1, record_documented_v1
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
@@ -267,15 +270,30 @@ def _peak() -> int:
 # ---------------------------------------------------------------------------
 
 
+CAMPAIGN_KIND, TRIAL_KIND = "alpha-discovery-v1", "fixed-rule-trial-v1"
 _NEW_LEDGER = "begin a ledger that does not exist yet. It counts from one: only right if nobody has searched these prices before"
 
 
-def _ledger(path: Path, begin: bool) -> DiscoveryLedgerV1:
+def _ledger(path: Path, begin: bool, registry: ResearchRegistryV1, kind: str) -> DiscoveryLedgerV1:
     """A lost or mistyped file must not start the count of earlier looks again without a word."""
     if not path.exists() and not begin:
         raise SystemExit(f"There is no ledger at {path}. A new one forgets every earlier use of these prices, and the limits for luck become too kind. "
                          "Name the file of the earlier searches, or add --new-ledger if there were none.")
-    return DiscoveryLedgerV1(path)
+    return DiscoveryLedgerV1(path, registry=registry, kind=kind)
+
+
+def _registry(path: Path | None, begin: bool) -> ResearchRegistryV1:
+    """The register of research that every engine shares (A-3). A new one knows nothing before today, so nothing before today
+    can be validated with it: a lost file never makes used prices look unused."""
+    if path is None:
+        raise SystemExit("Name the register of research with --registry: every engine counts its uses there.")
+    if not path.exists() and not begin:
+        raise SystemExit(f"There is no register of research at {path}. Name the owner's register, or add --new-registry to begin one that "
+                         "knows every use from today on only.")
+    now = datetime.now(UTC)
+    registry = ResearchRegistryV1(path, now=now)
+    record_documented_v1(registry, now=now)
+    return registry
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -308,6 +326,9 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     trial, evaluation = commands.add_parser("trial"), commands.add_parser("evaluate")
     trial.add_argument("--market", action="append", nargs=3, required=True, metavar=("SYMBOL", "FIRST_MONTH", "LEDGER"), help="once for each market")
     trial.add_argument("--new-ledger", action="store_true", help=_NEW_LEDGER)
+    for command in (run, trial):
+        command.add_argument("--registry", type=Path, help="the register of research shared by every engine; needed for everything but --declare-only")
+        command.add_argument("--new-registry", action="store_true", help="begin a register that does not exist yet; it knows nothing before today")
     trial.add_argument("--risk-percent", type=_positive, help="part of the account at risk on each trade; hourly bars and rules with a stop")
     evaluation.add_argument("--market", action="append", nargs=2, required=True, metavar=("SYMBOL", "FIRST_MONTH"), help="once for each market")
     evaluation.add_argument("--risk-percent", type=_positive, required=True, help="part of the account at risk on each trade")
@@ -401,7 +422,8 @@ def fixed_rules(args: argparse.Namespace) -> int:
         if args.declare_only:
             print(json.dumps({"trial_hash": declared.trial_hash, **declared.payload()}, indent=1))
             return 0
-        report = run_trial_v1(declared, markets, {_binance_name(symbol): _ledger(Path(path), args.new_ledger) for symbol, path in ledgers.items()},
+        registry = _registry(args.registry, args.new_registry)
+        report = run_trial_v1(declared, markets, {_binance_name(symbol): _ledger(Path(path), args.new_ledger, registry, TRIAL_KIND) for symbol, path in ledgers.items()},
                               now=datetime.now(UTC))
     except RuleStrategyRefused as refused:
         raise SystemExit(" ".join(reason.message for reason in refused.reasons)) from refused
@@ -460,7 +482,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(out, indent=1))
         return 0
     try:
-        report = run_campaign_v1(bars, declared, _ledger(args.ledger, args.new_ledger), now=datetime.now(UTC), workers=args.workers, funding=funding)
+        report = run_campaign_v1(bars, declared, _ledger(args.ledger, args.new_ledger, _registry(args.registry, args.new_registry), CAMPAIGN_KIND), now=datetime.now(UTC),
+                                 workers=args.workers, funding=funding)
     except (FundingSeriesError, RuleStrategyEngineError) as error:
         raise SystemExit(f"The campaign cannot start: {error}") from error
     assert report is not None
