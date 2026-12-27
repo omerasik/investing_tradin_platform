@@ -37,9 +37,16 @@ now holds, besides its terms and the hashes of its markets:
 
 * *the parts themselves*: the hash of every strategy that every combination of the parts makes, with its signals, conditions,
   ways out, directions, paces, stops, targets, sizing and the ranges of its settings (:func:`search_space_v1`);
-* *how it makes and judges*: what fixed probes give for the way new strategies are drawn and mutated, the way settings are
-  sampled, the exact engine and the search kernel on a fixed invented market, and the score and test of luck
-  (:func:`probes_v1`), next to the declared constants of the judgement.
+* *how it makes and judges*: what fixed probes give on two fixed invented markets (:func:`probes_v1`) for the way new
+  strategies are drawn and mutated and untried ones are listed, the way settings are sampled, the search kernel and the exact
+  engine for strategies that together use every signal, condition, way out and direction there is, the score and the test of
+  luck, and the judgement itself: the reasons a strategy is turned down, the list of the best, the likeness of two ideas, the
+  higher costs and the figures that are shown. The declared constants of the judgement stand next to them.
+
+The probes hold figures rounded to a fixed step of 1e-8, not to significant digits, so that tiny differences of adding order
+between computers almost never make another identity. A computer that does give another identity starts another file; it never
+mixes results. The rulebooks of evaluations, their days and the number of strategies described in a round are descriptions, not
+part of the identity. Times are held in UTC, so that one instant written in another zone is the same plan.
 
 A changed part, rule, engine or way of judging therefore makes another identity and another file; equal parts given in another
 order make the same one. A file whose stored plan is not the plan given is refused (``plan_conflict``) instead of resumed.
@@ -195,8 +202,9 @@ class SearchPlanV1:
                 **self._terms(lambda value: format(value.normalize(), "f"))}
 
     def _terms(self, number: Callable[[Decimal], str]) -> dict[str, Any]:
+        window = (self.start, self.stop) if number is str else (self.start.astimezone(UTC), self.stop.astimezone(UTC))
         return {"markets": [list(market) for market in self.markets], "synthetic": self.synthetic,
-                "window": [self.start.isoformat(), self.stop.isoformat()], "costs": self.costs.payload(), "cost_stress": number(self.cost_stress),
+                "window": [at.isoformat() for at in window], "costs": self.costs.payload(), "cost_stress": number(self.cost_stress),
                 "risk_percent": number(self.risk_percent), "minimum_trades": self.minimum_trades, "strategies": self.strategies,
                 "settings": self.settings, "seed": self.seed, "draws": self.draws}
 
@@ -359,56 +367,87 @@ def search_space_v1(funded: bool) -> dict[str, Any]:
     return {"funded": funded, "combinations": combinations, "strategies": made, "hash": digest.hexdigest()}
 
 
-@cache
-def probes_v1() -> dict[str, str]:
-    """What the drawing, the sampling of settings, the exact engine, the kernel and the test of luck give on fixed input.
+PROBE_START_V1: Final = 1_700  # the first bar of the probe window, after the longest look back; its 2,400 bars are invented
 
-    A change of their behaviour that kept its version word changes one of these hashes. The figures of the kernel are rounded to
-    nine significant digits, so that a computer that adds in another order does not make another identity.
-    """
+
+def probe_genes_v1() -> tuple[GenesV1, ...]:
+    """Strategies that together use every signal, condition, way out and direction, each of which trades on the probe markets."""
+    return (GenesV1("trend", NONE_V1, "always", "signal", "long", 1), GenesV1("momentum", NONE_V1, "with_the_trend", "signal", "short", 1),
+            GenesV1("breakout", NONE_V1, "calm", "target", "both", 1), GenesV1("reversion", NONE_V1, "restless", "time", "both", 1),
+            GenesV1("pullback", NONE_V1, "straight", "signal", "long", 1), GenesV1("weekday", NONE_V1, "heavy_volume", "time", "short", 1),
+            GenesV1("hour", NONE_V1, "cheap_to_hold", "time", "long", 1), GenesV1("crowded", NONE_V1, "always", "trailing", "both", 1),
+            GenesV1("eager", NONE_V1, "with_the_trend", "target", "short", 1), GenesV1("breakout", "momentum", "calm", "trailing", "long", 2))
+
+
+def _probe_markets() -> tuple[Any, list[TrialMarketV1]]:
+    from .fixed_rule_trial_v1 import TrialMarketV1
+    from .funding_series_v1 import funding_series_v1
+    from .synthetic_markets_v1 import synthetic_market_v1
+
+    markets = []
+    for seed in (20261227, 20261228):
+        bars = synthetic_market_v1(seed=seed, bars=2_400, step_seconds=3600, volatility=0.006, drift=0.0, persistence=0.2)
+        funding = funding_series_v1([(bars.open_at[0] + timedelta(hours=8 * k), Decimal((k * k * 37 + seed) % 23 - 9) / 100_000, Decimal(100), 28_800)
+                                     for k in range(bars.size // 8 + 1)])
+        markets.append(TrialMarketV1(f"P{seed % 10}", bars, funding))
+    return markets[0].bars, markets
+
+
+def _rounded(values: Any) -> list[str]:
+    """Figures to a fixed step, so that a tiny difference of adding order almost never shows."""
     import numpy as np
 
-    from .alpha_discovery_v1 import market_mean_v1
-    from .funding_series_v1 import funding_series_v1
+    return [format(round(float(value), 8) + 0.0, ".8f") if np.isfinite(value) else str(float(value)) for value in np.ravel(values)]
+
+
+@cache
+def probes_v1() -> dict[str, str]:
+    """What the drawing, the sampling of settings, the kernel, the exact engine, the test of luck and the judgement give on fixed
+    input. A change of their behaviour that kept its version word changes one of these hashes."""
+    import numpy as np
+
+    from .alpha_discovery_v1 import bars_hash_v1
     from .rule_strategy_kernel_v1 import RuleKernelV1
     from .search_statistics_v1 import MaxTestV1, block_score_v1, timing_sums_v1
-    from .synthetic_markets_v1 import synthetic_market_v1
 
     def hashed(value: Any) -> str:
         return sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
-    def rounded(values: Any) -> list[str]:
-        return [format(float(value), ".9g") for value in np.ravel(values)]
-
-    bars = synthetic_market_v1(seed=20261227, bars=1_900, step_seconds=3600, volatility=0.006, drift=0.0, persistence=0.2)
-    funding = funding_series_v1([(bars.open_at[0] + timedelta(hours=8 * k), Decimal("0.0001") * (1 if k % 3 else -2), Decimal(100), 28_800)
-                                 for k in range(bars.size // 8 + 1)])
-    funded = with_funding_v1(bars, funding)
+    bars, markets = _probe_markets()
     costs = CostAssumptionsV1(Decimal("0.05"), Decimal("0.01"), Decimal("0.02"), Decimal(0), Decimal(0))
-    plan = SearchPlanV1((("P", "0" * 64, funding.content_hash),), True, bars.open_at[1_700], bars.close_at[-1], costs, Decimal(2), Decimal(1), 2, 4, 6, 1, 99)
-    genes = [GenesV1("trend", NONE_V1, "always", "signal", "both", 1), GenesV1("breakout", "momentum", "calm", "trailing", "long", 2),
-             GenesV1("eager", NONE_V1, "cheap_to_hold", "target", "short", 1), GenesV1("reversion", NONE_V1, "with_the_trend", "time", "both", 4)]
+    plan = SearchPlanV1(tuple((m.name, bars_hash_v1(m.bars), m.funding.content_hash) for m in markets if m.funding), True, bars.open_at[PROBE_START_V1],
+                        bars.close_at[-1], costs, Decimal(2), Decimal("0.5"), 2, 4, 6, 1, 99)
+    genes = probe_genes_v1()
     board = [{"genes": {name: getattr(one, name) for name in _choices()}} for one in genes[:2]]
     drawn = [found.key for found, _ in _make(plan, 3, board, lambda key: key.startswith("hour"))]
-    kernel, engine, sampled = RuleKernelV1(funded), [], []
-    start, stop = 1_700, bars.size
-    given = market_mean_v1(kernel, costs, funding, start, stop)
-    for one in genes:
+    untried = [found.key for found, _ in islice(_untried(plan, lambda key: not key.startswith("eager.")), 40)]
+    bench = _Bench(plan, markets)
+    kernel, market = RuleKernelV1(bench.markets[0].bars), bench.markets[0]
+    start, stop = bench.spans[0]
+    rows, sampled, exact, judged, listed = [], [], [], list[Any](), list[dict[str, Any]]()
+    maxima = np.full(plan.draws, -np.inf)
+    for number, one in enumerate(genes):
         found = express_v1(one, risk_percent_of_part=Decimal(1))
         assert found is not None  # nosec B101 - fixed genes that make a strategy
         indices = settings_of_v1(plan, found.strategy)
         sampled.append([int(index) for index in indices])
-        result = kernel.evaluate_points(found.strategy, indices, costs, start=start, stop=stop, blocks=8, funding=funding)
-        sums = timing_sums_v1(result.block_sums, result.block_exposure, given)
-        engine.append({"trades": [int(value) for value in result.trades], "ruined": [bool(value) for value in result.ruined],
-                       "net": rounded(result.net_return), "sums": rounded(sums), "score": rounded(block_score_v1(sums))})
-        exact = run_rule_strategy_v1(funded, _fixed(found.strategy, found.strategy.point_at(int(indices[0]))).resolve({}), costs, capital=Decimal(1),
-                                     start=start, stop=stop, funding=funding)
-        engine[-1]["exact"] = [str(exact.equity[-1]), len(exact.trades), [str(trade.net) for trade in exact.trades]]
-    test, sums = MaxTestV1(seed=5, draws=99, blocks=8), np.asarray([[float(k % 5) - 2 + j / 7 for j in range(3)] for k in range(8)])
-    statistics = {"maxima": rounded(test.maxima(sums)), "p": rounded(test.p_values(np.array([0.5, 1.5]), test.maxima(sums)))}
-    return {"generation": hashed(drawn), "settings": hashed(sampled), "engine": hashed([row.pop("exact") for row in engine]),
-            "kernel": hashed(engine), "statistics": hashed(statistics)}
+        result = kernel.evaluate_points(found.strategy, indices, costs, start=start, stop=stop, blocks=8, funding=market.funding)
+        sums = timing_sums_v1(result.block_sums, result.block_exposure, bench.given[0])
+        rows.append({"trades": [int(value) for value in result.trades], "ruined": [bool(value) for value in result.ruined],
+                     "net": _rounded(result.net_return), "sums": _rounded(sums), "score": _rounded(block_score_v1(sums))})
+        point = found.strategy.point_at(int(indices[int(np.argmax(result.trades))]))
+        run = run_rule_strategy_v1(market.bars, _fixed(found.strategy, point).resolve({}), costs, capital=Decimal(1), start=start, stop=stop,
+                                   funding=market.funding)
+        exact.append([str(run.equity[-1]), len(run.trades), [str(trade.net) for trade in run.trades]])
+        best = bench.search(found, maxima)
+        judged.append([best.reason, best.score, best.settings, None if best.point is None else dict(best.point),
+                       best.reason or _offer_v1(listed, one, found, best, number)])
+    judged.append([[row["strategy_hash"], bench.exact(parse_rule_strategy_v1(row["document"]))] for row in listed])
+    judged.append([alike_v1([1, 2, 3, 4, 5], [1, 3, 2, 5, 4]), alike_v1([1, 2, 3, 4, 5], [1, 2, 3, 5, 4]), bench.dear.payload(), _rounded(maxima)])
+    test, sums = MaxTestV1(seed=5, draws=99, blocks=8), np.asarray([[float(k % 5) - 2 + j / 8 for j in range(3)] for k in range(8)])
+    statistics = {"maxima": _rounded(test.maxima(sums)), "p": _rounded(test.p_values(np.array([0.5, 1.5]), test.maxima(sums)))}
+    return {"generation": hashed([drawn, untried]), "settings": hashed(sampled), "engine": hashed(exact), "kernel": hashed(rows),
+            "statistics": hashed(statistics), "judgement": hashed(judged)}
 
 
 # -- testing them ------------------------------------------------------------------------------------------------------
@@ -561,6 +600,27 @@ def alike_v1(one: Sequence[float], other: Sequence[float]) -> bool:
     return bool(np.corrcoef(one, other)[0, 1] > SAME_IDEA_V1)
 
 
+def _offer_v1(board: list[dict[str, Any]], genes: GenesV1, found: HypothesisV1, best: _Best, number: int) -> str:
+    """Puts a strategy on the list of the best, or says why not."""
+    assert best.score is not None and best.strategy is not None and best.point is not None  # nosec B101 - it has no reason against it
+    line = [float(value) for value in best.sums]
+    if any(row["score"] >= best.score and alike_v1(row["line"], line) for row in board):
+        return "TOO_SIMILAR"
+    kept = [row for row in board if not alike_v1(row["line"], line)]
+    if len(kept) >= BOARD_SIZE_V1 and kept[-1]["score"] >= best.score:
+        return "NOT_AMONG_THE_BEST"
+    fixed = _fixed(best.strategy, best.point)
+    document = fixed.document
+    kept.append({
+        "strategy_hash": fixed.content_hash, "genes": {name: getattr(genes, name) for name in _choices()}, "found_in_round": number, "score": best.score,
+        "line": line, "reason_to_expect_it": found.reason, "document": fixed.canonical_document(),
+        "rules": {name: describe_rule_v1(document, document[name]) for name in ("long_entry", "long_exit", "short_entry", "short_exit") if document[name] is not None},
+        "exits": {name: value for name, value in document["exits"].items() if value is not None}, "result": None, "evaluations": []})
+    kept.sort(key=lambda row: (-row["score"], row["strategy_hash"]))
+    board[:] = kept[:BOARD_SIZE_V1]
+    return "LISTED"
+
+
 # -- the store ---------------------------------------------------------------------------------------------------------
 
 
@@ -644,14 +704,18 @@ class AutoSearchStoreV1:
 
 def searches_in_folder_v1(root: Path) -> list[dict[str, Any]]:
     """Every search file of a folder with the identity its plan has: ``COMPLETE_V2``, ``INCOMPLETE_V1`` (version words only) or
-    ``UNREADABLE``. Nothing is opened for writing; a damaged file is named, not skipped in silence."""
+    ``UNREADABLE``. Nothing is opened for writing; a damaged file is named, not skipped in silence. A file that a crash left with a
+    write to undo (a ``-journal`` next to it) cannot be read without writing, so it is ``UNREADABLE`` too and its tries are not
+    counted until the search that owns it is opened again."""
     found = []
     for path in sorted(root.glob("search-*.sqlite")):
         row: dict[str, Any] = {"file": path.name, "identity": "UNREADABLE", "plan_hash": None, "rounds": None, "strategies": None, "settings": None,
                                "window": None, "markets": None}
-        with suppress(sqlite3.DatabaseError, ValueError, TypeError, KeyError), closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=60)) as db:
+        with suppress(sqlite3.DatabaseError, ValueError, TypeError, KeyError), closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=60)) as db:
             plan_hash, document = db.execute("SELECT plan_hash, document FROM plan").fetchone()
             payload = json.loads(document)
+            if not isinstance(payload, dict):
+                raise TypeError("the plan is not a document")
             rounds, strategies, settings = db.execute("SELECT COUNT(*), COALESCE(SUM(strategies), 0), COALESCE(SUM(settings), 0) FROM round").fetchone()
             row.update(identity="COMPLETE_V2" if payload.get("identity") == PLAN_IDENTITY_V2 else "INCOMPLETE_V1", plan_hash=plan_hash,
                        rounds=int(rounds), strategies=int(strategies), settings=int(settings), window=payload["window"],
@@ -691,7 +755,7 @@ class AutoSearchV1:
             return report if new else None
         for genes, found in made:
             best = self.bench.search(found, maxima)
-            outcome = best.reason or self._offer(board, genes, found, best, last + 1)
+            outcome = best.reason or _offer_v1(board, genes, found, best, last + 1)
             tried.append((genes.key, best.settings, best.score, outcome))
         self.bench.forget()
         self._describe(board)
@@ -708,25 +772,6 @@ class AutoSearchV1:
             row["result"] = row["result"] or self.bench.exact(parse_rule_strategy_v1(row["document"]))
             row["evaluations"], row["simulation"] = (self._evaluations(row), SIMULATION) if self.rulebooks else ([], None)
         return len(rows)
-
-    def _offer(self, board: list[dict[str, Any]], genes: GenesV1, found: HypothesisV1, best: _Best, number: int) -> str:
-        assert best.score is not None and best.strategy is not None and best.point is not None  # nosec B101 - it has no reason against it
-        line = [float(value) for value in best.sums]
-        if any(row["score"] >= best.score and alike_v1(row["line"], line) for row in board):
-            return "TOO_SIMILAR"
-        kept = [row for row in board if not alike_v1(row["line"], line)]
-        if len(kept) >= BOARD_SIZE_V1 and kept[-1]["score"] >= best.score:
-            return "NOT_AMONG_THE_BEST"
-        fixed = _fixed(best.strategy, best.point)
-        document = fixed.document
-        kept.append({
-            "strategy_hash": fixed.content_hash, "genes": {name: getattr(genes, name) for name in _choices()}, "found_in_round": number, "score": best.score,
-            "line": line, "reason_to_expect_it": found.reason, "document": fixed.canonical_document(),
-            "rules": {name: describe_rule_v1(document, document[name]) for name in ("long_entry", "long_exit", "short_entry", "short_exit") if document[name] is not None},
-            "exits": {name: value for name, value in document["exits"].items() if value is not None}, "result": None, "evaluations": []})
-        kept.sort(key=lambda row: (-row["score"], row["strategy_hash"]))
-        board[:] = kept[:BOARD_SIZE_V1]
-        return "LISTED"
 
     def _evaluations(self, row: Mapping[str, Any]) -> list[dict[str, Any]]:
         from .fixed_rule_evaluation_v1 import evaluate_fixed_rule_v1

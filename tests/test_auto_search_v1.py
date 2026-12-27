@@ -1,5 +1,6 @@
 """The search that goes on by itself, on invented markets."""
 import json
+import os
 import tempfile
 import unittest
 from collections import Counter
@@ -416,7 +417,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_the_probes_see_trades_and_equal_input_in_another_order_is_the_same_identity(self):
         probes = au.probes_v1()
-        self.assertEqual(set(probes), {"generation", "settings", "engine", "kernel", "statistics"})
+        self.assertEqual(set(probes), {"generation", "settings", "engine", "kernel", "statistics", "judgement"})
         terms = {"synthetic": True, "start": markets()[0].bars.open_at[1700], "stop": markets()[0].bars.close_at[-1], "costs": COSTS, "cost_stress": D(2),
                  "risk_percent": D(1), "minimum_trades": 10, "strategies": 6, "settings": 24, "seed": 3, "draws": 199}
         backwards = dict(reversed(list(terms.items())))
@@ -431,6 +432,60 @@ class IdentityTests(unittest.TestCase):
 
         reordered = parse_rule_strategy_v1(json.loads(json.dumps(dict(reversed(list(found.canonical_document().items()))))))
         self.assertEqual(reordered.content_hash, found.content_hash)
+
+    def test_the_probe_strategies_use_every_part_and_trade(self):
+        import numpy as np
+
+        from trade_platform.alpha_discovery_v1 import bars_hash_v1
+        from trade_platform.rule_strategy_kernel_v1 import RuleKernelV1
+
+        genes, choices = au.probe_genes_v1(), au._choices()
+        for name in ("signal", "condition", "exit", "direction"):
+            self.assertEqual({getattr(one, name) for one in genes}, set(choices[name]), name)
+        signals, conditions = au._parts(True)
+        used = {feature["kind"] for part in (*signals.values(), *conditions.values()) for feature in part.features.values()}
+        bars, probe_markets = au._probe_markets()
+        given = au.SearchPlanV1(tuple((m.name, bars_hash_v1(m.bars), m.funding.content_hash) for m in probe_markets), True, bars.open_at[au.PROBE_START_V1],
+                                bars.close_at[-1], COSTS, D(2), D("0.5"), 2, 4, 6, 1, 99)
+        bench = au._Bench(given, probe_markets)
+        kernel, (start, stop), kinds = RuleKernelV1(bench.markets[0].bars), bench.spans[0], set()
+        for one in genes:
+            found = au.express_v1(one, risk_percent_of_part=D(1))
+            kinds |= {feature["kind"] for feature in found.strategy.canonical_document()["features"].values()}
+            result = kernel.evaluate_points(found.strategy, au.settings_of_v1(given, found.strategy), COSTS, start=start, stop=stop, blocks=8,
+                                            funding=bench.markets[0].funding)
+            self.assertGreaterEqual(int(np.max(result.trades)), 2, one.key)
+        self.assertEqual(kinds, used)
+
+    def test_a_changed_judgement_or_a_feature_one_bar_late_changes_the_identity(self):
+        import numpy as np
+
+        from trade_platform import alpha_discovery_v1 as discovery
+        from trade_platform import rule_strategy_kernel_v1 as kernel
+
+        original_feature, original_costs, original_exact = kernel._run_feature, discovery.scaled_costs_v1, au._Bench.exact
+
+        def late(kind, *rest):  # a look-ahead or alignment slip of one bar
+            out = original_feature(kind, *rest)
+            return np.concatenate([[np.nan], out[:-1]]) if kind == "funding_percent_per_year" else out
+
+        def shallower(self, fixed):
+            return {**original_exact(self, fixed), "max_drawdown": "0.000000"}
+
+        hashes = {self.base,
+                  self.changed(kernel, "_run_feature", late),
+                  self.changed(au, "SAME_IDEA_V1", 0.5),
+                  self.changed(discovery, "scaled_costs_v1", lambda costs, factor: original_costs(costs, factor * 10)),
+                  self.changed(au._Bench, "exact", shallower)}
+        self.assertEqual(len(hashes), 5)
+
+    def test_one_instant_in_another_zone_is_the_same_plan(self):
+        from zoneinfo import ZoneInfo
+
+        given = plan()
+        berlin = replace(given, start=given.start.astimezone(ZoneInfo("Europe/Berlin")), stop=given.stop.astimezone(ZoneInfo("Europe/Berlin")))
+        self.assertEqual(berlin.plan_hash, given.plan_hash)
+        self.assertNotEqual(berlin.legacy_plan_hash_v1, given.legacy_plan_hash_v1)  # the first plans are recognised as they were written
 
     def test_a_file_of_another_plan_is_refused_and_a_first_plan_is_named(self):
         import sqlite3
@@ -452,10 +507,20 @@ class IdentityTests(unittest.TestCase):
                 db.execute("INSERT INTO plan VALUES (?, ?)", (old.legacy_plan_hash_v1, json.dumps(old.legacy_payload_v1(), sort_keys=True)))
                 db.execute("INSERT INTO round VALUES (1, '2026-12-24T00:00:00+00:00', 16, 1536, 3)")
             listed = {row["file"]: row for row in au.searches_in_folder_v1(root)}
+            with closing(sqlite3.connect(root / "search-0000000000000000.sqlite")) as db, db:  # a plan that is no document
+                db.execute("CREATE TABLE plan (plan_hash TEXT PRIMARY KEY, document TEXT NOT NULL)")
+                db.execute("INSERT INTO plan VALUES ('x', '[1, 2]')")
+            here = Path.cwd()
+            try:  # a folder given relative to the working one
+                os.chdir(root.parent)
+                relative = {row["file"]: row["identity"] for row in au.searches_in_folder_v1(Path(root.name))}
+            finally:
+                os.chdir(here)
             fresh = au.AutoSearchV1(plan(seed=8), markets(), root).report(NOW)
         legacy = listed[f"search-{old.legacy_plan_hash_v1[:16]}.sqlite"]
         self.assertEqual((legacy["identity"], legacy["settings"], legacy["strategies"]), ("INCOMPLETE_V1", 1536, 16))
         self.assertEqual(listed[search.store.path.name]["identity"], "COMPLETE_V2")
+        self.assertEqual(relative, {**{name: row["identity"] for name, row in listed.items()}, "search-0000000000000000.sqlite": "UNREADABLE"})
         self.assertEqual(old.legacy_payload_v1()["versions"][0], au.AUTO_SEARCH_VERSION_V1)
         self.assertNotEqual(old.legacy_plan_hash_v1, old.plan_hash)
         self.assertGreaterEqual(fresh["uncounted_settings"], 1536)
