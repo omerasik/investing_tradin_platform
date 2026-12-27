@@ -5,13 +5,24 @@ from __future__ import annotations
 import importlib.util
 import random
 import unittest
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
-from tests.rule_strategy_fixtures import DAY, bar, costs, document, flat_bars, funded, random_bars
+from tests.rule_strategy_fixtures import (
+    DAY,
+    bar,
+    costs,
+    document,
+    flat_bars,
+    funded,
+    random_bars,
+    random_marks,
+)
 from trade_platform.rule_strategy_engine_v1 import (
     BarSeriesV1,
     CostAssumptionsV1,
+    MarginTermsV1,
     RuleStrategyEngineError,
     bar_returns_v1,
     continuous_bars_v1,
@@ -38,11 +49,17 @@ SAME = ("net_return", "max_drawdown", "sharpe", "trades", "trading_cost", "carry
 @unittest.skipUnless(HAS_ANALYTICS, "analytics extra not installed")
 class KernelParityTests(unittest.TestCase):
     def compare(self, bars: BarSeriesV1, variants: list[Any], result: KernelResultV1, cost: CostAssumptionsV1, start: int,
-                stop: int) -> int:
+                stop: int, funding: Any = None, margin: MarginTermsV1 | None = None) -> int:
         lines: dict[Any, Any] = {}
         trades = 0
         for at, variant in enumerate(variants):
-            run = run_rule_strategy_v1(bars, variant, cost, capital=Decimal(1), start=start, stop=stop, lines=lines)
+            run = run_rule_strategy_v1(bars, variant, cost, capital=Decimal(1), start=start, stop=stop, lines=lines,
+                                       funding=funding, margin=margin)
+            self.assertEqual(bool(result.liquidated[at]), run.liquidated)
+            if run.lowest_margin_ratio is None:
+                self.assertEqual(float(result.lowest_margin_ratio[at]), float("inf"))
+            else:
+                self.assertAlmostEqual(float(result.lowest_margin_ratio[at]), float(run.lowest_margin_ratio), delta=1e-9)
             exact = measures_v1(run)
             trades += len(run.trades)
             for name in SAME:
@@ -160,6 +177,36 @@ class KernelParityTests(unittest.TestCase):
         result = RuleKernelV1(bars).evaluate_variants(variants, costs(), start=0, stop=3, blocks=2)
         self.compare(bars, variants, result, costs(), 0, 3)
         self.assertEqual(result.ruined.tolist(), [True, False, True])
+
+    def test_liquidation_at_the_mark_price(self) -> None:
+        # A-7: published marks that stray from the traded prices, with wicks of their own, funding and a maintenance rate.
+        rng = random.Random(11)
+        checked = liquidated = 0
+        for seed in range(6):
+            bars = funded(random_marks(random_bars(260, 40 + seed, volatility=0.06, gaps=(120,)), seed, spread=0.01, spikes=0.05), seed)
+            assert bars.paid is not None
+            from trade_platform.funding_series_v1 import funding_series_v1
+            span = int((bars.close_at[-1] - bars.open_at[0]).total_seconds()) // 28_800 + 1
+            payments = funding_series_v1([(bars.open_at[0] + timedelta(hours=8 * i), Decimal(rng.randint(-300, 400)).scaleb(-5),
+                                           Decimal(100), 8 * 3_600) for i in range(span)])
+            variants = []
+            for side in ("long", "short", "both"):
+                for stop in (None, "4", "25"):
+                    ins = {"left": "close", "op": ">" if rng.random() < 0.5 else "<", "right": "m"}
+                    variants.append(parse_rule_strategy_v1(document(
+                        features={"m": {"kind": "sma", "length": str(rng.randint(3, 15))}},
+                        long_entry=ins if side != "short" else None, long_exit={"left": "close", "op": "<", "right": "0"} if side != "short" else None,
+                        short_entry=ins if side != "long" else None, short_exit={"left": "close", "op": "<", "right": "0"} if side != "long" else None,
+                        exits={"stop_loss_percent": stop, "max_holding_bars": str(rng.randint(5, 40))},
+                        sizing={"kind": "fraction", "fraction": rng.choice(["1", "0.6"])})).resolve({}))
+            for rate in (None, "0.004", "0.3"):
+                margin = None if rate is None else MarginTermsV1(Decimal(rate), "test")
+                result = RuleKernelV1(bars).evaluate_variants(variants, costs("0.05"), start=20, stop=bars.size, blocks=4,
+                                                              funding=payments, margin=margin)
+                checked += self.compare(bars, variants, result, costs("0.05"), 20, bars.size, payments, margin)
+                liquidated += int(result.liquidated.sum())
+        self.assertGreater(checked, 500)
+        self.assertGreater(liquidated, 5)  # the test reaches liquidations
 
     def test_exact_ties_at_a_high_price_with_small_steps(self) -> None:
         # Two closes are always one deviation apart, and few small steps give round path efficiencies.

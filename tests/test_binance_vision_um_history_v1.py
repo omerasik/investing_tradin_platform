@@ -209,3 +209,20 @@ class DownloadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarkBarTests(unittest.TestCase):
+    def test_a_mark_hour_whose_traded_hour_is_missing_still_counts(self):
+        start = datetime(2024, 1, 1, tzinfo=UTC)
+        one = D(100)
+
+        def hour(n, high=one):
+            return (start + timedelta(hours=n), one, high, one, one, one)
+
+        traded = [hour(n) for n in (0, 1, 3, 4, 5, 6, 7)]  # the hour at 02:00 was not published
+        marks = [hour(0), hour(1), hour(2, high=D(300)), *(hour(n) for n in range(3, 8))]
+        bars, incomplete = bv.bars_of_hours_v1(traded, 4, marks)
+        self.assertEqual((bars.size, incomplete), (2, 1))
+        self.assertEqual(bars.marks[0][1], D(300))  # the mark that could liquidate a position held through it
+        with self.assertRaises(BinanceHistoryError):
+            bv.bars_of_hours_v1(traded, 4, marks[:1] + marks[2:])  # 01:00  # a traded hour without its mark is refused

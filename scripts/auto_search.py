@@ -116,7 +116,7 @@ def follow(root: Path, tracking: Path, search: AutoSearchV1, now: datetime, note
         note(followed=chosen["strategy_hash"], starts=chosen["starts_on"])
     elif before is not None and (not before["followed"] or before["through"] == (now.date() - timedelta(days=1)).isoformat() and before["made_at"][:10] == now.date().isoformat()):
         return  # nothing is followed, or everything published was read today
-    report = follow_v1(store, hourly_prices_v1(tracking, now) if store.rows() else None, now)
+    report = follow_v1(store, hourly_prices_v1(tracking, now) if store.rows() else None, now, default_registry_v1(now))
     note(following=len(report["followed"]), through=report["through"])
 
 

@@ -12,7 +12,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar
 
-from tests.rule_strategy_fixtures import DAY, START, bar, costs, document, flat_bars, random_bars
+from tests.rule_strategy_fixtures import DAY, START, bar, costs, document
+from tests.rule_strategy_fixtures import flat_bars as _flat_bars
+from tests.rule_strategy_fixtures import random_bars as _random_bars
 from trade_platform.funding_series_v1 import (
     FundingSeriesError,
     FundingSeriesV1,
@@ -26,11 +28,25 @@ from trade_platform.rule_strategy_engine_v1 import (
     RuleRunV1,
     RuleStrategyEngineError,
     buy_and_hold_v1,
-    continuous_bars_v1,
+    invented_marks_v1,
     measures_v1,
     run_rule_strategy_v1,
 )
+from trade_platform.rule_strategy_engine_v1 import continuous_bars_v1 as _continuous_bars_v1
 from trade_platform.rule_strategy_v1 import parse_rule_strategy_v1
+
+
+# Funding is paid on perpetual contracts, which need a mark price: these invented bars declare theirs (A-7).
+def continuous_bars_v1(*args: Any, **kwargs: Any) -> BarSeriesV1:
+    return invented_marks_v1(_continuous_bars_v1(*args, **kwargs))
+
+
+def flat_bars(*args: Any, **kwargs: Any) -> BarSeriesV1:
+    return invented_marks_v1(_flat_bars(*args, **kwargs))
+
+
+def random_bars(*args: Any, **kwargs: Any) -> BarSeriesV1:
+    return invented_marks_v1(_random_bars(*args, **kwargs))
 
 D = Decimal
 HOUR = 3_600

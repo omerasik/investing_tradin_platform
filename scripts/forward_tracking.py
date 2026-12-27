@@ -5,7 +5,8 @@
 
 ``update`` fetches the days that the public Binance archive has published since the last time and writes the report that the
 terminal shows. It may run at any time and as often as wanted: days that were missed are fetched later, and the same files
-give the same result. ``judge`` answers once the declared time is over and refuses before. Files go to
+give the same result. ``judge`` answers once the declared time is over and refuses before. Both record the days they read
+in the shared register of research (``research_registry_v1``) before reading them, and stop if it refuses. Files go to
 ``~/.trade_platform/forward-tracking`` unless ``--root`` names another folder. They are for personal use: do not pass them on.
 """
 
@@ -25,9 +26,11 @@ from trade_platform.forward_tracking_v1 import (
     ForwardTrackingError,
     download_tracking_v1,
     judge_v1,
+    register_tracking_v1,
     tracking_report_v1,
     write_report_v1,
 )
+from trade_platform.research_registry_v1 import RegistryError, default_registry_v1
 
 DEFAULT_ROOT = Path.home() / ".trade_platform" / "forward-tracking"
 
@@ -40,13 +43,15 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(UTC)
     try:
         if args.command == "judge":
-            print(json.dumps(judge_v1(args.root, now)))
+            standings = register_tracking_v1(default_registry_v1(now), args.root, now, independent=True)
+            print(json.dumps(judge_v1(args.root, now, standings)))
             return 0
         new = download_tracking_v1(args.root, now, pause=lambda: time.sleep(0.1))
+        register_tracking_v1(default_registry_v1(now), args.root, now, independent=False)  # recorded before the days are read
         report = tracking_report_v1(args.root, now)
         write_report_v1(args.root, report)
         print(json.dumps({"new_files": new, **{key: report[key] for key in ("state", "through", "settled", "together")}}))
-    except (BinanceHistoryError, ForwardTrackingError) as error:
+    except (BinanceHistoryError, ForwardTrackingError, RegistryError) as error:
         print(f"Stopped: {error}", file=sys.stderr)
         return 1
     return 0

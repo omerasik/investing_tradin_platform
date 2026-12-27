@@ -146,6 +146,9 @@ def _notes(versions: int, build: Mapping[str, Any], build_hold: Mapping[str, Any
         out.append("The rules never opened a position.")
     if run.ruined:
         out.append("The account was lost. The test ended there.")
+    if run.trades and any(trade.direction < 0 for trade in run.trades) and run.liquidation_basis == "TRADED":
+        out.append("These candles carry no mark price. A futures exchange liquidates at its mark price, which can differ "
+                   "from the traded one in a fast market, so a loss of the account was judged on traded prices here.")
     if number(build, "gross_profit") > 0 >= number(build, "net_profit") and run.trades:
         out.append("The rules earned money before costs and lost it to costs.")
     if check is not None and run.trades and number(build, "net_return") > 0 >= number(check, "net_return"):

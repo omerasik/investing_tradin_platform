@@ -27,7 +27,10 @@ costs. The absolute parts add up to at most 1 when they are set. Prices move the
 goes wrong grows, so the highest exposure at a close is reported. Costs are the ones of ``rule_strategy_engine_v1`` and
 apply to every market alike; the holding cost is charged for every bar on the value at its open.
 The account is lost when its worst value within a bar is zero or less. That value takes the low of every long and the
-high of every short position together, which may never have happened at one moment: the check errs towards ruin.
+high of every short position together, which may never have happened at one moment: the check errs towards ruin. Markets
+whose bars carry their published mark price are judged at the mark, as a venue liquidates (A-7); the others at traded
+prices, and the run says which (``liquidation_basis``). No maintenance rate is declared here, so this is the point where
+nothing is left, not where a venue would already have liquidated.
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any, Final
 
 from .rule_strategy_engine_v1 import (
+    BASIS_TRADED_V1,
     DAYS_PER_YEAR_V1,
     EXIT_END,
     EXIT_GAP,
@@ -69,7 +73,7 @@ from .strategy_lab_study_v1 import identity_hash_v1
 from .trade_planner_v1 import PlanReason, read_number
 
 MULTI_MARKET_SCHEMA_V1: Final = "multi-market-strategy-v1"
-MULTI_MARKET_ENGINE_VERSION_V1: Final = "multi-market-engine-v1"
+MULTI_MARKET_ENGINE_VERSION_V1: Final = "multi-market-engine-v2"  # v2: ruin read at the mark price where bars carry one (A-7)
 CHOSEN_AS_KNOWN_THEN: Final = "AS_KNOWN_THEN"
 CHOSEN_LATER: Final = "CHOSEN_LATER"
 MAX_MARKETS_V1: Final = 200
@@ -632,6 +636,21 @@ class _Account:
             total += item.quantity * self.price(m, slot, prices if short_prices is None or item.side > 0 else short_prices)
         return total
 
+    def at_marks(self, slot: int) -> Decimal:
+        """The account at the worst mark of every bar: lows of long and highs of short positions, as the venue liquidates.
+
+        A market whose bars carry no published mark is read at its traded prices (``liquidation_basis``).
+        """
+        total = self.cash
+        for m, item in self.holdings.items():
+            bars, bar = self.panel.markets[m].bars, self.panel.at[m][slot]
+            assert bar is not None  # nosec B101 - a position is closed before a slot without a bar
+            if bars.marks is None:
+                total += item.quantity * (bars.low if item.side > 0 else bars.high)[bar]
+            else:
+                total += item.quantity * bars.marks[bar][2 if item.side > 0 else 1]
+        return total
+
     def price(self, market: int, slot: int, which: str) -> Decimal:
         bar = self.panel.at[market][slot]
         assert bar is not None  # nosec B101 - a position is closed before a slot without a bar
@@ -707,7 +726,7 @@ class _Account:
                 carry = abs(item.quantity) * self.price(m, slot, "open") * self.costs.carry(item.side) * bar_part
                 item.carry += carry
                 self.cash -= carry
-            ruined = ruined or (bool(self.holdings) and self.value(slot, "low", "high") <= 0)
+            ruined = ruined or (bool(self.holdings) and self.at_marks(slot) <= 0)
             if not ruined:
                 closed, last = panel.closes[slot], slot + 1 == end
                 marked = self.value(slot, "close")
@@ -732,9 +751,15 @@ class _Account:
         account = RuleRunV1(
             variant_hash=identity, capital=self.capital, times=panel.closes[start:start + len(equity)],
             equity=tuple(equity), held=tuple(held), trades=tuple(self.trades), ambiguous_bars=0, conflicting_entries=0, ruined=ruined,
-            turnover=self.turnover.quantize(_MONEY), bars_per_year=panel.bars_per_year, started_at=panel.slots[start])
+            turnover=self.turnover.quantize(_MONEY), bars_per_year=panel.bars_per_year, started_at=panel.slots[start],
+            liquidation_basis=_basis(panel))
         return MultiMarketRunV1(account, tuple(self.names), self.orders, self.missed, self.holes, exposure.quantize(_MONEY),
                                 panel.limitations)
+
+
+def _basis(panel: MarketPanelV1) -> str:
+    sources = {item.bars.mark_source or BASIS_TRADED_V1 for item in panel.markets}
+    return sources.pop() if len(sources) == 1 else "MIXED"
 
 
 def run_multi_market_v1(panel: MarketPanelV1, strategy: MultiMarketStrategyV1, costs: CostAssumptionsV1, *, capital: Decimal,

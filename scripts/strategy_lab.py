@@ -27,6 +27,10 @@ recommendations, and nothing here supplies a default.
 the registered study in a READ ONLY transaction and exports the complete
 canonical report without accessing the reports table (0063 is not required).
 Exports are NOT_REGISTERED development evidence, never promotion authority.
+
+Every command but ``status`` records the bound window in the shared register of research (``research_registry_v1``) as
+``SEARCHED`` before a trial reads it, so the time cannot later confirm anything for another experiment. A reserved window
+is refused there.
 """
 
 from __future__ import annotations
@@ -37,7 +41,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -45,8 +49,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from trade_platform.evidence_tier_authority_v1 import EvidenceTierV1
 from trade_platform.persistence import PersistenceError, PostgresDatabase
-from trade_platform.public_archive_research_bars_v1 import load_research_bar_dataset_v1
+from trade_platform.public_archive_research_bars_v1 import (
+    ResearchBarDatasetV1,
+    load_research_bar_dataset_v1,
+)
 from trade_platform.research_data_plane_v1 import ResearchFrameStoreV1
+from trade_platform.research_registry_uses_v1 import register_uses_v1, study_uses_v1
+from trade_platform.research_registry_v1 import RegistryError, default_registry_v1
 from trade_platform.strategy_lab_authority_rerun_v1 import (
     PostgresAuthorityRerunStoreV1,
     run_authority_rerun_v1,
@@ -185,6 +194,15 @@ def run_read_only_walk_forward_command(
             "export_path": str(path.resolve()), "report_hash": envelope["report_hash"], "reason": reason}
 
 
+def register_study(study: StudySpecV1, window: ResearchBarDatasetV1) -> None:
+    """Record the bound window in the shared register of research (A-3) before any trial reads it; a refusal stops here."""
+    now = datetime.now(UTC)
+    try:
+        register_uses_v1(default_registry_v1(now), study_uses_v1(study, window), now=now)
+    except RegistryError as error:
+        raise SystemExit(f"refused by the register of research: {error.code}") from error
+
+
 def build_study(family: str, dataset_id: UUID, data_root: Path | None) -> StudySpecV1:
     store = ResearchFrameStoreV1(data_root)
     window = load_research_bar_dataset_v1(store, dataset_id)
@@ -296,6 +314,8 @@ def main() -> None:
         if missing:
             parser.error(f"walk-forward requires explicit --{', --'.join(n.replace('_', '-') for n in missing)}")
     study = build_study(args.family, args.dataset, args.data_root)
+    if args.command != "status":
+        register_study(study, load_research_bar_dataset_v1(ResearchFrameStoreV1(args.data_root), args.dataset))
     database = PostgresDatabase(args.dsn)
     try:
         if args.command == "walk-forward":

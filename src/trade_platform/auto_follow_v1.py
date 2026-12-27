@@ -46,6 +46,7 @@ from .rule_strategy_v1 import FEATURES_V1, parse_rule_strategy_v1
 
 if TYPE_CHECKING:
     from .auto_search_v1 import SearchPlanV1
+    from .research_registry_v1 import ResearchRegistryV1, StandingV1
 
 AUTO_FOLLOW_VERSION_V1: Final = "auto-follow-v1"
 FOLLOW_REPORT_V1: Final = "auto-follow.json"
@@ -129,7 +130,7 @@ def choose_v1(store: AutoFollowStoreV1, plan: SearchPlanV1, board: Sequence[Mapp
 # -- the figures -------------------------------------------------------------------------------------------------------
 
 
-def _figures(declared: Mapping[str, Any], prices: TrackedPricesV1) -> dict[str, Any]:
+def _figures(declared: Mapping[str, Any], prices: TrackedPricesV1, standings: Sequence[StandingV1] | None = None) -> dict[str, Any]:
     from .alpha_discovery_v1 import scaled_costs_v1
 
     starts, last = date.fromisoformat(declared["starts_on"]), date.fromisoformat(declared["judged_after"])
@@ -184,13 +185,17 @@ def _figures(declared: Mapping[str, Any], prices: TrackedPricesV1) -> dict[str, 
     if broken is not None:
         found["markets"] = []  # their figures would reach past the end
     elif prices.settled is not None and prices.settled >= last:
-        found |= _judged(declared, parts, begin, end, float(plan.fraction), own[-1], stressed_line[-1], costs)
+        found |= _judged(declared, parts, begin, end, float(plan.fraction), own[-1], stressed_line[-1], costs, standings)
     return found
 
 
 def _judged(declared: Mapping[str, Any], parts: Sequence[Any], begin: datetime, end: datetime, fraction: float, own: Decimal, dear: Decimal,
-            costs: CostAssumptionsV1) -> dict[str, Any]:
-    """The one judgement: better than what the market gave to everybody, beyond luck, and with a profit at higher costs."""
+            costs: CostAssumptionsV1, standings: Sequence[StandingV1] | None = None) -> dict[str, Any]:
+    """The one judgement: better than what the market gave to everybody, beyond luck, and with a profit at higher costs.
+
+    ``standings`` are what the shared register said of the judged days when they were recorded. The level is the declared one or
+    the register's stricter one; time that was searched or is not known gives no level. Without them nothing is shown forward.
+    """
     import numpy as np
 
     from .alpha_discovery_v1 import market_mean_v1
@@ -209,16 +214,34 @@ def _judged(declared: Mapping[str, Any], parts: Sequence[Any], begin: datetime, 
     column = np.mean(sums, axis=0)[:, None]
     test = MaxTestV1(seed=declared["number"], draws=_DRAWS)
     p = float(test.p_values(block_score_v1(column), test.maxima(column))[0])
-    reasons = [name for name, failed in (("NOT_BETTER_THAN_LUCK", p > float(declared["level"])), ("NO_PROFIT_AFTER_COSTS", own <= 1),
-                                         ("FAILS_WITH_HIGHER_COSTS", dear <= 1)) if failed]
-    return {"state": "NOT_SHOWN" if reasons else "SHOWN_FORWARD", "p_value": round(p, 6), "reasons": reasons}
+    level = min([float(declared["level"]), *((item.level(float(declared["level"])) or 0.0) for item in standings or ())])
+    reasons = [name for name, failed in (("NOT_BETTER_THAN_LUCK", p > level), ("NO_PROFIT_AFTER_COSTS", own <= 1),
+                                         ("FAILS_WITH_HIGHER_COSTS", dear <= 1), ("NOT_RECORDED_IN_THE_REGISTER", not standings),
+                                         ("WINDOW_NOT_INDEPENDENT", any(item.level(0.05) is None for item in standings or ()))) if failed]
+    return {"state": "NOT_SHOWN" if reasons else "SHOWN_FORWARD", "p_value": round(p, 6), "level": level, "reasons": reasons}
 
 
-def follow_v1(store: AutoFollowStoreV1, prices: TrackedPricesV1 | None, now: datetime) -> dict[str, Any]:
-    """Everything calculated again for the strategies that are still followed; writes and returns the report."""
-    out = []
+def follow_v1(store: AutoFollowStoreV1, prices: TrackedPricesV1 | None, now: datetime,
+              registry: ResearchRegistryV1 | None = None) -> dict[str, Any]:
+    """Everything calculated again for the strategies that are still followed; writes and returns the report.
+
+    With a ``registry`` the days each followed strategy reads are recorded there (``TRACKED``) before they are read. Reserved
+    time is refused; the report stays ``RESEARCH_ONLY`` and never promotable, whatever the register says.
+    """
+    out, standings = [], {}
+    if registry is not None and prices is not None:
+        from .forward_tracking_v1 import SYMBOLS_V1
+        from .research_registry_uses_v1 import followed_uses_v1, register_uses_v1
+
+        for declared, final in store.rows():
+            starts = date.fromisoformat(declared["starts_on"])
+            last = min(prices.through, date.fromisoformat(declared["judged_after"]))
+            if final is None and last >= starts:
+                experiment = sha256(json.dumps(declared, sort_keys=True).encode()).hexdigest()
+                standings[declared["number"]] = register_uses_v1(registry, followed_uses_v1(experiment, SYMBOLS_V1, _at(starts), _at(last) + _DAY), now=now)
     for declared, final in store.rows():
-        found = final if final is not None else {"state": "WAITING", "through": None} if prices is None else _figures(declared, prices)
+        found = (final if final is not None else {"state": "WAITING", "through": None} if prices is None
+                 else _figures(declared, prices, standings.get(declared["number"])))
         # Funding is published after the end of its month and can still move the past, so an end is final only once it is known.
         if final is None and found["state"] in _ENDED and prices is not None and prices.settled is not None and str(found["through"]) <= prices.settled.isoformat():
             store.end(declared["number"], found)

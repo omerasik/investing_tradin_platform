@@ -35,7 +35,7 @@ def markets(persistence=0.25):
 def funded_markets():
     """Prices that drift for ten days the way the funding of those days points to; the next days say nothing about the ones before."""
     from trade_platform.funding_series_v1 import funding_series_v1
-    from trade_platform.rule_strategy_engine_v1 import continuous_bars_v1
+    from trade_platform.rule_strategy_engine_v1 import continuous_bars_v1, invented_marks_v1
 
     out = []
     for i, market in enumerate(markets(0.0)):
@@ -47,7 +47,7 @@ def funded_markets():
             rows.append((bars.open_at[n], *(value.quantize(D("0.000001")) for value in values), bars.volume[n]))
         first = bars.open_at[0]
         funding = funding_series_v1([(first + timedelta(hours=8 * k), D("0.0005") * int(ways[min(8 * k // 240, len(ways) - 1)]), D(100), 28_800) for k in range(bars.size // 8 + 1)])
-        out.append(TrialMarketV1(market.name, continuous_bars_v1(rows, step_seconds=3600), funding))
+        out.append(TrialMarketV1(market.name, invented_marks_v1(continuous_bars_v1(rows, step_seconds=3600)), funding))
     return tuple(out)
 
 

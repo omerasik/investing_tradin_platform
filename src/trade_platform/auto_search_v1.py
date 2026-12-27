@@ -113,6 +113,7 @@ from .rule_strategy_engine_v1 import (
     CostAssumptionsV1,
     RuleStrategyEngineError,
     check_funding_v1,
+    invented_marks_v1,
     run_rule_strategy_v1,
     with_funding_v1,
 )
@@ -456,7 +457,7 @@ def _probe_markets() -> tuple[Any, list[TrialMarketV1]]:
         bars = synthetic_market_v1(seed=seed, bars=2_400, step_seconds=3600, volatility=0.006, drift=0.0, persistence=0.2)
         funding = funding_series_v1([(bars.open_at[0] + timedelta(hours=8 * k), Decimal((k * k * 37 + seed) % 23 - 9) / 100_000, Decimal(100), 28_800)
                                      for k in range(bars.size // 8 + 1)])
-        markets.append(TrialMarketV1(f"P{seed % 10}", bars, funding))
+        markets.append(TrialMarketV1(f"P{seed % 10}", invented_marks_v1(bars), funding))
     return markets[0].bars, markets
 
 

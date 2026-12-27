@@ -79,7 +79,7 @@ class TrackingTests(unittest.TestCase):
 
     def test_the_declaration_is_fixed(self):
         # Changing anything here is another tracking: it needs a new version, a new first day and a new declaration.
-        self.assertEqual(ft.declaration_hash_v1(), "f598f9634cd5073925cde1102bd14052fa9fbd317aa2e4dd35aa0ba44467d115")  # pragma: allowlist secret
+        self.assertEqual(ft.declaration_hash_v1(), "cedef659b30a447bd3b40700ed83986e10b66c23a740db360c0f51978d047fc2")  # pragma: allowlist secret
         self.assertEqual((ft.FIRST_DECISION_V1, ft.JUDGED_AFTER_V1), (date(2027, 1, 29), date(2029, 1, 27)))
         self.assertLess(date.fromisoformat(ft.DECLARATION_V1["declared_on"]), ft.FIRST_DAY_V1)
         self.assertEqual(ft._rule().fraction, 1)
@@ -174,6 +174,33 @@ class TrackingTests(unittest.TestCase):
             first, again = (ft.judge_v1(self.root, datetime(2027, 5, day, 9, tzinfo=UTC)) for day in (2, 3))
         self.assertEqual(first, again)
         self.assertEqual((first["promotable"], first["verdict"]), (False, "NOT_SHOWN" if first["reasons"] else "SHOWN_FORWARD"))
+        self.assertIn("NOT_RECORDED_IN_THE_REGISTER", first["reasons"])  # no register, no independent claim
+
+    def test_the_days_are_recorded_before_they_are_judged(self):
+        from trade_platform.research_registry_uses_v1 import FORWARD_TRACKING_EXPERIMENT_V1
+        from trade_platform.research_registry_v1 import RegistryError, ResearchRegistryV1, UseV1
+
+        registry = ResearchRegistryV1(self.root / "registry.sqlite", now=datetime(2026, 12, 27, tzinfo=UTC))
+        self.assertEqual(ft.register_tracking_v1(registry, self.root, datetime(2026, 12, 30, tzinfo=UTC), independent=True), [])
+        with patch.object(ft, "JUDGED_AFTER_V1", ft.FIRST_DECISION_V1 + timedelta(days=63)):
+            self.update(date(2027, 5, 2))
+            now = datetime(2027, 5, 2, 9, tzinfo=UTC)
+            daily = ft.register_tracking_v1(registry, self.root, now, independent=False)
+            again = ft.register_tracking_v1(registry, self.root, now, independent=False)  # a crashed update started again
+            self.assertEqual(daily, again)
+            self.assertEqual({item.standing for item in daily}, {"UNUSED"})
+            uses = [one for one in registry.uses() if one["experiment"] == FORWARD_TRACKING_EXPERIMENT_V1]
+            self.assertEqual((len(uses), {one["purpose"] for one in uses}), (3, {"TRACKED"}))
+            judged = ft.judge_v1(self.root, now, ft.register_tracking_v1(registry, self.root, now, independent=True))
+            self.assertNotIn("NOT_RECORDED_IN_THE_REGISTER", judged["reasons"])
+            self.assertEqual((judged["level"], judged["register"]), (float(ft.DECLARATION_V1["judgement"]["level"]) / 2, ["UNUSED"] * 3))
+            # Someone searched some of the same days: the daily report goes on, the judgement is refused.
+            registry.record(UseV1("someone", "auto-search-v1", "ETHUSDT", datetime(2027, 2, 1, tzinfo=UTC), datetime(2027, 3, 1, tzinfo=UTC), "SEARCHED"), now=now)
+            later = datetime(2027, 5, 3, 9, tzinfo=UTC)
+            self.update(date(2027, 5, 3))
+            self.assertEqual({item.standing for item in ft.register_tracking_v1(registry, self.root, later, independent=False)}, {"UNUSED", "SEARCHED"})
+            with self.assertRaisesRegex(RegistryError, "time_was_searched"):
+                ft.register_tracking_v1(registry, self.root, later, independent=True)
 
     def test_the_stored_report(self):
         self.assertIsNone(ft.read_report_v1(self.root))

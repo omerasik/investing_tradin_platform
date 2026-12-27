@@ -230,6 +230,11 @@ class TrialDataV1:
     evidence: Mapping[str, Any]
 
 
+def trial_symbols_v1(data: TrialDataV1) -> list[str]:
+    """Every share whose prices the trial reads, and the fund it is measured against (for the shared register)."""
+    return sorted({*(company.name for company in data.companies), data.fund_name})
+
+
 def run_investment_trial_v1(trial: InvestmentTrialV1, data: TrialDataV1) -> dict[str, Any]:
     """Every account in every cost scenario, the record of the decisions, and the verdict that was declared."""
     days = [opened.astimezone(NEW_YORK_V1).date() for opened, _ in data.calendar.sessions]

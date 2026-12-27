@@ -30,7 +30,7 @@ import numpy as np
 
 from .fixed_rule_trial_v1 import TrialMarketV1
 from .funding_series_v1 import funding_series_v1
-from .rule_strategy_engine_v1 import continuous_bars_v1
+from .rule_strategy_engine_v1 import continuous_bars_v1, invented_marks_v1
 from .synthetic_markets_v1 import SYNTHETIC_START_V1
 
 CALIBRATION_MARKETS_VERSION_V1: Final = "calibration-markets-v1"
@@ -123,7 +123,7 @@ def calibration_markets_v1(kind: KindV1, *, seed: int, bars: int, markets: int =
         for k in range(bars // 8 + 1):
             rate = 0.0001 + 0.8 * (rate - 0.0001) + 0.00005 * float(funding_noise[m, k])
             payments.append((SYNTHETIC_START_V1 + timedelta(hours=8 * k), Decimal(repr(round(rate, 8))), Decimal(100), 28_800))
-        out.append(TrialMarketV1(f"C{m}", continuous_bars_v1(rows, step_seconds=3600), funding_series_v1(payments)))
+        out.append(TrialMarketV1(f"C{m}", invented_marks_v1(continuous_bars_v1(rows, step_seconds=3600)), funding_series_v1(payments)))
     return tuple(out)
 
 
