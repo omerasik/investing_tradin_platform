@@ -52,9 +52,9 @@ HERE = Path(__file__).parent
 
 
 def code_sha256() -> str:
-    """The exact code of the platform that is running, so that a report names it even where no version was raised."""
+    """The exact code that is running, this script included, so that a report names it even where no version was raised."""
     digest = hashlib.sha256()
-    for path in sorted((HERE.parent / "src" / "trade_platform").glob("*.py")):
+    for path in (Path(__file__), *sorted((HERE.parent / "src" / "trade_platform").glob("*.py"))):
         digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return digest.hexdigest()
 

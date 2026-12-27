@@ -365,15 +365,15 @@ filings known at that moment; a company stays until it leaves the best eight; de
 next open. Two years and eight decisions can tell only a very strong effect from luck, so a rejection is the likely outcome even for a useful rule. Compared on the same days, with the same money and accounting: equal parts of the companies that could be
 chosen, equal parts of all, and the fund SPY bought once. Costs are three invented scenarios (0, 0.1 and 0.5 % a side), not the owner's
 broker. Cash earns nothing, because no admitted interest rate is on file. Level 5 %, 999 exchanged choices, seed 1. Identity
-`e6c8e85427839c74c6905f0c5f3997f1aadf989f2fecef0fbb71d8147c475a46`.
+`e6c8e85427839c74c6905f0c5f3997f1aadf989f2fecef0fbb71d8147c475a46` (since 2026-12-27, when only the first day moved; see below).
 Known beforehand: the list was drawn up in 2026 from companies that are large today, so every account of companies is flattered (survivorship);
 which way large companies moved in 2025 and 2026 is common knowledge; there is no untouched part. A pass could only mean "worth
 new evidence". Six of the 20 (ABBV, ABNB, KO, MA, META, V) lack a needed figure on every date and take no part.
 
 Before any price was read an independent review tried it on invented prices. It found that splits from before the first price were not asked
 for: NVIDIA split its shares ten for one in June 2024, so its last report named a tenth of the shares and it looked ten times too cheap. Splits
-are now asked for from 2023-09-01 (`--splits-from`), and a yearly number of shares that moves by half or more without a recorded split stops the
-trial. That check also names Netflix's split of November 2025 when it is left out. A separate calculation of all four accounts in all scenarios agrees to 14 digits. On 450
+are now asked for from 2023-09-01 (`--splits-from`), and a yearly number of shares that grows by half or falls by a third without a recorded split stops the
+trial. A smaller split that the provider leaves out (5 for 4, or 3 for 2 with a buyback) would still pass. That check also names Netflix's split of November 2025 when it is left out. A separate calculation of all four accounts in all scenarios agrees to 14 digits. On 450
 invented sets of prices without any connection to the filings the luck test went to 5 % or less in 5.6 % and 4.2 %.
 
 **Result, 2026-12-27: rejected.** The rule lost to both simple alternatives in every scenario and was not better than random choice.
@@ -388,7 +388,8 @@ From 2024-12-31 to 2026-12-23, scenario of 0.1 % a side:
 
 Chance of luck 63.7 % (636 of 999 accounts with exchanged choices did at least as well; needed: 5 % or less). Without costs 18.9 %, at 0.5 % a side
 17.1 %. GOOGL added 11.0 points, AAPL 8.3, CSCO 6.4, MSFT 3.3; UBER took 3.9 and PYPL 6.5. In eight decisions one company was exchanged (UBER for
-CSCO, 2026-03-31). A second run gave the same file, and the separate calculation gave all twelve account values to 14 digits. Report
+CSCO, 2026-03-31). It ran from commit `8419814`; a second run gave the same file. An independent review calculated the eight decisions,
+all twelve account values and the chance of luck again from the raw answers, without any module of the platform: the same. Report
 `0ad2a9ed8a5dffbd2b431f20f28b9ec54e0254b16de32a5b471559a0487b94be`. This says that nothing was shown, not that such rules never work: two years and
 eight decisions cannot tell. The 20 companies beating SPY is no find either, because the list was drawn up with hindsight. These two years are now
 used for this kind of rule; another rule on them is a second look and has to be counted (A-3).
