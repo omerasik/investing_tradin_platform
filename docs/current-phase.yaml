@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-26
+updated: 2026-12-27
 
 # Phase naming. The delivery order is MASTER_ROADMAP.md: P0 to P4 (owner-directed
 # 2026-12-22). The `status` keys below use the previous plan's names (1A to 4, in
@@ -100,7 +100,8 @@ active_task:
     multi_market_builder_v1, whose tests are saved in the same log). P2-8 has its simulation (prop_firm_simulation_v1) and the page "Evaluation rules" for saved tests
     (prop_firm_test_v1), whose rules can be saved with every version (prop_firm_rulebook_log_v1, migration 0079).
     P2-5 has its offline engine: shares on exchange sessions (session_bars_v1) and rules on annual reports (investment_backtest_v1). Its first declared
-    trial is scripts/investment_trial.json, run by scripts/investment_trial.py; result or blocker in MASTER_ROADMAP.md (A-9).
+    trial is scripts/investment_trial.json, run by scripts/investment_trial.py; run once on real prices on
+    2026-12-27 and rejected (18.6 % against 27.2 % for SPY, chance of luck 63.7 %); MASTER_ROADMAP.md, A-9. Do not tune it on those two years.
     P1-3 has its reader, store and purge (massive_eod_v1), and read its first real answers on 2026-12-24 (21 of 21 OK).
     scripts/my_terminal.py (own_terminal_v1) starts the owner's own terminal with real filings and prices in one command.
     P2-1 values a portfolio at every recorded close and gives its time-weighted return (personal_portfolio_history_v1), checked on real prices on 2026-12-24.

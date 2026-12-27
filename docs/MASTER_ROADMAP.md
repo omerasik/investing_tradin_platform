@@ -24,7 +24,7 @@ owner's computer is still to come.
 | :--- | :--- |
 | Data, not features, is the main blocker | Filings of 20 companies, two years of share prices and six years of BTC, ETH and SOL were read and work. They are not on the hosted terminal (D3) and not yet on the owner's computer (D2) |
 | The hosted release is behind `main` | Schema pins name `0068`, head is `0080`; the hosted API is read-only, so portfolios, watch list, saved screens, journal and ideas cannot be used there. The release checklist is ready, nothing was executed (`docs/DEPLOYMENT_RUNBOOK.md`) |
-| Much code has no user path | Counted again on 2026-12-26 from the import graph: 53 of 299 modules (about 26,700 lines) are reached neither by the API nor by a script, including attribution and the investment backtest (P2-5). The older count here was 23 modules |
+| Much code has no user path | Counted again on 2026-12-26 from the import graph: 53 of 299 modules (about 26,700 lines) are reached neither by the API nor by a script, including attribution. The investment backtest has a script since then (A-9). The older count here was 23 modules |
 | Execution and risk code had optimistic errors | Section 3 |
 | No strategy is admitted | 981 ideas were tested on real BTC, ETH and SOL prices on 2026-12-24 and all rejected (P3-4). No opened holdout. One rejected rule is followed forward with virtual money from 2027-01-01 (P3-8). Nothing here may be called profitable |
 
@@ -209,7 +209,7 @@ What remains of P2, each row one or more PRs:
 | P2-2 | Correlation, factor exposure and contribution to risk | Contribution to risk, worst day and the closest pair (`risk_contribution_v1`, `personal_portfolio_risk_v1`, "What drives the ups and downs" on the portfolio page). DONE; checked on real prices on 2026-12-24 / factor source | P2-1; a factor source (none chosen) | Contributions add up to the total: met. No figure without a price of every holding on the last day; days with a gap are left out and counted | High: numbers steer money | 1 PR done, 1 to 2 for factors |
 | P2-3 | Investment opportunities ranked by evidence | Idea log, screener, valuation. **First part DONE 2026-12-25** (`investment_opportunities_v1`, page Screener > Opportunities): every company under the same seven questions, compared with the middle company; what speaks for and against it with dates, what would weaken that, and the day the card expires. The order is the number for minus the number against and needs five answers. Tried on real reports and prices of 21 companies: 19 got a place. It was never tested against later returns / value range on the card, comparison inside an industry, the owner's open ideas on the card | P1-3; hosted filings (D3) | Each card shows evidence with date, counterargument, what would refute it, expiry; the ranking rule is written on the page | High | 3 to 4 |
 | P2-4 | Themes: which companies a trend reaches, and who already priced it in | Theses / exposure from filings text, supply links | P1-2; more filings | Every link cites the sentence and filing it comes from; none is inferred silently | Medium | 3 to 4 |
-| P2-5 | Investment backtests: rules on fundamentals and prices | PIT filings. Engine DONE offline: shares on the sessions of their exchange with splits, dividends and the end of a listing (`session_bars_v1`), rules on annual reports and prices with a luck test (`investment_backtest_v1`) / page, real prices, delisted companies | P1-3; a source of delisted companies (none chosen) | A result without delisted companies is labelled as too good; filing dates, never period ends, decide what was known | High | 3 to 4 |
+| P2-5 | Investment backtests: rules on fundamentals and prices | PIT filings. Engine DONE offline: shares on the sessions of their exchange with splits, dividends and the end of a listing (`session_bars_v1`), rules on annual reports and prices with a luck test (`investment_backtest_v1`). First real trial 2026-12-27, rejected (A-9) / page, delisted companies | P1-3; a source of delisted companies (none chosen) | A result without delisted companies is labelled as too good; filing dates, never period ends, decide what was known | High | 3 to 4 |
 | P2-6 | Portfolio decisions: what to add, reduce or leave | Rebalancing with typed targets / proposals within limits | P2-2, D5 | skfolio behind an adapter; proposal, its reason and "do nothing" side by side; estimates shown with their error | High | 2 to 3 |
 | P2-7 | Macro dashboard and calendars | PIT macro store / sources, page | Terms of BLS, BEA, ECB | First releases kept apart from revised values | Low | 2 to 3 |
 | P2-8 | Prop firm rules with versions, sources and simulation | Rulebook and evaluator offline, challenge odds. Simulation DONE offline (`prop_firm_simulation_v1`): a strategy from every possible first day, looked at when candles close and at their worst point. Page "Evaluation rules" DONE for saved tests on one market or on several (`prop_firm_test_v1`). Storage of rules with every version DONE (`prop_firm_rulebook_log_v1`, migration `0079`); the published rules of FTMO fill in the page, best-day rule included (2026-12-24) / news and weekend windows | The size and program of the account (D6) | Two versions of a rule stay distinguishable; a profile cites document and date | Medium | 2 to 3 |
@@ -346,7 +346,7 @@ In this order; a row starts when the rows it needs are done. "Changes the past" 
 
 | ID | Gap found | Changes the past | Needs | Accepted when |
 | :--- | :--- | :--- | :--- | :--- |
-| A-1 | Research results lived only in temporary cloud folders. The own terminal saves the files of its searches and tracking at each start; reports of campaigns run elsewhere are not kept. The owner holds a private archive with checksums of campaigns A to D since 2026-12-26 | No | D2 | Reports, trades and ledgers of a campaign can be brought into the own terminal and are restored in a drill |
+| A-1 | Research results lived only in temporary cloud folders. The own terminal saves the files of its searches and tracking at each start; reports of campaigns run elsewhere are not kept. The owner holds a private archive with checksums of campaigns A to D since 2026-12-26 and of the first investment trial | No | D2 | Reports, trades and ledgers of a campaign can be brought into the own terminal and are restored in a drill |
 | A-3 | No common register of used price windows: each ledger file counts for itself, and the automatic search, the studies on Bybit prices and the campaigns do not see each other | The level of the second attempt was wrong (5 % instead of 1.67 %); its verdict stays | - | One register for each market and period; a new use gets its level from it; an unknown past is refused, not taken as unused |
 | A-4 | The plan identity of the automatic search holds version words, not the parts themselves: a changed part list keeps its identity | No: the run was repeated from its recorded code | - | A changed part, rule or engine changes the identity in a test |
 | A-11 | **Open defect, not solved by naming it.** The p-value of the automatic search is too small, because the search learns from its own results: 8.6 % false alarms at a level of 5 %. The block test also lets rules with many small gains and rare large losses pass too easily: 7.5 to 10.5 % instead of 5 % on skewed invented returns | No rejection can turn into a find: both errors make passing easier. **Until it is fixed no pass of the automatic search counts as a candidate** | A-4 | The whole learning search is repeated on data without an edge, and at 5 % the upper end of the 95 % range of its false alarms is at most 7 % on at least 1,000 sets; the block test holds the same on skewed returns; the share of planted edges found is given next to it. No gate gets easier |
@@ -354,7 +354,7 @@ In this order; a row starts when the rows it needs are done. "Changes the past" 
 | A-2 | Reports of trials (`fixed-rule-trial-v1`, `investment-trial-report-v1`) are refused by the page Searches: no page shows them | No | A-1 | Every report opens in the terminal with its curve, trades, costs and reasons |
 | A-5 | The builder, the page for several markets and the evaluation have no recorded crypto prices in the own terminal, and the builder reads the last 5,000 bars only | No | D3 for the hosted part | The momentum rule of P3-4 can be run in the terminal with the figures of its report |
 | A-6 | A large campaign cannot be set up, started, watched or stopped in the terminal. The builder allows 40 versions and 250,000 bar steps at once: right for an answer while one waits, not for research | No | A-1, A-3, A-11 | A person starts 100,000 settings from the terminal, sees progress and time left, can pause and stop it, and finds ranked results of every setting; the identity is the same as from the command line |
-| A-9 | No investment backtest on real shares exists | No | see P2-5 | Declared and built; its result is not in yet |
+| A-9 | No investment backtest on real shares exists | No | see P2-5 | **DONE 2026-12-27, rejected** (below). Open: a list without hindsight, that is with companies that failed or shrank, and more years |
 | A-10 | The seven questions of the opportunity list never had their value for later returns tested, and favour some sectors by construction | No: the page claims no value | A-9 | A declared test with its result, or the page says that none exists |
 | A-8 | FTMO: the two phases and the funded account are not joined; commission, spread, swap and leverage of its crypto CFDs are unknown; no gold, silver, currency or index prices | The shares published are descriptions of the past, not chances to pass | A-7, D6; a price source with bid and ask, contract sizes, trading hours and swaps | The chance of the whole way with its uncertainty, on windows that share no prices |
 
@@ -376,7 +376,28 @@ are now asked for from 2023-09-01 (`--splits-from`), and a yearly number of shar
 trial. That check also names Netflix's split of November 2025 when it is left out. A separate calculation of all four accounts in all scenarios agrees to 14 digits. On 450
 invented sets of prices without any connection to the filings the luck test went to 5 % or less in 5.6 % and 4.2 %.
 
-**Result: not in yet.** The prices are being fetched.
+**Result, 2026-12-27: rejected.** The rule lost to both simple alternatives in every scenario and was not better than random choice.
+From 2024-12-31 to 2026-12-23, scenario of 0.1 % a side:
+
+| Account, 10,000 dollars at the start | End | Net | A year | Deepest fall | Sharpe (rate zero) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| The rule, "good and cheap" | 11,857 | 18.6 % | 9.0 % | 23.9 % | 0.50 |
+| Equal parts of the 14 companies it could choose from | 13,412 | 34.1 % | 16.0 % | 23.6 % | 0.78 |
+| Equal parts of all 20 | 13,919 | 39.2 % | 18.2 % | 21.7 % | 0.97 |
+| SPY, bought once | 12,721 | 27.2 % | 12.9 % | 18.8 % | 0.77 |
+
+Chance of luck 63.7 % (636 of 999 accounts with exchanged choices did at least as well; needed: 5 % or less). Without costs 18.9 %, at 0.5 % a side
+17.1 %. GOOGL added 11.0 points, AAPL 8.3, CSCO 6.4, MSFT 3.3; UBER took 3.9 and PYPL 6.5. In eight decisions one company was exchanged (UBER for
+CSCO, 2026-03-31). A second run gave the same file, and the separate calculation gave all twelve account values to 14 digits. Report
+`0ad2a9ed8a5dffbd2b431f20f28b9ec54e0254b16de32a5b471559a0487b94be`. This says that nothing was shown, not that such rules never work: two years and
+eight decisions cannot tell. The 20 companies beating SPY is no find either, because the list was drawn up with hindsight. These two years are now
+used for this kind of rule; another rule on them is a second look and has to be counted (A-3).
+
+**The first day was moved after the fetch and before the run**, from 2024-12-24 to 2024-12-26: the free plan gives two years back from
+the day of asking and had no price for 2024-12-24. No account uses a day before 2024-12-31. The identity above is the one after that change; before it was
+`78a9f805…`. Everything else stayed. Checked before the run: 500 of 500 sessions for each of 21 shares, no day twice, 118 dividends, and as
+splits only NVIDIA (2024-06-10) and Netflix (2025-11-17), both ten for one; the yearly numbers of shares of the 14 companies show no other.
+**The window moves:** each day the free plan forgets one more day of the past, so the stored answers cannot be fetched again in full. The owner has a private copy.
 
 ### The product this leads to
 
@@ -477,7 +498,7 @@ day (section 4) without any wait. Confidence is a judgement.
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Crypto search and trials | INDEPENDENTLY_REPRODUCED | Results page and archive; commands | Reports A to D repeated bit for bit; trades by a separate calculation | A-3, A-4, A-7, A-11 | Those rows | 6 to 10, medium |
 | Automatic search | VERIFIED_FROM_EXECUTION, p-value wrong | Page in the own terminal | 28 rounds on real prices | A-11 | False alarms at the level | 2 to 4, low: a statistical problem |
-| Investment backtest | SYNTHETIC_ONLY | Report as a file | see above | The run on real prices; delisted companies | A-9 | 1 to 3, high |
+| Investment backtest | INDEPENDENTLY_REPRODUCED for one declared rule; rejected | Private page with the result | see above | A page in the terminal (A-2); delisted companies | A-9 | 1 to 3, high |
 | Company pages, valuation, screener | VERIFIED_FROM_EXECUTION | Own terminal after its first start | Filings of 20 companies, prices of 21 | D2 | Opened on the owner's computer with real data | 0 to 2, high |
 | Opportunity list | IMPLEMENTED_UNVERIFIED | Page, as a list of questions | Its value for returns was never tested | A-10 | A declared test | 2 to 3, medium |
 | Portfolio | VERIFIED_FROM_EXECUTION | Own terminal | Checked on real prices | D2; proposals (P2-6) | Gate P2 | 4 to 7, medium |
@@ -496,7 +517,7 @@ No capability is READY_FOR_DAILY_USE.
 
 | Gate | Open when | Rows | Work | Time that no work shortens |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 Reliable historical research | A result of the past can be found again, and no test passes too easily | A-1, A-3, A-4, A-11, A-7, A-9 | 9 to 15 PRs, 3 to 8 working days | None |
+| 1 Reliable historical research | A result of the past can be found again, and no test passes too easily | A-1, A-3, A-4, A-11, A-7 (A-9 is done) | 8 to 14 PRs, 3 to 8 working days | None |
 | 2 First usable investment intelligence | The owner opens the own terminal and gets answers about real companies with their evidence | D2, A-2, A-5, A-10, first page, monthly plan | 7 to 12 PRs, 2 to 6 days | None |
 | 3 Search that runs and scales by itself | A person starts 100,000 settings, leaves, and finds an honest report | Gate 1, A-6, R-1 to R-5 | 12 to 20 PRs, 3 to 10 days | None |
 | 4 Terminal for every day | 30 days in use without a lost write | Gate 2, D3 and P0-6 for the hosted one, P4-4 | 6 to 10 PRs, 2 to 5 days | 30 days |
