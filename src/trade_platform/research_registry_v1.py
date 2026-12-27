@@ -1,8 +1,13 @@
-"""One register of which prices of which markets research has already used, shared by every engine (A-3).
+"""One register of which prices of which markets research has already used, meant to be shared by every engine (A-3).
 
 ``RESEARCH_ONLY``. Before this register each ledger file counted for itself: a new file began at one, and the automatic
 search, the studies on Bybit prices, the campaigns and the trials did not see each other. One file now holds every use, and a
 new use gets its standing from all of them.
+
+Who writes to it today: the campaigns and fixed-rule trials of ``alpha_discovery_v1`` (through their ledger, which also copies
+in the openings it holds from before) and the automatic search (its search and its one confirmation). The forward tracking, the
+Bybit studies of the Strategy Lab and the investment trial are present only through their documented past
+(:data:`DOCUMENTED_V1`); a new use by them is not yet recorded here, so for their markets the register is a lower bound.
 
 What is recorded
 ----------------
@@ -31,6 +36,9 @@ What it answers
   rule of ``alpha_discovery_v1``.
 * ``UNUSED``: nothing overlaps, and the time is known: the first use.
 
+A test that claims independence records its use with ``independent=True``: the standing is then checked inside the same
+transaction that records it, so time that another process searched a moment before is refused, never tested.
+
 Uses recorded from documents of the past (``DOCUMENTED``) are lower bounds: they make a period used, never complete.
 
 Integrity
@@ -40,7 +48,11 @@ cannot lose a record and an interrupted write leaves nothing behind. A use is id
 it again changes nothing, and recording something else under the same identity is refused and kept in ``conflict`` for a
 person. Counts of evaluations are added step by step (for example a round of a search) and each step only once. Nothing is
 ever deleted. :func:`export_registry_v1` writes everything as one checked document, and :func:`import_registry_v1` brings it
-into another register with the same rules, so a recovery never doubles a use and never forgets one.
+into another register with the same rules, so a recovery never doubles a use and never forgets one. Every imported row is
+checked again as if it were recorded here (known purpose, a known instrument, its identity, no look at reserved time). The hash
+of an export proves that it was not damaged, not who made it: import only exports of your own. A register that already has
+uses keeps the *later* of the two times from which a register knew every use, so a merge never makes unknown time known.
+The reserved holdout of :data:`RESERVED_V1` is part of every register from its first opening.
 """
 
 from __future__ import annotations
@@ -177,6 +189,8 @@ class ResearchRegistryV1:
                 raise RegistryError("register_of_another_version")
             db.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('complete_since', ?)", (_at(now),))
             db.executemany("INSERT OR IGNORE INTO alias (alias, instrument) VALUES (?, ?)", [(_alias(a), i) for a, i in INSTRUMENTS_V1.items()])
+        for item in RESERVED_V1:  # the holdout is kept back in every register, not only in one that was given the documented past
+            self.reserve(item["instrument"], _day(item["start"]), _day(item["stop"]), statement=item["statement"], source=item["source"], now=now)
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:
@@ -204,6 +218,8 @@ class ResearchRegistryV1:
             row = db.execute("SELECT instrument FROM alias WHERE alias = ?", (_alias(alias),)).fetchone()
             if row is not None and row[0] != instrument:
                 raise RegistryError("alias_names_another_instrument")
+            if db.execute("SELECT 1 FROM alias WHERE instrument = ?", (instrument,)).fetchone() is None:
+                raise RegistryError("instrument_unknown")  # a new name for a market the register knows; never a market without a past
             db.execute("INSERT OR IGNORE INTO alias (alias, instrument) VALUES (?, ?)", (_alias(alias), instrument))
 
     @staticmethod
@@ -265,13 +281,14 @@ class ResearchRegistryV1:
 
     # -- recording ---------------------------------------------------------------------------------------------------
 
-    def record(self, use: UseV1, *, now: datetime) -> StandingV1:
+    def record(self, use: UseV1, *, now: datetime, independent: bool = False) -> StandingV1:
         """Record a use and return the standing the time had for it before it was recorded. Recording it again returns the
-        standing it had the first time and changes nothing."""
+        standing it had the first time and changes nothing. With ``independent`` the use is refused, and not recorded, unless
+        that standing is ``USED`` or ``UNUSED``: checked and recorded in one transaction."""
         with self._open() as db:
-            return self._record(db, use, now)
+            return self._record(db, use, now, independent)
 
-    def _record(self, db: sqlite3.Connection, use: UseV1, now: datetime) -> StandingV1:
+    def _record(self, db: sqlite3.Connection, use: UseV1, now: datetime, independent: bool = False) -> StandingV1:
         if use.purpose not in PURPOSES_V1 or use.provenance not in PROVENANCES_V1 or not use.experiment or not use.kind:
             raise RegistryError("use_unknown")
         instrument = self._instrument(db, use.instrument)
@@ -284,10 +301,13 @@ class ResearchRegistryV1:
         if row is not None:
             if [row[0], row[1]] != [use.kind, use.dataset]:
                 self._conflict(db, "use", {**key, "kind": row[0], "dataset": row[1]}, offered, now)
-            return _standing_from(json.loads(row[2]))
+            first = _standing_from(json.loads(row[2]))
+            _independent(first, independent)
+            return first
         standing = self._standing(db, use.instrument, use.start, use.stop, use.experiment)
         if standing.standing == "RESERVED" and use.purpose != "ACQUIRED":
             raise RegistryError("time_is_reserved")  # fetching kept-back prices is allowed; looking at them is not
+        _independent(standing, independent)
         stored = {**standing.payload(), "start": _at(standing.start), "stop": _at(standing.stop)}
         stored.pop("window")
         db.execute("INSERT INTO use (use_id, experiment, kind, instrument, start_at, stop_at, purpose, provenance, dataset, note, recorded_at, standing) "
@@ -418,6 +438,11 @@ DOCUMENTED_V1: Final[tuple[dict[str, Any], ...]] = (
        "note": "P2-5 first investment trial, good and cheap, run once and rejected; these two years are a second look for this kind of rule."}
       for symbol in ("AAPL", "ABBV", "ABNB", "AMZN", "CSCO", "GOOGL", "JNJ", "JPM", "KO", "MA", "META", "MSFT", "NFLX", "NVDA", "PG", "PYPL", "TSLA",
                      "UBER", "V", "XOM", "SPY")),
+    *({"experiment": "p2-5-reader-check-2026-12-24", "kind": "investment-trial-reader-check", "instrument": f"us-equity:{symbol}",
+       "start": "2024-12-26", "stop": "2026-12-24", "purpose": "INSPECTED", "evaluations": None,
+       "note": "The same share prices were read on 2026-12-24 to test the reader and the pages (scripts/investment_trial.json)."}
+      for symbol in ("AAPL", "ABBV", "ABNB", "AMZN", "CSCO", "GOOGL", "JNJ", "JPM", "KO", "MA", "META", "MSFT", "NFLX", "NVDA", "PG", "PYPL", "TSLA",
+                     "UBER", "V", "XOM", "SPY")),
     {"experiment": "phase1b-replay:bybit-v5-linear-btcusdt-phase1b-20260801", "kind": "phase1b-replay", "instrument": "bybit-linear:BTCUSDT",
      "start": "2026-08-01", "stop": "2026-08-03", "purpose": "INSPECTED", "evaluations": None,
      "note": "Phase 1B and 2A-0: two UTC days of BTCUSDT shown descriptively in the terminal (T1); no strategy was tested on them."},
@@ -442,7 +467,7 @@ def record_documented_v1(registry: ResearchRegistryV1, *, now: datetime) -> int:
                     note=item["note"])
         registry.record(use, now=now)
         if item["evaluations"] is not None:
-            registry.count(use, "documented", item["evaluations"], now=now)
+            registry.count(use, "documented", int(item["evaluations"]), now=now)
     return len(DOCUMENTED_V1)
 
 
@@ -478,6 +503,27 @@ def export_registry_v1(registry: ResearchRegistryV1) -> dict[str, Any]:
     return {**body, "content_hash": _hash(body)}
 
 
+def _independent(standing: StandingV1, independent: bool) -> None:
+    if independent and standing.standing == "SEARCHED":
+        raise RegistryError("time_was_searched")
+    if independent and standing.standing in ("UNKNOWN", "RESERVED"):
+        raise RegistryError("time_history_unknown" if standing.standing == "UNKNOWN" else "time_is_reserved")
+
+
+def _checked_use(db: sqlite3.Connection, row: Sequence[Any]) -> None:
+    """An imported use must be one that could have been recorded here."""
+    one = dict(zip(_COLUMNS["use"], row, strict=True))
+    try:
+        start, stop = datetime.fromisoformat(one["start_at"]), datetime.fromisoformat(one["stop_at"])
+    except (TypeError, ValueError) as error:
+        raise RegistryError("export_use_invalid") from error
+    known = db.execute("SELECT 1 FROM alias WHERE instrument = ?", (one["instrument"],)).fetchone() is not None
+    key = {"experiment": one["experiment"], "instrument": one["instrument"], "window": [one["start_at"], one["stop_at"]], "purpose": one["purpose"]}
+    if (one["purpose"] not in PURPOSES_V1 or one["provenance"] not in PROVENANCES_V1 or not known or start.tzinfo is None or start >= stop
+            or _at(start) != one["start_at"] or _at(stop) != one["stop_at"] or _hash(key) != one["use_id"] or not one["experiment"] or not one["kind"]):
+        raise RegistryError("export_use_invalid")
+
+
 def import_registry_v1(registry: ResearchRegistryV1, document: Mapping[str, Any], *, now: datetime) -> dict[str, int]:
     """Bring an exported register in, all of it or nothing. Equal records change nothing; a different record under the same
     identity is refused before anything is added, and kept in ``conflict``. An empty register takes the time from which the
@@ -490,6 +536,10 @@ def import_registry_v1(registry: ResearchRegistryV1, document: Mapping[str, Any]
     tables = document["tables"]
     added = {name: 0 for name in _IDENTITY}
     with registry._open() as db:
+        db.executemany("INSERT OR IGNORE INTO alias (alias, instrument) VALUES (?, ?)",
+                       [row for row in tables["alias"] if db.execute("SELECT 1 FROM alias WHERE instrument = ?", (row[1],)).fetchone() is not None])
+        for row in tables["use"]:
+            _checked_use(db, row)
         new: dict[str, list[list[Any]]] = {name: [] for name in _IDENTITY}
         for name, keys in _IDENTITY.items():
             columns = _COLUMNS[name]
@@ -500,12 +550,23 @@ def import_registry_v1(registry: ResearchRegistryV1, document: Mapping[str, Any]
                     new[name].append(row)
                 elif list(existing[:_COMPARED[name]]) != list(row[:_COMPARED[name]]):
                     registry._conflict(db, name, dict(zip(columns, existing, strict=True)), dict(zip(columns, row, strict=True)), now)
-        if db.execute("SELECT COUNT(*) FROM use").fetchone()[0] == 0 and (since := dict(tables["meta"]).get("complete_since")):
-            db.execute("UPDATE meta SET value = ? WHERE key = 'complete_since'", (since,))
+        since = dict(tables["meta"]).get("complete_since")
+        try:
+            theirs = datetime.fromisoformat(str(since))
+        except (TypeError, ValueError) as error:
+            raise RegistryError("export_damaged") from error
+        ours = datetime.fromisoformat(db.execute("SELECT value FROM meta WHERE key = 'complete_since'").fetchone()[0])
+        # An empty register takes the exported time; one that has uses keeps the later of the two, so no unknown time becomes known.
+        if db.execute("SELECT COUNT(*) FROM use").fetchone()[0] == 0 or theirs > ours:
+            db.execute("UPDATE meta SET value = ? WHERE key = 'complete_since'", (_at(theirs),))
         for name, rows in new.items():
             columns = _COLUMNS[name]
             db.executemany(f"INSERT INTO {name} ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", rows)  # nosec B608 - fixed names
             added[name] = len(rows)
+        if db.execute("SELECT 1 FROM use u JOIN reservation r ON r.instrument = u.instrument "
+                      "WHERE u.purpose <> 'ACQUIRED' AND u.start_at < r.stop_at AND u.stop_at > r.start_at").fetchone() is not None:
+            raise RegistryError("export_uses_reserved_time")  # rolled back with everything it brought
+
     return {"uses": added["use"], "counts": added["count"], "attestations": added["attestation"], "reservations": added["reservation"],
             "aliases": added["alias"]}
 

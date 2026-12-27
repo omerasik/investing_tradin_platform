@@ -74,14 +74,14 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual((found.standing, found.ordinal, found.level(0.1)), ("SEARCHED", None, None))
 
     def test_time_before_the_register_is_unknown_until_attested_and_reserved_time_is_never_used(self):
-        before = self.registry.standing("BTCUSDT", day("2026-11-01"), day("2026-12-15"))
+        before = self.registry.standing("BTCUSDT", day("2026-05-01"), day("2026-06-15"))
         self.assertEqual((before.standing, before.level(0.1)), ("UNKNOWN", None))
-        self.registry.attest_untouched("BTCUSDT", day("2026-11-01"), BEGUN, statement="never fetched", source="owner", now=NOW)
-        self.assertEqual(self.registry.standing("BTCUSDT", day("2026-11-01"), day("2026-12-15")).standing, "UNUSED")
-        self.assertEqual(self.registry.standing("BTCUSDT", day("2026-10-01"), day("2026-12-15")).standing, "UNKNOWN")  # a gap stays unknown
-        self.registry.record(use("old", "2026-11-02", "2026-11-03"), now=NOW)
+        self.registry.attest_untouched("BTCUSDT", day("2026-05-01"), BEGUN, statement="never fetched", source="owner", now=NOW)
+        self.assertEqual(self.registry.standing("BTCUSDT", day("2026-05-01"), day("2026-06-15")).standing, "UNUSED")
+        self.assertEqual(self.registry.standing("BTCUSDT", day("2026-04-01"), day("2026-06-15")).standing, "UNKNOWN")  # a gap stays unknown
+        self.registry.record(use("old", "2026-05-02", "2026-05-03"), now=NOW)
         with self.assertRaises(rr.RegistryError) as caught:
-            self.registry.attest_untouched("BTCUSDT", day("2026-11-01"), day("2026-11-05"), statement="x", source="y", now=NOW)
+            self.registry.attest_untouched("BTCUSDT", day("2026-05-01"), day("2026-05-05"), statement="x", source="y", now=NOW)
         self.assertEqual(caught.exception.code, "time_with_uses_cannot_be_untouched")
         rr.record_documented_v1(self.registry, now=NOW)
         kept = self.registry.standing("bybit-linear:ETHUSDT", day("2026-09-01"), day("2026-10-01"))
@@ -91,6 +91,58 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "time_is_reserved")
         self.registry.record(use("fetch", "2026-12-30", "2027-01-02", instrument="ETHUSDT", purpose="ACQUIRED"), now=NOW)
         self.assertEqual(rr.strictest_v1(rr.standings_v1(self.registry, ["ETHUSDT", "BTCUSDT"], day("2026-12-01"), day("2027-02-01"))).standing, "RESERVED")
+
+    def test_an_independent_use_is_checked_where_it_is_recorded(self):
+        self.assertEqual(self.registry.standing("BTCUSDT", day("2029-02-01"), day("2029-04-01")).standing, "UNUSED")  # checked first ...
+        self.registry.record(use("search", "2029-03-01", "2029-03-02", purpose="SEARCHED", kind="auto-search-v1"), now=NOW)  # ... meanwhile
+        for purpose in ("EVALUATED", "CONFIRMED"):
+            with self.assertRaises(rr.RegistryError) as caught:
+                self.registry.record(use("test", purpose=purpose), now=NOW, independent=True)
+            self.assertEqual(caught.exception.code, "time_was_searched")
+        self.assertEqual([one["experiment"] for one in self.registry.uses()], ["search"])  # the refused test left nothing
+        with self.assertRaises(rr.RegistryError) as caught:
+            self.registry.record(use("test", "2026-05-01", "2026-06-01"), now=NOW, independent=True)
+        self.assertEqual(caught.exception.code, "time_history_unknown")
+        self.assertEqual(self.registry.record(use("test", "2029-06-01", "2029-07-01"), now=NOW, independent=True).standing, "UNUSED")
+
+    def test_every_register_keeps_the_holdout_and_names_only_known_markets(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fresh = rr.ResearchRegistryV1(Path(folder) / "fresh.sqlite", now=datetime(2020, 1, 1, tzinfo=UTC))
+            self.assertEqual(fresh.standing("SOLUSDT", day("2026-09-01"), day("2026-09-02")).standing, "RESERVED")
+            with self.assertRaises(rr.RegistryError) as caught:
+                fresh.add_alias("okx:BTC-USDT-SWAP", "okx:BTC-USDT-SWAP")
+            self.assertEqual(caught.exception.code, "instrument_unknown")
+            fresh.add_alias("okx:BTC-USDT-SWAP", fresh.instrument("BTCUSDT"))
+            self.assertEqual(fresh.instrument("okx:btc-usdt-swap"), fresh.instrument("bybit-linear:BTCUSDT"))
+
+    def test_a_merge_never_makes_unknown_time_known_and_every_imported_row_is_checked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            early = rr.ResearchRegistryV1(Path(folder) / "early.sqlite", now=datetime(2026, 1, 1, tzinfo=UTC))
+            late = rr.ResearchRegistryV1(Path(folder) / "late.sqlite", now=datetime(2026, 6, 1, tzinfo=UTC))
+            early.record(use("x", "2026-03-01", "2026-04-01", instrument="SOLUSDT"), now=NOW)
+            late.record(use("y", "2026-07-01", "2026-08-01", instrument="SOLUSDT"), now=NOW)
+            self.assertEqual(late.standing("ETHUSDT", day("2026-02-01"), day("2026-03-01")).standing, "UNKNOWN")
+            rr.import_registry_v1(early, rr.export_registry_v1(late), now=NOW)
+            self.assertEqual(early.complete_since, datetime(2026, 6, 1, tzinfo=UTC))
+            self.assertEqual(early.standing("ETHUSDT", day("2026-02-01"), day("2026-03-01")).standing, "UNKNOWN")
+            # Rows that could not have been recorded here are refused, all of them with everything else.
+            good = rr.export_registry_v1(late)
+            for change in ("purpose", "window", "use_id"):
+                body = json.loads(json.dumps(good))
+                body.pop("content_hash")
+                row = body["tables"]["use"][0]
+                if change == "purpose":
+                    row[6] = "evaluated"
+                elif change == "use_id":
+                    row[0] = "0" * 64
+                else:
+                    row[4], row[5] = "2026-09-01T00:00:00+00:00", "2026-09-02T00:00:00+00:00"
+                    row[0] = rr._hash({"experiment": row[1], "instrument": row[3], "window": [row[4], row[5]], "purpose": row[6]})
+                body["content_hash"] = rr._hash(body)
+                empty = rr.ResearchRegistryV1(Path(folder) / f"{change}.sqlite", now=NOW)
+                with self.assertRaises(rr.RegistryError):
+                    rr.import_registry_v1(empty, body, now=NOW)
+                self.assertEqual((empty.uses(), empty.complete_since), ([], NOW))
 
     def test_unknown_names_and_empty_times_are_refused(self):
         for given, code in ((use("a", instrument="DOGEUSDT"), "instrument_unknown"), (use("a", "2029-02-01", "2029-02-01"), "window_is_empty"),

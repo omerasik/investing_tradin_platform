@@ -251,7 +251,7 @@ class SharedRegisterTests(unittest.TestCase):
 
     def test_ledgers_in_other_files_see_each_other(self) -> None:
         from trade_platform.alpha_discovery_v1 import AlphaDiscoveryError, DiscoveryLedgerV1
-        from trade_platform.research_registry_v1 import ResearchRegistryV1
+        from trade_platform.research_registry_v1 import ResearchRegistryV1, UseV1
 
         now, day = datetime(2029, 6, 1, tzinfo=UTC), lambda text: datetime.fromisoformat(text).replace(tzinfo=UTC)
         with tempfile.TemporaryDirectory() as folder:
@@ -269,13 +269,35 @@ class SharedRegisterTests(unittest.TestCase):
             first.open_window(a, "SEARCH", day("2028-05-01"), day("2028-06-01"), now)
             self.assertTrue(second.use_of_window(c, "VALIDATION", day("2028-05-15"), day("2028-07-01")).searched)
             with self.assertRaises(AlphaDiscoveryError) as caught:  # before the register knew every use
-                second.open_window(c, "VALIDATION", day("2026-10-01"), day("2026-11-01"), now)
+                second.open_window(c, "VALIDATION", day("2026-04-01"), day("2026-05-01"), now)
             self.assertEqual(caught.exception.args[0], "window_history_unknown")
-            self.assertEqual(second.open_window(c, "SEARCH", day("2026-10-01"), day("2026-11-01"), now).ordinal, 1)  # a search may learn there
+            self.assertEqual(second.open_window(c, "SEARCH", day("2026-04-01"), day("2026-05-01"), now).ordinal, 1)  # a search may learn there
             registry.reserve("BTCUSDT", day("2028-09-01"), day("2028-10-01"), statement="kept back", source="test", now=now)
             with self.assertRaises(AlphaDiscoveryError) as caught:
                 first.open_window(a, "SEARCH", day("2028-09-15"), day("2028-11-01"), now)
             self.assertEqual(caught.exception.args[0], "window_is_reserved")
+            # Openings a ledger made before it had a register are copied in, and every experiment counts once.
+            old = DiscoveryLedgerV1(root / "old.sqlite")
+            d, e, f = _Entry("ETHUSDT", "d" * 64), _Entry("ETHUSDT", "e" * 64), _Entry("ETHUSDT", "f" * 64)
+            for entry in (d, e, f):
+                old.declare(entry, now)
+            old.open_window(d, "VALIDATION", day("2028-01-01"), day("2028-02-01"), now)
+            old.open_window(e, "VALIDATION", day("2028-01-01"), day("2028-02-01"), now)
+            for name in ("x", "y"):
+                registry.record(UseV1(name * 64, "auto-search-v1", "ETHUSDT", day("2028-01-01"), day("2028-02-01"), "CONFIRMED"), now=now)
+            self.assertEqual(old.open_window(f, "VALIDATION", day("2028-01-10"), day("2028-01-20"), now).ordinal, 3)  # without the register
+            shared_old = DiscoveryLedgerV1(root / "old.sqlite", registry=registry)
+            self.assertEqual(shared_old.use_of_window(f, "VALIDATION", day("2028-01-10"), day("2028-01-20")).ordinal, 5)  # d, e, x, y and itself
+            self.assertEqual(registry.standing("ETHUSDT", day("2028-01-01"), day("2028-02-01")).experiments, 5)  # d, e, f copied in
+            # A search that another process records between the check and the opening stops the validation.
+            g = _Entry("ETHUSDT", "9" * 64)
+            shared_old.declare(g, now)
+            self.assertFalse(shared_old.use_of_window(g, "VALIDATION", day("2028-03-01"), day("2028-04-01")).searched)
+            registry.record(UseV1("s" * 64, "auto-search-v1", "ETHUSDT", day("2028-03-10"), day("2028-03-11"), "SEARCHED"), now=now)
+            with self.assertRaises(AlphaDiscoveryError) as caught:
+                shared_old.open_window(g, "VALIDATION", day("2028-03-01"), day("2028-04-01"), now)
+            self.assertEqual(caught.exception.args[0], "window_searched")
+            self.assertIsNone(registry.recorded(UseV1(g.campaign_hash, "alpha-discovery-v1", "ETHUSDT", day("2028-03-01"), day("2028-04-01"), "EVALUATED")))
             # The ledger file is lost: the register still holds every use.
             (root / "first.sqlite").unlink()
             fresh = DiscoveryLedgerV1(root / "first.sqlite", registry=registry)
@@ -283,4 +305,4 @@ class SharedRegisterTests(unittest.TestCase):
             self.assertEqual(fresh.use_of_window(_Entry("BTCUSDT", "d" * 64), "VALIDATION", day("2028-01-15"), day("2028-02-15")).ordinal, 3)
             self.assertEqual({(row["kind"], row["purpose"]) for row in registry.uses()},
                              {("alpha-discovery-v1", "EVALUATED"), ("fixed-rule-trial-v1", "EVALUATED"), ("alpha-discovery-v1", "SEARCHED"),
-                              ("fixed-rule-trial-v1", "SEARCHED")})
+                              ("fixed-rule-trial-v1", "SEARCHED"), ("auto-search-v1", "SEARCHED"), ("auto-search-v1", "CONFIRMED")})

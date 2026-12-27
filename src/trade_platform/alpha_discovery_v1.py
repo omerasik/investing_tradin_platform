@@ -45,7 +45,7 @@ from __future__ import annotations
 import io
 import json
 import sqlite3
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
@@ -381,6 +381,8 @@ class DiscoveryLedgerV1:
                     market TEXT NOT NULL, start_at TEXT NOT NULL, stop_at TEXT NOT NULL, ordinal INTEGER NOT NULL,
                     campaigns INTEGER NOT NULL, opened_at TEXT NOT NULL, PRIMARY KEY (campaign_hash, role));
             """)
+        if registry is not None:
+            self._copy_openings()
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=60, isolation_level=None)
@@ -400,12 +402,14 @@ class DiscoveryLedgerV1:
     def use_of_window(self, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
         """What opening this window would mean now, or meant when this campaign opened it. Records nothing."""
         with closing(self._connect()) as db:
-            return self._shared(self._use(db, campaign, role, start_at, stop_at), campaign, role, start_at, stop_at, None)
+            return self._shared(self._use(db, campaign, role, start_at, stop_at), campaign, role, start_at, stop_at, None,
+                                self._others(db, campaign, start_at, stop_at))
 
-    def _shared(self, use: WindowUseV1, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime, now: datetime | None) -> WindowUseV1:
+    def _shared(self, use: WindowUseV1, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime, now: datetime | None,
+                ledger_others: Iterable[str] = ()) -> WindowUseV1:
         if self.registry is None:
             return use
-        from .research_registry_v1 import UseV1
+        from .research_registry_v1 import RegistryError, UseV1
 
         shared = UseV1(campaign.campaign_hash, self.kind, campaign.market, start_at, stop_at, "SEARCHED" if role == "SEARCH" else "EVALUATED")
         found = self.registry.recorded(shared) or self.registry.standing(shared.instrument, start_at, stop_at, experiment=shared.experiment)
@@ -414,8 +418,38 @@ class DiscoveryLedgerV1:
         if found.standing == "UNKNOWN" and role != "SEARCH":  # a search claims nothing by itself; a validation would claim independence
             raise AlphaDiscoveryError("window_history_unknown")
         if now is not None:
-            found = self.registry.record(shared, now=now)  # what it was when first recorded, if it was before
-        return WindowUseV1(max(use.ordinal, found.experiments + 1), use.campaigns, use.searched or found.standing == "SEARCHED")
+            try:  # a validation is checked again where it is recorded: another process may have searched this time meanwhile
+                found = self.registry.record(shared, now=now, independent=role != "SEARCH")
+            except RegistryError as error:
+                raise AlphaDiscoveryError({"time_was_searched": "window_searched", "time_history_unknown": "window_history_unknown",
+                                           "time_is_reserved": "window_is_reserved"}.get(error.code, error.code)) from error
+        # Every experiment counts once, whether the ledger or the register (or both) knows it.
+        others = {str(one["experiment"]) for one in found.uses} | set(ledger_others)
+        return WindowUseV1(max(use.ordinal, len(others) + 1), use.campaigns, use.searched or found.standing == "SEARCHED")
+
+    @staticmethod
+    def _others(db: sqlite3.Connection, campaign: LedgerEntryV1, start_at: datetime, stop_at: datetime) -> set[str]:
+        return {str(key) for (key,) in db.execute(
+            "SELECT DISTINCT campaign_hash FROM opening WHERE market = ? AND campaign_hash <> ? AND start_at < ? AND stop_at > ?",
+            (_market_key(campaign.market), campaign.campaign_hash, stop_at.isoformat(), start_at.isoformat()))}
+
+    def _copy_openings(self) -> None:
+        """Openings this ledger holds from before it had a register are written into the register, so other engines see them."""
+        from .research_registry_v1 import UseV1
+
+        assert self.registry is not None  # nosec B101 - called only with a register
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT o.campaign_hash, o.role, o.start_at, o.stop_at, o.opened_at, c.document FROM opening o "
+                              "JOIN campaign c ON c.campaign_hash = o.campaign_hash ORDER BY o.opened_at, o.campaign_hash, o.role").fetchall()
+        for key, role, first, last, opened, document in rows:
+            start, stop, at = (datetime.fromisoformat(value) for value in (first, last, opened))
+            if start.tzinfo is None or stop.tzinfo is None:
+                raise AlphaDiscoveryError("ledger_time_without_zone")
+            market = json.loads(document).get("market")
+            if not isinstance(market, str):
+                raise AlphaDiscoveryError("ledger_market_unknown")
+            self.registry.record(UseV1(str(key), self.kind, market, start, stop, "SEARCHED" if role == "SEARCH" else "EVALUATED",
+                                       note="copied from a ledger"), now=at if at.tzinfo else start)
 
     @staticmethod
     def _use(db: sqlite3.Connection, campaign: LedgerEntryV1, role: str, start_at: datetime, stop_at: datetime) -> WindowUseV1:
@@ -434,7 +468,8 @@ class DiscoveryLedgerV1:
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             try:
-                use = self._shared(self._use(db, campaign, role, start_at, stop_at), campaign, role, start_at, stop_at, now)
+                use = self._shared(self._use(db, campaign, role, start_at, stop_at), campaign, role, start_at, stop_at, now,
+                                   self._others(db, campaign, start_at, stop_at))
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
