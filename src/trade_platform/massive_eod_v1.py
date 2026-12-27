@@ -154,11 +154,14 @@ class SharePricesV1:
     dividends: tuple[DividendV1, ...]
     missing: tuple[date, ...]
     fetched_at: datetime
+    #: Splits before ``first``, asked for from ``splits_from`` on. The prices contain them already; a number of shares filed before them does not.
+    earlier_splits: tuple[SplitV1, ...] = ()
+    splits_from: date | None = None
 
     def actions(self, instrument_id: str) -> tuple[CorporateAction, ...]:
         """Splits and dividends for ``session_bars_v1``, never known earlier than they really were."""
         found = []
-        for split in self.splits:
+        for split in (*self.earlier_splits, *self.splits):
             opened = nyse_open_v1(split.day)
             found.append(CorporateAction(
                 instrument_id, CorporateActionType.SPLIT, opened, opened, max(self.fetched_at, opened), PROVIDER_V1, split.source_id,
@@ -180,6 +183,8 @@ class SharePricesV1:
              for item in self.prices],
             [[str(item.day), str(item.ratio), item.source_id] for item in self.splits],
             [[str(item.day), format(item.amount.normalize(), "f"), item.currency, str(item.declared), item.source_id] for item in self.dividends]]
+        if self.splits_from is not None:
+            content.append([str(self.splits_from), [[str(item.day), str(item.ratio), item.source_id] for item in self.earlier_splits]])
         return hashlib.sha256(json.dumps(content, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -314,8 +319,14 @@ def parse_dividends_v1(body: bytes, symbol: str, days: Sequence[date]) -> tuple[
                  for day, source_id, row in _events(body, "dividends", symbol, "ex_dividend_date", days))
 
 
-def read_share_v1(share: ShareV1, first: date, last: date, get: Callable[[str], bytes], fetched_at: datetime) -> SharePricesV1:
-    """Ask for everything about one share and check it. A share listed later starts on its first day."""
+def read_share_v1(share: ShareV1, first: date, last: date, get: Callable[[str], bytes], fetched_at: datetime,
+                  splits_from: date | None = None) -> SharePricesV1:
+    """Ask for everything about one share and check it. A share listed later starts on its first day.
+
+    ``splits_from`` asks for splits from an earlier day than the prices: whoever multiplies a price by a number of shares from an
+    older report needs every split since that report."""
+    if splits_from is not None and splits_from > first:
+        raise MassiveError("splits_must_start_before_the_prices")
     security = parse_overview_v1(get(overview_url_v1(share.symbol, last)), share)
     if security.listed is not None and security.listed > first:
         first = security.listed
@@ -327,13 +338,14 @@ def read_share_v1(share: ShareV1, first: date, last: date, get: Callable[[str], 
     prices = parse_bars_v1(get(bars_url_v1(share.symbol, first, last)), share.symbol, days)
     if not prices:
         raise MassiveError("no_prices")
-    splits = parse_splits_v1(get(splits_url_v1(share.symbol, first, last)), share.symbol, days)
+    since = first if splits_from is None else splits_from
+    splits = parse_splits_v1(get(splits_url_v1(share.symbol, since, last)), share.symbol, nyse_session_days_v1(since, last))
     dividends = parse_dividends_v1(get(dividends_url_v1(share.symbol, first, last)), share.symbol, days)
     if any(item.currency != security.currency for item in dividends):
         raise MassiveError("dividends_in_another_currency")
     traded = {item.opened.date() for item in prices}
-    return SharePricesV1(share, security.figi, security.currency, first, last, prices, splits, dividends,
-                         tuple(day for day in days if day not in traded), fetched_at)
+    return SharePricesV1(share, security.figi, security.currency, first, last, prices, tuple(item for item in splits if item.day >= first), dividends,
+                         tuple(day for day in days if day not in traded), fetched_at, tuple(item for item in splits if item.day < first), splits_from)
 
 
 # ---------------------------------------------------------------------------
@@ -541,7 +553,8 @@ def _described(prices: SharePricesV1) -> dict[str, Any]:
 
 
 def fetch_shares_v1(shares: Sequence[ShareV1], first: date, last: date, fetch: Callable[[str], bytes], store: PriceStoreV1, *,
-                    clock: Callable[[], datetime] = lambda: datetime.now(UTC), reuse: bool = False) -> dict[str, Any]:
+                    clock: Callable[[], datetime] = lambda: datetime.now(UTC), reuse: bool = False,
+                    splits_from: date | None = None) -> dict[str, Any]:
     """Fetch every share, keep the answers and the receipt. One unusable share does not stop the others.
 
     A run that was interrupted goes on where it stopped: at five requests a minute a new start would take long.
@@ -575,7 +588,7 @@ def fetch_shares_v1(shares: Sequence[ShareV1], first: date, last: date, fetch: C
             row.update(status="NOT_ATTEMPTED")
         else:
             try:
-                row.update(status="OK", **_described(read_share_v1(share, first, last, get, started)))
+                row.update(status="OK", **_described(read_share_v1(share, first, last, get, started, splits_from)))
                 had.update(answers)
                 store.save_unfinished(first, last, had)
             except MassiveError as error:
@@ -586,6 +599,8 @@ def fetch_shares_v1(shares: Sequence[ShareV1], first: date, last: date, fetch: C
     receipt = {"schema": RECEIPT_SCHEMA_V1, "first": str(first), "last": str(last), "started_at": started.isoformat(),
                "finished_at": clock().isoformat(), "status": "OK" if states["OK"] == len(rows) else "INCOMPLETE",
                "counts": dict(states), "cut_short": stopped, "shares": rows}
+    if splits_from is not None:
+        receipt["splits_from"] = str(splits_from)
     store.save_receipt(receipt)
     if not stopped:
         store.forget_unfinished()
@@ -610,7 +625,8 @@ def stored_shares_v1(store: PriceStoreV1, receipt: Mapping[str, Any]) -> tuple[S
                 raise MassiveError(str(error)) from error
 
         prices = read_share_v1(ShareV1(row["symbol"], row["venue"], row["cik"]), date.fromisoformat(receipt["first"]),
-                               date.fromisoformat(receipt["last"]), get, datetime.fromisoformat(receipt["started_at"]))
+                               date.fromisoformat(receipt["last"]), get, datetime.fromisoformat(receipt["started_at"]),
+                               date.fromisoformat(receipt["splits_from"]) if "splits_from" in receipt else None)
         if prices.evidence_sha256() != row["evidence_sha256"]:
             raise MassiveError(f"stored_answers_read_differently:{row['symbol']}")
         found.append(prices)

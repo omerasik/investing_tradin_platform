@@ -30,14 +30,16 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final, Protocol
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from .audit import AuditStore
 from .domain import AssetClass
-from .nyse_calendar_v1 import FIRST_YEAR_V1, nyse_holidays_v1
+from .nyse_calendar_v1 import FIRST_YEAR_V1, nyse_holidays_v1, nyse_session_days_v1
 from .persistence import PersistenceError, PostgresDatabase
 from .pit_fundamentals import (
     AuthorizedFilingSource,
+    AvailableFilingFact,
+    FundamentalFiling,
     PitFundamentalError,
     PostgresPitFundamentalStore,
 )
@@ -54,6 +56,7 @@ from .professional_instruments import (
     standard_calendars,
 )
 from .sec_edgar import (
+    RESEARCH_AVAILABILITY_POLICY_VERSION,
     SEC_CIK_NAMESPACE,
     SEC_COMPANYFACTS_URL_TEMPLATE,
     SEC_OLDER_FILINGS_URL_TEMPLATE,
@@ -64,6 +67,8 @@ from .sec_edgar import (
     SecRateLimitError,
     SecSubmissions,
     SecXbrlFact,
+    build_filing_fact,
+    compute_research_available_at,
     decode_response,
     ingest_filing_from_company_facts,
     parse_company_facts_response,
@@ -289,6 +294,46 @@ def _filing_evidence(header: SecFilingHeader, start: date | None, own: Sequence[
     }
 
 
+class _ExchangeDaysV1:
+    """The sessions of the exchanges by their own rules, for :func:`filed_facts_v1`, which has no database."""
+
+    def is_open(self, _venue: str, at: datetime, *, known_at: datetime) -> bool:
+        day = at.date()  # the caller asks at noon in New York
+        return bool(nyse_session_days_v1(day, day))
+
+
+def filed_facts_v1(
+    company: CompanyV1, evidence: CompanyEvidenceV1, *, instrument_id: str, known_at: datetime,
+) -> tuple[tuple[AvailableFilingFact, ...], tuple[tuple[str, str], ...]]:
+    """The filings of one company as :class:`RefreshTargetV1` would store them, without a database, and what was left out and why.
+
+    The same functions choose the facts of a filing's own period and the moment from which research may know them. ``known_at``
+    is when the answers were read from SEC.
+    """
+    found: list[AvailableFilingFact] = []
+    left_out: list[tuple[str, str]] = []
+    revisions: Counter[tuple[str, date]] = Counter()
+    for header in evidence.headers:  # in the order of acceptance
+        reason, start, own = _own_facts(header, evidence.facts[header.accession_number])
+        if reason is not None or start is None or header.report_date is None:
+            left_out.append((header.accession_number, reason or "NO_FACTS_FOR_ITS_OWN_PERIOD"))
+            continue
+        accepted, period = header.acceptance_date_time, (header.form, header.report_date)
+        filing = FundamentalFiling(
+            source_id=uuid5(NAMESPACE_URL, f"{PROVIDER}:{TERMS_VERSION}"), instrument_id=instrument_id, filing_id=header.accession_number,
+            form_type=header.form, filing_at=accepted, accepted_at=accepted, reporting_period_start=start,
+            reporting_period_end=header.report_date, fiscal_year=own[0].fiscal_year, fiscal_period=own[0].fiscal_period,
+            revision=revisions[period], ingested_at=known_at, provenance_uri=evidence.facts_url, raw_payload_sha256=evidence.facts_sha256,
+            research_available_at=compute_research_available_at(
+                accepted, venue=company.venue, calendar_master=_ExchangeDaysV1(), known_at=known_at),
+            availability_policy_version=RESEARCH_AVAILABILITY_POLICY_VERSION,
+            filing_record_id=uuid5(NAMESPACE_URL, f"{PROVIDER}:{header.accession_number}"))
+        filing.validate()
+        revisions[period] += 1
+        found.extend(AvailableFilingFact(filing, build_filing_fact(fact, filing.filing_record_id)) for fact in own)
+    return tuple(found), tuple(left_out)
+
+
 # -- database side ---------------------------------------------------------------------------------------------------
 
 
@@ -450,7 +495,17 @@ def run_refresh_v1(
 
 
 __all__ = [
-    "LIST_SCHEMA", "RECEIPT_SCHEMA", "CompanyListV1", "CompanyV1", "LiveFetcherV1", "RefreshTargetV1",
-    "ReplayFetcherV1", "ResponseArchiveV1", "SecRefreshError", "parse_company_list_v1",
-    "read_company_v1", "run_refresh_v1",
+    "LIST_SCHEMA",
+    "RECEIPT_SCHEMA",
+    "CompanyListV1",
+    "CompanyV1",
+    "LiveFetcherV1",
+    "RefreshTargetV1",
+    "ReplayFetcherV1",
+    "ResponseArchiveV1",
+    "SecRefreshError",
+    "filed_facts_v1",
+    "parse_company_list_v1",
+    "read_company_v1",
+    "run_refresh_v1",
 ]

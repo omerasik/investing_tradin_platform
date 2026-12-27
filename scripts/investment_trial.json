@@ -1,0 +1,38 @@
+{
+  "schema": "investment-trial-v1",
+  "why": "Companies that earn much on their owners' money tend to keep doing so, and a low price for the same earnings leaves room when the market was too gloomy. Asking for both at once is the simplest form of two effects described in the literature: profitability (Novy-Marx, 2013; Fama and French, 2015) and value (Basu, 1977; Fama and French, 1992). Greenblatt (2005) ranks by both in the same way. Return on equity stands for return on capital, because the filings of these companies name too few parts of debt to calculate the latter.",
+  "known_beforehand": [
+    "The rule was written down during the audit of 2026-12-26 for a test on invented prices and is used unchanged, except for the smallest number of companies. Two others (only cheap, only good) stood next to it; they are not run, and whoever runs them later has looked three times.",
+    "Before this declaration only the filings were looked at, to see which figures exist: 14 of 20 companies have both on every day of decision; ABBV, ABNB, KO, MA, META and V have not, mostly for want of one number of shares.",
+    "The prices of the same period were read once on 2026-12-24 to test the reader and the pages of the terminal. No strategy was tested on them, as far as the records of the project show.",
+    "How well known companies did in 2025 is common knowledge, also to whoever wrote this. The companies were chosen for the terminal and not for this test, but they were chosen today.",
+    "Return on equity rewards debt and buying back own shares: Apple stands near the top almost by construction. A company whose debts exceed its assets has no such figure and is left out instead of ranked last.",
+    "Verdict: the rule counts as not shown unless at most 5 % of 999 runs with exchanged choices reach at least its Sharpe ratio in the scenario 'assumed', and unless its account ends above equal parts of the eligible companies and above the fund in every scenario. Equal parts of all companies are shown and do not decide. A pass means only: worth new evidence.",
+    "There are eight decisions, on the last session of each quarter from 2024-12-31 to 2026-09-30. Equal ranks are settled by the alphabet.",
+    "The provider does not say whether its daily opening price is that of the exchange's opening auction.",
+    "Corrected before any price was read, after an independent review: splits since 2023-09-01 are asked for, because the number of shares in a report from before a split does not fit a price from after it.",
+    "Corrected after the prices were fetched and before the rule was run on them: the first session is 2024-12-26 and not 2024-12-24, because the free plan reaches back two years from the day of asking and gave no prices for 2024-12-24. No account uses a day before 2024-12-31. Until then the prices had only been checked for gaps, splits and dividends; that check also showed the moves of single shares of more than 12 % overnight. Rule, costs, level, runs and verdict stayed as declared (identity before: 78a9f805…)."
+  ],
+  "strategy": {
+    "schema": "investment-strategy-v1", "name": "Good and cheap", "note": "",
+    "rank_by": [
+      {"figure": "return_on_equity", "sessions": null, "prefer": "highest"},
+      {"figure": "earnings_yield", "sessions": null, "prefer": "highest"}
+    ],
+    "conditions": [], "count": "5", "keep": "8", "decide_every": "quarter", "oldest_report_days": "460", "minimum_companies": "10"
+  },
+  "company_list_sha256": "d169ed1227ce3295b007b77a21bb104dd39a4db77fc6451a9580ad7e775b3fd3",
+  "fund": "SPY:ARCX",
+  "first": "2024-12-26",
+  "last": "2026-12-23",
+  "splits_from": "2023-09-01",
+  "capital": "10000",
+  "costs": [
+    {"name": "none", "fee_percent": "0", "half_spread_percent": "0", "slippage_percent": "0"},
+    {"name": "assumed", "fee_percent": "0", "half_spread_percent": "0.05", "slippage_percent": "0.05"},
+    {"name": "expensive", "fee_percent": "0.25", "half_spread_percent": "0.10", "slippage_percent": "0.15"}
+  ],
+  "wrong_runs": "999",
+  "seed": "1",
+  "level": "0.05"
+}

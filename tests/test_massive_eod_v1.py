@@ -529,6 +529,31 @@ class ClientTests(unittest.TestCase):
         self.assertIn("_NoRedirect", {type(item).__name__ for item in MassiveClientV1(SECRET)._send.__self__.handlers})  # type: ignore[attr-defined]
 
 
+class EarlierSplitTests(unittest.TestCase):
+    """A number of shares in an older report needs the splits from before the first price."""
+
+    def test_they_are_asked_for_kept_apart_and_read_again(self) -> None:
+        provider, since = Provider(), FIRST - timedelta(days=30)
+        early = next(day for day in (since + timedelta(days=n) for n in range(30)) if eod.nyse_session_days_v1(day, day))
+        provider.splits["results"] = [split(str(early), 10, 1), split(str(DAYS[1]), 2, 1, "s2")]
+        plain = Provider()
+        old = read_share_v1(SHARE, FIRST, LAST, plain, NOW)
+        found = read_share_v1(SHARE, FIRST, LAST, provider, NOW, since)
+        self.assertEqual(([item.day for item in found.earlier_splits], [item.day for item in found.splits]), ([early], [DAYS[1]]))
+        self.assertEqual([item.ratio for item in found.actions("A")], [10, 2])
+        self.assertNotEqual(old.evidence_sha256(), read_share_v1(SHARE, FIRST, LAST, plain, NOW, since).evidence_sha256())
+        [asked] = [url for url in provider.asked if "splits" in url]
+        self.assertIn(f"execution_date.gte={since}", asked)
+        with self.assertRaisesRegex(MassiveError, "splits_must_start_before_the_prices"):
+            read_share_v1(SHARE, FIRST, LAST, provider, NOW, LAST)
+        with tempfile.TemporaryDirectory() as folder:
+            store = eod.PriceStoreV1(Path(folder) / "store")
+            store.begin(terms_accepted_on=NOW.date(), today=NOW.date(), invented=True)
+            receipt = eod.fetch_shares_v1([SHARE], FIRST, LAST, provider, store, clock=lambda: NOW, splits_from=since)
+            self.assertEqual((receipt["status"], receipt["splits_from"]), ("OK", str(since)))
+            self.assertEqual(eod.stored_shares_v1(store, receipt)[0].earlier_splits, found.earlier_splits)
+
+
 class CommandTests(unittest.TestCase):
     def setUp(self) -> None:
         spec = importlib.util.spec_from_file_location("share_prices", Path(__file__).parents[1] / "scripts" / "share_prices.py")
@@ -562,6 +587,12 @@ class CommandTests(unittest.TestCase):
                 mock.patch.object(self.script, "MassiveClientV1", return_value=mock.Mock(fetch=provider)):
             code, receipt = self.run_step("fetch", *fetch, "--fund", "SPY:ARCX")
         self.assertEqual((code, receipt["counts"]), (1, {"OK": 1, "FAILED": 1}))  # the fixture knows no SPY
+        early = DAYS[-2]
+        with mock.patch.object(eod, "last_finished_session_v1", return_value=LAST), \
+                mock.patch.object(self.script, "fetch_shares_v1", return_value={"status": "OK"}) as fetched, \
+                mock.patch.object(self.script, "MassiveClientV1"):
+            self.assertEqual(self.run_step("fetch", *fetch, "--last", str(early), "--splits-from", "2020-01-02")[0], 0)
+        self.assertEqual((fetched.call_args.args[1:3], fetched.call_args.kwargs), ((FIRST, early), {"splits_from": date(2020, 1, 2)}))
         self.assertEqual(self.run_step("check"), (1, {"status": "INCOMPLETE", "read_again": ["ACME"]}))
         self.assertEqual(self.run_step("purge"), (0, {"status": "PLAN", "files_to_delete": 3}))
         self.assertEqual(self.run_step("purge", "--confirm")[1]["error"], "ended_on_missing")
