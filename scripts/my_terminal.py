@@ -242,6 +242,7 @@ def back_up_research() -> None:
     from trade_platform.own_terminal_v1 import OwnTerminalError, save_research_v1, spare_research_v1
 
     BACKUPS.mkdir(parents=True, exist_ok=True)
+    keep_evidence()  # first, and on its own: one damaged file must not keep the sound ones out of the vault
     target = BACKUPS / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-research.zip"
     try:
         saved = save_research_v1({"auto-search": SEARCH, "forward-tracking": TRACKING}, target)
@@ -255,6 +256,27 @@ def back_up_research() -> None:
         say(f"Research saved: {target}")
         if gone:
             say(f"WARNING: these files of earlier searches are no longer there: {', '.join(gone)}. The copies in {BACKUPS} that hold them are kept.")
+
+
+def keep_evidence() -> None:
+    """The same files, checked one by one, in the vault of evidence (A-1), with the register of research that every engine shares."""
+    from trade_platform.research_evidence_v1 import KNOWN_UNAVAILABLE_V1, collect_v1
+    from trade_platform.research_registry_v1 import REGISTRY_VARIABLE_V1
+
+    registry = Path(os.environ.get(REGISTRY_VARIABLE_V1) or Path.home() / ".trade_platform" / "research-registry.sqlite")
+    folders = {"auto-search": SEARCH, "forward-tracking": TRACKING, **({"registry": registry} if registry.exists() else {})}
+    try:
+        bundle = collect_v1(HOME / "evidence", folders, now=datetime.now(UTC), unavailable=KNOWN_UNAVAILABLE_V1)
+    except Exception as error:  # noqa: BLE001 - the vault must never stop the terminal from starting; it says so instead
+        say(f"WARNING: the vault of evidence could not be written ({type(error).__name__}: {error}). The terminal starts anyway.")
+        return
+    refused = [one["path"] for one in bundle["left_out"] if one["reason"] not in ("provider_data", "not_evidence", "unknown_kind", "folder_missing")]
+    unknown = [one["path"] for one in bundle["left_out"] if one["reason"] == "unknown_kind"]
+    say(f"Evidence kept: {len(bundle['items'])} files in {HOME / 'evidence'}.")
+    if refused:
+        say(f"WARNING: these files failed their check and were not kept: {', '.join(refused)}.")
+    if unknown:
+        say(f"Not kept, of no kind the vault knows: {', '.join(unknown)}.")
 
 
 def migrate() -> None:
