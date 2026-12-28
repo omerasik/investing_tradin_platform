@@ -125,8 +125,9 @@ active_task:
     On 2026-12-28 A-7 (mark-price liquidation, PR #473) and the second part of A-11 (PR #474) were delivered. Gate 1 is not
     closed: the confirmation was not accepted (9.5 % false alarms where the volatility shifts, bound 12 %) and stays
     exploratory; the open parts of A-7 and A-1 are listed in MASTER_ROADMAP.md section 4.
-    A-2 and A-5 were built on 2026-12-28 (research_results_v1, historical_backtest_v1; pages Results and History test), checked on
-    invented data only: the owner's archive and real price history have not been used with them.
+    A-2 and A-5 were built on 2026-12-28 (research_results_v1, historical_backtest_v1; pages Results and History test) and
+    accepted the same day on real Binance Vision history: A-5 for the own terminal; A-2 only partly, because the owner's
+    archive is not brought in. All 1,400 A-11 protocol v3 rows are kept and verified; the acceptance stays failed.
     Proposed next, not started: A-6.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.
   scope: >-

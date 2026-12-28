@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -62,6 +63,19 @@ def _live_files() -> tuple[tuple[str, str], ...]:
     return (("auto_search_root", REPORT_NAME_V1), ("auto_search_root", FOLLOW_REPORT_V1), ("forward_tracking_root", TRACKING_NAME))
 
 
+#: A backtest request is a handful of fields; anything larger is not one.
+MAX_REQUEST_V1 = 65_536
+
+
+async def _limited(request: Request, limit: int) -> bytes:
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > limit:
+            raise HTTPException(status_code=413, detail={"code": "file_too_large", "message": ""})
+    return bytes(data)
+
+
 def research_results_router_v1(*, operator: Callable[..., Any], writer: Callable[..., Any]) -> APIRouter:
     router = APIRouter()
     one_at_a_time = threading.Lock()
@@ -87,12 +101,8 @@ def research_results_router_v1(*, operator: Callable[..., Any], writer: Callable
     @router.post("/research-results/import")
     async def add(request: Request, name: str = Query(min_length=1, max_length=200), _: None = Depends(writer)) -> Any:
         store = _store(request)
-        data = bytearray()
-        async for chunk in request.stream():
-            data += chunk
-            if len(data) > MAX_UPLOAD_V1:
-                raise HTTPException(status_code=413, detail={"code": "file_too_large", "message": ""})
-        return await run_in_threadpool(answered, lambda: store.import_upload(name, bytes(data), now=datetime.now(UTC)))
+        data = await _limited(request, MAX_UPLOAD_V1)
+        return await run_in_threadpool(answered, lambda: store.import_upload(name, data, now=datetime.now(UTC)))
 
     @router.get("/historical-backtest")
     def offer(request: Request, _: None = Depends(operator)) -> dict[str, Any]:
@@ -103,8 +113,16 @@ def research_results_router_v1(*, operator: Callable[..., Any], writer: Callable
                 "limitations": list(FUTURES_LIMITS_V1)}
 
     @router.post("/historical-backtest")
-    def run(request: Request, body: dict[str, Any], _: None = Depends(writer)) -> dict[str, Any]:
-        state = request.app.state
+    async def run(request: Request, _: None = Depends(writer)) -> dict[str, Any]:
+        try:
+            body = json.loads(await _limited(request, MAX_REQUEST_V1))
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=422, detail={"code": "request_invalid", "message": "The request is not a backtest."})
+        return await run_in_threadpool(calculate, request.app.state, body)
+
+    def calculate(state: Any, body: dict[str, Any]) -> dict[str, Any]:
         if state.history_root is None or state.evidence_vault is None:
             raise HTTPException(status_code=503, detail={"code": "history_not_connected", "message": "No price history is connected."})
         if not one_at_a_time.acquire(blocking=False):
