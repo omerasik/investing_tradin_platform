@@ -13,6 +13,7 @@ from .auto_search_v1 import STORE_VARIABLE_V1 as AUTO_SEARCH_VARIABLE
 from .config import PlatformConfig
 from .first_party_capture_archive_v1 import default_archive_root
 from .forward_tracking_v1 import STORE_VARIABLE_V1 as FORWARD_TRACKING_VARIABLE
+from .historical_backtest_v1 import HISTORY_ROOT_VARIABLE_V1
 from .operator_dashboard import PostgresOperatorDashboardQueries
 from .persistence import PersistenceTarget, PostgresDatabase
 from .personal_idea_log_v1 import PostgresPersonalIdeaLogV1
@@ -23,6 +24,7 @@ from .personal_saved_screens_v1 import PostgresPersonalSavedScreensV1
 from .personal_trade_journal_v1 import PostgresPersonalTradeJournalV1
 from .personal_watchlist_v1 import PostgresPersonalWatchlistV1
 from .prop_firm_rulebook_log_v1 import PostgresRulebookLogV1
+from .research_results_v1 import VAULT_VARIABLE_V1
 from .research_terminal_commands_v1 import PostgresTerminalCommandLedgerV1
 from .security import InMemoryRateLimiter, OperatorAuthenticator
 from .share_prices_v1 import STORE_VARIABLE_V1
@@ -61,6 +63,8 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
     share_prices = os.environ.get(STORE_VARIABLE_V1)
     forward_tracking = os.environ.get(FORWARD_TRACKING_VARIABLE)
     auto_search = os.environ.get(AUTO_SEARCH_VARIABLE)
+    evidence_vault = os.environ.get(VAULT_VARIABLE_V1)
+    history_root = os.environ.get(HISTORY_ROOT_VARIABLE_V1)
 
     return build_app(
         config=config,
@@ -87,6 +91,8 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
         share_price_root=Path(share_prices) if share_prices else None,
         forward_tracking_root=Path(forward_tracking) if forward_tracking else None,
         auto_search_root=Path(auto_search) if auto_search else None,
+        evidence_vault=Path(evidence_vault) if evidence_vault else None,
+        history_root=Path(history_root) if history_root else None,
         research_data_root=(
             Path(research_root) if research_root else Path.home() / ".trade_platform" / "research-data"
         ),

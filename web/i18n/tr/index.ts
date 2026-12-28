@@ -22,5 +22,6 @@ import watch from "./19-watch-search-backtest.json";
 import journal from "./20-journal-valuation-misc.json";
 import glossary from "./21-glossary-checks-reasons.json";
 import last from "./22-last.json";
+import results from "./23-results.json";
 
-export const TURKISH: Record<string, string> = { ...shell, ...home, ...screener, ...figures, ...fundamentals, ...portfolio, ...planner, ...auto, ...builder, ...audit, ...data, ...instruments, ...ops, ...studies, ...variants, ...candidates, ...review, ...ideas, ...tests, ...watch, ...journal, ...glossary, ...last };
+export const TURKISH: Record<string, string> = { ...shell, ...home, ...screener, ...figures, ...fundamentals, ...portfolio, ...planner, ...auto, ...builder, ...audit, ...data, ...instruments, ...ops, ...studies, ...variants, ...candidates, ...review, ...ideas, ...tests, ...watch, ...journal, ...glossary, ...last, ...results };

@@ -1,4 +1,5 @@
 import React from "react";
+import { FUTURES_LIMITS, ResearchLimits, SEARCH_LIMITS } from "../../../components/research-results/limits";
 import { SearchView } from "../../../components/auto-search/search-view";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
@@ -15,6 +16,7 @@ export default async function AutomaticSearchPage() {
   return (
     <div className="workspace-container" data-testid="automatic-page">
       <WorkspaceToolbar title="Automatic search" subtitle="Makes strategies by itself, tests them and keeps the best." asOf={ctx.evidenceTime} />
+      <ResearchLimits items={[...SEARCH_LIMITS, ...FUTURES_LIMITS]} />
       {search.state === "AVAILABLE" ? <SearchView search={search.value} />
         : <StateNotice tone="warning" title="The search could not be read" role="status">{unreadText(search)} Nothing was changed. Reload the page to try again.</StateNotice>}
     </div>

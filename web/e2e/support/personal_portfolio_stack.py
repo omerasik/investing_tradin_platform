@@ -8,6 +8,7 @@ from pathlib import Path
 
 import auto_search_window
 import forward_tracking_window
+import history_window
 import research_window
 import share_price_window
 import uvicorn
@@ -38,6 +39,11 @@ with tempfile.TemporaryDirectory() as research:
     search = Path(research) / "auto-search"
     auto_search_window.write(search)
     os.environ["TRADE_PLATFORM_AUTO_SEARCH"] = str(search)
+    history = Path(research) / "history"
+    history_window.write(history)
+    os.environ["TRADE_PLATFORM_HISTORY_ROOT"] = str(history)
+    os.environ["TRADE_PLATFORM_EVIDENCE_VAULT"] = str(Path(research) / "evidence")
+    os.environ["TRADE_PLATFORM_RESEARCH_REGISTRY"] = str(Path(research) / "registry.sqlite")
     os.environ["TRADE_PLATFORM_RESEARCH_DATA_ROOT"] = research
     os.environ["TRADE_PLATFORM_SHARE_PRICE_STORE"] = str(prices)
     uvicorn.run(create_dev_app(database=db), host="127.0.0.1", port=int(os.environ.get("API_PORT", "8792")), log_level="warning")

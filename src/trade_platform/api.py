@@ -144,6 +144,8 @@ from .research import CostModel, ResearchValidationError, SQLiteExperimentStore,
 from .research_campaign_summary_read_v1 import ResearchCampaignSummaryPage
 from .research_candidate_comparison_v1 import MAX_STUDIES_V1 as COMPARISON_MAX_STUDIES_V1
 from .research_candidate_comparison_v1 import ComparisonSortV1, SortDimensionV1
+from .research_registry_v1 import ResearchRegistryV1
+from .research_results_api_v1 import research_results_router_v1
 from .research_screener_v1 import (
     MAX_FILTERS as MAX_SCREENER_FILTERS,
 )
@@ -499,6 +501,9 @@ def build_app(
     strategy_log: PostgresStrategyLogV1 | None = None,
     strategy_searches: PostgresStrategySearchesV1 | None = None,
     prop_firm_rulebooks: PostgresRulebookLogV1 | None = None,
+    evidence_vault: Path | None = None,
+    history_root: Path | None = None,
+    research_registry: ResearchRegistryV1 | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -543,6 +548,9 @@ def build_app(
     app.state.share_prices = SharePriceShelfV1(share_price_root)
     app.state.forward_tracking_root = forward_tracking_root
     app.state.auto_search_root = auto_search_root
+    app.state.evidence_vault = evidence_vault
+    app.state.history_root = history_root
+    app.state.research_registry = research_registry
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
@@ -1196,6 +1204,7 @@ def build_app(
     app.include_router(forward_tracking_router_v1(operator=protected_operator))
     app.include_router(auto_search_router_v1(operator=protected_operator))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))
+    app.include_router(research_results_router_v1(operator=protected_operator, writer=data_steward_operator))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)
     def dashboard_chart_series_bars(

@@ -1,4 +1,5 @@
 import React from "react";
+import { FUTURES_LIMITS, ResearchLimits } from "../../../components/research-results/limits";
 import { SearchList } from "../../../components/strategy-searches/search-list";
 import { StateNotice } from "../../../components/ui/panel";
 import { WorkspaceToolbar } from "../../../components/workspace-toolbar";
@@ -15,6 +16,7 @@ export default async function SearchesPage() {
   return (
     <div className="workspace-container" data-testid="searches-page">
       <WorkspaceToolbar title="Searches" subtitle="What automated searches tried, what they rejected and what may be worth a look." asOf={ctx.evidenceTime} />
+      <ResearchLimits items={FUTURES_LIMITS} />
       {rows.state === "AVAILABLE" ? <SearchList rows={rows.value} />
         : <StateNotice tone="warning" title="The searches could not be read" role="status">{unreadText(rows)} Nothing was changed. Reload the page to try again.</StateNotice>}
     </div>
