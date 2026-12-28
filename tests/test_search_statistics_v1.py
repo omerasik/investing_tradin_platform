@@ -185,3 +185,52 @@ class StudentizedMaxTestTests(unittest.TestCase):
         self.assertGreaterEqual(bigger[1], p[1])  # more candidates can only make passing harder
         with self.assertRaises(SearchStatisticsError):
             test.adjusted_p_values(np.zeros((9, 2)))
+
+
+class TwoWindowMaxTestTests(unittest.TestCase):
+    """A-11: the market's mean from an earlier time, with its own error."""
+
+    @staticmethod
+    def world(rng, bars=2048, earlier_bars=2048, markets=2, candidates=2, mean=0.0, edge=0.0, jumps=0.0):
+        def moves(n):
+            out = rng.standard_normal((markets, n))
+            if jumps:  # rare large falls, the mean held at zero
+                hit = rng.random((markets, n)) < jumps
+                out = out + np.where(hit, -10.0, 10.0 * jumps / (1 - jumps))
+            return out + mean
+        later, earlier = moves(bars), moves(earlier_bars)
+        exposure = np.ones((markets, bars, candidates))
+        exposure[:, :, 1] = 0.3  # a candidate in the market a third of the time
+        gains = exposure * later[:, :, None] + edge
+        blocks = 32
+        cut = lambda x: np.stack([part.sum(axis=1) for part in np.array_split(x, blocks, axis=1)], axis=1)
+        returns = cut(gains).mean(axis=0)
+        return returns, cut(exposure), cut(earlier), earlier_bars
+
+    def test_it_holds_its_level_where_a_fixed_earlier_mean_does_not(self):
+        from trade_platform.search_statistics_v1 import StudentizedMaxTestV1, TwoWindowMaxTestV1
+
+        rng = np.random.default_rng(11)
+        test, fixed = TwoWindowMaxTestV1(seed=3, draws=199, blocks=32, earlier_blocks=32), StudentizedMaxTestV1(seed=3, draws=199, blocks=32)
+        ours = naive = 0
+        for _ in range(300):
+            returns, exposure, earlier, bars = self.world(rng, jumps=0.003)
+            ours += test.adjusted_p_values(returns, exposure, earlier, bars).min() <= 0.05
+            weight = exposure.mean(axis=1) / exposure.shape[0]
+            given = (earlier.sum(axis=1) / bars) @ weight  # the earlier mean taken as a fixed number
+            naive += fixed.adjusted_p_values(returns - given[None, :] * exposure.mean(axis=0)).min() <= 0.05
+        self.assertLessEqual(ours / 300, 0.08)
+        self.assertGreater(naive, ours * 2)  # the error of the earlier mean is what the fixed number leaves out
+
+    def test_a_real_edge_passes_and_a_still_candidate_never_does(self):
+        from trade_platform.search_statistics_v1 import SearchStatisticsError, TwoWindowMaxTestV1
+
+        test = TwoWindowMaxTestV1(seed=5, draws=199, blocks=32, earlier_blocks=32)
+        returns, exposure, earlier, bars = self.world(np.random.default_rng(2), edge=0.25)
+        self.assertLess(test.adjusted_p_values(returns, exposure, earlier, bars).min(), 0.01)
+        returns[:, 1], exposure[:, :, 1] = 0.0, 0.0
+        self.assertEqual(test.adjusted_p_values(returns, exposure, earlier, bars)[1], 1.0)
+        with self.assertRaises(SearchStatisticsError):
+            test.adjusted_p_values(returns[:8], exposure, earlier, bars)
+        with self.assertRaises(SearchStatisticsError):
+            test.adjusted_p_values(returns, exposure, earlier, 10)

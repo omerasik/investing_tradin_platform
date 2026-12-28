@@ -30,6 +30,9 @@ from typing import Any, Final
 import numpy as np
 
 PROTOCOL_SCHEMA_V1: Final = "auto-search-calibration-protocol-v1"
+#: v2 (A-11, second part): the corrected confirmation (``auto-search-plan-v5``), new seeds, every null kind gated alone, the power on
+#: planted edges gated, and the counted statistic is the chance of the candidates that can pass (``judged_p``).
+PROTOCOL_SCHEMA_V2: Final = "auto-search-calibration-protocol-v2"
 RESULT_SCHEMA_V1: Final = "auto-search-calibration-result-v1"
 _NOW: Final = datetime(2026, 12, 27, tzinfo=UTC)
 
@@ -79,8 +82,12 @@ def protocol_hash_v1(raw: bytes) -> str:
 def load_protocol_v1(path: Path) -> tuple[dict[str, Any], str]:
     raw = path.read_bytes()
     protocol = json.loads(raw)
-    if not isinstance(protocol, dict) or protocol.get("schema") != PROTOCOL_SCHEMA_V1:
+    if not isinstance(protocol, dict) or protocol.get("schema") not in (PROTOCOL_SCHEMA_V1, PROTOCOL_SCHEMA_V2):
         raise CalibrationError("protocol_unknown")
+    if protocol["schema"] == PROTOCOL_SCHEMA_V2 and not protocol.get("seed_salt"):
+        raise CalibrationError("protocol_without_its_own_seeds")
+    if protocol["schema"] == PROTOCOL_SCHEMA_V2 and not (protocol.get("markets") and protocol.get("plan_identity")):
+        raise CalibrationError("protocol_without_its_versions")
     from .calibration_markets_v1 import kind_v1
 
     for name, raw_kind in {**protocol["null_kinds"], **protocol["edge_kinds"]}.items():
@@ -90,8 +97,10 @@ def load_protocol_v1(path: Path) -> tuple[dict[str, Any], str]:
     return protocol, protocol_hash_v1(raw)
 
 
-def dataset_seed_v1(stage: str, kind: str, index: int) -> int:
-    return int.from_bytes(sha256(f"{stage}|{kind}|{index}".encode()).digest()[:8], "big") >> 1
+def dataset_seed_v1(stage: str, kind: str, index: int, salt: str | None = None) -> int:
+    """The seed of one invented set. A protocol with a ``seed_salt`` draws other markets than every earlier one."""
+    text = f"{stage}|{kind}|{index}" if salt is None else f"{salt}|{stage}|{kind}|{index}"
+    return int.from_bytes(sha256(text.encode()).digest()[:8], "big") >> 1
 
 
 def tasks_v1(protocol: Mapping[str, Any], stage: str) -> list[tuple[str, str, int]]:
@@ -105,13 +114,22 @@ def tasks_v1(protocol: Mapping[str, Any], stage: str) -> list[tuple[str, str, in
 
 def run_one_v1(protocol: Mapping[str, Any], stage: str, kind_name: str, index: int) -> dict[str, Any]:
     """The whole search on one invented set, then its one confirmation."""
-    from .auto_search_v1 import AutoSearchV1, plan_v1
-    from .calibration_markets_v1 import calibration_markets_v1, kind_v1
+    from .auto_search_v1 import PLAN_IDENTITY_V2, AutoSearchV1, plan_v1
+    from .calibration_markets_v1 import (
+        CALIBRATION_MARKETS_VERSION_V1,
+        calibration_markets_v1,
+        kind_v1,
+    )
     from .rule_strategy_engine_v1 import CostAssumptionsV1
 
-    started = time.perf_counter()
+    # A protocol names the markets and the search it was written for; others would give figures it never promised.
+    if protocol.get("markets") != CALIBRATION_MARKETS_VERSION_V1:
+        raise CalibrationError("markets_of_another_version")
+    if protocol.get("plan_identity") != PLAN_IDENTITY_V2:
+        raise CalibrationError("search_of_another_version")
+    started, cpu = time.perf_counter(), time.process_time()
     terms, kinds = protocol["search"], {**protocol["null_kinds"], **protocol["edge_kinds"]}
-    kind, seed = kind_v1(kinds[kind_name]), dataset_seed_v1(stage, kind_name, index)
+    kind, seed = kind_v1(kinds[kind_name]), dataset_seed_v1(stage, kind_name, index, protocol.get("seed_salt"))
     markets = calibration_markets_v1(kind, seed=seed, bars=terms["bars"])
     bars = markets[0].bars
     (first, last), (confirm_first, confirm_last) = terms["search_bars"], terms["confirmation_bars"]
@@ -132,11 +150,22 @@ def run_one_v1(protocol: Mapping[str, Any], stage: str, kind_name: str, index: i
     confirmation = report["confirmation"]
     screening = min((row["chance_of_luck"] for row in report["board"]), default=1.0)
     best = min(confirmation["candidates"], key=lambda row: row["adjusted_p_value"], default=None)
+    judged = [row["adjusted_p_value"] for row in confirmation["candidates"] if row.get("judgeable", True)]
     return {"schema": RESULT_SCHEMA_V1, "stage": stage, "kind": kind_name, "index": index, "null": kind.null, "seed": seed,
             "rounds": report["rounds"], "strategies": report["strategies"], "settings": report["settings"],
             "screening_min_p": screening, "family_p": confirmation["family_p_value"], "level": confirmation["level"],
             "verdict": confirmation["verdict"], "candidates": len(confirmation["candidates"]),
-            "best_t": None if best is None else best["t_value"], "seconds": round(time.perf_counter() - started, 2), "stored_bytes": stored}
+            "best_t": None if best is None else best["t_value"], "judged_p": min(judged, default=None), "judgeable": len(judged),
+            "seconds": round(time.perf_counter() - started, 2), "cpu_seconds": round(time.process_time() - cpu, 2), "stored_bytes": stored,
+            "peak_rss_mb": round(_peak_rss_mb(), 1)}
+
+
+def _peak_rss_mb() -> float:
+    try:
+        import resource
+    except ImportError:  # not on every system
+        return float("nan")
+    return float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) / 1024
 
 
 # -- the block test on its own -----------------------------------------------------------------------------------------
@@ -191,21 +220,41 @@ def summary_v1(protocol: Mapping[str, Any], results: Iterable[Mapping[str, Any]]
     wanted = set(tasks_v1(protocol, stage))
     seen = {(row["stage"], row["kind"], row["index"]) for row in rows}
     null = [row for row in rows if row["null"]]
-    out: dict[str, Any] = {"stage": stage, "complete": wanted <= seen, "missing": len(wanted - seen), "nominal_level": nominal, "kinds": {}}
+    counted = protocol.get("statistic", "family_p")  # v2 counts the chance of the candidates that can pass
+
+    def hit(row: Mapping[str, Any]) -> bool:
+        return row[counted] is not None and row[counted] <= nominal
+
+    out: dict[str, Any] = {"stage": stage, "complete": wanted <= seen, "missing": len(wanted - seen), "nominal_level": nominal,
+                           "statistic": counted, "kinds": {}}
     for name in [*protocol["null_kinds"], *protocol["edge_kinds"]]:
         some = [row for row in rows if row["kind"] == name]
         out["kinds"][name] = {"null": name in protocol["null_kinds"],
-                              "confirmation": _share(sum(row["family_p"] is not None and row["family_p"] <= nominal for row in some), len(some)),
+                              "confirmation": _share(sum(hit(row) for row in some), len(some)),
                               "passed_with_profit": _share(sum(row["verdict"] == "PASSED_LEVEL" for row in some), len(some)),
+                              "judgeable_candidates_mean": float(np.mean([row.get("judgeable", row.get("candidates", 0)) for row in some])) if some else None,
                               "screening_of_the_list": _share(sum(row["screening_min_p"] <= nominal for row in some), len(some))}
-    hits = sum(row["family_p"] is not None and row["family_p"] <= nominal for row in null)
+    hits = sum(hit(row) for row in null)
     out["null_together"] = {"confirmation": _share(hits, len(null)),
                             "screening_of_the_list": _share(sum(row["screening_min_p"] <= nominal for row in null), len(null))}
     accept = protocol["acceptance"]
     upper = out["null_together"]["confirmation"]["interval_95"][1]
-    out["accepted"] = bool(out["complete"] and len(null) >= accept["min_null_sets"] and upper is not None and upper <= float(accept["upper_interval_at_most"]))
+    gates = {"together": bool(out["complete"] and len(null) >= accept["min_null_sets"] and upper is not None
+                              and upper <= float(accept["upper_interval_at_most"]))}
+    if "per_null_kind" in accept:  # every null kind alone (v2)
+        alone = accept["per_null_kind"]
+        for name in protocol["null_kinds"]:
+            share = out["kinds"][name]["confirmation"]
+            gates[f"null:{name}"] = bool(share["sets"] >= alone["min_sets"] and share["interval_95"][1] is not None
+                                         and share["interval_95"][1] <= float(alone["upper_interval_at_most"]))
+    for name, bound in accept.get("power", {}).items():  # a planted edge must be found: rejecting everything does not pass
+        share = out["kinds"][name]["confirmation"]
+        gates[f"power:{name}"] = bool(share["sets"] and share["interval_95"][0] >= float(bound))
+    out["gates"], out["accepted"] = gates, all(gates.values())
     seconds = [row["seconds"] for row in rows]
+    cpu = [row.get("cpu_seconds", row["seconds"]) for row in rows]
     out["cost"] = {"sets": len(rows), "seconds_mean": float(np.mean(seconds)) if seconds else None, "seconds_total": float(np.sum(seconds)),
+                   "cpu_seconds_total": float(np.sum(cpu)), "peak_rss_mb": max((row.get("peak_rss_mb", 0.0) for row in rows), default=None),
                    "settings_mean": float(np.mean([row["settings"] for row in rows])) if rows else None,
                    "stored_bytes_mean": float(np.mean([row["stored_bytes"] for row in rows])) if rows else None}
     return out
@@ -227,6 +276,7 @@ def header_v1(protocol_hash: str) -> dict[str, Any]:
 
 __all__ = [
     "PROTOCOL_SCHEMA_V1",
+    "PROTOCOL_SCHEMA_V2",
     "RESULT_SCHEMA_V1",
     "CalibrationError",
     "block_test_v1",

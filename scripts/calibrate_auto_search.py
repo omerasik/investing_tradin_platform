@@ -4,7 +4,8 @@
     python scripts/calibrate_auto_search.py block --stage development
     python scripts/calibrate_auto_search.py summary --stage development --out calibration-development.jsonl
 
-``trade_platform.auto_search_calibration_v1`` says what is measured. The protocol is ``scripts/auto_search_calibration.json``; its
+``trade_platform.auto_search_calibration_v1`` says what is measured. The protocol is ``scripts/auto_search_calibration_v3.json``
+(``--protocol scripts/auto_search_calibration.json`` for the first one); its
 hash is written at the top of every result file, and a file of another protocol is refused. A run that was stopped goes on where
 it was. Nothing here reads a real price, opens a window or places an order.
 """
@@ -29,11 +30,12 @@ from trade_platform.auto_search_calibration_v1 import (
     tasks_v1,
 )
 
-PROTOCOL = Path(__file__).with_name("auto_search_calibration.json")
+#: The protocol of the corrected confirmation (v2). The first one (v1, hash 23059b34...) stays as it was frozen, with its results.
+PROTOCOL = Path(__file__).with_name("auto_search_calibration_v3.json")
 
 
-def _one(task: tuple[str, str, int]) -> dict:
-    protocol, _ = load_protocol_v1(PROTOCOL)
+def _one(path: Path, task: tuple[str, str, int]) -> dict:
+    protocol, _ = load_protocol_v1(path)
     return run_one_v1(protocol, *task)
 
 
@@ -43,10 +45,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stage", choices=("development", "acceptance"), required=True)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--protocol", type=Path, default=PROTOCOL)
     args = parser.parse_args(argv)
-    protocol, protocol_hash = load_protocol_v1(PROTOCOL)
+    protocol, protocol_hash = load_protocol_v1(args.protocol)
 
     if args.command == "block":
+        if "block_test" not in protocol:
+            parser.error("this protocol has no block test; the first one (auto_search_calibration.json) has")
         terms = protocol["block_test"]
         rows = [block_test_v1(kind, sets=terms["sets"][args.stage], bars=terms["bars"], blocks=terms["blocks"], draws=terms["draws"],
                               seed=terms["seed"][args.stage] + number) for number, kind in enumerate(terms["kinds"])]
@@ -65,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.out.exists():
         args.out.write_text(json.dumps(header_v1(protocol_hash)) + "\n", encoding="utf-8")
     with args.out.open("a", encoding="utf-8") as out, ProcessPoolExecutor(max_workers=args.workers) as pool:
-        for future in as_completed([pool.submit(_one, task) for task in todo]):
+        for future in as_completed([pool.submit(_one, args.protocol, task) for task in todo]):
             out.write(json.dumps(future.result(), sort_keys=True) + "\n")
             out.flush()
     return 0

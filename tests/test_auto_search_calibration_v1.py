@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,8 @@ from trade_platform.calibration_markets_v1 import (
 )
 
 PROTOCOL = Path(__file__).parents[1] / "scripts" / "auto_search_calibration.json"
+# calibration-markets-v1, seed 5, 300 bars: normal moves with GARCH and rho 0.8 (a content hash, not a secret)
+NORMAL_BARS_V1 = "fcdd56a0a0ab96022d53c9366f566374065b9fb9263e75fa67bb1ebaa9ae086f"  # pragma: allowlist secret
 
 
 class IntervalTests(unittest.TestCase):
@@ -45,6 +48,21 @@ class ProtocolTests(unittest.TestCase):
         self.assertGreater(abs(terms["seed"]["development"] - terms["seed"]["acceptance"]), 2 * len(terms["kinds"]))
         search = protocol["search"]
         self.assertLess(search["search_bars"][1], search["confirmation_bars"][0])  # the confirmation follows the search, with a gap
+
+    def test_a_protocol_runs_only_on_the_markets_and_the_search_it_was_written_for(self):
+        old, _ = cal.load_protocol_v1(PROTOCOL)  # calibration-markets-v1: its figures cannot be made again on today's markets
+        new, _ = cal.load_protocol_v1(PROTOCOL.with_name("auto_search_calibration_v3.json"))
+        for protocol, code in ((old, "markets_of_another_version"), ({**new, "plan_identity": "auto-search-plan-v3"}, "search_of_another_version")):
+            with self.subTest(code=code), self.assertRaises(cal.CalibrationError) as caught:
+                cal.run_one_v1(protocol, "development", next(iter(protocol["null_kinds"])), 0)
+            self.assertEqual(str(caught.exception), code)
+        for missing in ("markets", "plan_identity"):  # a protocol of schema 2 must name both
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "protocol.json"
+                path.write_text(json.dumps({key: value for key, value in new.items() if key != missing}), encoding="utf-8")
+                with self.subTest(missing=missing), self.assertRaises(cal.CalibrationError):
+                    cal.load_protocol_v1(path)
+        self.assertNotEqual(cal.dataset_seed_v1("acceptance", "skewed", 0, new["seed_salt"]), cal.dataset_seed_v1("development", "skewed", 0, new["seed_salt"]))
 
     def test_a_planted_edge_among_the_null_kinds_is_refused(self):
         raw = json.loads(PROTOCOL.read_text(encoding="utf-8"))
@@ -91,6 +109,25 @@ class MarketTests(unittest.TestCase):
                     {"noise": "normal", "garch": False, "strength": 0.1}, {"noise": "normal", "garch": False, "colour": 1}):
             with self.assertRaises(CalibrationMarketsError):
                 kind_v1(raw)
+
+    def test_a_stop_or_a_target_finds_no_edge_inside_the_bars_of_a_world_without_one(self):
+        # Version 1 let a crash slide through a stop inside its bar: a long with a stop 2 % below gained about 1 basis point a bar.
+        for raw in ({"noise": "crash", "garch": True}, {"noise": "t5", "garch": True, "rho": 0.8}, {"noise": "skewed", "garch": True}):
+            hold, stopped, aimed = [], [], []
+            for market in calibration_markets_v1(kind_v1(raw), seed=11, bars=12_000):
+                o, h, low, c = (np.array([float(x) for x in getattr(market.bars, f)]) for f in ("open", "high", "low", "close"))
+                before = np.concatenate([[o[0]], c[:-1]])
+                stop, target = before * 0.98, before * 1.02
+                hold.append(c / before - 1)
+                stopped.append(np.where(o <= stop, o / before - 1, np.where(low <= stop, -0.02, c / before - 1)))
+                aimed.append(np.where(o >= target, o / before - 1, np.where(h >= target, 0.02, c / before - 1)))
+            hold = np.concatenate(hold)
+            for other in (np.concatenate(stopped), np.concatenate(aimed)):
+                self.assertLess(abs(other.mean() - hold.mean()), 3e-5, raw)  # version 1: about 1e-4 for the crash with its stop
+        # Closes are those of version 1; normal bars are unchanged as a whole.
+        normal = calibration_markets_v1(kind_v1({"noise": "normal", "garch": True, "rho": 0.8}), seed=5, bars=300)
+        digest = sha256(repr([(m.bars.open, m.bars.high, m.bars.low, m.bars.close) for m in normal]).encode()).hexdigest()
+        self.assertEqual(digest, NORMAL_BARS_V1)
 
     def test_the_skewed_returns_of_the_block_test_have_mean_zero(self):
         rng = np.random.default_rng(3)

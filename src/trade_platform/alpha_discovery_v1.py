@@ -257,6 +257,18 @@ def market_mean_v1(kernel: RuleKernelV1, costs: CostAssumptionsV1, funding: Fund
     return given
 
 
+def market_moves_v1(kernel: RuleKernelV1, costs: CostAssumptionsV1, funding: FundingSeriesV1 | None, start: int, stop: int) -> np.ndarray:
+    """What holding the market gave in each bar of ``[start, stop)``, its move less the funding; their mean is ``market_mean_v1``."""
+    close, opened = kernel.fields["close"], kernel.fields["open"]
+    before = np.where(kernel.first[start:stop], opened[start:stop], np.roll(close, 1)[start:stop])
+    before[0] = opened[start]
+    moves = close[start:stop] / before - 1.0
+    if funding is not None:
+        lines = kernel.funding_lines(funding, costs, start, stop)
+        moves = moves - (lines[0] + lines[1])[start:stop] / before
+    return np.asarray(moves)
+
+
 class _Searcher:
     """One process's view of a campaign: the kernel with its feature lines, and the bootstrap draws."""
 
@@ -797,6 +809,7 @@ __all__ = [
     "exact_timing_v1",
     "level_v1",
     "market_mean_v1",
+    "market_moves_v1",
     "neighbours_v1",
     "run_campaign_v1",
     "scaled_costs_v1",

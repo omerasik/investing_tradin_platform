@@ -159,6 +159,72 @@ class StudentizedMaxTestV1:
         return np.where(np.isfinite(observed), (1.0 + reached) / (1.0 + self.draws), 1.0)
 
 
+class TwoWindowMaxTestV1:
+    """Bootstrap-t of the largest t value of fixed candidates, judged on one time against the market's mean of an earlier time.
+
+    The statistic of a candidate is its mean block sum on the later time (``returns``) less what its exposure there would have
+    earned at the market's mean of the earlier time: ``mean(y) - k * mean(z)`` with ``z`` the earlier blocks of the market's moves
+    weighted by the candidate's mean exposure in each market, and ``k`` the blocks of the earlier time over its bars. Both times are
+    drawn again, independently and each in its own blocks, and every draw is divided by its own error estimate, which holds
+    both parts. Nothing of the later time sets the market's mean, so no type of rule is tilted by it; and the error of that mean
+    counts, so a rule that is mostly in the market cannot pass on a chance difference between the two means alone (A-11).
+    """
+
+    def __init__(self, *, seed: int, draws: int, blocks: int, earlier_blocks: int) -> None:
+        if draws < 99 or blocks < 8 or earlier_blocks < 8:
+            raise SearchStatisticsError("too_few_draws_or_blocks")
+        rng = np.random.default_rng(seed)
+        self.draws, self.blocks, self.earlier_blocks = draws, blocks, earlier_blocks
+        self._later = rng.multinomial(blocks, np.full(blocks, 1.0 / blocks), draws).astype(float)
+        self._earlier = rng.multinomial(earlier_blocks, np.full(earlier_blocks, 1.0 / earlier_blocks), draws).astype(float)
+
+    def _inputs(self, returns: Array, exposure: Array, earlier: Array, earlier_bars: int) -> tuple[Array, Array, float]:
+        """``returns`` (blocks, candidates): block sums averaged over the markets; ``exposure`` (markets, blocks, candidates): block
+        sums of the exposure; ``earlier`` (markets, earlier blocks): block sums of the market's moves on the earlier time."""
+        if returns.ndim != 2 or returns.shape[0] != self.blocks or exposure.shape[1:] != returns.shape or earlier.shape != (exposure.shape[0], self.earlier_blocks):
+            raise SearchStatisticsError("block_count_mismatch")
+        if earlier_bars < self.earlier_blocks:
+            raise SearchStatisticsError("too_few_bars")
+        weight = exposure.mean(axis=1) / exposure.shape[0]  # (markets, candidates)
+        return returns, np.einsum("mb,mc->bc", earlier, weight), self.earlier_blocks / earlier_bars
+
+    @staticmethod
+    def _spread(x: Array, n: int) -> Array:
+        mean = x.mean(axis=0)
+        return np.maximum((x * x).mean(axis=0) - mean * mean, 0.0) / (n - 1)
+
+    def t_values(self, returns: Array, exposure: Array, earlier: Array, earlier_bars: int) -> Array:
+        y, z, k = self._inputs(returns, exposure, earlier, earlier_bars)
+        error = np.sqrt(self._spread(y, self.blocks) + k * k * self._spread(z, self.earlier_blocks))
+        still = error <= np.sqrt(_STILL)
+        return np.where(still, -np.inf, (y.mean(axis=0) - k * z.mean(axis=0)) / np.where(still, 1.0, error))
+
+    def maxima(self, returns: Array, exposure: Array, earlier: Array, earlier_bars: int) -> Array:
+        """Largest t value per draw of the world without an edge: every candidate centred on its own statistic."""
+        y, z, k = self._inputs(returns, exposure, earlier, earlier_bars)
+        centre = y.mean(axis=0) - k * z.mean(axis=0)
+        error = np.sqrt(self._spread(y, self.blocks) + k * k * self._spread(z, self.earlier_blocks))
+        varies = error > np.sqrt(_STILL)
+        out: Array = np.full(self.draws, -np.inf)
+        if not varies.any():
+            return out
+        y, z, centre = y[:, varies], z[:, varies], centre[varies]
+        drawn_y, drawn_z = (self._later @ y) / self.blocks, (self._earlier @ z) / self.earlier_blocks
+        spread_y = np.maximum((self._later @ (y * y)) / self.blocks - drawn_y * drawn_y, 0.0) / (self.blocks - 1)
+        spread_z = np.maximum((self._earlier @ (z * z)) / self.earlier_blocks - drawn_z * drawn_z, 0.0) / (self.earlier_blocks - 1)
+        drawn_error = np.sqrt(spread_y + k * k * spread_z)
+        # A draw without error counts as reaching everything, which can only make passing harder.
+        t = np.where(drawn_error > 0, (drawn_y - k * drawn_z - centre) / np.where(drawn_error > 0, drawn_error, 1.0), np.inf)
+        return np.asarray(t.max(axis=1))
+
+    def adjusted_p_values(self, returns: Array, exposure: Array, earlier: Array, earlier_bars: int) -> Array:
+        """Single-step adjusted p-value of each candidate; keeps the family-wise error for any dependence between them."""
+        ordered = np.sort(self.maxima(returns, exposure, earlier, earlier_bars))
+        observed = self.t_values(returns, exposure, earlier, earlier_bars)
+        reached = self.draws - np.searchsorted(ordered, observed, side="left")
+        return np.where(np.isfinite(observed), (1.0 + reached) / (1.0 + self.draws), 1.0)
+
+
 def holm_v1(p_values: Sequence[float]) -> list[float]:
     """Adjusted p-values that keep the family-wise error for any dependence."""
     order = sorted(range(len(p_values)), key=lambda i: p_values[i])
@@ -306,6 +372,7 @@ __all__ = [
     "OverfitV1",
     "SearchStatisticsError",
     "StudentizedMaxTestV1",
+    "TwoWindowMaxTestV1",
     "WalkForwardV1",
     "block_score_v1",
     "expected_maximum_sharpe_v1",
