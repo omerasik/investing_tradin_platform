@@ -627,6 +627,18 @@ class ConfirmationTests(unittest.TestCase):
             self.assertTrue(row["judgeable"] or not row["passes"])
             self.assertLessEqual(row["active_blocks"], search.plan.confirm_blocks)
 
+    def test_a_short_position_counts_as_active_and_the_judged_p_value_is_kept(self):
+        # Block sums of the exposure are signed: a rule that only sells short is in the market as much as one that only buys.
+        only_short, opposite = -np.ones((3, 8)), np.vstack([np.ones(8), -np.ones(8), np.zeros(8)])
+        sometimes = np.zeros((3, 8))
+        sometimes[1, :2] = -0.5
+        self.assertEqual([au.active_blocks_v1(x) for x in (only_short, opposite, sometimes, np.zeros((3, 8)))], [8, 8, 2, 0])
+        with tempfile.TemporaryDirectory() as folder:
+            search = au.AutoSearchV1(plan(), markets(), Path(folder), open_confirmation=lambda p: 1)
+            done = [search.round(lambda: NOW) for _ in range(2)][1]["confirmation"]
+        judged = [row["adjusted_p_value"] for row in done["candidates"] if row["judgeable"]]
+        self.assertEqual(done["judged_p_value"], min(judged, default=None))
+
     def test_a_confirmation_that_does_not_follow_the_search_is_refused(self):
         bars = markets()[0].bars
         for change in ({"confirm_start": bars.open_at[3100]}, {"confirm_stop": bars.open_at[3200]}):

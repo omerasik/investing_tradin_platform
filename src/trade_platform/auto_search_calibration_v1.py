@@ -30,7 +30,7 @@ from typing import Any, Final
 import numpy as np
 
 PROTOCOL_SCHEMA_V1: Final = "auto-search-calibration-protocol-v1"
-#: v2 (A-11, second part): the corrected confirmation (``auto-search-plan-v4``), new seeds, every null kind gated alone, the power on
+#: v2 (A-11, second part): the corrected confirmation (``auto-search-plan-v5``), new seeds, every null kind gated alone, the power on
 #: planted edges gated, and the counted statistic is the chance of the candidates that can pass (``judged_p``).
 PROTOCOL_SCHEMA_V2: Final = "auto-search-calibration-protocol-v2"
 RESULT_SCHEMA_V1: Final = "auto-search-calibration-result-v1"
@@ -86,6 +86,8 @@ def load_protocol_v1(path: Path) -> tuple[dict[str, Any], str]:
         raise CalibrationError("protocol_unknown")
     if protocol["schema"] == PROTOCOL_SCHEMA_V2 and not protocol.get("seed_salt"):
         raise CalibrationError("protocol_without_its_own_seeds")
+    if protocol["schema"] == PROTOCOL_SCHEMA_V2 and not (protocol.get("markets") and protocol.get("plan_identity")):
+        raise CalibrationError("protocol_without_its_versions")
     from .calibration_markets_v1 import kind_v1
 
     for name, raw_kind in {**protocol["null_kinds"], **protocol["edge_kinds"]}.items():
@@ -123,7 +125,7 @@ def run_one_v1(protocol: Mapping[str, Any], stage: str, kind_name: str, index: i
     # A protocol names the markets and the search it was written for; others would give figures it never promised.
     if protocol.get("markets") != CALIBRATION_MARKETS_VERSION_V1:
         raise CalibrationError("markets_of_another_version")
-    if protocol.get("plan_identity", PLAN_IDENTITY_V2) != PLAN_IDENTITY_V2:
+    if protocol.get("plan_identity") != PLAN_IDENTITY_V2:
         raise CalibrationError("search_of_another_version")
     started, cpu = time.perf_counter(), time.process_time()
     terms, kinds = protocol["search"], {**protocol["null_kinds"], **protocol["edge_kinds"]}

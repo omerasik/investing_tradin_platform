@@ -27,8 +27,10 @@ deviations became a steady slide through every stop, which a stop left at its le
 that edge in a third to a half of the sets without an edge (A-11, development seeds). Version 2 keeps every close bit for bit
 and changes only opens, highs and lows: a crash happens at the open, as a gap that a stop cannot pick a price in; a Student t
 move is a normal one of a variance drawn for its bar, and the bridge uses that variance, drawn from its distribution given the
-move; a ``skewed`` move happens between bars. Each bar is then a fair path for stops and targets alike. ``normal`` bars are
-unchanged. Each market has an invented funding rate every eight hours that has nothing to do with its prices, so the
+move; a ``skewed`` move happens between bars. Stops and targets then find no edge at ordinary distances (tested at 2 %). One
+remainder: in the kind ``crash`` the small gains that make up for the crashes come steadily inside the bar, so a long that leaves
+inside a bar keeps a little of them without the gap; the independent review measured +0.46 basis points a trade with a stop 0.2 %
+away (standard error 0.02) and none at 2 %, far below the costs of every protocol. ``normal`` bars are unchanged. Each market has an invented funding rate every eight hours that has nothing to do with its prices, so the
 parts of the search that read funding are tried as well.
 """
 

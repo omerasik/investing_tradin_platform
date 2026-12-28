@@ -50,11 +50,17 @@ class ProtocolTests(unittest.TestCase):
 
     def test_a_protocol_runs_only_on_the_markets_and_the_search_it_was_written_for(self):
         old, _ = cal.load_protocol_v1(PROTOCOL)  # calibration-markets-v1: its figures cannot be made again on today's markets
-        new, _ = cal.load_protocol_v1(PROTOCOL.with_name("auto_search_calibration_v2.json"))
+        new, _ = cal.load_protocol_v1(PROTOCOL.with_name("auto_search_calibration_v3.json"))
         for protocol, code in ((old, "markets_of_another_version"), ({**new, "plan_identity": "auto-search-plan-v3"}, "search_of_another_version")):
             with self.subTest(code=code), self.assertRaises(cal.CalibrationError) as caught:
                 cal.run_one_v1(protocol, "development", next(iter(protocol["null_kinds"])), 0)
             self.assertEqual(str(caught.exception), code)
+        for missing in ("markets", "plan_identity"):  # a protocol of schema 2 must name both
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "protocol.json"
+                path.write_text(json.dumps({key: value for key, value in new.items() if key != missing}), encoding="utf-8")
+                with self.subTest(missing=missing), self.assertRaises(cal.CalibrationError):
+                    cal.load_protocol_v1(path)
         self.assertNotEqual(cal.dataset_seed_v1("acceptance", "skewed", 0, new["seed_salt"]), cal.dataset_seed_v1("development", "skewed", 0, new["seed_salt"]))
 
     def test_a_planted_edge_among_the_null_kinds_is_refused(self):

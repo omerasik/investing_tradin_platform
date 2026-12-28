@@ -4,7 +4,7 @@
     python scripts/calibrate_auto_search.py block --stage development
     python scripts/calibrate_auto_search.py summary --stage development --out calibration-development.jsonl
 
-``trade_platform.auto_search_calibration_v1`` says what is measured. The protocol is ``scripts/auto_search_calibration_v2.json``
+``trade_platform.auto_search_calibration_v1`` says what is measured. The protocol is ``scripts/auto_search_calibration_v3.json``
 (``--protocol scripts/auto_search_calibration.json`` for the first one); its
 hash is written at the top of every result file, and a file of another protocol is refused. A run that was stopped goes on where
 it was. Nothing here reads a real price, opens a window or places an order.
@@ -31,7 +31,7 @@ from trade_platform.auto_search_calibration_v1 import (
 )
 
 #: The protocol of the corrected confirmation (v2). The first one (v1, hash 23059b34...) stays as it was frozen, with its results.
-PROTOCOL = Path(__file__).with_name("auto_search_calibration_v2.json")
+PROTOCOL = Path(__file__).with_name("auto_search_calibration_v3.json")
 
 
 def _one(path: Path, task: tuple[str, str, int]) -> dict:

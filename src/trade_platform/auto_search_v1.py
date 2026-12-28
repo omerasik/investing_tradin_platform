@@ -25,7 +25,7 @@ One round
    missing too. A small value is therefore a reason to look at new prices, never a finding.
 5. *Keep.* At most :data:`BOARD_SIZE_V1` strategies stay, none of them nearly the same as a better one.
 
-Confirm (``auto-search-plan-v4``, A-11)
+Confirm (``auto-search-plan-v5``, A-11)
 ---------------------------------------
 The chance of step 4 is a screen (:data:`SCREENING_V1`), never a test. The test is one look at a later time that the search never
 reads. After ``confirm_after`` rounds, :meth:`AutoSearchV1.confirm` takes the best ``candidates`` of the list as they stand, at
@@ -35,7 +35,7 @@ large losses cannot pass on its many small gains. What its exposure would have e
 mean comes from the search time, drawn again in blocks of its own, so its error counts too. Version 3 took the mean over the
 confirmation time itself, which holds that time's own moves and tilts the test by type of rule (against trend rules, towards rules
 that buy after falls); a fixed mean from the search time would let a rule mostly in the market pass on a chance difference of two
-means. A candidate is judged only with at least ``minimum_trades`` trades and a position in at least a quarter of the blocks
+means. A candidate is judged only with at least ``minimum_trades`` trades and a position, long or short, in at least a quarter of the blocks
 (:data:`CONFIRM_ACTIVE_SHARE_V1`): it stays in the max-T family, so it still makes passing harder for the others, but cannot pass
 itself, for a test of a rule that rarely trades says little. The candidates were chosen on the search's time alone, so the way the search learned cannot have shaped their
 results there. The level is ``alpha/(k(k+1))`` for the k-th use of that time on those markets in the shared register
@@ -59,8 +59,8 @@ frozen 2026-12-27 15:16 UTC before its acceptance seeds were drawn; development 
   searches; how far the screen errs depends on how long the search learns, so it stays uncalibrated.
 
 Those markets (``calibration-markets-v1``) let a crash slide through a stop inside its bar, which gave stop rules a real edge in a
-kind meant to have none; ``calibration-markets-v2`` keeps every close and makes the path inside the bar fair. Version 4 is calibrated
-by ``scripts/auto_search_calibration_v2.json`` on v2 markets with seeds of its own, at the confirmation length, costs, minimum of
+kind meant to have none; ``calibration-markets-v2`` keeps every close and makes the path inside the bar fair. Version 5 is calibrated
+by ``scripts/auto_search_calibration_v3.json`` on v2 markets with seeds of its own, at the confirmation length, costs, minimum of
 trades, candidates, blocks and draws of ``scripts/auto_search.py``, for each kind of null market alone and together.
 
 What is not established (:data:`CONFIRMATION_STANDING_V1`): other numbers of candidates, other lengths and searches longer than the
@@ -142,7 +142,7 @@ if TYPE_CHECKING:  # the route must not need the numerical libraries
 
 AUTO_SEARCH_VERSION_V1: Final = "auto-search-v1"
 #: What a plan's identity holds; see the module text. The first plans held version words only.
-PLAN_IDENTITY_V2: Final = "auto-search-plan-v4"  # v4: the market's mean from the search time, judgeable candidates (A-11)
+PLAN_IDENTITY_V2: Final = "auto-search-plan-v5"  # v5: the market's mean from the search time, judgeable candidates long or short (A-11)
 PLAN_IDENTITY_CONFIRMED_V3: Final = "auto-search-plan-v3"  # v3: confirmation with the market's mean of the confirmation time itself
 #: The complete identity without the confirmation (main from 2026-12-27, before A-11). Its files are listed, never resumed by v3.
 PLAN_IDENTITY_UNCONFIRMED: Final = "auto-search-plan-v2"
@@ -206,13 +206,22 @@ CONFIRM_ACTIVE_SHARE_V1: Final = 4
 #: What a pass of the confirmation is worth today (A-11). It is never a candidate by itself.
 CONFIRMATION_STANDING_V1: Final[Mapping[str, Any]] = {
     "promotable": False,
-    "measured_for": "the operational profile of scripts/auto_search_calibration_v2.json on invented markets (calibration-markets-v2): "
+    "measured_for": "the operational profile of scripts/auto_search_calibration_v3.json on invented markets (calibration-markets-v2): "
                     "11,328 confirmation bars, 5 candidates, 128 blocks, 1,999 draws, 50 trades, the costs of scripts/auto_search.py, "
                     "8 rounds of search",
     "not_established_for": "other numbers of candidates, other lengths, searches longer than 8 rounds (scripts/auto_search.py runs 60), "
                            "and real markets: there the confirmation is exploratory",
-    "known_bias": None,
+    "known_bias": "the search time both chooses the candidates and gives the market's mean; where volatility changes, a rule whose "
+                  "exposure leans to calm bars can be chosen with a mean that suits it. A simulation of the independent review at this "
+                  "profile found no excess (4.0 % and 2.7 % at 5 %); the kinds with volatility shifts and clusters guard it",
 }
+
+
+def active_blocks_v1(exposure: Any) -> int:
+    """Blocks (axis 1) in which the candidate holds a position, long or short, in any market (axis 0); the sums are signed."""
+    import numpy as np
+
+    return int(np.sum(np.any(np.asarray(exposure) != 0, axis=0)))
 
 
 class AutoSearchError(ValueError):
@@ -921,7 +930,7 @@ class AutoSearchV1:
             returns.append(np.mean([r.block_sums[:, 0] for r in own], axis=0))
             exposures.append(np.array([r.block_exposure[:, 0] for r in own]))
             trades = int(sum(int(r.trades[0]) for r in own))
-            active = int(np.sum(np.mean([r.block_exposure[:, 0] for r in own], axis=0) > 0))
+            active = active_blocks_v1(np.array([r.block_exposure[:, 0] for r in own]))
             figures.append({"strategy_hash": row["strategy_hash"], "found_in_round": row["found_in_round"], "screening_score": row["score"],
                             "trades": trades, "active_blocks": active,
                             "judgeable": trades >= plan.minimum_trades and active * CONFIRM_ACTIVE_SHARE_V1 >= plan.confirm_blocks,
@@ -943,7 +952,9 @@ class AutoSearchV1:
                    "PASSED_LEVEL" if any(figure["passes"] for figure in figures) else "NOT_BETTER_THAN_LUCK")
         document = {"window": [plan.confirm_start.isoformat(), plan.confirm_stop.isoformat()], "after_round": plan.confirm_after,
                     "made_at": now.astimezone(UTC).isoformat(timespec="seconds"), "use_of_the_time": ordinal, "level": level, "draws": plan.draws,
-                    "blocks": plan.confirm_blocks, "family_p_value": round(float(adjusted.min()), 6) if figures else None, "verdict": verdict,
+                    "blocks": plan.confirm_blocks, "family_p_value": round(float(adjusted.min()), 6) if figures else None,
+                    "judged_p_value": min((round(float(chance), 6) for figure, chance in zip(figures, adjusted, strict=True) if figure["judgeable"]), default=None),
+                    "verdict": verdict,
                     "candidates": figures}
         return self.store.confirm(document)
 
@@ -1086,6 +1097,7 @@ __all__ = [
     "AutoSearchV1",
     "GenesV1",
     "SearchPlanV1",
+    "active_blocks_v1",
     "alike_v1",
     "auto_search_router_v1",
     "express_v1",
