@@ -25,19 +25,25 @@ One round
    missing too. A small value is therefore a reason to look at new prices, never a finding.
 5. *Keep.* At most :data:`BOARD_SIZE_V1` strategies stay, none of them nearly the same as a better one.
 
-Confirm (``auto-search-plan-v3``, A-11)
+Confirm (``auto-search-plan-v4``, A-11)
 ---------------------------------------
 The chance of step 4 is a screen (:data:`SCREENING_V1`), never a test. The test is one look at a later time that the search never
 reads. After ``confirm_after`` rounds, :meth:`AutoSearchV1.confirm` takes the best ``candidates`` of the list as they stand, at
-their fixed settings, and judges them together on ``[confirm_start, confirm_stop]`` with :class:`StudentizedMaxTestV1`. That test is a
+their fixed settings, and judges them together on ``[confirm_start, confirm_stop]`` with :class:`TwoWindowMaxTestV1`. That test is a
 single-step max-T bootstrap-t over ``confirm_blocks`` blocks: each candidate's mean is divided by its own error, so a rule with rare
-large losses cannot pass on its many small gains. The candidates were chosen on the search's time alone, so the way the search learned cannot have shaped their
+large losses cannot pass on its many small gains. What its exposure would have earned at the market's mean is taken away, and that
+mean comes from the search time, drawn again in blocks of its own, so its error counts too. Version 3 took the mean over the
+confirmation time itself, which holds that time's own moves and tilts the test by type of rule (against trend rules, towards rules
+that buy after falls); a fixed mean from the search time would let a rule mostly in the market pass on a chance difference of two
+means. A candidate is judged only with at least ``minimum_trades`` trades and a position in at least a quarter of the blocks
+(:data:`CONFIRM_ACTIVE_SHARE_V1`): it stays in the max-T family, so it still makes passing harder for the others, but cannot pass
+itself, for a test of a rule that rarely trades says little. The candidates were chosen on the search's time alone, so the way the search learned cannot have shaped their
 results there. The level is ``alpha/(k(k+1))`` for the k-th use of that time on those markets in the shared register
 (``research_registry_v1``). Over all uses together that spends at most ``alpha``. A time whose history is unknown gives
 ``WINDOW_NOT_INDEPENDENT`` and passes nothing. The look is recorded first and stored once, so a second look cannot happen in silence.
 A pass also needs a profit at both costs.
 
-Calibration (``scripts/calibrate_auto_search.py``, protocol ``scripts/auto_search_calibration.json``, hash ``23059b34…``,
+Calibration of version 3 (``scripts/calibrate_auto_search.py``, protocol ``scripts/auto_search_calibration.json``, hash ``23059b34…``,
 frozen 2026-12-27 15:16 UTC before its acceptance seeds were drawn; development seeds are separate and were never reused):
 
 * The whole search and its confirmation ran on 1,120 invented null sets of markets: 160 each of normal, clustered t5, heavy
@@ -52,9 +58,13 @@ frozen 2026-12-27 15:16 UTC before its acceptance seeds were drawn; development 
 * In the same runs, the screen of the list passed in 4.6 % of the null sets (3.4 to 5.9). The 8.6 % of step 4 came from longer
   searches; how far the screen errs depends on how long the search learns, so it stays uncalibrated.
 
-What is not established (:data:`CONFIRMATION_STANDING_V1`): other numbers of candidates (a single candidate with few trades is too
-liberal), other lengths, real costs and real markets. The market's mean is also taken over the confirmation time itself, which tilts
-the test against trend rules and towards rules that buy after falls. A pass is therefore never promotable by itself.
+Those markets (``calibration-markets-v1``) let a crash slide through a stop inside its bar, which gave stop rules a real edge in a
+kind meant to have none; ``calibration-markets-v2`` keeps every close and makes the path inside the bar fair. Version 4 is calibrated
+by ``scripts/auto_search_calibration_v2.json`` on v2 markets with seeds of its own, at the confirmation length, costs, minimum of
+trades, candidates, blocks and draws of ``scripts/auto_search.py``, for each kind of null market alone and together.
+
+What is not established (:data:`CONFIRMATION_STANDING_V1`): other numbers of candidates, other lengths and searches longer than the
+calibrated profile, real markets. A pass is therefore never promotable by itself.
 
 What it cannot do
 -----------------
@@ -132,7 +142,8 @@ if TYPE_CHECKING:  # the route must not need the numerical libraries
 
 AUTO_SEARCH_VERSION_V1: Final = "auto-search-v1"
 #: What a plan's identity holds; see the module text. The first plans held version words only.
-PLAN_IDENTITY_V2: Final = "auto-search-plan-v3"  # v3: with its confirmation (A-11)
+PLAN_IDENTITY_V2: Final = "auto-search-plan-v4"  # v4: the market's mean from the search time, judgeable candidates (A-11)
+PLAN_IDENTITY_CONFIRMED_V3: Final = "auto-search-plan-v3"  # v3: confirmation with the market's mean of the confirmation time itself
 #: The complete identity without the confirmation (main from 2026-12-27, before A-11). Its files are listed, never resumed by v3.
 PLAN_IDENTITY_UNCONFIRMED: Final = "auto-search-plan-v2"
 PLAN_IDENTITY_V1: Final = "auto-search-plan-v1"
@@ -187,14 +198,20 @@ SCREENING_V1: Final[Mapping[str, Any]] = {
                "of the calibration of 2026-12-27). Only the confirmation is a test.",
 }
 
+#: A candidate of the confirmation can pass only with enough to judge it by (A-11): at least the plan's minimum of trades in the
+#: confirmation time, and a position in at least one block in this many. One with less stays in the family, which only makes the
+#: others' passing harder: a mean of a few blocks has no error that its own blocks can show (Bahadur and Savage).
+CONFIRM_ACTIVE_SHARE_V1: Final = 4
+
 #: What a pass of the confirmation is worth today (A-11). It is never a candidate by itself.
 CONFIRMATION_STANDING_V1: Final[Mapping[str, Any]] = {
     "promotable": False,
-    "measured_for": "the configuration of scripts/auto_search_calibration.json on invented markets: 4,600 hourly bars, 5 candidates, "
-                    "128 blocks, no costs",
-    "not_established_for": "other numbers of candidates (one candidate with few trades is too liberal), other lengths, real costs and real markets",
-    "known_bias": "the market's mean is taken over the confirmation time itself, which tilts the test by type of rule: against trend rules, "
-                  "towards rules that buy after falls",
+    "measured_for": "the operational profile of scripts/auto_search_calibration_v2.json on invented markets (calibration-markets-v2): "
+                    "11,328 confirmation bars, 5 candidates, 128 blocks, 1,999 draws, 50 trades, the costs of scripts/auto_search.py, "
+                    "8 rounds of search",
+    "not_established_for": "other numbers of candidates, other lengths, searches longer than 8 rounds (scripts/auto_search.py runs 60), "
+                           "and real markets: there the confirmation is exploratory",
+    "known_bias": None,
 }
 
 
@@ -792,7 +809,8 @@ class AutoSearchStoreV1:
 
 
 def searches_in_folder_v1(root: Path) -> list[dict[str, Any]]:
-    """Every search file of a folder with the identity its plan has: ``COMPLETE_V2`` (with its confirmation), ``COMPLETE_UNCONFIRMED``
+    """Every search file of a folder with the identity its plan has: ``COMPLETE_V2`` (with its corrected confirmation),
+    ``COMPLETE_CONFIRMED_V3`` (``auto-search-plan-v3``: the confirmation of 2026-12-27 before its correction), ``COMPLETE_UNCONFIRMED``
     (``auto-search-plan-v2``: whole identity, no confirmation), ``INCOMPLETE_V1`` (version words only) or
     ``UNREADABLE``. Nothing is opened for writing; a damaged file is named, not skipped in silence. A file that a crash left with a
     write to undo (a ``-journal`` next to it) cannot be read without writing, so it is ``UNREADABLE`` too and its tries are not
@@ -807,7 +825,8 @@ def searches_in_folder_v1(root: Path) -> list[dict[str, Any]]:
             if not isinstance(payload, dict):
                 raise TypeError("the plan is not a document")
             rounds, strategies, settings = db.execute("SELECT COUNT(*), COALESCE(SUM(strategies), 0), COALESCE(SUM(settings), 0) FROM round").fetchone()
-            identity = {PLAN_IDENTITY_V2: "COMPLETE_V2", PLAN_IDENTITY_UNCONFIRMED: "COMPLETE_UNCONFIRMED"}.get(str(payload.get("identity")), "INCOMPLETE_V1")
+            identity = {PLAN_IDENTITY_V2: "COMPLETE_V2", PLAN_IDENTITY_CONFIRMED_V3: "COMPLETE_CONFIRMED_V3",
+                        PLAN_IDENTITY_UNCONFIRMED: "COMPLETE_UNCONFIRMED"}.get(str(payload.get("identity")), "INCOMPLETE_V1")
             row.update(identity=identity, plan_hash=plan_hash,
                        rounds=int(rounds), strategies=int(strategies), settings=int(settings), window=payload["window"],
                        markets=[market[0] for market in payload["markets"]])
@@ -876,8 +895,8 @@ class AutoSearchV1:
         """
         import numpy as np
 
-        from .alpha_discovery_v1 import level_v1
-        from .search_statistics_v1 import StudentizedMaxTestV1, timing_sums_v1
+        from .alpha_discovery_v1 import level_v1, market_moves_v1
+        from .search_statistics_v1 import TwoWindowMaxTestV1
 
         if (stored := self.store.confirmation()) is not None:
             return stored
@@ -885,26 +904,41 @@ class AutoSearchV1:
         plan, rows = self.plan, sorted(board, key=lambda row: (-row["score"], row["strategy_hash"]))[:self.plan.candidates]
         ordinal = self.open_confirmation(plan)
         bench = _Bench(plan, self.markets, (plan.confirm_start, plan.confirm_stop))
-        columns, figures = [], []
+        # The market's mean comes from the search time, drawn again in its own blocks (TwoWindowMaxTestV1): taken over the
+        # confirmation time itself it holds that time's own moves, which tilts the test by type of rule; taken from the search time
+        # as a fixed number, its error is left out and a rule mostly in the market passes on a chance difference of two means.
+        earlier = np.array([[part.sum() for part in np.array_split(market_moves_v1(kernel, plan.costs, market.funding, start, stop), plan.confirm_blocks)]
+                            for kernel, market, (start, stop) in zip(self.bench.kernels, self.bench.markets, self.bench.spans, strict=True)])
+        earlier_bars = self.bench.spans[0][1] - self.bench.spans[0][0]
+        returns, exposures = [], []
+        figures = []
         for row in rows:
             fixed = parse_rule_strategy_v1(row["document"])
             point: Any = np.zeros(1, dtype=np.int64)
             runs = [kernel.evaluate_points(fixed, point, costs, start=start, stop=stop, blocks=plan.confirm_blocks, funding=market.funding)
                     for costs in (plan.costs, bench.dear) for kernel, market, (start, stop) in zip(bench.kernels, bench.markets, bench.spans, strict=True)]
             own, dear = runs[:len(bench.markets)], runs[len(bench.markets):]
-            columns.append(np.mean([timing_sums_v1(r.block_sums, r.block_exposure, given) for r, given in zip(own, bench.given, strict=True)], axis=0)[:, 0])
+            returns.append(np.mean([r.block_sums[:, 0] for r in own], axis=0))
+            exposures.append(np.array([r.block_exposure[:, 0] for r in own]))
+            trades = int(sum(int(r.trades[0]) for r in own))
+            active = int(np.sum(np.mean([r.block_exposure[:, 0] for r in own], axis=0) > 0))
             figures.append({"strategy_hash": row["strategy_hash"], "found_in_round": row["found_in_round"], "screening_score": row["score"],
-                            "trades": int(sum(int(r.trades[0]) for r in own)), "ruined": bool(any(bool(r.ruined[0]) for r in own)),
+                            "trades": trades, "active_blocks": active,
+                            "judgeable": trades >= plan.minimum_trades and active * CONFIRM_ACTIVE_SHARE_V1 >= plan.confirm_blocks,
+                            "ruined": bool(any(bool(r.ruined[0]) for r in own)),
                             "net_return": round(float(np.mean([r.net_return[0] for r in own])), 6),
                             "with_higher_costs": round(float(np.mean([r.net_return[0] for r in dear])), 6)})
         bench.forget()
-        test = StudentizedMaxTestV1(seed=int.from_bytes(sha256(f"{plan.seed}|confirm".encode()).digest()[:8], "big"), draws=plan.draws, blocks=plan.confirm_blocks)
-        adjusted = test.adjusted_p_values(np.column_stack(columns)) if columns else np.array([])
-        t_values = test.t_values(np.column_stack(columns)) if columns else np.array([])
+        test = TwoWindowMaxTestV1(seed=int.from_bytes(sha256(f"{plan.seed}|confirm".encode()).digest()[:8], "big"), draws=plan.draws,
+                                  blocks=plan.confirm_blocks, earlier_blocks=plan.confirm_blocks)
+        given = (np.column_stack(returns), np.stack(exposures, axis=2), earlier, earlier_bars) if returns else None
+        adjusted = test.adjusted_p_values(*given) if given is not None else np.array([])
+        t_values = test.t_values(*given) if given is not None else np.array([])
         level = None if ordinal is None else level_v1(float(plan.alpha), ordinal)
         for figure, chance, t in zip(figures, adjusted, t_values, strict=True):
             figure.update(adjusted_p_value=round(float(chance), 6), t_value=round(float(t), 6) if np.isfinite(t) else None,
-                          passes=bool(level is not None and chance <= level and not figure["ruined"] and figure["net_return"] > 0 and figure["with_higher_costs"] > 0))
+                          passes=bool(level is not None and chance <= level and figure["judgeable"] and not figure["ruined"] and figure["net_return"] > 0
+                                      and figure["with_higher_costs"] > 0))
         verdict = ("NO_CANDIDATES" if not figures else "WINDOW_NOT_INDEPENDENT" if level is None else
                    "PASSED_LEVEL" if any(figure["passes"] for figure in figures) else "NOT_BETTER_THAN_LUCK")
         document = {"window": [plan.confirm_start.isoformat(), plan.confirm_stop.isoformat()], "after_round": plan.confirm_after,
@@ -1037,6 +1071,8 @@ __all__ = [
     "AUTO_SEARCH_VERSION_V1",
     "BOARD_SIZE_V1",
     "CONFIRMATION_STANDING_V1",
+    "CONFIRM_ACTIVE_SHARE_V1",
+    "PLAN_IDENTITY_CONFIRMED_V3",
     "PLAN_IDENTITY_V1",
     "PLAN_IDENTITY_V2",
     "REASONS_V1",

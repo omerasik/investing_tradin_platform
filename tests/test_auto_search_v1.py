@@ -600,6 +600,33 @@ class ConfirmationTests(unittest.TestCase):
         self.assertEqual([row["chance_of_luck"] for row in reports[1]["board"]], [row["chance_of_luck"] for row in again[1]["board"]])
         self.assertNotEqual(done["candidates"], again[1]["confirmation"]["candidates"])
 
+    def test_the_market_mean_of_the_confirmation_comes_from_the_search_time(self):
+        # Other prices in the confirmation time only: the confirmation changes, the search time it takes the mean from does not.
+        with tempfile.TemporaryDirectory() as one:
+            search = au.AutoSearchV1(plan(), markets(), Path(one), open_confirmation=lambda p: 1)
+            done = [search.round(lambda: NOW) for _ in range(2)][1]["confirmation"]
+        self.assertTrue(all(row["t_value"] is None or abs(row["t_value"]) < 50 for row in done["candidates"]))
+        with patch("trade_platform.search_statistics_v1.TwoWindowMaxTestV1.adjusted_p_values", autospec=True,
+                        side_effect=lambda self, returns, exposure, earlier, bars: np.ones(returns.shape[1])) as called, \
+                tempfile.TemporaryDirectory() as two:
+            search = au.AutoSearchV1(plan(), markets(), Path(two), open_confirmation=lambda p: 1)
+            [search.round(lambda: NOW) for _ in range(2)]
+        _, returns, exposure, earlier, bars = called.call_args.args
+        self.assertEqual(bars, search.bench.spans[0][1] - search.bench.spans[0][0])  # the search time, not the confirmation's
+        self.assertEqual(earlier.shape, (len(markets()), search.plan.confirm_blocks))
+        self.assertEqual(exposure.shape, (len(markets()), *returns.shape))
+
+    def test_only_a_candidate_with_enough_to_judge_can_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            search = au.AutoSearchV1(plan(), markets(), Path(folder), open_confirmation=lambda p: 1)
+            done = [search.round(lambda: NOW) for _ in range(2)][1]["confirmation"]
+        self.assertTrue(done["candidates"])
+        for row in done["candidates"]:
+            enough = row["trades"] >= search.plan.minimum_trades and row["active_blocks"] * au.CONFIRM_ACTIVE_SHARE_V1 >= search.plan.confirm_blocks
+            self.assertEqual(row["judgeable"], enough)
+            self.assertTrue(row["judgeable"] or not row["passes"])
+            self.assertLessEqual(row["active_blocks"], search.plan.confirm_blocks)
+
     def test_a_confirmation_that_does_not_follow_the_search_is_refused(self):
         bars = markets()[0].bars
         for change in ({"confirm_start": bars.open_at[3100]}, {"confirm_stop": bars.open_at[3200]}):

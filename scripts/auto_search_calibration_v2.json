@@ -1,0 +1,46 @@
+{
+  "schema": "auto-search-calibration-protocol-v2",
+  "purpose": "A-11 of MASTER_ROADMAP.md, second part: false alarms of the whole learning automatic search with its corrected confirmation (auto-search-plan-v4: the market's mean from the search time with its own error, by a two-window bootstrap-t, TwoWindowMaxTestV1; only judgeable candidates can pass), for every null kind alone and together, and the share of planted edges found, on an operational profile with the confirmation length, costs, minimum of trades, candidates, blocks and draws of scripts/auto_search.py. Development and acceptance draw their markets from seeds of their own (seed_salt), different from those of protocol v1; this file is fixed before the acceptance stage runs and its hash is recorded in the roadmap.",
+  "seed_salt": "a11-protocol-v2",
+  "plan_identity": "auto-search-plan-v4",
+  "markets": "calibration-markets-v2",
+  "nominal_level": "0.05",
+  "statistic": "judged_p",
+  "acceptance": {
+    "min_null_sets": 1000, "upper_interval_at_most": "0.07", "interval": "clopper-pearson-95",
+    "per_null_kind": {"min_sets": 200, "upper_interval_at_most": "0.12"},
+    "power": {"trend_state": "0.5"},
+    "why": "Together: the bound of protocol v1. Alone: with 200 sets a kind that holds 5 % passes with a chance of 0.92 and one at 10 % with 0.09, so a kind at twice the level is very unlikely to pass. Power: a clear planted trend must be found in at least half of its sets at the lower end of its range, so that a test that rejects everything fails."
+  },
+  "profile": {
+    "name": "operational",
+    "as_scripts_auto_search": ["confirmation of 11,328 hourly bars", "taker fee 0.05 % and slippage 0.02 % a side, twice that for the stress", "minimum of 50 trades", "5 candidates", "128 blocks", "1,999 draws", "16 strategies of 96 settings a round", "alpha 0.1", "risk 1 %", "three markets with funding"],
+    "differs_from_scripts_auto_search": ["8 rounds on 8,000 search bars instead of 60 rounds on 21,168 (12,288 settings instead of 92,160)", "invented markets, not recorded prices"]
+  },
+  "search": {
+    "bars": 21196, "search_bars": [1700, 9700], "confirmation_bars": [9868, 21196],
+    "rounds": 8, "strategies": 16, "settings": 96, "draws": 1999, "minimum_trades": 50,
+    "candidates": 5, "confirmation_blocks": 128, "alpha": "0.1",
+    "costs": ["0.05", "0", "0.02", "0", "0"], "cost_stress": "2", "risk_percent": "1"
+  },
+  "null_kinds": {
+    "rare_crashes": {"noise": "crash", "garch": true},
+    "skewed": {"noise": "skewed", "garch": true},
+    "correlated": {"noise": "t5", "garch": true, "rho": 0.8},
+    "volatility_shift": {"noise": "normal", "garch": true, "shift": 3.0},
+    "heavy_t3": {"noise": "t3", "garch": false},
+    "steady_drift": {"noise": "t5", "garch": true, "drift": 0.0002}
+  },
+  "edge_kinds": {
+    "trend_state": {"noise": "t5", "garch": true, "edge": "state", "strength": 0.25},
+    "trend_state_moderate": {"noise": "t5", "garch": true, "edge": "state", "strength": 0.15},
+    "trend_state_weak": {"noise": "t5", "garch": true, "edge": "state", "strength": 0.1},
+    "autocorrelated": {"noise": "normal", "garch": true, "edge": "ar1", "strength": 0.1},
+    "trend_with_crashes": {"noise": "crash", "garch": true, "edge": "state", "strength": 0.25}
+  },
+  "development": "Seen before this file was fixed, on development seeds only. (1) On calibration-markets-v1 the confirmation found an edge in 25 to 50 % of the rare-crash sets with every statistic tried, also without any market mean: a crash slid through a stop inside its bar, and a long with a stop 2 % below earned +0.96 basis points a bar (standard error 0.07). The markets, not the test, were wrong; calibration-markets-v2 keeps every close and makes the path inside the bar fair (a crash at the open as a gap). (2) On v2, the statistic named in auto-search-plan-v4 (two-window bootstrap-t), chosen on principle before the development rows were read, passed at 5 % in 4 of 180 null sets (at most 1 of 30 per kind); a clear and a moderate trend were found in 10 of 10 each, a weak one in 7 of 10, the autocorrelated edge in 0 of 10. Without a market mean at all the kind with steady drift passed in 15 of 30, so the mean is needed. The rule to fix the file (no kind above 4 of 30, together at most 15 of 180) was written before the rows were read.",
+  "stages": {
+    "development": {"null_sets_per_kind": 30, "edge_sets_per_kind": 10},
+    "acceptance": {"null_sets_per_kind": 200, "edge_sets_per_kind": 40}
+  }
+}
