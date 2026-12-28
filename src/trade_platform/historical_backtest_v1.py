@@ -136,6 +136,9 @@ def template_document_v1(spec: Mapping[str, Any]) -> dict[str, Any]:
     sizing = spec.get("sizing")
     if not isinstance(sizing, Mapping):
         raise BacktestRefused("sizing_missing", "Say how large a position is.")
+    # The rule language refuses a line that no rule reads, so one direction keeps only its own lines.
+    read = {word for rule in (*long, *short) if rule is not None for word in (rule["left"], rule["right"])}
+    features = {key: value for key, value in features.items() if key in read}
     exits = {key: (str(spec[field]) if spec.get(field) not in (None, "") else None)
              for key, field in (("stop_loss_percent", "stop_percent"), ("take_profit_percent", "target_percent"),
                                 ("trailing_stop_percent", "trailing_percent"), ("max_holding_bars", "max_holding"))}

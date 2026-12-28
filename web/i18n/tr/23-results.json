@@ -52,6 +52,7 @@
 "A stop or target inside a candle may be filled better here than on a real market.": "Mum içindeki bir zarar durdurma veya hedef burada gerçek piyasadakinden daha iyi fiyatla gerçekleşmiş olabilir.",
 "Open positions are not valued at the mark price in every place; the value between trades can differ from the real one.": "Açık pozisyonlar her yerde mark fiyatıyla değerlenmez; işlemler arasındaki değer gerçeğinden farklı olabilir.",
 "How Binance liquidates a position has not been confirmed from a primary source.": "Binance'in pozisyonu nasıl tasfiye ettiği birincil kaynaktan doğrulanmadı.",
+"Buy and hold here is a long perpetual position that pays funding and can be liquidated. It is not the same as buying the coin.": "Buradaki al-ve-tut, fonlama ödeyen ve tasfiye edilebilen uzun bir vadesiz sözleşme pozisyonudur. Coini satın almakla aynı şey değildir.",
 "Its calibration failed for markets whose volatility shifts: false findings there were 9.5 percent, above the accepted limit.": "Oynaklığı değişen piyasalarda kalibrasyonu başarısız oldu: yanlış bulgu oranı yüzde 9,5 idi ve kabul sınırının üstündeydi.",
 "The search in use runs 60 rounds; the calibration ran 8.": "Kullanılan arama 60 tur çalışır; kalibrasyon 8 tur çalıştırdı.",
 "The screening step is not calibrated.": "Eleme adımı kalibre edilmedi.",
@@ -192,5 +193,11 @@
 "The register of research refused this time; nothing was read.": "Araştırma kayıt defteri bu zaman aralığını reddetti; hiçbir şey okunmadı.",
 "Another backtest is running. Try again when it ends.": "Başka bir test çalışıyor. Bitince yeniden deneyin.",
 "Tracked momentum rule": "İzlenen momentum kuralı",
-"Investment strategy": "Yatırım stratejisi"
+"Investment strategy": "Yatırım stratejisi",
+"Momentum of one to four weeks in crypto (Liu and Tsyvinski, 2021); the longest of these horizons.": "Kriptoda bir ila dört haftalık momentum (Liu ve Tsyvinski, 2021); bu sürelerin en uzunu.",
+"Price against its average of 1 to 20 weeks (Detzel and others, 2021); ten weeks.": "Fiyatın 1 ila 20 haftalık ortalamasına göre konumu (Detzel ve diğerleri, 2021); on hafta.",
+"Channel breakouts (Donchian); studied on crypto by Zarattini, Pagani and Barbon (2025).": "Kanal kırılımları (Donchian); kriptoda Zarattini, Pagani ve Barbon (2025) inceledi.",
+"Momentum of four weeks (Liu and Tsyvinski, 2021), here with a stop and a fixed risk.": "Dört haftalık momentum (Liu ve Tsyvinski, 2021); burada zarar durdurma ve sabit riskle.",
+"Channel breakouts (Donchian), here with a stop and a fixed risk.": "Kanal kırılımları (Donchian); burada zarar durdurma ve sabit riskle.",
+"A setback of three days within a trend of ten weeks. An idea without a published source.": "On haftalık eğilim içinde üç günlük geri çekilme. Yayımlanmış kaynağı olmayan bir fikir."
 }

@@ -124,6 +124,15 @@ class BacktestTests(unittest.TestCase):
             self.run_it(start="2026-06-01")
         self.assertEqual(caught.exception.code, "warmup_missing")
 
+    def test_every_template_runs_in_every_direction(self):
+        lengths = {"momentum": {"length": "24"}, "average": {"length": "24"}, "breakout": {"entry": "20", "exit": "10"}}
+        for template, given in lengths.items():
+            for direction in ("long", "short", "both"):
+                with self.subTest(template=template, direction=direction):
+                    report, _ = self.run_it(strategy={"template": template, "direction": direction, "sizing": {"kind": "fraction", "fraction": "1"}, **given})
+                    sides = {trade["direction"] for trade in report["markets"][0]["trades"]}
+                    self.assertTrue(sides <= ({"LONG", "SHORT"} if direction == "both" else {direction.upper()}))
+
     def test_the_kept_report_opens_again_after_a_restart(self):
         report, _ = self.run_it()
         vault = self.folder / "vault"

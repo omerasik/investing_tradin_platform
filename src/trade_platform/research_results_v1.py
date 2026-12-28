@@ -61,6 +61,9 @@ FUTURES_LIMITS_V1: Final = (
     "Open positions are not valued at the mark price in every place; the value between trades can differ from the real one.",
     "How Binance liquidates a position has not been confirmed from a primary source.",
 )
+#: What the comparison of a backtest is, so that it is not read as buying the coin.
+HOLDING_NOTE_V1: Final = (
+    "Buy and hold here is a long perpetual position that pays funding and can be liquidated. It is not the same as buying the coin.")
 #: Limits of the automatic search that its calibration found (A-11).
 SEARCH_LIMITS_V1: Final = (
     "Its calibration failed for markets whose volatility shifts: false findings there were 9.5 percent, above the accepted limit.",
@@ -352,7 +355,7 @@ def _backtest(report: Mapping[str, Any]) -> dict[str, Any]:
     quality = [{"asset": item.get("symbol"), **{name: item.get(name) for name in (
         "candles", "incomplete_candles", "missing_hours", "funding_payments_read", "files_hash", "liquidation_basis", "liquidated", "liquidated_at", "holding_liquidated",
         "lowest_margin_ratio", "ambiguous_bars", "ambiguous_liquidations")}} for item in markets]
-    return {"costs": declaration.get("costs"), "period": period, "strategies": strategies, "limitations": list(FUTURES_LIMITS_V1),
+    return {"costs": declaration.get("costs"), "period": period, "strategies": strategies, "limitations": [*FUTURES_LIMITS_V1, HOLDING_NOTE_V1],
             "details": {"data_quality": quality, "capital": declaration.get("capital"), "maintenance": declaration.get("maintenance"),
                         "engine": declaration.get("engine"), "source": declaration.get("source")}}
 
