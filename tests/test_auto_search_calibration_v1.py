@@ -14,7 +14,8 @@ from trade_platform.calibration_markets_v1 import (
 )
 
 PROTOCOL = Path(__file__).parents[1] / "scripts" / "auto_search_calibration.json"
-NORMAL_BARS_V1 = "fcdd56a0a0ab96022d53c9366f566374065b9fb9263e75fa67bb1ebaa9ae086f"  # calibration-markets-v1, seed 5, 300 bars: normal moves with GARCH and rho 0.8
+# calibration-markets-v1, seed 5, 300 bars: normal moves with GARCH and rho 0.8 (a content hash, not a secret)
+NORMAL_BARS_V1 = "fcdd56a0a0ab96022d53c9366f566374065b9fb9263e75fa67bb1ebaa9ae086f"  # pragma: allowlist secret
 
 
 class IntervalTests(unittest.TestCase):
