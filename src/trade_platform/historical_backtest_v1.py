@@ -14,6 +14,12 @@ independent evidence, and none can become a candidate.
 Every number comes from the request. Costs, capital, sizing and exits have no default. The report carries no time of its
 making, so two runs on the same files give the same bytes.
 
+The identity of an experiment holds the identity of the price files it reads, so changed files are a new experiment and not a
+replay. ``calculation`` in the declaration names the version of this module's own reckoning; reports written before it (without
+it) keep their identities and are shown as they are. Version 2: the alternative of holding is liquidated against the same
+maintenance rate as the rules, the curve covers the whole window also after an account is lost, and only the months needed to
+warm the rules up are read before the first day. That warm-up time is recorded in the register as ``INSPECTED``.
+
 Several markets are several accounts with equal parts of the capital, added up; they do not share margin and are not
 rebalanced. Files of a folder that holds the file ``SYNTHETIC`` are invented test files; their results say so and are
 not recorded in the register, which holds real markets only.
@@ -37,6 +43,7 @@ from .binance_vision_um_history_v1 import (
     TIMEFRAMES_V1,
     BinanceHistoryError,
     market_history_v1,
+    months_v1,
 )
 from .funding_series_v1 import FundingSeriesError
 from .research_registry_uses_v1 import register_uses_v1
@@ -64,6 +71,9 @@ SYNTHETIC_MARKER_V1: Final = "SYNTHETIC"
 HISTORY_ROOT_VARIABLE_V1: Final = "TRADE_PLATFORM_HISTORY_ROOT"
 #: Hourly bars of one market: about eleven years. More is refused, not queued.
 MAX_BARS_V1: Final = 100_000
+CALCULATION_V1: Final = 2
+#: Features whose value depends on all earlier bars. They are given ten times their length to settle.
+_RECURSIVE: Final = frozenset({"ema", "rsi", "atr_percent"})
 _DAY: Final = timedelta(days=1)
 
 
@@ -203,18 +213,44 @@ def history_status_v1(root: Path | None) -> dict[str, Any]:
     return {"connected": True, "synthetic": (root / SYNTHETIC_MARKER_V1).is_file(), "markets": markets}
 
 
-def _run_of_months(root: Path, symbol: str, first: date, last: date) -> tuple[date, date]:
-    """The longest run of stored months, ending with the month of ``last``, that holds the month of ``first``."""
+def _next_month(month: date) -> date:
+    return date(month.year + month.month // 12, month.month % 12 + 1, 1)
+
+
+def _run_of_months(root: Path, symbol: str, first: date, last: date, *, warm_from: date) -> tuple[date, date]:
+    """The months to read: those of ``first`` to ``last``, which must all be stored, and the stored ones before back to ``warm_from``."""
     stored = set(stored_months_v1(root, symbol))
     month, end = first.replace(day=1), last.replace(day=1)
     step = month
     while step <= end:
         if step not in stored:
             raise BacktestRefused("month_not_stored", f"{symbol} has no complete files for {step:%Y-%m}. Import or download that month first.")
-        step = date(step.year + step.month // 12, step.month % 12 + 1, 1)
-    while (before := (month - _DAY).replace(day=1)) in stored:  # earlier months warm up the rules
+        step = _next_month(step)
+    while month > warm_from.replace(day=1) and (before := (month - _DAY).replace(day=1)) in stored:
         month = before
     return month, end
+
+
+def _files_identity(root: Path, symbol: str, first: date, last: date) -> str:
+    """Identity of the stored files of these months, from their bytes alone: nothing in them is read as a price."""
+    digest = sha256()
+    try:
+        span = months_v1(first, last)  # refuses a month that reaches the holdout, before any of its bytes are opened
+    except BinanceHistoryError:
+        raise BacktestRefused("reserved_time", "These days reach the time that is reserved for a later test. Nothing was read.") from None
+    for month in span:
+        label = f"{month:%Y-%m}"
+        files = [root / "monthly" / family / symbol / "1h" / f"{symbol}-1h-{label}.zip" for family in ("klines", "markPriceKlines")]
+        files.append(root / "monthly" / "fundingRate" / symbol / f"{symbol}-fundingRate-{label}.zip")
+        for family in ("klines", "markPriceKlines"):
+            files += sorted((root / "daily" / family / symbol / "1h").glob(f"{symbol}-1h-{label}-*.zip"))
+        for path in files:
+            try:
+                content = path.read_bytes()
+            except OSError:
+                raise BacktestRefused("files_unreadable", f"A file of {symbol} for {label} cannot be read.") from None
+            digest.update(f"{path.relative_to(root).as_posix()} {sha256(content).hexdigest()}\n".encode())
+    return digest.hexdigest()
 
 
 # -- one run -----------------------------------------------------------------------------------------------------------
@@ -230,13 +266,16 @@ def _measures(run: RuleRunV1) -> dict[str, Any]:
     return {name: _text(value) for name, value in measures_v1(run).items()}
 
 
-def _daily(run: RuleRunV1, hold: RuleRunV1) -> list[list[str]]:
-    """Value of the strategy and of holding at the last close of every UTC day."""
-    other = dict(zip(hold.times, hold.equity, strict=True))
+def _daily(closes: Sequence[datetime], run: RuleRunV1, hold: RuleRunV1) -> list[list[str]]:
+    """Value of the strategy and of holding at the last close of every UTC day of the window.
+
+    ``closes`` are all closes of the window: an account that was lost ends its run there and keeps its last value.
+    """
+    own, other = dict(zip(run.times, run.equity, strict=True)), dict(zip(hold.times, hold.equity, strict=True))
     days: dict[str, tuple[Decimal, Decimal]] = {}
-    last_hold = hold.capital
-    for at, value in zip(run.times, run.equity, strict=True):
-        last_hold = other.get(at, last_hold)
+    value, last_hold = run.capital, hold.capital
+    for at in closes:
+        value, last_hold = own.get(at, value), other.get(at, last_hold)
         days[(at - timedelta(microseconds=1)).date().isoformat()] = (value, last_hold)
     return [[day, format(one.quantize(Decimal("0.01")), "f"), format(two.quantize(Decimal("0.01")), "f")] for day, (one, two) in days.items()]
 
@@ -287,18 +326,22 @@ def run_historical_backtest_v1(request: Mapping[str, Any], *, history_root: Path
                                now: datetime) -> tuple[dict[str, Any], dict[str, Any]]:
     """The report, and whether this declaration had been run before with how the register knew the time."""
     name, explanation, strategy = _strategy(request.get("strategy"))
-    markets = list(request.get("markets") or [])
-    if not markets or len(set(markets)) != len(markets) or any(symbol not in SYMBOLS_V1 for symbol in markets):
+    markets = request.get("markets")
+    if (not isinstance(markets, list) or not markets or not all(isinstance(symbol, str) and symbol in SYMBOLS_V1 for symbol in markets)
+            or len(set(markets)) != len(markets)):
         raise BacktestRefused("markets_invalid", f"Choose one or more of {', '.join(SYMBOLS_V1)}, each once.")
     timeframe = request.get("timeframe")
-    if timeframe not in TIMEFRAMES_V1:
+    if not isinstance(timeframe, str) or timeframe not in TIMEFRAMES_V1:
         raise BacktestRefused("timeframe_invalid", "Choose 1 hour, 4 hour or 1 day candles.")
     first, last = _day(request.get("start"), "first"), _day(request.get("end"), "last")
     if first >= last:
         raise BacktestRefused("window_invalid", "The last day must be after the first day.")
     capital = _positive(request.get("capital"), "capital_invalid", "Give the starting money as a positive number.")
+    given_costs = request.get("costs") or {}
+    if not isinstance(given_costs, Mapping):
+        raise BacktestRefused("costs_invalid", "Give every cost as a number.")
     try:
-        costs = parse_costs_v1(request.get("costs") or {})
+        costs = parse_costs_v1(given_costs)
     except RuleStrategyRefused as refused:
         raise BacktestRefused("costs_invalid", " ".join(reason.message for reason in refused.reasons)) from refused
     if costs.long_carry_percent_per_year or costs.short_carry_percent_per_year:
@@ -314,13 +357,20 @@ def run_historical_backtest_v1(request: Mapping[str, Any], *, history_root: Path
     if not status["connected"]:
         raise BacktestRefused("history_not_connected", "No recorded price history is connected to this terminal.")
     synthetic = status["synthetic"]
-    runs_of_months = {symbol: _run_of_months(history_root, symbol, first, last) for symbol in markets}
     start_at = datetime(first.year, first.month, first.day, tzinfo=UTC)
     stop_at = datetime(last.year, last.month, last.day, tzinfo=UTC) + _DAY
+    fixed = strategy.resolve({})
+    needed = list(fixed.features())
+    warm = max((length for _, lengths in needed for length in lengths), default=0) + 1
+    settle = 10 if any(kind in _RECURSIVE for kind, _ in needed) else 1
+    # A spare month before the bars the rules need covers hours that are missing.
+    warm_from = ((start_at - timedelta(hours=warm * settle * TIMEFRAMES_V1[timeframe])).date().replace(day=1) - _DAY).replace(day=1)
+    months = {symbol: _run_of_months(history_root, symbol, first, last, warm_from=warm_from) for symbol in markets}
     declaration = {
-        "engine": ENGINE_VERSION_V1, "source": HISTORY_VERSION_V1, "strategy_hash": strategy.content_hash, "markets": markets,
-        "timeframe": timeframe, "start": first.isoformat(), "end": last.isoformat(), "capital": format(capital.normalize(), "f"),
+        "engine": ENGINE_VERSION_V1, "source": HISTORY_VERSION_V1, "calculation": CALCULATION_V1, "strategy_hash": strategy.content_hash,
+        "markets": markets, "timeframe": timeframe, "start": first.isoformat(), "end": last.isoformat(), "capital": format(capital.normalize(), "f"),
         "costs": costs.payload(), "maintenance": None if margin is None else margin.payload(), "synthetic": synthetic,
+        "files": {symbol: _files_identity(history_root, symbol, *months[symbol]) for symbol in markets},
     }
     experiment = identity_hash_v1(declaration)
 
@@ -330,44 +380,53 @@ def run_historical_backtest_v1(request: Mapping[str, Any], *, history_root: Path
     try:
         replay = None if synthetic else all(registry.recorded(use) is not None for use in uses)
         standings = register_uses_v1(registry, uses, now=now, evaluations=1)
+        warmed = {symbol: datetime(months[symbol][0].year, months[symbol][0].month, 1, tzinfo=UTC) for symbol in markets}
+        # Files are whole months: what is read before the first day (warm-up) and after the last one is looked at, not tested.
+        ends = {symbol: datetime.combine(_next_month(months[symbol][1]), datetime.min.time(), UTC) for symbol in markets}
+        register_uses_v1(registry, [] if synthetic else [
+            UseV1(experiment, BACKTEST_SCHEMA_V1, symbol, begin, end, "INSPECTED", note="Read with the files of a backtest, not tested.")
+            for symbol in markets for begin, end in ((warmed[symbol], start_at), (stop_at, ends[symbol])) if begin < end], now=now)
     except RegistryError as error:
         raise BacktestRefused(error.code, "The register of research refused this time; nothing was read.") from error
 
     per_market = (capital / len(markets)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     if per_market <= 0:
         raise BacktestRefused("capital_invalid", "The starting money is too small to split.")
-    fixed = strategy.resolve({})
-    warm = max((length for _, lengths in fixed.features() for length in lengths), default=0) + 1
-    found, runs, holds = [], [], []
+    found, runs, holds, window = [], [], [], set[datetime]()
     for symbol in markets:
         try:
-            history = market_history_v1(history_root, symbol, *runs_of_months[symbol], timeframe=timeframe)
+            history = market_history_v1(history_root, symbol, *months[symbol], timeframe=timeframe)
         except (BinanceHistoryError, FundingSeriesError, RuleStrategyEngineError) as error:
             raise BacktestRefused(getattr(error, "code", "files_unreadable"), f"The files of {symbol} were refused: {error}") from error
         bars = history.bars
         if bars.size > MAX_BARS_V1:
             raise BacktestRefused("too_many_candles", "Choose a shorter time or longer candles.")
-        begin, stop = max(bisect_left(bars.open_at, start_at), warm), bisect_right(bars.close_at, stop_at)
+        begin, stop = bisect_left(bars.open_at, start_at), bisect_right(bars.close_at, stop_at)
+        if begin < warm:
+            raise BacktestRefused("warmup_missing", f"{symbol} has too few stored candles before the first day to warm up the rules. Choose a later first day.")
         if stop - begin < 2:
-            raise BacktestRefused("too_few_candles", f"{symbol} has too few candles between these days after the rules warmed up.")
+            raise BacktestRefused("too_few_candles", f"{symbol} has too few candles between these days.")
         try:
             run = run_rule_strategy_v1(bars, fixed, costs, capital=per_market, start=begin, stop=stop, funding=history.funding, margin=margin)
-            hold = buy_and_hold_v1(bars, costs, capital=per_market, start=begin, stop=stop, funding=history.funding)
+            hold = buy_and_hold_v1(bars, costs, capital=per_market, start=begin, stop=stop, funding=history.funding, margin=margin)
         except (RuleStrategyEngineError, FundingSeriesError) as error:
             raise BacktestRefused("test_refused", f"{symbol}: {error}") from error
         runs.append(run)
         holds.append(hold)
+        closes = bars.close_at[begin:stop]
+        window.update(closes)
         found.append({
             "symbol": symbol, "from": bars.open_at[begin].isoformat(), "to": bars.close_at[stop - 1].isoformat(),
             "candles": stop - begin, "incomplete_candles": history.incomplete_bars, "missing_hours": history.missing_hours,
-            "funding_payments_read": len(history.funding.at), "files_hash": history.files_hash, "liquidation_basis": run.liquidation_basis,
-            "liquidated": run.liquidated, "lowest_margin_ratio": _text(run.lowest_margin_ratio), "ambiguous_bars": run.ambiguous_bars,
+            "funding_payments_read": bisect_right(history.funding.at, closes[-1]) - bisect_left(history.funding.at, bars.open_at[begin]), "files_hash": history.files_hash, "liquidation_basis": run.liquidation_basis,
+            "liquidated": run.liquidated, "liquidated_at": run.times[-1].isoformat() if run.liquidated else None,
+            "holding_liquidated": hold.liquidated, "lowest_margin_ratio": _text(run.lowest_margin_ratio), "ambiguous_bars": run.ambiguous_bars,
             "ambiguous_liquidations": run.ambiguous_liquidations, "measures": _measures(run), "holding": _measures(hold),
-            "curve": _daily(run, hold), "trades": _trades(run)})
+            "curve": _daily(closes, run, hold), "trades": _trades(run)})
     together = None
     if len(runs) > 1:
         whole, held = _together(runs), _together(holds)
-        together = {"measures": _measures(whole), "holding": _measures(held), "curve": _daily(whole, held)}
+        together = {"measures": _measures(whole), "holding": _measures(held), "curve": _daily(sorted(window), whole, held)}
     body = {
         "schema": BACKTEST_SCHEMA_V1, "authority": "RESEARCH_ONLY", "promotable": False, "data": "SYNTHETIC" if synthetic else "RECORDED",
         "experiment": experiment, "declaration": declaration,
@@ -380,6 +439,6 @@ def run_historical_backtest_v1(request: Mapping[str, Any], *, history_root: Path
 
 
 __all__ = [
-    "BACKTEST_SCHEMA_V1", "DIRECTIONS_V1", "HISTORY_ROOT_VARIABLE_V1", "MAX_BARS_V1", "SYNTHETIC_MARKER_V1", "TEMPLATES_V1", "BacktestRefused",
+    "BACKTEST_SCHEMA_V1", "CALCULATION_V1", "DIRECTIONS_V1", "HISTORY_ROOT_VARIABLE_V1", "MAX_BARS_V1", "SYNTHETIC_MARKER_V1", "TEMPLATES_V1", "BacktestRefused",
     "history_status_v1", "presets_v1", "run_historical_backtest_v1", "stored_months_v1", "template_document_v1",
 ]

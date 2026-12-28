@@ -350,7 +350,7 @@ def _backtest(report: Mapping[str, Any]) -> dict[str, Any]:
                     "liquidated": sum(bool(item.get("liquidated")) for item in markets)}
         strategies.insert(0, one("together", ", ".join(str(item.get("symbol")) for item in markets), together))
     quality = [{"asset": item.get("symbol"), **{name: item.get(name) for name in (
-        "candles", "incomplete_candles", "missing_hours", "funding_payments_read", "files_hash", "liquidation_basis", "liquidated",
+        "candles", "incomplete_candles", "missing_hours", "funding_payments_read", "files_hash", "liquidation_basis", "liquidated", "liquidated_at", "holding_liquidated",
         "lowest_margin_ratio", "ambiguous_bars", "ambiguous_liquidations")}} for item in markets]
     return {"costs": declaration.get("costs"), "period": period, "strategies": strategies, "limitations": list(FUTURES_LIMITS_V1),
             "details": {"data_quality": quality, "capital": declaration.get("capital"), "maintenance": declaration.get("maintenance"),

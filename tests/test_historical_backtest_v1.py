@@ -5,9 +5,12 @@ import json
 import tempfile
 import unittest
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
-from tests.test_binance_vision_um_history_v1 import store
+from tests.test_binance_vision_um_history_v1 import lines, store, write
+from trade_platform.binance_vision_um_history_v1 import files_v1
 from trade_platform.historical_backtest_v1 import (
     BacktestRefused,
     history_status_v1,
@@ -101,17 +104,25 @@ class BacktestTests(unittest.TestCase):
             self.run_it(end="2026-09-20")
         self.assertIn("reserved", caught.exception.code.lower())
 
-    def test_every_preset_runs(self):
+    def test_every_preset_runs_or_says_that_the_warm_up_is_missing(self):
+        ran = []
         for preset in presets_v1():
+            if preset["timeframe"] != "1h":
+                continue
             with self.subTest(preset=preset["key"]):
-                if preset["timeframe"] != "1h":
-                    continue
                 try:  # two months are too short to warm up the longest of them
-                    report, _ = self.run_it(strategy={"preset": preset["key"]})
+                    report, _ = self.run_it(strategy={"preset": preset["key"]}, start="2026-07-20", end="2026-07-30")
                 except BacktestRefused as refused:
-                    self.assertEqual(refused.code, "too_few_candles")
+                    self.assertEqual(refused.code, "warmup_missing")
                 else:
+                    ran.append(preset["key"])
                     self.assertEqual(report["strategy"]["name"], preset["key"])
+        self.assertIn("risk-momentum-28", ran)
+
+    def test_a_first_day_without_warm_up_is_refused_and_not_moved(self):
+        with self.assertRaises(BacktestRefused) as caught:
+            self.run_it(start="2026-06-01")
+        self.assertEqual(caught.exception.code, "warmup_missing")
 
     def test_the_kept_report_opens_again_after_a_restart(self):
         report, _ = self.run_it()
@@ -136,10 +147,50 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual(combined["metrics"]["lowest_margin_ratio"], min(parts))
         self.assertEqual(combined["metrics"]["liquidations"], 0)
 
+    def test_holding_has_the_same_maintenance_rate_and_the_curve_stays_whole(self):
+        import trade_platform.historical_backtest_v1 as module
+
+        full = {**request()["strategy"], "stop_percent": None, "sizing": {"kind": "fraction", "fraction": "1"}}
+        calm, _ = self.run_it(strategy=full)
+        with patch.object(module, "buy_and_hold_v1", wraps=module.buy_and_hold_v1) as holding:
+            lost, _ = self.run_it(strategy=full, maintenance={"rate": "0.99", "source": "a test"})
+        self.assertEqual(holding.call_args.kwargs["margin"].maintenance_rate, Decimal("0.99"))
+        market, before = lost["markets"][0], calm["markets"][0]
+        self.assertTrue(market["liquidated"])
+        self.assertIsNotNone(market["liquidated_at"])
+        self.assertEqual([row[0] for row in market["curve"]], [row[0] for row in before["curve"]])
+        self.assertEqual(market["curve"][-1][1], "0.00")
+        self.assertNotEqual(market["curve"][-1][2], "0.00")
+
+    def test_changed_price_files_are_a_new_experiment_and_no_replay(self):
+        (self.root / "SYNTHETIC").unlink()
+        first, _ = self.run_it()
+        july = files_v1("BTCUSDT", date(2026, 7, 1), date(2026, 7, 1))[0]
+        write(self.root, july, lines(july, skip={date(2026, 7, 10)}))
+        second, usage = self.run_it()
+        self.assertEqual(first["declaration"]["strategy_hash"], second["declaration"]["strategy_hash"])
+        self.assertNotEqual(first["declaration"]["files"], second["declaration"]["files"])
+        self.assertNotEqual(first["experiment"], second["experiment"])
+        self.assertFalse(usage["replay"])
+
+    def test_only_the_warm_up_months_are_read_and_the_register_knows_them(self):
+        (self.root / "SYNTHETIC").unlink()
+        near, _ = self.run_it()
+        for symbol in ("BTCUSDT",):
+            store(self.root, date(2026, 3, 1), date(2026, 5, 1), symbol)
+        far, _ = self.run_it()
+        again = self.run_it()[0]
+        self.assertEqual(far["content_hash"], again["content_hash"])
+        self.assertEqual(far["markets"][0]["measures"], near["markets"][0]["measures"])
+        self.assertEqual(far["markets"][0]["candles"], near["markets"][0]["candles"])
+        read = self.registry.standing("BTCUSDT", datetime(2026, 5, 2, tzinfo=UTC), datetime(2026, 5, 3, tzinfo=UTC))
+        self.assertEqual(read.experiments, 1)
+        untouched = self.registry.standing("BTCUSDT", datetime(2026, 3, 2, tzinfo=UTC), datetime(2026, 3, 3, tzinfo=UTC))
+        self.assertEqual(untouched.experiments, 0)
+
     def test_the_command_line_gives_the_same_report(self):
         import importlib.util
         import os
-        from unittest.mock import patch
 
         spec = importlib.util.spec_from_file_location("hb_cli", Path(__file__).resolve().parents[1] / "scripts" / "historical_backtest.py")
         cli = importlib.util.module_from_spec(spec)

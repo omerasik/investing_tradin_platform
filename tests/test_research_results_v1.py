@@ -158,6 +158,13 @@ class ResultsRouteTests(unittest.TestCase):
         bad = self.client.post("/research-results/import?name=a.json", content=b"{", headers=self.headers)
         self.assertEqual((bad.status_code, bad.json()["detail"]["code"]), (422, "not_a_report"))
 
+    def test_a_backtest_request_is_bounded_and_must_be_an_object(self):
+        headers = {"Authorization": f"Bearer {self.TOKEN}", "Content-Type": "application/json"}
+        send = lambda body: self.client.post("/historical-backtest", content=body, headers=headers).status_code
+        self.assertEqual(send(b'{"markets": "' + b"x" * 70_000 + b'"}'), 413)
+        self.assertEqual(send(b"[1]"), 422)
+        self.assertEqual(send(b"{"), 422)
+
     def test_the_backtest_says_that_no_history_is_connected(self):
         offer = self.client.get("/historical-backtest", headers=self.headers).json()
         self.assertFalse(offer["connected"])
