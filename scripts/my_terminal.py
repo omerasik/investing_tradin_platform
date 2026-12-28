@@ -432,7 +432,8 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
     config.write_text(json.dumps({"api_base_url": api, "dashboard_origin": origin}), encoding="utf-8")
     server = {**inherited, "PYTHONPATH": str(ROOT / "src"), "POSTGRES_DSN": DSN, "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
               "TRADE_PLATFORM_ENVIRONMENT": "local_research", "TRADE_PLATFORM_SHARE_PRICE_STORE": str(PRICES),
-              "TRADE_PLATFORM_FORWARD_TRACKING": str(TRACKING), "TRADE_PLATFORM_AUTO_SEARCH": str(SEARCH)}
+              "TRADE_PLATFORM_FORWARD_TRACKING": str(TRACKING), "TRADE_PLATFORM_AUTO_SEARCH": str(SEARCH),
+              "TRADE_PLATFORM_EVIDENCE_VAULT": str(HOME / "evidence"), "TRADE_PLATFORM_HISTORY_ROOT": str(Path.home() / ".trade_platform" / "binance-vision")}
     site = {**inherited, "TRADE_PLATFORM_DASHBOARD_CONFIG_PATH": str(config), "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
             "TRADE_PLATFORM_DASHBOARD_VIEW_TOKEN": settings.password, "TRADE_PLATFORM_SESSION_SECRET": settings.session_secret,
             "TRADE_PLATFORM_ENVIRONMENT": "LOCAL"}

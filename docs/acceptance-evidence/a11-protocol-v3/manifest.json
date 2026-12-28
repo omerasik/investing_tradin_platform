@@ -1,0 +1,26 @@
+{
+ "data": "SYNTHETIC",
+ "protocol": "scripts/auto_search_calibration_v3.json",
+ "protocol_hash": "ea8609c55953b72a4eb3637e933d613601fc1bcbf097fc34099ea235d36f1f8d",
+ "rows_expected": 1400,
+ "rows_present": 1050,
+ "complete": false,
+ "missing": "The 350 rows of shard 4 (index modulo 4 equal to 0). They are in a file of the session that ran them and were not reachable; they are not reconstructed.",
+ "files": {
+  "shard-1.jsonl": {
+   "sha256": "7a1553ddf758f56c3898f3b2daa340ab50c01a70e519d2e21091672dbe1eaecb",
+   "rows": 350,
+   "source_branch": "claude/acceptance-v3-shard-1-1798429663"
+  },
+  "shard-2.jsonl": {
+   "sha256": "58b047c07e2d487b1a01e64d009b0447fb9faff4180bea5037cf0750771ab303",
+   "rows": 350,
+   "source_branch": "claude/acceptance-v3-shard-2"
+  },
+  "shard-3.jsonl": {
+   "sha256": "5fb94b42aa3c7172aa08a283c6b94cb2fd430b52a8767ea78f3b7beb335be144",
+   "rows": 350,
+   "source_branch": "claude/acceptance-v3-shard-3"
+  }
+ }
+}

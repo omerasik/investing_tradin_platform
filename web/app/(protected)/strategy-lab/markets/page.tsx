@@ -1,4 +1,5 @@
 import React from "react";
+import { FUTURES_LIMITS, ResearchLimits } from "../../../components/research-results/limits";
 import { getAllHistoricalDatasets, getChartSeriesCatalog, getSavedTest, getWorkspaceContext, unreadText } from "../../../lib/data-access";
 import { marketsFormOf } from "../../../lib/market-strategies";
 import { isUuid } from "../../../lib/strategy-log";
@@ -25,6 +26,7 @@ export default async function MarketsPage({ searchParams }: { searchParams?: Pro
         title="Several markets"
         subtitle="Rank markets and hold the best ones, or trade one market against another, with one account. This is a calculation only. Nothing is traded. You decide what is saved."
       />
+      <ResearchLimits items={FUTURES_LIMITS} />
       {from && !initial ? <StateNotice tone="warning" title="The saved test could not be opened here" className="mb-4">{form === null && saved?.state === "AVAILABLE" ? "This form cannot show its rules." : "It could not be read."} You can start with new rules.</StateNotice> : null}
       {series.length > 1 ? <MarketsBuilder key={initial ? String(from) : "new"} series={series} initial={initial ?? undefined} />
         : <StateNotice title="Not enough markets to test on">

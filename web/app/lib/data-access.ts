@@ -1,4 +1,5 @@
 import { validatePerformance, type PortfolioPerformance } from "./portfolio-performance";
+import { validateOffer, validateResult, validateResultList, type BacktestOffer, type ResultList, type ResultView } from "./research-results";
 import { validatePortfolioList, validatePortfolioView, type PortfolioSummary, type PortfolioView } from "./personal-portfolio";
 import { validateCombined, type CombinedPortfolios } from "./combined-portfolios";
 import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type JournalRevision } from "./trade-journal";
@@ -2046,6 +2047,28 @@ export async function getStrategySearch(ctx: WorkspaceContext, id: string, reaso
   if (result.state !== "AVAILABLE") return result as EvidenceResult<SearchDetail>;
   const checked = validateSearch(result.value);
   return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Search refused: ${checked.reason}` };
+}
+
+/** Every research result the server holds, with what could not be read. */
+export async function getResearchResults(ctx: WorkspaceContext): Promise<EvidenceResult<ResultList>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/research-results"), ctx.protectedApi, "The research results are unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<ResultList>;
+  const checked = validateResultList(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Results refused: ${checked.reason}` };
+}
+
+export async function getResearchResult(ctx: WorkspaceContext, id: string): Promise<EvidenceResult<ResultView>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/research-results/${encodeURIComponent(id)}`), ctx.protectedApi, "The research result is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<ResultView>;
+  const checked = validateResult(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Result refused: ${checked.reason}` };
+}
+
+export async function getBacktestOffer(ctx: WorkspaceContext): Promise<EvidenceResult<BacktestOffer>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, "/historical-backtest"), ctx.protectedApi, "Historical backtests are unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<BacktestOffer>;
+  const checked = validateOffer(result.value);
+  return checked.ok ? { state: "AVAILABLE", value: checked.value } : { state: "ERROR", detail: `Backtest offer refused: ${checked.reason}` };
 }
 
 /** Every version of one trade, the first one first. */

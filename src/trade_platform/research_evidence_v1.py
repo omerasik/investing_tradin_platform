@@ -67,7 +67,11 @@ REPORTS_V1: Final[Mapping[str, str]] = {
     "alpha-discovery-v1": "sorted-json", "fixed-rule-trial-v1": "sorted-json", "auto-search-v1": "sorted-json",
     "forward-tracking-v1": "sorted-json", "auto-follow-v1": "sorted-json", "investment-trial-report-v1": "identity",
     "research-registry-export-v1": "compact-json",
+    "historical-backtest-v1": "sorted-json",
+    #: Lines of JSON, one result each on invented markets (A-11). The lines carry no hash; the object's own hash covers them.
+    "auto-search-calibration-result-v1": "json-lines",
 }
+_LINES_KIND: Final = "auto-search-calibration-result-v1"
 #: Databases by the tables they must hold.
 DATABASES_V1: Final[Mapping[str, frozenset[str]]] = {
     "auto-search-store-v1": frozenset({"plan", "tried", "round", "state"}),
@@ -185,6 +189,8 @@ def report_kind_v1(data: bytes) -> tuple[str, dict[str, Any]]:
     """The schema of a checked report and the report, or :class:`EvidenceError` if it is not one or its hash is wrong."""
     if len(data) > _LARGEST_REPORT:
         raise EvidenceError("report_too_large")
+    if data.startswith(b"{") and _LINES_KIND.encode() in data.split(b"\n", 1)[0] and b"\n{" in data:
+        return _LINES_KIND, _result_lines(data)
     try:
         report = json.loads(data)
     except (ValueError, UnicodeDecodeError, RecursionError):
@@ -201,6 +207,21 @@ def report_kind_v1(data: bytes) -> tuple[str, dict[str, Any]]:
     if expected != report["content_hash"]:
         raise EvidenceError("report_hash_is_wrong")
     return str(report["schema"]), report
+
+
+def _result_lines(data: bytes) -> dict[str, Any]:
+    """A calibration result file: a header naming its protocol, then one result of this schema per line, none twice."""
+    try:
+        rows = [json.loads(line) for line in data.decode().splitlines() if line.strip()]
+        header, results = rows[0], rows[1:]
+        keys = {(row["stage"], row["kind"], row["index"]) for row in results}
+        sound = (set(header) == {"schema", "protocol_hash"} and bool(_DIGEST.fullmatch(header["protocol_hash"])) and bool(results)
+                 and len(keys) == len(results) and all(row["schema"] == _LINES_KIND for row in results))
+    except (ValueError, UnicodeDecodeError, RecursionError, KeyError, TypeError, IndexError):
+        sound = False
+    if not sound:
+        raise EvidenceError("report_unreadable")
+    return {"schema": _LINES_KIND, "data": "SYNTHETIC", "protocol_hash": header["protocol_hash"], "rows": results}
 
 
 def database_kind_v1(path: Path) -> str:
@@ -220,7 +241,7 @@ def database_kind_v1(path: Path) -> str:
 
 def _experiment(kind: str, report: Mapping[str, Any] | None, path: Path) -> str | None:
     if report is not None:
-        for key in ("campaign_hash", "trial_hash", "plan_hash", "trial", "declaration_hash", "content_hash"):
+        for key in ("campaign_hash", "trial_hash", "plan_hash", "trial", "declaration_hash", "experiment", "protocol_hash", "content_hash"):
             if isinstance(report.get(key), str):
                 return str(report[key])
     if kind == "auto-search-store-v1":
@@ -280,12 +301,16 @@ def _check_bundle(bundle: Any, *, latest: datetime | None = None) -> None:
                                and type(item.get("bytes")) is int and 0 <= item["bytes"] <= _LARGEST_OBJECT
                                and (item.get("kind") in REPORTS_V1 or item.get("kind") in DATABASES_V1)
                                and item.get("provenance") in _ITEM_PROVENANCES and (item.get("experiment") is None or isinstance(item["experiment"], str))
-                               and item["path"].endswith(".json" if item["kind"] in REPORTS_V1 else ".sqlite"))
+                               and item["path"].endswith(_suffix(item["kind"])))
             paths.add(item["path"] if isinstance(item, dict) else None)
     except (KeyError, TypeError, ValueError, AttributeError):
         sound = False
     if not sound:
         raise EvidenceError("bundle_invalid")
+
+
+def _suffix(kind: str) -> str:
+    return ".jsonl" if kind == _LINES_KIND else ".json" if kind in REPORTS_V1 else ".sqlite"
 
 
 # -- collecting ----------------------------------------------------------------------------------------------------------
@@ -326,7 +351,7 @@ def collect_v1(vault: Path, folders: Mapping[str, Path], *, now: datetime, unava
                 if path.suffix.lower() in PROVIDER_SUFFIXES_V1:
                     left_out.append({"path": relative, "reason": "provider_data"})
                     continue
-                if path.suffix not in (".sqlite", ".json") or path.name.endswith((".part", ".partial")):
+                if path.suffix not in (".sqlite", ".json", ".jsonl") or path.name.endswith((".part", ".partial")):
                     left_out.append({"path": relative, "reason": "not_evidence"})
                     continue
                 if not safe_path_v1(relative):

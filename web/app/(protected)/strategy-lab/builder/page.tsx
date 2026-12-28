@@ -1,4 +1,5 @@
 import React from "react";
+import { FUTURES_LIMITS, ResearchLimits } from "../../../components/research-results/limits";
 import { getAllHistoricalDatasets, getChartSeriesCatalog, getSavedTest, getWorkspaceContext, unreadText } from "../../../lib/data-access";
 import { builderFormOf } from "../../../lib/strategy-builder";
 import { isUuid } from "../../../lib/strategy-log";
@@ -25,6 +26,7 @@ export default async function StrategyBuilderPage({ searchParams }: { searchPara
         title="Strategy builder"
         subtitle="Put rules together and see what they would have done with recorded prices. This is a calculation only and nothing is traded. You decide what is saved."
       />
+      <ResearchLimits items={FUTURES_LIMITS} />
       {from && !initial ? <StateNotice tone="warning" title="The saved test could not be opened here" className="mb-4">{form === null && saved?.state === "AVAILABLE" ? "This form cannot show its rules." : "It could not be read."} You can start with new rules.</StateNotice> : null}
       {series.length > 0 ? <StrategyBuilder key={initial ? String(from) : "new"} series={series} initial={initial ?? undefined} />
         : <StateNotice title="No prices to test on">
