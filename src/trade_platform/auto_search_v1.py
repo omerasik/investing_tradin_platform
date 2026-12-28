@@ -63,6 +63,25 @@ kind meant to have none; ``calibration-markets-v2`` keeps every close and makes 
 by ``scripts/auto_search_calibration_v3.json`` on v2 markets with seeds of its own, at the confirmation length, costs, minimum of
 trades, candidates, blocks and draws of ``scripts/auto_search.py``, for each kind of null market alone and together.
 
+Acceptance of version 5 (protocol v3, hash ``ea8609c5…``, frozen 2026-12-28 02:29 UTC in commit ``4706e69`` before its
+acceptance seeds were drawn; 1,400 sets, run 2026-12-28 in four shards of the frozen commit, three rows computed twice and equal):
+**not accepted.**
+
+* Together: 41 of 1,200 null sets passed at 5 %, 3.4 % (95 % range 2.5 to 4.6); the bound is 7 %, so this part holds.
+* Alone, 200 sets each (bound: upper end at most 12 %): rare crashes 10, 5.0 % (2.4 to 9.0); skewed 4, 2.0 % (0.5 to 5.0);
+  correlated 1, 0.5 % (0.0 to 2.8); heavy t3 2, 1.0 % (0.1 to 3.6); steady drift 5, 2.5 % (0.8 to 5.7); **volatility shift
+  19, 9.5 % (5.8 to 14.4), which fails**. That is the channel named in ``known_bias``: the search time both chooses the
+  candidates and gives the mean, and where the volatility changes this lets a chosen rule pass too often. Its development
+  stage had shown 2 of 30, which could not tell it apart.
+* Planted edges found: clear trend 40 of 40, moderate 40 of 40, weak 32 of 40 (80 %, 64 to 91), trend with crashes 40 of 40;
+  the autocorrelated edge 2 of 40, no better than luck. The test therefore does not reject everything.
+* The screen of the list passed in 17 of 1,200 null sets (1.4 %, 0.8 to 2.3) in these 8-round searches; it stays uncalibrated.
+* Cost: 59 s of one core per set on average (93 s on the slower host), at most 379 MB, about 237 kB stored and 12,286
+  settings per set; 23 core-hours in all.
+
+So the confirmation is exploratory everywhere: a pass counts as no candidate, and no result of it is evidence. A fix needs a
+new version and a new protocol with new seeds; these acceptance seeds are spent and are not used to tune it.
+
 What is not established (:data:`CONFIRMATION_STANDING_V1`): other numbers of candidates, other lengths and searches longer than the
 calibrated profile, real markets. A pass is therefore never promotable by itself.
 
@@ -206,14 +225,17 @@ CONFIRM_ACTIVE_SHARE_V1: Final = 4
 #: What a pass of the confirmation is worth today (A-11). It is never a candidate by itself.
 CONFIRMATION_STANDING_V1: Final[Mapping[str, Any]] = {
     "promotable": False,
+    "accepted": False,
+    "acceptance": "protocol v3 (ea8609c5...), 2026-12-28: together 3.4 % (2.5 to 4.6) at 5 %, but the kind with a volatility "
+                  "shift 9.5 % (5.8 to 14.4), above its bound of 12 %: not accepted, the confirmation is exploratory",
     "measured_for": "the operational profile of scripts/auto_search_calibration_v3.json on invented markets (calibration-markets-v2): "
                     "11,328 confirmation bars, 5 candidates, 128 blocks, 1,999 draws, 50 trades, the costs of scripts/auto_search.py, "
                     "8 rounds of search",
     "not_established_for": "other numbers of candidates, other lengths, searches longer than 8 rounds (scripts/auto_search.py runs 60), "
                            "and real markets: there the confirmation is exploratory",
     "known_bias": "the search time both chooses the candidates and gives the market's mean; where volatility changes, a rule whose "
-                  "exposure leans to calm bars can be chosen with a mean that suits it. A simulation of the independent review at this "
-                  "profile found no excess (4.0 % and 2.7 % at 5 %); the kinds with volatility shifts and clusters guard it",
+                  "exposure leans to calm bars can be chosen with a mean that suits it. A simulation of the independent review found no "
+                  "excess (4.0 % and 2.7 % at 5 %), but the acceptance of protocol v3 did: 9.5 % where the volatility shifts",
 }
 
 
