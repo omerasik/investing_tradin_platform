@@ -520,7 +520,11 @@ class ResultsStoreV1:
             return self._keep_files([(PurePosixPath(name.replace("\\", "/")).name, data)], now=now)
         if suffix != ".zip" or not zipfile.is_zipfile(io.BytesIO(data)):
             raise ResultsError("file_type_not_supported", "Use a .json or .jsonl report, or a .zip of reports.")
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(data))
+        except (zipfile.BadZipFile, OSError):
+            raise ResultsError("archive_damaged") from None
+        with archive:
             members = [item for item in archive.infolist() if not item.is_dir()]
             if len(members) > MAX_ARCHIVE_FILES_V1 or sum(item.file_size for item in members) > MAX_UNPACKED_V1:
                 raise ResultsError("archive_too_large")
@@ -528,6 +532,8 @@ class ResultsStoreV1:
             if "bundle.json" in names:
                 try:
                     bundle = json.loads(archive.read("bundle.json"))
+                except (zipfile.BadZipFile, RuntimeError, OSError):
+                    raise ResultsError("archive_damaged") from None
                 except ValueError:
                     raise ResultsError("not_a_bundle") from None
                 if isinstance(bundle, dict) and bundle.get("schema") == BUNDLE_SCHEMA_V1:

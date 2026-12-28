@@ -111,6 +111,17 @@ class ResultsStoreTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, code)
         self.assertEqual(self.store.listing()["results"], [])
 
+    def test_a_damaged_archive_is_refused_whatever_member_is_damaged(self):
+        for name in ("bundle.json", "a.json"):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(name, b'{"a": 1}' * 50)
+            damaged = bytearray(buffer.getvalue())
+            damaged[30 + len(name) + 2] ^= 0xFF
+            with self.subTest(name), self.assertRaises(ResultsError) as refused:
+                ResultsStoreV1(self.folder / "vault").import_upload("x.zip", bytes(damaged), now=NOW)
+            self.assertEqual(refused.exception.code, "archive_damaged")
+
     def test_names_inside_an_archive_write_nowhere(self):
         done = self.store.import_upload("a.zip", zipped({"../../escape.json": fixture("fixed-rule-trial-v1.json")}), now=NOW)
         self.assertEqual(done["kept"], 1)
