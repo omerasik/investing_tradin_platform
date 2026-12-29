@@ -52,7 +52,13 @@ KIND_TITLES_V1: Final[Mapping[str, str]] = {
     "investment-trial-report-v1": "Investment trial",
     "auto-search-calibration-result-v1": "Calibration of the automatic search",
     "historical-backtest-v1": "Historical backtest",
+    "research-campaign-report-v1": "Research campaign",
 }
+
+CAMPAIGN_LIMITS_V1: Final = (
+    "These figures are a quick look of the fast engine at many settings. The best of so many is high by chance alone; no setting is validated.",
+    "Invented prices only. They say something about the software and nothing about any market.",
+)
 
 #: Limits of every simulation of leveraged perpetual contracts here (A-7). They apply to every result that holds positions.
 FUTURES_LIMITS_V1: Final = (
@@ -360,10 +366,27 @@ def _backtest(report: Mapping[str, Any]) -> dict[str, Any]:
                         "engine": declaration.get("engine"), "source": declaration.get("source")}}
 
 
+def _campaign(report: Mapping[str, Any]) -> dict[str, Any]:
+    """The best settings of a large campaign. They are quick looks of the fast engine: none has a verdict but that."""
+    def one(row: Mapping[str, Any]) -> dict[str, Any]:
+        trades = _number(row.get("trades"))
+        return _strategy(
+            str(row.get("setting_id")), str(row.get("strategy")), asset=row.get("market"), timeframe=row.get("timeframe"),
+            parameters=row.get("parameters"), verdict="SCREENED_ONLY",
+            metrics=_metrics(net_return=row.get("net_return"), max_drawdown=row.get("max_drawdown"), sharpe=row.get("sharpe"),
+                             win_rate=None if not trades else (_number(row.get("wins")) or 0.0) / trades, trades=row.get("trades"),
+                             trading_cost=row.get("trading_cost"), funding=row.get("carry")))
+
+    return {"costs": report.get("costs"), "period": [None, None], "strategies": [one(row) for row in report.get("best_net_return", [])],
+            "limitations": list(CAMPAIGN_LIMITS_V1),
+            "details": {"counts": report.get("counts"), "rejections": report.get("rejections"), "exact_checks": report.get("exact_checks"),
+                        "evidence": report.get("evidence"), "datasets": report.get("datasets")}}
+
+
 _ADAPTERS: Final[Mapping[str, Callable[[Mapping[str, Any]], dict[str, Any]]]] = {
     "alpha-discovery-v1": _discovery, "fixed-rule-trial-v1": _fixed_rule, "auto-search-v1": _auto_search, "forward-tracking-v1": _forward,
     "auto-follow-v1": _followed, "investment-trial-report-v1": _investment, "auto-search-calibration-result-v1": _calibration,
-    "historical-backtest-v1": _backtest,
+    "historical-backtest-v1": _backtest, "research-campaign-report-v1": _campaign,
 }
 
 
@@ -385,7 +408,7 @@ def _classes(kind: str, report: Mapping[str, Any], shown: Mapping[str, Any], syn
         found.append("FORWARD_TRACKED")
     else:
         found.append("EXPLORATORY")
-    if kind in ("auto-search-v1", "auto-follow-v1", "auto-search-calibration-result-v1"):
+    if kind in ("auto-search-v1", "auto-follow-v1", "auto-search-calibration-result-v1", "research-campaign-report-v1"):
         found.append("UNCALIBRATED")
     if verdicts and all(value in ("REJECTED", "NOT_SHOWN") for value in verdicts):
         found.append("REJECTED")

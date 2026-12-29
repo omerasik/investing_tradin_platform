@@ -68,6 +68,7 @@ REPORTS_V1: Final[Mapping[str, str]] = {
     "forward-tracking-v1": "sorted-json", "auto-follow-v1": "sorted-json", "investment-trial-report-v1": "identity",
     "research-registry-export-v1": "compact-json",
     "historical-backtest-v1": "sorted-json",
+    "research-campaign-report-v1": "sorted-json",
     #: Lines of JSON, one result each on invented markets (A-11). The lines carry no hash; the object's own hash covers them.
     "auto-search-calibration-result-v1": "json-lines",
 }
