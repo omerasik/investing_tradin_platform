@@ -1,0 +1,775 @@
+"""Run a large research campaign in the background (A-6.1): durable, bounded, resumable, with a result for every setting.
+
+``RESEARCH_ONLY``. Every number here is a quick look of the fast kernel on the declared bars. No setting becomes a candidate,
+however well it did: the campaign holds no luck test, and the best of many settings is high by chance alone.
+
+Store
+-----
+One SQLite file, a ``DiscoveryLedgerV1`` (declaration, opening of the window, one ``chunk`` per part, final report) with three
+tables beside it: ``job`` (state and measurements), ``part`` (what each stored chunk counts) and ``event``. The evidence vault
+keeps the file as a discovery ledger.
+
+A *part* is up to ``CHUNK_SETTINGS_V1`` settings of one strategy on one dataset. Its result and its count are written in one
+transaction, and a part is written once: a resumed run evaluates exactly the parts that are missing, so the completed count can
+neither lose nor repeat work.
+
+States
+------
+``QUEUED`` -> ``RUNNING`` -> ``COMPLETED``; ``PAUSED`` and ``FAILED`` can be run again; ``CANCELLED`` is final and keeps the
+results it has. A ``RUNNING`` job whose process is gone, or silent for ``LEASE_SECONDS_V1``, is taken over by the next run.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import resource
+import socket
+import sqlite3
+import subprocess  # nosec B404 - starts only this module, see spawn_v1
+import sys
+import threading
+import time
+import uuid
+from collections.abc import Iterator, Mapping
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from decimal import Decimal
+from hashlib import sha256
+from multiprocessing import get_context
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+
+from .alpha_discovery_v1 import DiscoveryLedgerV1, neighbours_v1
+from .campaign_definition_v1 import (
+    CHUNK_SETTINGS_V1,
+    CampaignRefused,
+    PlanV1,
+    bars_v1,
+    budget_v1,
+    indices_v1,
+    plan_v1,
+)
+from .rule_strategy_engine_v1 import BarSeriesV1, measures_v1, run_rule_strategy_v1
+from .rule_strategy_kernel_v1 import DEFAULT_BATCH_V1, KernelResultV1, RuleKernelV1
+from .rule_strategy_v1 import variant_hash_v1
+
+REPORT_SCHEMA_V1: Final = "research-campaign-report-v1"
+SCHEMA_KIND_V1: Final = "research-campaign-v1"
+STATES_V1: Final = ("QUEUED", "RUNNING", "PAUSED", "CANCELLED", "FAILED", "COMPLETED")
+LEASE_SECONDS_V1: Final = 60.0
+EVIDENCE_CLASSES_V1: Final = ("SYNTHETIC", "EXPLORATORY", "FAST_SCREEN", "UNCALIBRATED", "NOT_VALIDATED")
+#: Stored for every setting on every dataset, in this order.
+METRICS_V1: Final = ("net_return", "max_drawdown", "sharpe", "trades", "wins", "gains", "losses", "trading_cost", "carry", "turnover",
+                     "bars_in_market")
+SORTS_V1: Final = ("net_return", "max_drawdown", "sharpe", "return_over_drawdown", "trades", "win_rate")
+REASONS_V1: Final = ("too_few_trades", "ruined", "liquidated", "no_gain_after_costs", "below_buy_and_hold")
+ENGINE_DIFFERENCES_V1: Final = (
+    "The fast engine calculates in float64, the exact engine in Decimal.",
+    "The fast engine keeps no list of trades and does not count bars in which stop and target were both reachable.",
+    "Win rates and gains per trade follow the same definitions; the exact engine quantizes its figures to the money scale.",
+)
+_LINE_CELLS: Final = 40_000_000
+_TOLERANCE: Final = 1e-6
+
+
+class CampaignError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _compact(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def _alive(pid: int | None, host: str | None) -> bool:
+    if not pid or host != socket.gethostname():
+        return bool(pid)  # a process on another host is judged by its heartbeat alone
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:  # a process that ended and was not collected yet still answers to signals
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1][0] != "Z"
+    except (OSError, IndexError):
+        return True
+
+
+# ---------------------------------------------------------------------------
+# Work
+# ---------------------------------------------------------------------------
+
+
+class _Evaluator:
+    """One process's view of a campaign: the bars and feature lines of the datasets it has touched."""
+
+    def __init__(self, declaration: Mapping[str, Any]) -> None:
+        self.plan = plan_v1(declaration)
+        self._kernels: dict[int, RuleKernelV1] = {}
+        self._indices: dict[int, np.ndarray] = {}
+
+    def part(self, dataset: int, strategy: int, number: int) -> tuple[bytes, int, int, float]:
+        """The stored result of one part, how many settings it holds, how many pass the screen, and the seconds it took."""
+        began, plan = time.perf_counter(), self.plan
+        data = plan.datasets[dataset]
+        kernel = self._kernels.get(dataset)
+        if kernel is None:
+            kernel = self._kernels[dataset] = RuleKernelV1(bars_v1(data.source, data.timeframe))
+        points = self._indices.get(strategy)
+        if points is None:
+            points = self._indices[strategy] = indices_v1(plan.strategies[strategy].item, plan.seed, plan.sample)
+        index = points[number * CHUNK_SETTINGS_V1:(number + 1) * CHUNK_SETTINGS_V1]
+        batch = max(64, min(DEFAULT_BATCH_V1, _LINE_CELLS // kernel.bars.size))
+        result = kernel.evaluate_points(plan.strategies[strategy].item.strategy, index, plan.costs, start=data.start, stop=data.stop,
+                                        blocks=2, batch=batch)
+        metrics, reasons = _rows(result, plan.minimum_trades, holding_v1(kernel.bars, data.start, data.stop, plan))
+        buffer = io.BytesIO()
+        np.savez_compressed(buffer, index=index, metrics=metrics, reasons=reasons)
+        return buffer.getvalue(), int(index.size), int((reasons == 0).sum()), time.perf_counter() - began
+
+
+def holding_v1(bars: BarSeriesV1, start: int, stop: int, plan: PlanV1) -> float:
+    """Buying at the first open and selling at the last close of the window, with the costs of both sides and of holding."""
+    move = float(bars.close[stop - 1] / bars.open[start]) - 1.0
+    years = (bars.close_at[stop - 1] - bars.open_at[start]).total_seconds() / (365.25 * 86_400)
+    return move - 2 * float(plan.costs.per_side) - float(plan.costs.carry(1)) * years
+
+
+def _rows(result: KernelResultV1, minimum_trades: int, holding: float) -> tuple[np.ndarray, np.ndarray]:
+    values = {
+        "net_return": result.net_return, "max_drawdown": result.max_drawdown, "sharpe": result.sharpe, "trades": result.trades,
+        "wins": result.wins, "gains": result.gains, "losses": result.losses, "trading_cost": result.trading_cost,
+        "carry": result.carry, "turnover": result.turnover, "bars_in_market": result.bars_in_market,
+    }
+    metrics = np.column_stack([np.asarray(values[name], dtype=np.float64) for name in METRICS_V1])
+    flags = (result.trades < minimum_trades, result.ruined, result.liquidated, ~(result.net_return > 0), ~(result.net_return > holding))
+    reasons: np.ndarray = np.zeros(result.trades.size, dtype=np.uint8)
+    for bit, flag in enumerate(flags):
+        reasons |= np.asarray(flag, dtype=np.uint8) << bit
+    return metrics, reasons
+
+
+_WORKER: _Evaluator | None = None
+
+
+def _start_worker(declaration: Mapping[str, Any]) -> None:
+    global _WORKER
+    parent = os.getppid()
+
+    def follow() -> None:  # a runner that was killed must not leave its workers behind
+        while os.getppid() == parent:
+            time.sleep(1)
+        os._exit(1)
+
+    threading.Thread(target=follow, daemon=True).start()
+    _WORKER = _Evaluator(declaration)
+
+
+def _work(task: tuple[int, int, int]) -> tuple[tuple[int, int, int], bytes, int, int, float]:
+    assert _WORKER is not None  # nosec B101 - set by the pool's initializer
+    return (task, *_WORKER.part(*task))
+
+
+def _partition(plan: PlanV1, dataset: int, strategy: int) -> str:
+    return f"{plan.datasets[dataset].key}|{plan.strategies[strategy].item.strategy.content_hash}"
+
+
+def tasks_v1(plan: PlanV1) -> list[tuple[int, int, int]]:
+    """Every part of a campaign as ``(dataset, strategy, number)``, always in the same order."""
+    return [(d, s, n) for d in range(len(plan.datasets)) for s, item in enumerate(plan.strategies)
+            for n in range(-(-item.settings // CHUNK_SETTINGS_V1))]
+
+
+# ---------------------------------------------------------------------------
+# Store
+# ---------------------------------------------------------------------------
+
+
+class CampaignStoreV1:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.ledger = DiscoveryLedgerV1(path, kind=SCHEMA_KIND_V1)
+        with closing(self._connect()) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS job (
+                    campaign_hash TEXT PRIMARY KEY, name TEXT NOT NULL, declaration TEXT NOT NULL, settings INTEGER NOT NULL,
+                    evaluations INTEGER NOT NULL, state TEXT NOT NULL, requested TEXT, reason TEXT, owner TEXT, pid INTEGER,
+                    host TEXT, heartbeat REAL, active_seconds REAL NOT NULL DEFAULT 0, cpu_seconds REAL NOT NULL DEFAULT 0,
+                    peak_memory_mb REAL NOT NULL DEFAULT 0, workers INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS part (
+                    campaign_hash TEXT NOT NULL, partition TEXT NOT NULL, number INTEGER NOT NULL, settings INTEGER NOT NULL,
+                    passed INTEGER NOT NULL, seconds REAL NOT NULL, PRIMARY KEY (campaign_hash, partition, number));
+                CREATE TABLE IF NOT EXISTS event (
+                    id INTEGER PRIMARY KEY, campaign_hash TEXT NOT NULL, at TEXT NOT NULL, what TEXT NOT NULL);
+            """)
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=60, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        return db
+
+    @staticmethod
+    def _event(db: sqlite3.Connection, campaign_hash: str, what: str) -> None:
+        db.execute("INSERT INTO event (campaign_hash, at, what) VALUES (?, ?, ?)", (campaign_hash, _iso(), what))
+
+    def _job(self, db: sqlite3.Connection, campaign_hash: str) -> sqlite3.Row:
+        row = db.execute("SELECT * FROM job WHERE campaign_hash = ?", (campaign_hash,)).fetchone()
+        if row is None:
+            raise CampaignError("campaign_unknown")
+        found: sqlite3.Row = row
+        return found
+
+    def job(self, campaign_hash: str) -> dict[str, Any]:
+        with closing(self._connect()) as db:
+            return dict(self._job(db, campaign_hash))
+
+    def declaration(self, campaign_hash: str) -> dict[str, Any]:
+        found: dict[str, Any] = json.loads(self.job(campaign_hash)["declaration"])
+        return found
+
+    def events(self, campaign_hash: str) -> list[str]:
+        with closing(self._connect()) as db:
+            return [str(row["what"]) for row in db.execute("SELECT what FROM event WHERE campaign_hash = ? ORDER BY id", (campaign_hash,))]
+
+    def submit(self, plan: PlanV1) -> str:
+        """Queue a campaign and return its identity. Submitting it again keeps its state and results; a job that is not running
+        takes the name and budget of the new declaration, so that a run paused by a budget can be given more."""
+        key = plan.campaign_hash
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            added = db.execute(
+                "INSERT OR IGNORE INTO job (campaign_hash, name, declaration, settings, evaluations, state, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, 'QUEUED', ?, ?)",
+                (key, plan.declaration["name"], _compact(plan.declaration), plan.settings, plan.evaluations, _iso(), _iso())).rowcount
+            if added:
+                self._event(db, key, "QUEUED")
+            else:
+                job = self._job(db, key)
+                if job["declaration"] != _compact(plan.declaration) and not (job["state"] == "RUNNING" and self._held(job)):
+                    db.execute("UPDATE job SET name = ?, declaration = ?, updated_at = ? WHERE campaign_hash = ?",
+                               (plan.declaration["name"], _compact(plan.declaration), _iso(), key))
+                    self._event(db, key, "DECLARATION_UPDATED")
+            db.execute("COMMIT")
+        return key
+
+    def status(self, campaign_hash: str) -> dict[str, Any]:
+        """Where a campaign stands, with counts from the stored parts alone."""
+        job = self.job(campaign_hash)
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT COUNT(*) AS parts, COALESCE(SUM(settings), 0) AS done, COALESCE(SUM(passed), 0) AS passed "
+                             "FROM part WHERE campaign_hash = ?", (campaign_hash,)).fetchone()
+        done, total, spent = int(row["done"]), int(job["evaluations"]), float(job["active_seconds"])
+        rate = done / spent if spent > 0 and done else None
+        state = str(job["state"])
+        if state == "RUNNING" and not self._held(job):
+            state = "INTERRUPTED"  # shown, never stored: the next run takes the job over
+        return {
+            "campaign_hash": campaign_hash, "name": job["name"], "state": state, "requested": job["requested"],
+            "reason": job["reason"], "settings": job["settings"], "evaluations": total, "completed": done, "remaining": total - done,
+            "progress": done / total, "parts_completed": int(row["parts"]), "passed_screen": int(row["passed"]),
+            "active_seconds": round(spent, 3), "evaluations_per_second": None if rate is None else round(rate, 1),
+            "seconds_remaining": None if rate is None else round((total - done) / rate, 1),
+            "cpu_seconds": round(float(job["cpu_seconds"]), 3), "peak_memory_mb": round(float(job["peak_memory_mb"]), 1),
+            "workers": job["workers"], "storage_mb": round(self.storage_mb(), 3), "created_at": job["created_at"],
+            "updated_at": job["updated_at"],
+        }
+
+    def listing(self, text: str | None = None) -> list[dict[str, Any]]:
+        """Every campaign of this store, newest first; ``text`` searches name and identity."""
+        with closing(self._connect()) as db:
+            keys = [str(row[0]) for row in db.execute("SELECT campaign_hash FROM job ORDER BY created_at DESC, campaign_hash")]
+        found = [self.status(key) for key in keys]
+        return [one for one in found if not text or text.casefold() in f"{one['name']} {one['campaign_hash']}".casefold()]
+
+    def storage_mb(self) -> float:
+        return sum(p.stat().st_size for p in (self.path, Path(f"{self.path}-wal")) if p.exists()) / 1_048_576
+
+    @staticmethod
+    def _held(job: sqlite3.Row | Mapping[str, Any]) -> bool:
+        return (job["owner"] is not None and time.time() - float(job["heartbeat"] or 0) < LEASE_SECONDS_V1
+                and _alive(job["pid"], job["host"]))
+
+    def request(self, campaign_hash: str, action: str) -> str:
+        """Ask for ``PAUSE`` or ``CANCEL``. A running job obeys after the parts in hand; another changes at once."""
+        state = {"PAUSE": "PAUSED", "CANCEL": "CANCELLED"}.get(action)
+        if state is None:
+            raise CampaignError("action_unknown")
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            job = self._job(db, campaign_hash)
+            if job["state"] in ("COMPLETED", "CANCELLED"):
+                db.execute("ROLLBACK")
+                raise CampaignError(f"campaign_is_{job['state'].lower()}")
+            if job["state"] == "RUNNING" and self._held(job):
+                db.execute("UPDATE job SET requested = ?, updated_at = ? WHERE campaign_hash = ?", (action, _iso(), campaign_hash))
+                self._event(db, campaign_hash, f"{action}_REQUESTED")
+                state = "RUNNING"
+            else:
+                db.execute("UPDATE job SET state = ?, requested = NULL, owner = NULL, updated_at = ? WHERE campaign_hash = ?",
+                           (state, _iso(), campaign_hash))
+                self._event(db, campaign_hash, state)
+            db.execute("COMMIT")
+        return state
+
+    def claim(self, campaign_hash: str, workers: int) -> str:
+        owner = uuid.uuid4().hex
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            job = self._job(db, campaign_hash)
+            if job["state"] == "CANCELLED":
+                db.execute("ROLLBACK")
+                raise CampaignError("campaign_is_cancelled")
+            if job["state"] == "RUNNING" and self._held(job):
+                db.execute("ROLLBACK")
+                raise CampaignError("campaign_is_running")
+            if job["state"] == "RUNNING":
+                self._event(db, campaign_hash, "RECOVERED_AFTER_INTERRUPTION")
+            db.execute("UPDATE job SET state = 'RUNNING', requested = NULL, reason = NULL, owner = ?, pid = ?, host = ?, heartbeat = ?, "
+                       "workers = ?, updated_at = ? WHERE campaign_hash = ?",
+                       (owner, os.getpid(), socket.gethostname(), time.time(), workers, _iso(), campaign_hash))
+            self._event(db, campaign_hash, f"RUNNING workers={workers}")
+            db.execute("COMMIT")
+        return owner
+
+    def done_parts(self, campaign_hash: str) -> set[tuple[str, int]]:
+        with closing(self._connect()) as db:
+            return {(str(r["partition"]), int(r["number"])) for r in db.execute(
+                "SELECT partition, number FROM part WHERE campaign_hash = ?", (campaign_hash,))}
+
+    def beat(self, campaign_hash: str, owner: str, *, results: list[tuple[str, int, bytes, int, int, float]], seconds: float,
+             cpu: float, memory: float) -> str | None:
+        """Store finished parts and measurements in one transaction; returns what was asked of the run."""
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            job = self._job(db, campaign_hash)
+            if job["owner"] != owner:
+                db.execute("ROLLBACK")
+                raise CampaignError("another_run_took_over")
+            for partition, number, payload, settings, passed, spent in results:
+                db.execute("INSERT OR IGNORE INTO chunk (campaign_hash, hypothesis, number, payload) VALUES (?, ?, ?, ?)",
+                           (campaign_hash, partition, number, payload))
+                db.execute("INSERT OR IGNORE INTO part (campaign_hash, partition, number, settings, passed, seconds) VALUES (?, ?, ?, ?, ?, ?)",
+                           (campaign_hash, partition, number, settings, passed, spent))
+            db.execute("UPDATE job SET heartbeat = ?, active_seconds = active_seconds + ?, cpu_seconds = cpu_seconds + ?, "
+                       "peak_memory_mb = MAX(peak_memory_mb, ?), updated_at = ? WHERE campaign_hash = ?",
+                       (time.time(), seconds, cpu, memory, _iso(), campaign_hash))
+            db.execute("COMMIT")
+            asked: str | None = job["requested"]
+        return asked
+
+    def release(self, campaign_hash: str, owner: str, state: str, reason: str | None = None) -> None:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed = db.execute("UPDATE job SET state = ?, reason = ?, requested = NULL, owner = NULL, updated_at = ? "
+                                 "WHERE campaign_hash = ? AND owner = ?", (state, reason, _iso(), campaign_hash, owner)).rowcount
+            if changed:
+                self._event(db, campaign_hash, state if reason is None else f"{state} {reason}")
+            db.execute("COMMIT")
+
+    def parts(self, campaign_hash: str, partition: str) -> Iterator[dict[str, np.ndarray]]:
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT c.payload FROM chunk c JOIN part p ON p.campaign_hash = c.campaign_hash AND "
+                              "p.partition = c.hypothesis AND p.number = c.number WHERE c.campaign_hash = ? AND c.hypothesis = ? "
+                              "ORDER BY c.number", (campaign_hash, partition)).fetchall()
+        for row in rows:
+            with np.load(io.BytesIO(row[0]), allow_pickle=False) as stored:
+                yield {name: stored[name] for name in ("index", "metrics", "reasons")}
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+
+def _memory_mb(children: list[int]) -> float:
+    """Resident memory of this process and its workers; 0 where the system does not say."""
+    pages = 0
+    for pid in (os.getpid(), *children):
+        try:
+            pages += int(Path(f"/proc/{pid}/statm").read_text().split()[1])
+        except (OSError, IndexError, ValueError):
+            continue
+    return pages * resource.getpagesize() / 1_048_576
+
+
+def _cpu_seconds() -> float:
+    return sum(u.ru_utime + u.ru_stime for u in (resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)))
+
+
+def run_v1(store: CampaignStoreV1, campaign_hash: str, *, workers: int | None = None, stop_after_parts: int | None = None,
+           stop: threading.Event | None = None) -> dict[str, Any]:
+    """Run or continue a queued campaign in this process until it ends, pauses or fails. Returns its status.
+
+    ``workers`` is bounded by the declared budget and by the processors of this machine. ``stop_after_parts`` and ``stop``
+    pause the run; both leave every finished part stored.
+    """
+    declaration = store.declaration(campaign_hash)
+    budget = budget_v1(declaration)
+    workers = min(workers or int(budget["workers"] or 1), int(budget["workers"] or 1), os.cpu_count() or 1)
+    if store.job(campaign_hash)["state"] == "COMPLETED":
+        return store.status(campaign_hash)
+    owner = store.claim(campaign_hash, workers)
+    try:
+        plan = plan_v1(declaration)
+        if plan.campaign_hash != campaign_hash:
+            raise CampaignError("declaration_is_not_the_stored_identity")  # the engine or the library changed since
+        first = min(bars_v1(d.source, d.timeframe).open_at[d.start] for d in plan.datasets)
+        last = max(bars_v1(d.source, d.timeframe).close_at[d.stop - 1] for d in plan.datasets)
+        now = datetime.now(UTC)
+        store.ledger.declare(plan, now)
+        store.ledger.open_window(plan, "SEARCH", first, last, now)
+        done = store.done_parts(campaign_hash)
+        tasks = [t for t in tasks_v1(plan) if (_partition(plan, t[0], t[1]), t[2]) not in done]
+        reason = _execute(store, plan, owner, tasks, workers, budget, stop_after_parts, stop)
+        if reason is None:
+            with _heartbeat(store, campaign_hash, owner):
+                store.ledger.finish(plan, report_v1(store, plan))
+            store.release(campaign_hash, owner, "COMPLETED")
+        elif reason == "cancel_requested":
+            store.release(campaign_hash, owner, "CANCELLED")
+        else:
+            store.release(campaign_hash, owner, "PAUSED", reason)
+    except KeyboardInterrupt:
+        store.release(campaign_hash, owner, "PAUSED", "interrupted")
+        raise
+    except Exception as error:
+        store.release(campaign_hash, owner, "FAILED", f"{type(error).__name__}:{getattr(error, 'code', '')}".rstrip(":"))
+        raise
+    return store.status(campaign_hash)
+
+
+@contextmanager
+def _heartbeat(store: CampaignStoreV1, key: str, owner: str) -> Iterator[None]:
+    """Keep the lease while the report is written, and count that time as work of the campaign."""
+    over = threading.Event()
+
+    def beat() -> None:
+        last = time.monotonic()
+        while True:
+            ended = over.wait(LEASE_SECONDS_V1 / 6)
+            now = time.monotonic()
+            store.beat(key, owner, results=[], seconds=now - last, cpu=0.0, memory=_memory_mb([]))
+            last = now
+            if ended:
+                return
+
+    thread = threading.Thread(target=beat, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        over.set()
+        thread.join()
+
+
+def _execute(store: CampaignStoreV1, plan: PlanV1, owner: str, tasks: list[tuple[int, int, int]], workers: int,
+             budget: Mapping[str, int | None], stop_after_parts: int | None, stop: threading.Event | None) -> str | None:
+    """Evaluate the parts, at most two waiting per worker. ``None`` when all are stored, else why the run stopped."""
+    key, waiting, finished, reason = plan.campaign_hash, list(reversed(tasks)), 0, None
+    last, cpu = time.monotonic(), _cpu_seconds()
+    pool = None if workers <= 1 else ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start_worker,
+                                                         initargs=(plan.declaration,))
+    local = _Evaluator(plan.declaration) if pool is None else None
+    running: set[Future[tuple[tuple[int, int, int], bytes, int, int, float]]] = set()
+
+    def stored(task: tuple[int, int, int], payload: bytes, settings: int, passed: int, seconds: float) -> tuple[str, int, bytes, int, int, float]:
+        return _partition(plan, task[0], task[1]), task[2], payload, settings, passed, seconds
+
+    try:
+        while waiting or running:
+            results = []
+            may_send = reason is None
+            if local is not None:
+                if may_send and waiting:
+                    task = waiting.pop()
+                    results.append(stored(task, *local.part(*task)))
+            else:
+                assert pool is not None  # nosec B101 - one of the two is set
+                while may_send and waiting and len(running) < 2 * workers:
+                    running.add(pool.submit(_work, waiting.pop()))
+                if running:
+                    done, running = wait(running, timeout=0.5, return_when=FIRST_COMPLETED)
+                    results = [stored(*future.result()) for future in done]
+            finished += len(results)
+            children = [] if pool is None else list(getattr(pool, "_processes", {}) or {})
+            memory, now, used = _memory_mb(children), time.monotonic(), _cpu_seconds()
+            # The CPU time of workers reaches this process when they end; it is added after the pool has closed.
+            asked = store.beat(key, owner, results=results, seconds=now - last, cpu=used - cpu, memory=memory)
+            last, cpu = now, used
+            if reason is None:
+                reason = _stop_reason(store, key, asked, budget, memory, finished, stop_after_parts, stop)
+            if reason is not None and not running:
+                break
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True, cancel_futures=True)
+        store.beat(key, owner, results=[], seconds=time.monotonic() - last, cpu=_cpu_seconds() - cpu, memory=0.0)
+    return reason if waiting or running else None
+
+
+def _stop_reason(store: CampaignStoreV1, key: str, asked: str | None, budget: Mapping[str, int | None], memory: float, finished: int,
+                 stop_after_parts: int | None, stop: threading.Event | None) -> str | None:
+    if asked == "CANCEL":
+        return "cancel_requested"
+    if asked == "PAUSE":
+        return "pause_requested"
+    if stop is not None and stop.is_set():
+        return "interrupted"
+    if memory > float(budget["max_memory_mb"] or 0):
+        return "memory_budget"
+    if store.storage_mb() > float(budget["max_storage_mb"] or 0):
+        return "storage_budget"
+    if budget["max_seconds"] is not None and float(store.job(key)["active_seconds"]) > float(budget["max_seconds"]):
+        return "time_budget"
+    if stop_after_parts is not None and finished >= stop_after_parts:
+        return "stopped_after_parts"
+    return None
+
+
+def spawn_v1(store: CampaignStoreV1, campaign_hash: str, log: Path) -> int:
+    """Start ``run`` in a process of its own that outlives this one; returns its process id."""
+    store.job(campaign_hash)
+    with log.open("ab") as out:
+        return subprocess.Popen(  # nosec B603 - our own module, arguments are a path and a checked identity
+            [sys.executable, "-m", "trade_platform.campaign_runner_v1", str(store.path.resolve()), campaign_hash],
+            stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True).pid
+
+
+# ---------------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------------
+
+
+def _matches(plan: PlanV1, dataset: int, strategy: int, family: str | None, market: str | None, timeframe: str | None) -> bool:
+    data, item = plan.datasets[dataset], plan.strategies[strategy]
+    return ((family is None or item.family == family) and (market is None or data.market == market)
+            and (timeframe is None or data.timeframe == timeframe))
+
+
+def _sort_values(metrics: np.ndarray, sort: str) -> np.ndarray:
+    """One number per row, larger is better; rows where it is not defined come last."""
+    column = {name: metrics[:, i] for i, name in enumerate(METRICS_V1)}
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if sort == "max_drawdown":
+            values = -column["max_drawdown"]
+        elif sort == "return_over_drawdown":
+            values = np.where(column["max_drawdown"] > 0, column["net_return"] / column["max_drawdown"], np.nan)
+        elif sort == "win_rate":
+            values = np.where(column["trades"] > 0, column["wins"] / column["trades"], np.nan)
+        else:
+            values = column[sort]
+    return np.where(np.isfinite(values), values, -np.inf)
+
+
+def _setting(plan: PlanV1, dataset: int, strategy: int, index: int, metrics: np.ndarray, reasons: int) -> dict[str, Any]:
+    item, data = plan.strategies[strategy], plan.datasets[dataset]
+    point = item.item.strategy.point_at(index)
+    found: dict[str, Any] = {name: (None if not np.isfinite(value) else float(value)) for name, value in zip(METRICS_V1, metrics, strict=True)}
+    for name in ("trades", "wins", "bars_in_market"):
+        found[name] = int(found[name])
+    return {
+        "setting_id": variant_hash_v1(item.item.strategy.content_hash, point), "strategy_hash": item.item.strategy.content_hash,
+        "strategy": item.item.key, "family": item.family, "market": data.market, "timeframe": data.timeframe, "index": index,
+        "parameters": point, **found,
+        "outcome": "PASSED_SCREEN" if reasons == 0 else "REJECTED",
+        "rejections": [name for bit, name in enumerate(REASONS_V1) if reasons & (1 << bit)],
+    }
+
+
+def _scan(store: CampaignStoreV1, plan: PlanV1, family: str | None = None, market: str | None = None,
+          timeframe: str | None = None) -> Iterator[tuple[int, int, dict[str, np.ndarray]]]:
+    for d in range(len(plan.datasets)):
+        for s in range(len(plan.strategies)):
+            if _matches(plan, d, s, family, market, timeframe):
+                for part in store.parts(plan.campaign_hash, _partition(plan, d, s)):
+                    yield d, s, part
+
+
+def ranked_v1(store: CampaignStoreV1, plan: PlanV1, *, sort: str, family: str | None = None, market: str | None = None,
+              timeframe: str | None = None, outcome: str | None = None, offset: int = 0, limit: int | None = 20) -> dict[str, Any]:
+    """Evaluated settings in order of one figure. ``limit=None`` ranks every one of them. Equal values keep a fixed order."""
+    if sort not in SORTS_V1:
+        raise CampaignError("sort_unknown")
+    if outcome not in (None, "PASSED_SCREEN", "REJECTED") or offset < 0 or (limit is not None and limit < 1):
+        raise CampaignError("filter_unreadable")
+    keep = None if limit is None else offset + limit
+    values: np.ndarray = np.zeros(0)
+    places: np.ndarray = np.zeros((0, 4), dtype=np.int64)  # dataset, strategy, parameter index, reasons
+    figures = np.zeros((0, len(METRICS_V1)))
+    matched = 0
+    for d, s, part in _scan(store, plan, family, market, timeframe):
+        rows = np.arange(part["index"].size)
+        if outcome is not None:
+            rows = rows[(part["reasons"] == 0) == (outcome == "PASSED_SCREEN")]
+        matched += rows.size
+        if not rows.size:
+            continue
+        values = np.concatenate([values, _sort_values(part["metrics"][rows], sort)])
+        places = np.concatenate([places, np.column_stack([np.full(rows.size, d), np.full(rows.size, s), part["index"][rows], part["reasons"][rows]])])
+        figures = np.concatenate([figures, part["metrics"][rows]])
+        if keep is not None and values.size > 4 * keep + CHUNK_SETTINGS_V1:
+            best = np.sort(np.lexsort((np.arange(values.size), -values))[:keep])  # sorted: ties keep the scan order
+            values, places, figures = values[best], places[best], figures[best]
+    out = []
+    for at in np.lexsort((np.arange(values.size), -values))[offset:keep]:
+        d, s, index, reasons = (int(v) for v in places[at])
+        out.append(_setting(plan, d, s, index, figures[at], reasons))
+    return {"campaign_hash": plan.campaign_hash, "sort": sort, "matched": matched, "offset": offset, "rows": out,
+            "evidence": list(EVIDENCE_CLASSES_V1)}
+
+
+def compare_v1(store: CampaignStoreV1, plan: PlanV1, *, by: str) -> list[dict[str, Any]]:
+    """Returns and drawdowns of all evaluated settings, grouped by ``family``, ``market``, ``timeframe`` or ``strategy``."""
+    if by not in ("family", "market", "timeframe", "strategy"):
+        raise CampaignError("group_unknown")
+    groups: dict[str, list[tuple[np.ndarray, np.ndarray]]] = {}
+    wanted = [METRICS_V1.index(name) for name in ("net_return", "max_drawdown", "sharpe")]
+    for d, s, part in _scan(store, plan):
+        name = {"family": plan.strategies[s].family, "market": plan.datasets[d].market, "timeframe": plan.datasets[d].timeframe,
+                "strategy": plan.strategies[s].item.key}[by]
+        groups.setdefault(name, []).append((part["metrics"][:, wanted], part["reasons"]))  # only what is summed up
+    out = []
+    for name, found in sorted(groups.items()):
+        metrics, reasons = np.concatenate([m for m, _ in found]), np.concatenate([r for _, r in found])
+        net, drawdown, sharpe = metrics[:, 0], metrics[:, 1], metrics[:, 2][np.isfinite(metrics[:, 2])]
+        out.append({"group": name, "evaluations": int(reasons.size), "passed_screen": int((reasons == 0).sum()),
+                    "median_net_return": float(np.median(net)), "best_net_return": float(net.max()),
+                    "median_max_drawdown": float(np.median(drawdown)),
+                    "median_sharpe": float(np.median(sharpe)) if sharpe.size else None,
+                    "positive_share": float(np.mean(net > 0))})
+    return out
+
+
+def neighbourhood_v1(store: CampaignStoreV1, plan: PlanV1, setting: Mapping[str, Any]) -> dict[str, Any]:
+    """The stored results one step away in a single parameter, on the same dataset."""
+    d = next(i for i, x in enumerate(plan.datasets) if (x.market, x.timeframe) == (setting["market"], setting["timeframe"]))
+    s = next(i for i, x in enumerate(plan.strategies) if x.item.strategy.content_hash == setting["strategy_hash"])
+    near = neighbours_v1(plan.strategies[s].item, int(setting["index"]))
+    nets = [float(value) for part in store.parts(plan.campaign_hash, _partition(plan, d, s))
+            for value in part["metrics"][np.isin(part["index"], near), METRICS_V1.index("net_return")]]
+    return {"neighbours": int(near.size), "evaluated": len(nets), "positive": sum(v > 0 for v in nets),
+            "median_net_return": float(np.median(nets)) if nets else None}
+
+
+def exact_v1(plan: PlanV1, setting: Mapping[str, Any], *, detail: bool = False) -> dict[str, Any]:
+    """The same setting in the exact engine, and how far the stored fast figures are from it."""
+    data = next(x for x in plan.datasets if (x.market, x.timeframe) == (setting["market"], setting["timeframe"]))
+    item = next(x for x in plan.strategies if x.item.strategy.content_hash == setting["strategy_hash"]).item
+    bars = bars_v1(data.source, data.timeframe)
+    run = run_rule_strategy_v1(bars, item.strategy.resolve(item.strategy.point_at(int(setting["index"]))), plan.costs,
+                               capital=Decimal(1), start=data.start, stop=data.stop)
+    exact = measures_v1(run)
+    wins = sum(1 for trade in run.trades if trade.net > 0)
+    gaps = {name: abs(float(exact[name] or 0) - float(setting[name] or 0)) for name in ("net_return", "max_drawdown", "sharpe")}
+    decisions = {"trades": len(run.trades) == setting["trades"], "wins": wins == setting["wins"],
+                 "bars_in_market": sum(1 for held in run.held if held) == setting["bars_in_market"]}
+    found = {
+        "setting_id": setting["setting_id"], "market": data.market, "timeframe": data.timeframe,
+        "fast": {name: setting[name] for name in ("net_return", "max_drawdown", "sharpe", "trades")},
+        "exact": {name: (None if exact[name] is None else float(exact[name] or 0)) for name in ("net_return", "max_drawdown", "sharpe", "trades")},
+        "largest_gap": max(gaps.values()), "same_decisions": all(decisions.values()), "decisions": decisions,
+        "ambiguous_bars": run.ambiguous_bars,
+        "agrees": all(decisions.values()) and max(gaps.values()) <= _TOLERANCE,
+    }
+    if detail:
+        found["trades"] = [{name: str(getattr(trade, name)) for name in trade.__dataclass_fields__} for trade in run.trades]
+        found["equity"] = [[at.isoformat(), str(value)] for at, value in zip(run.times, run.equity, strict=True)]
+    return found
+
+
+def report_v1(store: CampaignStoreV1, plan: PlanV1) -> dict[str, Any]:
+    """The report of a complete campaign. It holds no time of day and no measurement: the same campaign gives the same bytes."""
+    key = plan.campaign_hash
+    rejected = dict.fromkeys(REASONS_V1, 0)
+    completed = passed = distinct = 0
+    group: tuple[int, int] | None = None
+    prints: list[np.ndarray] = []
+    columns = [METRICS_V1.index(name) for name in ("trades", "wins", "net_return", "max_drawdown", "bars_in_market")]
+    for d, s, part in _scan(store, plan):
+        completed += part["index"].size
+        passed += int((part["reasons"] == 0).sum())
+        for bit, name in enumerate(REASONS_V1):
+            rejected[name] += int(((part["reasons"] >> bit) & 1).sum())
+        if group != (d, s) and prints:  # one strategy on one dataset at a time, so memory stays bounded
+            distinct += len(np.unique(np.concatenate(prints), axis=0))
+            prints = []
+        group = (d, s)
+        prints.append(np.round(part["metrics"][:, columns], 12))
+    if prints:
+        distinct += len(np.unique(np.concatenate(prints), axis=0))
+    if completed != plan.evaluations:
+        raise CampaignError("campaign_is_not_complete")
+    best = ranked_v1(store, plan, sort="net_return", limit=20)["rows"]
+    steady = ranked_v1(store, plan, sort="return_over_drawdown", outcome="PASSED_SCREEN", limit=20)["rows"]
+    # Settings for the exact engine: the best, and a fixed spread over all datasets and strategies.
+    checked = {(row["setting_id"], row["market"], row["timeframe"]): row for row in best[:plan.exact_checks // 2]}
+    total = plan.exact_checks - len(checked)
+    for i in range(total):
+        d, s = i % len(plan.datasets), (i * len(plan.strategies)) // max(total, 1) % len(plan.strategies)
+        part = next(iter(store.parts(key, _partition(plan, d, s))))
+        row = int.from_bytes(sha256(f"{plan.seed}|{i}".encode()).digest()[:8], "big") % part["index"].size
+        found = _setting(plan, d, s, int(part["index"][row]), part["metrics"][row], int(part["reasons"][row]))
+        checked[(found["setting_id"], found["market"], found["timeframe"])] = found
+    exact = [exact_v1(plan, row) for row in checked.values()]
+    body = {
+        "schema": REPORT_SCHEMA_V1, "campaign_hash": key, "name": plan.declaration["name"], "data": "SYNTHETIC", "synthetic": True,
+        "authority": "RESEARCH_ONLY", "evidence": list(EVIDENCE_CLASSES_V1), "counts": {**plan.counts(), "evaluations_completed": completed,
+        "distinct_outcomes": distinct, "passed_screen": passed, "rejected": completed - passed}, "rejections": rejected,
+        "datasets": [{"market": d.market, "timeframe": d.timeframe, "bars_hash": d.bars_hash, "window_bars": d.stop - d.start,
+                      "buy_and_hold": holding_v1(bars_v1(d.source, d.timeframe), d.start, d.stop, plan)} for d in plan.datasets],
+        "costs": plan.costs.payload(), "best_net_return": best, "best_return_over_drawdown": steady,
+        "families": compare_v1(store, plan, by="family"),
+        "exact_checks": {"checked": len(exact), "agree": sum(one["agrees"] for one in exact),
+                         "largest_gap": max((one["largest_gap"] for one in exact), default=0.0),
+                         "tolerance": _TOLERANCE, "differences": list(ENGINE_DIFFERENCES_V1),
+                         "disagreements": [one for one in exact if not one["agrees"]]},
+    }
+    return {**body, "content_hash": sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}
+
+
+def load_plan_v1(store: CampaignStoreV1, campaign_hash: str) -> PlanV1:
+    plan = plan_v1(store.declaration(campaign_hash))
+    if plan.campaign_hash != campaign_hash:
+        raise CampaignError("declaration_is_not_the_stored_identity")
+    return plan
+
+
+def export_v1(store: CampaignStoreV1, plan: PlanV1, target: Path, *, sort: str = "net_return") -> int:
+    """Every evaluated setting, ranked, as one JSON line each. Returns how many."""
+    ranked = ranked_v1(store, plan, sort=sort, limit=None)
+    with target.open("x", encoding="utf-8") as out:
+        out.write(_compact({"schema": "research-campaign-settings-v1", "campaign_hash": plan.campaign_hash, "sort": sort,
+                            "evidence": list(EVIDENCE_CLASSES_V1), "rows": ranked["matched"]}) + "\n")
+        for row in ranked["rows"]:
+            out.write(_compact(row) + "\n")
+    return int(ranked["matched"])
+
+
+def main(argv: list[str]) -> int:
+    """The background process of :func:`spawn_v1`: ``STORE CAMPAIGN_HASH``. SIGTERM pauses the campaign."""
+    import signal
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    try:
+        status = run_v1(CampaignStoreV1(Path(argv[0])), argv[1], stop=stop)
+    except (CampaignError, CampaignRefused) as error:
+        print(error.code, file=sys.stderr)
+        return 1
+    print(_compact(status))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

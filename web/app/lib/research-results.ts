@@ -10,6 +10,7 @@ export const VERDICT_LABELS: Record<string, string> = {
   REJECTED: "Rejected", CANDIDATE: "Worth a look, not validated", NOT_VALIDATED: "Not validated", NOT_SHOWN: "No edge shown",
   SHOWN_FORWARD: "Held up forward", RUNNING: "Still being tracked", WAITING: "Waiting for prices", LIMIT_BROKEN: "Ended at its loss limit",
   COLLECTING: "Collecting prices", REPLAY_ONLY: "Historical replay", WORTH_NEW_EVIDENCE: "Worth a look, not validated",
+  SCREENED_ONLY: "Quick screen only",
 };
 
 export const MISSING_LABELS: Record<string, string> = {

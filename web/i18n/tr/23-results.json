@@ -156,6 +156,7 @@
 "Ended at its loss limit": "Zarar sınırında sona erdi",
 "Collecting prices": "Fiyat toplanıyor",
 "Historical replay": "Geçmiş tekrarı",
+"Quick screen only": "Yalnızca hızlı tarama",
 "Equity curve": "Sermaye eğrisi",
 "Monthly returns": "Aylık getiriler",
 "The file was changed after it was written. It was not stored.": "Dosya yazıldıktan sonra değiştirilmiş. Saklanmadı.",
@@ -199,5 +200,8 @@
 "Channel breakouts (Donchian); studied on crypto by Zarattini, Pagani and Barbon (2025).": "Kanal kırılımları (Donchian); kriptoda Zarattini, Pagani ve Barbon (2025) inceledi.",
 "Momentum of four weeks (Liu and Tsyvinski, 2021), here with a stop and a fixed risk.": "Dört haftalık momentum (Liu ve Tsyvinski, 2021); burada zarar durdurma ve sabit riskle.",
 "Channel breakouts (Donchian), here with a stop and a fixed risk.": "Kanal kırılımları (Donchian); burada zarar durdurma ve sabit riskle.",
-"A setback of three days within a trend of ten weeks. An idea without a published source.": "On haftalık eğilim içinde üç günlük geri çekilme. Yayımlanmış kaynağı olmayan bir fikir."
+"A setback of three days within a trend of ten weeks. An idea without a published source.": "On haftalık eğilim içinde üç günlük geri çekilme. Yayımlanmış kaynağı olmayan bir fikir.",
+"Research campaign": "Araştırma kampanyası",
+"These figures are a quick look of the fast engine at many settings. The best of so many is high by chance alone; no setting is validated.": "Bu sayılar, hızlı motorun çok sayıda ayara hızlı bir bakışıdır. Bu kadar çok ayarın en iyisi yalnızca şans eseri yüksek çıkar; hiçbir ayar doğrulanmamıştır.",
+"Invented prices only. They say something about the software and nothing about any market.": "Yalnızca uydurulmuş fiyatlar. Yazılım hakkında bir şey söyler, hiçbir piyasa hakkında bir şey söylemez."
 }

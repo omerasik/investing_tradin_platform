@@ -5,7 +5,7 @@
 # packet detail) is preserved verbatim at:
 #   git show d5c0e26:docs/current-phase.yaml
 
-updated: 2026-12-28
+updated: 2026-12-29
 
 # Phase naming. The delivery order is MASTER_ROADMAP.md: P0 to P4 (owner-directed
 # 2026-12-22). The `status` keys below use the previous plan's names (1A to 4, in
@@ -128,7 +128,8 @@ active_task:
     A-2 and A-5 were built on 2026-12-28 (research_results_v1, historical_backtest_v1; pages Results and History test) and
     accepted the same day on real Binance Vision history: A-5 for the own terminal; A-2 only partly, because the owner's
     archive is not brought in. All 1,400 A-11 protocol v3 rows are kept and verified; the acceptance stays failed.
-    Proposed next, not started: A-6.
+    A-6.1 (campaign_definition_v1, campaign_runner_v1) was built on 2026-12-29 on invented prices; A-6 is not accepted: no terminal
+    page, no recorded prices, A-11 open. Proposed next, not started: A-6.2.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.
