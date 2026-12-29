@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from .api import build_app
 from .audit import SQLiteAuditStore
 from .auto_search_v1 import STORE_VARIABLE_V1 as AUTO_SEARCH_VARIABLE
+from .campaign_api_v1 import CAMPAIGN_FOLDER_VARIABLE_V1
 from .config import PlatformConfig
 from .first_party_capture_archive_v1 import default_archive_root
 from .forward_tracking_v1 import STORE_VARIABLE_V1 as FORWARD_TRACKING_VARIABLE
@@ -65,6 +66,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
     auto_search = os.environ.get(AUTO_SEARCH_VARIABLE)
     evidence_vault = os.environ.get(VAULT_VARIABLE_V1)
     history_root = os.environ.get(HISTORY_ROOT_VARIABLE_V1)
+    campaigns = os.environ.get(CAMPAIGN_FOLDER_VARIABLE_V1)
 
     return build_app(
         config=config,
@@ -93,6 +95,7 @@ def create_dev_app(database: PostgresDatabase | None = None) -> FastAPI:
         auto_search_root=Path(auto_search) if auto_search else None,
         evidence_vault=Path(evidence_vault) if evidence_vault else None,
         history_root=Path(history_root) if history_root else None,
+        campaign_root=Path(campaigns) if campaigns else None,
         research_data_root=(
             Path(research_root) if research_root else Path.home() / ".trade_platform" / "research-data"
         ),

@@ -42,6 +42,7 @@ HOME = Path.home() / ".trade_platform" / "my-terminal"
 SETTINGS, LIST, PRICES = HOME / "settings.json", HOME / "list.json", HOME / "share-prices"
 FILINGS, FILINGS_RECEIPT, BACKUPS = HOME / "sec-responses", HOME / "sec-receipt.json", HOME / "backups"
 TRACKING, SEARCH = HOME / "forward-tracking", HOME / "auto-search"
+CAMPAIGNS = HOME / "campaigns"
 TERMS = "https://massive.com/legal/market-data-terms-of-service"
 DB_PORT, API_PORT, WEB_PORT = 5443, 8010, 3010
 KEEP_BACKUPS = 14
@@ -245,7 +246,7 @@ def back_up_research() -> None:
     keep_evidence()  # first, and on its own: one damaged file must not keep the sound ones out of the vault
     target = BACKUPS / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-research.zip"
     try:
-        saved = save_research_v1({"auto-search": SEARCH, "forward-tracking": TRACKING}, target)
+        saved = save_research_v1({"auto-search": SEARCH, "forward-tracking": TRACKING, **({"campaigns": CAMPAIGNS} if CAMPAIGNS.exists() else {})}, target)
     except (OwnTerminalError, OSError, sqlite3.Error) as error:
         say(f"WARNING: not every file of the searches was saved ({error}). The older copies in {BACKUPS} are kept.")
         return
@@ -428,7 +429,8 @@ def serve(settings, node: str, *, open_browser: bool) -> int:
     server = {**inherited, "PYTHONPATH": str(ROOT / "src"), "POSTGRES_DSN": DSN, "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
               "TRADE_PLATFORM_ENVIRONMENT": "local_research", "TRADE_PLATFORM_SHARE_PRICE_STORE": str(PRICES),
               "TRADE_PLATFORM_FORWARD_TRACKING": str(TRACKING), "TRADE_PLATFORM_AUTO_SEARCH": str(SEARCH),
-              "TRADE_PLATFORM_EVIDENCE_VAULT": str(HOME / "evidence"), "TRADE_PLATFORM_HISTORY_ROOT": str(Path.home() / ".trade_platform" / "binance-vision")}
+              "TRADE_PLATFORM_EVIDENCE_VAULT": str(HOME / "evidence"), "TRADE_PLATFORM_HISTORY_ROOT": str(Path.home() / ".trade_platform" / "binance-vision"),
+              "TRADE_PLATFORM_CAMPAIGNS": str(CAMPAIGNS)}
     site = {**inherited, "TRADE_PLATFORM_DASHBOARD_CONFIG_PATH": str(config), "TRADE_PLATFORM_OPERATOR_TOKEN": settings.operator_token,
             "TRADE_PLATFORM_DASHBOARD_VIEW_TOKEN": settings.password, "TRADE_PLATFORM_SESSION_SECRET": settings.session_secret,
             "TRADE_PLATFORM_ENVIRONMENT": "LOCAL"}

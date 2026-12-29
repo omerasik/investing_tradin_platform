@@ -16,6 +16,7 @@ from .activation_readiness_v1 import ActivationReadiness, read_window_catalogue_
 from .agent_research import AgentResearchError, AgentResearchOutput, SQLiteAgentResearchStore
 from .audit import AuditEvent, AuditStore, SQLiteAuditStore
 from .auto_search_v1 import auto_search_router_v1
+from .campaign_api_v1 import campaign_router_v1
 from .challenge_odds_api_v1 import challenge_odds_router
 from .chart_indicators_v1 import chart_indicator_router_v1
 from .config import PlatformConfig
@@ -504,6 +505,7 @@ def build_app(
     evidence_vault: Path | None = None,
     history_root: Path | None = None,
     research_registry: ResearchRegistryV1 | None = None,
+    campaign_root: Path | None = None,
 ) -> FastAPI:
     platform_config = config or PlatformConfig()
     store = audit_store or SQLiteAuditStore()
@@ -551,6 +553,7 @@ def build_app(
     app.state.evidence_vault = evidence_vault
     app.state.history_root = history_root
     app.state.research_registry = research_registry
+    app.state.campaign_root = campaign_root
     app.state.terminal_commands = terminal_commands
     app.state.personal_portfolio = personal_portfolio
     app.state.personal_watchlist = personal_watchlist
@@ -1205,6 +1208,7 @@ def build_app(
     app.include_router(auto_search_router_v1(operator=protected_operator))
     app.include_router(strategy_searches_router_v1(operator=protected_operator, writer=data_steward_operator))
     app.include_router(research_results_router_v1(operator=protected_operator, writer=data_steward_operator))
+    app.include_router(campaign_router_v1(operator=protected_operator, writer=data_steward_operator))
 
     @app.get("/operator-dashboard/chart-series/{manifest_hash}", response_model=ChartSeriesView)
     def dashboard_chart_series_bars(
