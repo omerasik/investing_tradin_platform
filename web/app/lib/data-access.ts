@@ -6,6 +6,7 @@ import { JOURNAL_PAGE_SIZE, validateHistory, validateJournal, type Journal, type
 import { LOG_PAGE_SIZE, validateSavedTest, validateStrategyLog, type SavedTestHistory, type StrategyLog } from "./strategy-log";
 import { validateRulebooks, type Rulebook } from "./saved-rules";
 import { validateAutoSearch, type AutoSearch } from "./auto-search";
+import { validateCampaign, validateOptions, type Campaign, type CampaignDetail, type CampaignOptions } from "./campaigns";
 import { validateTracking, type Tracking } from "./forward-tracking";
 import { REJECTED_PAGE_SIZE, validateSearch, validateSearches, type SearchDetail, type SearchRow } from "./strategy-searches";
 import { IDEA_PAGE_SIZE, validateIdeaHistory, validateIdeaLog, type IdeaLog, type IdeaRevision } from "./idea-log";
@@ -2084,4 +2085,21 @@ export async function getPersonalPortfolioInstruments(ctx: WorkspaceContext): Pr
     authorityUrl(ctx.origin, "/personal-portfolios/instruments?limit=200"), ctx.protectedApi, "Instrument master is unavailable.");
   if (result.state !== "AVAILABLE") return result as never;
   return { state: "AVAILABLE", value: Array.isArray(result.value.instruments) ? result.value.instruments : [] };
+}
+
+/** What a campaign can be declared from, and the campaigns that are stored. */
+export async function getCampaignWorkspace(ctx: WorkspaceContext): Promise<EvidenceResult<{ options: CampaignOptions; campaigns: Campaign[] }>> {
+  const read = (path: string) => readEvidence<unknown>(authorityUrl(ctx.origin, path), ctx.protectedApi, "The research campaigns are unavailable.");
+  const [options, list] = await Promise.all([read("/research-campaigns/options"), read("/research-campaigns")]);
+  if (options.state !== "AVAILABLE") return options as EvidenceResult<never>;
+  if (list.state !== "AVAILABLE") return list as EvidenceResult<never>;
+  const campaigns = (list.value as { campaigns?: unknown }).campaigns;
+  if (!validateOptions(options.value) || !Array.isArray(campaigns) || !campaigns.every(validateCampaign)) return { state: "ERROR", detail: "Campaigns refused: the answer is not readable." };
+  return { state: "AVAILABLE", value: { options: options.value, campaigns } };
+}
+
+export async function getCampaign(ctx: WorkspaceContext, key: string): Promise<EvidenceResult<CampaignDetail>> {
+  const result = await readEvidence<unknown>(authorityUrl(ctx.origin, `/research-campaigns/${encodeURIComponent(key)}`), ctx.protectedApi, "The research campaign is unavailable.");
+  if (result.state !== "AVAILABLE") return result as EvidenceResult<CampaignDetail>;
+  return validateCampaign(result.value) ? { state: "AVAILABLE", value: result.value as CampaignDetail } : { state: "ERROR", detail: "Campaign refused: the answer is not readable." };
 }

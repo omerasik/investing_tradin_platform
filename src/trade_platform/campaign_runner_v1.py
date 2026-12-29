@@ -24,7 +24,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import resource
 import socket
 import sqlite3
 import subprocess  # nosec B404 - starts only this module, see spawn_v1
@@ -57,6 +56,7 @@ from .campaign_definition_v1 import (
 from .rule_strategy_engine_v1 import BarSeriesV1, measures_v1, run_rule_strategy_v1
 from .rule_strategy_kernel_v1 import DEFAULT_BATCH_V1, KernelResultV1, RuleKernelV1
 from .rule_strategy_v1 import variant_hash_v1
+from .system_process_v1 import alive_v1, cpu_seconds_v1, memory_mb_v1, outlive_parent_v1
 
 REPORT_SCHEMA_V1: Final = "research-campaign-report-v1"
 SCHEMA_KIND_V1: Final = "research-campaign-v1"
@@ -94,16 +94,7 @@ def _compact(value: Any) -> str:
 def _alive(pid: int | None, host: str | None) -> bool:
     if not pid or host != socket.gethostname():
         return bool(pid)  # a process on another host is judged by its heartbeat alone
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    try:  # a process that ended and was not collected yet still answers to signals
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1][0] != "Z"
-    except (OSError, IndexError):
-        return True
+    return alive_v1(pid)
 
 
 # ---------------------------------------------------------------------------
@@ -165,14 +156,7 @@ _WORKER: _Evaluator | None = None
 
 def _start_worker(declaration: Mapping[str, Any]) -> None:
     global _WORKER
-    parent = os.getppid()
-
-    def follow() -> None:  # a runner that was killed must not leave its workers behind
-        while os.getppid() == parent:
-            time.sleep(1)
-        os._exit(1)
-
-    threading.Thread(target=follow, daemon=True).start()
+    outlive_parent_v1()  # a runner that was killed must not leave its workers behind
     _WORKER = _Evaluator(declaration)
 
 
@@ -212,6 +196,10 @@ class CampaignStoreV1:
                     passed INTEGER NOT NULL, seconds REAL NOT NULL, PRIMARY KEY (campaign_hash, partition, number));
                 CREATE TABLE IF NOT EXISTS event (
                     id INTEGER PRIMARY KEY, campaign_hash TEXT NOT NULL, at TEXT NOT NULL, what TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS summary (campaign_hash TEXT PRIMARY KEY, counts TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS verification (
+                    campaign_hash TEXT NOT NULL, setting_id TEXT NOT NULL, market TEXT NOT NULL, timeframe TEXT NOT NULL,
+                    at TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY (campaign_hash, setting_id, market, timeframe));
             """)
 
     def _connect(self) -> sqlite3.Connection:
@@ -246,8 +234,12 @@ class CampaignStoreV1:
         """Queue a campaign and return its identity. Submitting it again keeps its state and results; a job that is not running
         takes the name and budget of the new declaration, so that a run paused by a budget can be given more."""
         key = plan.campaign_hash
+        summary = _compact({**plan.counts(), "families": sorted({s.family for s in plan.strategies}),
+                            "market_names": sorted({d.market for d in plan.datasets}),
+                            "timeframe_names": sorted({d.timeframe for d in plan.datasets}), "exact_checks": plan.exact_checks})
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT OR IGNORE INTO summary (campaign_hash, counts) VALUES (?, ?)", (key, summary))
             added = db.execute(
                 "INSERT OR IGNORE INTO job (campaign_hash, name, declaration, settings, evaluations, state, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, ?, 'QUEUED', ?, ?)",
@@ -262,6 +254,25 @@ class CampaignStoreV1:
                     self._event(db, key, "DECLARATION_UPDATED")
             db.execute("COMMIT")
         return key
+
+    def summary(self, campaign_hash: str) -> dict[str, Any]:
+        """The counts of the declaration as they were submitted."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT counts FROM summary WHERE campaign_hash = ?", (campaign_hash,)).fetchone()
+        found: dict[str, Any] = {} if row is None else json.loads(row[0])
+        return found
+
+    def keep_verification(self, campaign_hash: str, result: Mapping[str, Any]) -> None:
+        """The comparison of one setting with the exact engine. The exact engine is deterministic, so a repeat replaces it."""
+        with closing(self._connect()) as db:
+            db.execute("INSERT OR REPLACE INTO verification (campaign_hash, setting_id, market, timeframe, at, result) VALUES (?, ?, ?, ?, ?, ?)",
+                       (campaign_hash, result["setting_id"], result["market"], result["timeframe"], _iso(), _compact(result)))
+
+    def verifications(self, campaign_hash: str, limit: int = 100) -> list[dict[str, Any]]:
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT at, result FROM verification WHERE campaign_hash = ? ORDER BY at DESC, setting_id LIMIT ?",
+                              (campaign_hash, limit)).fetchall()
+        return [{"at": row["at"], **json.loads(row["result"])} for row in rows]
 
     def status(self, campaign_hash: str) -> dict[str, Any]:
         """Where a campaign stands, with counts from the stored parts alone."""
@@ -392,21 +403,6 @@ class CampaignStoreV1:
 # ---------------------------------------------------------------------------
 
 
-def _memory_mb(children: list[int]) -> float:
-    """Resident memory of this process and its workers; 0 where the system does not say."""
-    pages = 0
-    for pid in (os.getpid(), *children):
-        try:
-            pages += int(Path(f"/proc/{pid}/statm").read_text().split()[1])
-        except (OSError, IndexError, ValueError):
-            continue
-    return pages * resource.getpagesize() / 1_048_576
-
-
-def _cpu_seconds() -> float:
-    return sum(u.ru_utime + u.ru_stime for u in (resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)))
-
-
 def run_v1(store: CampaignStoreV1, campaign_hash: str, *, workers: int | None = None, stop_after_parts: int | None = None,
            stop: threading.Event | None = None) -> dict[str, Any]:
     """Run or continue a queued campaign in this process until it ends, pauses or fails. Returns its status.
@@ -459,7 +455,7 @@ def _heartbeat(store: CampaignStoreV1, key: str, owner: str) -> Iterator[None]:
         while True:
             ended = over.wait(LEASE_SECONDS_V1 / 6)
             now = time.monotonic()
-            store.beat(key, owner, results=[], seconds=now - last, cpu=0.0, memory=_memory_mb([]))
+            store.beat(key, owner, results=[], seconds=now - last, cpu=0.0, memory=memory_mb_v1([]))
             last = now
             if ended:
                 return
@@ -477,7 +473,7 @@ def _execute(store: CampaignStoreV1, plan: PlanV1, owner: str, tasks: list[tuple
              budget: Mapping[str, int | None], stop_after_parts: int | None, stop: threading.Event | None) -> str | None:
     """Evaluate the parts, at most two waiting per worker. ``None`` when all are stored, else why the run stopped."""
     key, waiting, finished, reason = plan.campaign_hash, list(reversed(tasks)), 0, None
-    last, cpu = time.monotonic(), _cpu_seconds()
+    last, cpu = time.monotonic(), cpu_seconds_v1()
     pool = None if workers <= 1 else ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start_worker,
                                                          initargs=(plan.declaration,))
     local = _Evaluator(plan.declaration) if pool is None else None
@@ -503,7 +499,7 @@ def _execute(store: CampaignStoreV1, plan: PlanV1, owner: str, tasks: list[tuple
                     results = [stored(*future.result()) for future in done]
             finished += len(results)
             children = [] if pool is None else list(getattr(pool, "_processes", {}) or {})
-            memory, now, used = _memory_mb(children), time.monotonic(), _cpu_seconds()
+            memory, now, used = memory_mb_v1(children), time.monotonic(), cpu_seconds_v1()
             # The CPU time of workers reaches this process when they end; it is added after the pool has closed.
             asked = store.beat(key, owner, results=results, seconds=now - last, cpu=used - cpu, memory=memory)
             last, cpu = now, used
@@ -514,7 +510,7 @@ def _execute(store: CampaignStoreV1, plan: PlanV1, owner: str, tasks: list[tuple
     finally:
         if pool is not None:
             pool.shutdown(wait=True, cancel_futures=True)
-        store.beat(key, owner, results=[], seconds=time.monotonic() - last, cpu=_cpu_seconds() - cpu, memory=0.0)
+        store.beat(key, owner, results=[], seconds=time.monotonic() - last, cpu=cpu_seconds_v1() - cpu, memory=0.0)
     return reason if waiting or running else None
 
 
@@ -540,10 +536,12 @@ def _stop_reason(store: CampaignStoreV1, key: str, asked: str | None, budget: Ma
 def spawn_v1(store: CampaignStoreV1, campaign_hash: str, log: Path) -> int:
     """Start ``run`` in a process of its own that outlives this one; returns its process id."""
     store.job(campaign_hash)
+    source = str(Path(__file__).resolve().parents[1])  # the started process finds the package the way this one did
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (source, os.environ.get("PYTHONPATH")) if p)}
     with log.open("ab") as out:
         return subprocess.Popen(  # nosec B603 - our own module, arguments are a path and a checked identity
             [sys.executable, "-m", "trade_platform.campaign_runner_v1", str(store.path.resolve()), campaign_hash],
-            stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True).pid
+            stdout=out, stderr=out, stdin=subprocess.DEVNULL, start_new_session=True, env=env).pid
 
 
 # ---------------------------------------------------------------------------
@@ -627,6 +625,18 @@ def ranked_v1(store: CampaignStoreV1, plan: PlanV1, *, sort: str, family: str | 
         out.append(_setting(plan, d, s, index, figures[at], reasons))
     return {"campaign_hash": plan.campaign_hash, "sort": sort, "matched": matched, "offset": offset, "rows": out,
             "evidence": list(EVIDENCE_CLASSES_V1)}
+
+
+def setting_v1(store: CampaignStoreV1, plan: PlanV1, *, market: str, timeframe: str, strategy_hash: str, index: int) -> dict[str, Any]:
+    """One evaluated setting, found by the dataset, strategy and parameter point it came from."""
+    d = next((i for i, x in enumerate(plan.datasets) if (x.market, x.timeframe) == (market, timeframe)), None)
+    s = next((i for i, x in enumerate(plan.strategies) if x.item.strategy.content_hash == strategy_hash), None)
+    if d is not None and s is not None:
+        for part in store.parts(plan.campaign_hash, _partition(plan, d, s)):
+            found = np.flatnonzero(part["index"] == index)
+            if found.size:
+                return _setting(plan, d, s, index, part["metrics"][found[0]], int(part["reasons"][found[0]]))
+    raise CampaignError("no_such_setting")
 
 
 def compare_v1(store: CampaignStoreV1, plan: PlanV1, *, by: str) -> list[dict[str, Any]]:
@@ -754,6 +764,17 @@ def export_v1(store: CampaignStoreV1, plan: PlanV1, target: Path, *, sort: str =
         for row in ranked["rows"]:
             out.write(_compact(row) + "\n")
     return int(ranked["matched"])
+
+
+def export_lines_v1(store: CampaignStoreV1, plan: PlanV1) -> Iterator[str]:
+    """Every evaluated setting as one JSON line each, in the order of the parts, not ranked. One part is held at a time, so
+    millions of settings need no more memory than a few thousand."""
+    rows = store.status(plan.campaign_hash)["completed"]
+    yield _compact({"schema": "research-campaign-settings-v1", "campaign_hash": plan.campaign_hash, "sort": None,
+                    "evidence": list(EVIDENCE_CLASSES_V1), "rows": rows}) + "\n"
+    for d, s, part in _scan(store, plan):
+        yield "".join(_compact(_setting(plan, d, s, int(index), metrics, int(reasons))) + "\n"
+                      for index, metrics, reasons in zip(part["index"], part["metrics"], part["reasons"], strict=True))
 
 
 def main(argv: list[str]) -> int:

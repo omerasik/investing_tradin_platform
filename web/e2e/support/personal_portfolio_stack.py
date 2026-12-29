@@ -42,6 +42,7 @@ with tempfile.TemporaryDirectory() as research:
     history = Path(research) / "history"
     history_window.write(history)
     os.environ["TRADE_PLATFORM_HISTORY_ROOT"] = str(history)
+    os.environ["TRADE_PLATFORM_CAMPAIGNS"] = str(Path(research) / "campaigns")  # empty: the test starts one itself
     os.environ["TRADE_PLATFORM_EVIDENCE_VAULT"] = str(Path(research) / "evidence")
     os.environ["TRADE_PLATFORM_RESEARCH_REGISTRY"] = str(Path(research) / "registry.sqlite")
     os.environ["TRADE_PLATFORM_RESEARCH_DATA_ROOT"] = research
