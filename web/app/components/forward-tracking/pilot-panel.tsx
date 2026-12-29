@@ -1,6 +1,6 @@
 import React from "react";
 import { formatRatio, formatShare, readableTimestamp } from "../../lib/format-decimal";
-import { marketName, type Pilot, type PilotEvent, type PilotStatus } from "../../lib/forward-tracking";
+import { marketName, type HostedRun, type Pilot, type PilotEvent, type PilotStatus } from "../../lib/forward-tracking";
 import { DataTable } from "../data-table";
 import { Change } from "../ui/change";
 import { Metric, Panel, StateNotice, TechnicalDetails } from "../ui/panel";
@@ -36,9 +36,26 @@ function why(event: PilotEvent): string {
     : `The close of ${close} on ${day(evidence.decided_on)} was below ${before} on ${day(evidence.compared_on)}`;
 }
 
-export function PilotPanel({ pilot }: { pilot: Pilot }) {
+function DailyJob({ hosted }: { hosted: HostedRun }) {
+  const last = readableTimestamp(hosted.last_run_at)?.text;
+  const failed = hosted.problem !== null;
+  return (
+    <div data-testid="pilot-job">
+      <StateNotice tone={failed || hosted.stale ? "warning" : "neutral"} role="status"
+        title={hosted.sequence === 0 ? "The daily job has not run" : hosted.stale ? "The daily job is late" : failed ? "The last daily run failed" : "The daily job is up to date"}>
+        {last ? `Last run ${last}.` : "Nothing has been stored yet."}
+        {hosted.stale && hosted.sequence > 0 ? " What is shown may be old." : null}
+        {failed ? <span translate="no"> ({hosted.problem})</span> : null}
+      </StateNotice>
+    </div>
+  );
+}
+
+export function PilotPanel({ pilot, hosted }: { pilot: Pilot; hosted?: HostedRun | null }) {
   const { declaration, report, status } = pilot;
   const account = report?.account ?? null;
+  const { observations } = pilot;
+  const gaps = (report?.markets ?? []).filter((row) => row.missing_days.length > 0);
   const state = STATUS[status];
   const days = [...(report?.days ?? [])].reverse();
   const events = [...(report?.events ?? [])].reverse();
@@ -51,6 +68,18 @@ export function PilotPanel({ pilot }: { pilot: Pilot }) {
             {report?.problem ? <span translate="no"> ({report.problem})</span> : null}
           </StateNotice>
         </div>
+        {hosted ? <DailyJob hosted={hosted} /> : null}
+        {observations && observations.contemporaneous.length + observations.recovered.length > 0 ? (
+          <p className="ui m-0 text-sm text-fg-muted" data-testid="pilot-observations">
+            Days first seen on the day after: {observations.contemporaneous.length}. Days fetched later: {observations.recovered.length}. A day fetched later counts the same, but nobody saw it at the time.
+          </p>
+        ) : null}
+        {gaps.length > 0 ? <StateNotice tone="warning" title="Prices are missing" role="status">{gaps.map((row) => `${marketName(row.market)}: ${row.missing_days.map(day).join(", ")}`).join(". ")}.</StateNotice> : null}
+        {account && report?.data_through && (report.settled === null || report.settled < report.data_through) ? (
+          <p className="ui m-0 text-sm text-fg-muted" data-testid="pilot-funding">
+            Funding is incomplete: {report.settled ? `counted up to ${day(report.settled)}` : "none counted yet"}. It is published once a month.
+          </p>
+        ) : null}
         {account ? (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="pilot-account">
             <Metric label="Virtual account" value={<Change fraction={account.net_return} />} hint="Since the first decision, after costs" />

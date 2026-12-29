@@ -27,6 +27,9 @@ for (const [value, expected] of [
   [body(null, { pilot: undefined }), "PILOT_INVALID"], [body(null, { pilot: { ...pilot, status: "PROFITABLE" } }), "PILOT_INVALID"],
   [body(null, { pilot: { ...pilot, declaration: { ...pilotDeclaration, money: "REAL" } } }), "PILOT_INVALID"],
   [body(null, { pilot: { ...pilot, report: { ...pilotReport, events: [{ ...event, evidence: undefined }] } } }), "PILOT_INVALID"],
+  [body(null, { hosted: null }), "ok"], [body(null, { hosted: { sequence: 3, last_run_at: "2027-02-01T07:10:00+00:00", problem: null, stale: false } }), "ok"],
+  [body(null, { hosted: { sequence: 3, last_run_at: null, problem: null, stale: "no" } }), "HOSTED_RUN_INVALID"],
+  [body(null, { pilot: { ...pilot, observations: { contemporaneous: ["x"], recovered: [] } } }), "PILOT_INVALID"],
   [body({ ...running, markets: [{ ...market, position: "UP" }] }), "TRACKING_MARKET_INVALID"], [body({ ...running, curve: curve.slice(1) }), "TRACKING_CURVE_INVALID"],
 ]) { const answer = validateTracking(value); assert.equal(answer.ok ? "ok" : answer.reason, expected); }
 console.log("forward tracking: ok");

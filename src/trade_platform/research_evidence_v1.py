@@ -65,7 +65,7 @@ PROVENANCES_V1: Final[Mapping[str, str]] = {
 #: Reports by schema, and how their ``content_hash`` is made.
 REPORTS_V1: Final[Mapping[str, str]] = {
     "alpha-discovery-v1": "sorted-json", "fixed-rule-trial-v1": "sorted-json", "auto-search-v1": "sorted-json",
-    "forward-tracking-v1": "sorted-json", "prospective-pilot-v1": "sorted-json", "auto-follow-v1": "sorted-json", "investment-trial-report-v1": "identity",
+    "forward-tracking-v1": "sorted-json", "prospective-pilot-v1": "sorted-json", "pilot-observations-v1": "sorted-json", "auto-follow-v1": "sorted-json", "investment-trial-report-v1": "identity",
     "research-registry-export-v1": "compact-json",
     "historical-backtest-v1": "sorted-json",
     "research-campaign-report-v1": "sorted-json",

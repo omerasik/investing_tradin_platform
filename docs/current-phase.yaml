@@ -132,6 +132,8 @@ active_task:
     page, no recorded prices, A-11 open.
     A-6.2 (campaign_api_v1, page Research campaigns in the own terminal) was built on 2026-12-29 on invented prices; A-6 stays
     open for recorded prices. No next milestone is started without the owner's direction.
+    Hosted daily job of that pilot (pilot_hosting_v1, deploy/cloudrun/pilot_job.py, README 13) is prepared 2026-12-29 on
+    invented files; not deployed, awaiting the D3 approvals.
     Owner-directed 30-day pilot (prospective_pilot_v1, page Forward tracking): a read-only window over the forward tracking,
     active 2027-01-30 to 2027-02-28; runs where the owner starts scripts/my_terminal.py. Proposed next, not started: the
     virtual investment account (needs the owner's amount and rule).

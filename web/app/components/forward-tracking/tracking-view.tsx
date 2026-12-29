@@ -23,7 +23,7 @@ export function TrackingView({ tracking }: { tracking: Tracking }) {
   const missing = report?.markets.filter((row) => row.missing_days.length > 0) ?? [];
   return (
     <div className="grid gap-4">
-      <PilotPanel pilot={tracking.pilot} />
+      <PilotPanel pilot={tracking.pilot} hosted={tracking.hosted} />
       <Status tracking={tracking} />
       {report && together ? (
         <>

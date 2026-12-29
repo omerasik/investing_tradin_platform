@@ -545,6 +545,11 @@ summary. It observes operation only: no judgement, no promotion, no change of a 
 without a share-price key); missed days are fetched later. Tested on invented files; no real day of 2027 exists yet. Not part of it: the investment
 account (needs the owner's amount and rule) and the prop firm simulation (needs D6).
 
+**Hosted daily job, prepared 2026-12-29, not deployed.** `pilot_hosting_v1` and `deploy/cloudrun/pilot_job.py` run the pilot's daily step on a
+computer that keeps nothing: numbered snapshots in a bucket, no price file kept, a read-only view behind the terminal's login, days seen in time
+told from days fetched later. Proven on invented files only; the publisher was not reached from Google Cloud. Steps, cost and the approvals
+under D3: `deploy/cloudrun/README.md` 13.
+
 **From the pilot to the product** (each row waits for what is in "Needs"; none is started):
 
 | Order | Work | Needs | Gate |
@@ -633,7 +638,7 @@ Passing all six supports a decision. It does not promise a return.
 | :--- | :--- | :--- |
 | D1 | Decided 2026-12-22: the owner approved a contact address for the required User-Agent. It is kept in the environment variable `SEC_USER_AGENT`, never in the repository | Done with P1-2 |
 | D2 | Massive Stocks Basic (free, see below): the owner reported the account and key on 2026-12-24 and the first fetch worked (22 minutes). That store was temporary, and its day of acceptance (2026-12-24) was an assumption of the agent that the owner never confirmed ([PR 447](https://github.com/omerasik/investing_tradin_platform/pull/447)); nothing else records the day. Left: the owner starts `python scripts/my_terminal.py` on the own computer; it asks for the key and the day of acceptance and keeps both there, never in the repository | P1-3, portfolio valuation. For the price ratios: see D8 |
-| D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval | P0-6 |
+| D3 | Hosted portfolio: whether the dashboard login may write, plus migration and deploy approval. The hosted pilot needs its own approvals, without a write login or a migration (`deploy/cloudrun/README.md` 13) | P0-6, hosted pilot |
 | D4 | Source chosen: Binance Vision. On 2026-12-24 the owner approved the Binance conditions asked about (the Dataset Terms, version 1.1 of 2026-12-21, for personal research, and that the Binance Terms of Use allow the use from the country of residence) and chose maker orders. The owner has no Binance account (2026-12-24), so the standard rates count: 0.02 % maker, 0.05 % taker, as two independent sites report them; Binance's own table could not be opened from here. Slippage and unfilled maker orders are visible scenarios, not decisions | P3 |
 | D5 | Partly decided 2026-12-24 by the owner: 1 % of the account at risk per trade, 10 % maximum drawdown. Open: the daily limit (it follows the account type of D6) and the size of the account | Risk limits on real holdings, paper money results |
 | D6 | Firm chosen 2026-12-24 by the owner: FTMO. Rules read the same day from [its own page](https://ftmo.com/en/trading-objectives/), after the owner allowed the address; see below. Open: which of the programs, and the size of the account | Prop firm center |
