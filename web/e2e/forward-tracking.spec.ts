@@ -10,6 +10,8 @@ test("the forward tracking shows its result, its positions and what was fixed be
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/strategy-lab/forward");
+  await expect(page.getByTestId("pilot-status")).toContainText("The 30 days are complete");
+  await expect(page.getByTestId("pilot-actions")).toContainText("Opened long");
   await expect(page.getByTestId("tracking-result")).toContainText("Funding counted up to");
   const rows = page.getByTestId("tracking-markets").locator("tbody tr");
   await expect(rows).toHaveCount(3);

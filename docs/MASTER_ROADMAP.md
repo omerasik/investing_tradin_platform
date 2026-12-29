@@ -538,7 +538,31 @@ owner) → A-2, A-5, first page → D3 only if the hosted terminal is wanted. Th
 * **A-7:** no trial declares a maintenance rate, so every perpetual result holds only below its own `lowest_margin_ratio`; stops fill at their level inside a bar, optimistic in fast falls; the Binance mark basis is taken from Bybit's pages. Affects P3-4, the fixed-rule trials, the forward tracking and the Strategy Lab studies on perpetuals. Remaining: declared rates from the venue's tiers, a fill model for gaps through a stop, Binance's own documentation.
 * **A-1:** the owner's private archive is not in the vault, so earlier per-setting results cannot be found again. Remaining: the owner brings the archive in (`scripts/research_evidence.py import`).
 
-**Next milestone, proposed:** A-2 and A-5, then A-6; the open parts of gate 1 above may be taken first.
+**30-day pilot, built 2026-12-29 (owner-directed).** `prospective_pilot_v1` is a window over the forward tracking declared below; it changes
+nothing of it. Warm-up 2027-01-01 to the close of 2027-01-29, then 30 days, 2027-01-30 to 2027-02-28; funding of February is published in March.
+The page Forward tracking shows state, virtual purchases and sales with their reason, account, positions, fall against the owner's 10 % and a daily
+summary. It observes operation only: no judgement, no promotion, no change of a rule from what it shows. It needs the own terminal running (D2,
+without a share-price key); missed days are fetched later. Tested on invented files; no real day of 2027 exists yet. Not part of it: the investment
+account (needs the owner's amount and rule) and the prop firm simulation (needs D6).
+
+**From the pilot to the product** (each row waits for what is in "Needs"; none is started):
+
+| Order | Work | Needs | Gate |
+| ---: | :--- | :--- | :--- |
+| 1 | Owner starts the own terminal; the pilot runs | D2 | 4 |
+| 2 | Virtual investment account on recorded share prices, with a declared rule (P2-6) | Owner amount and rule; D2 | 2 |
+| 3 | A-6.2 campaign page and API | A-1, A-3, A-6.1 (done); A-11 open, so results stay exploratory | 3 |
+| 4 | A-7 open parts (venue tiers, gap fills) and the open part of A-11 | A new protocol with new seeds for A-11 | 1 |
+| 5 | Prop firm simulation as a virtual account (A-8) | D6, A-7 | - |
+| 6 | Continuous research (R-1 to R-5) into prospective shadow evaluation | Rows 3 and 4 | 3, 5 |
+| 7 | News, fundamentals, macro and alternative data (A-10, P2) | A source with terms for each | 2 |
+| 8 | More asset classes (FX, futures) | A free source with terms for each | - |
+| 9 | Assistant in plain words (P4-2) | Model budget; checked tools of rows 2 and 7 | 2 |
+| 10 | Persistent operation on a host, backups, monitoring (P0-6, P4-4) | D3, or a computer that stays on | 4 |
+| 11 | Paper trading of an admitted strategy | A strategy that passed gates 1 and 5 | 5 |
+| 12 | Broker integration | Gate 7, separate approval | 7 |
+
+**Next milestone, proposed:** row 2 once the owner gives its values, otherwise row 3 (A-6.2).
 
 At most two feature PRs are open at a time (repository rule); one migration at a time; `api.py`, `operator_dashboard.py` and `styles.css` in
 one PR at a time.

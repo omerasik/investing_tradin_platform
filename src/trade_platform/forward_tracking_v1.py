@@ -246,13 +246,18 @@ class TrackedPricesV1:
 
 def hourly_prices_v1(root: Path, now: datetime) -> TrackedPricesV1 | None:
     """What the tracking has stored so far, for other rules that are followed on the same days. None before two days are complete."""
+    return prices_v1(root, now, 1)
+
+
+def prices_v1(root: Path, now: datetime, hours_in_a_bar: int) -> TrackedPricesV1 | None:
+    """The stored days of all markets as bars of ``hours_in_a_bar`` hours. None before two days are complete."""
     found = {symbol: _through(root, symbol, now.astimezone(UTC).date()) for symbol in SYMBOLS_V1}
     ends = [last for last, _ in found.values() if last is not None]
     if len(ends) < len(found) or min(ends) < FIRST_DAY_V1 + _DAY:
         return None
     through = min(ends)
     try:
-        markets = tuple(_market(root, symbol, through, [day for day in missing if day <= through], 1) for symbol, (_, missing) in found.items())
+        markets = tuple(_market(root, symbol, through, [day for day in missing if day <= through], hours_in_a_bar) for symbol, (_, missing) in found.items())
     except ValueError as error:
         raise ForwardTrackingError("stored_files_unusable") from error
     settled = None if any(market.settled is None for market in markets) else min(market.settled for market in markets if market.settled is not None)
@@ -482,8 +487,11 @@ def forward_tracking_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
             report = None if root is None else read_report_v1(root)
         except ForwardTrackingError as error:
             raise HTTPException(status_code=503, detail=error.code) from error
+        from .prospective_pilot_v1 import pilot_view_v1  # it is built on this module
+
         return {"version": TRACKING_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None,
-                "declaration": {**DECLARATION_V1, "hash": declaration_hash_v1()}, "report": report}
+                "declaration": {**DECLARATION_V1, "hash": declaration_hash_v1()}, "report": report,
+                "pilot": pilot_view_v1(root, datetime.now(UTC))}
 
     return router
 
@@ -491,5 +499,5 @@ def forward_tracking_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
 __all__ = [
     "DECLARATION_V1", "FIRST_DAY_V1", "FIRST_DECISION_V1", "JUDGED_AFTER_V1", "REPORT_NAME_V1", "STORE_VARIABLE_V1", "TRACKING_VERSION_V1",
     "BinanceHistoryError", "ForwardTrackingError", "TrackedPricesV1", "declaration_hash_v1", "download_tracking_v1", "forward_tracking_router_v1",
-    "hourly_prices_v1", "judge_v1", "read_report_v1", "tracking_report_v1", "write_report_v1",
+    "hourly_prices_v1", "judge_v1", "prices_v1", "read_report_v1", "tracking_report_v1", "write_report_v1",
 ]

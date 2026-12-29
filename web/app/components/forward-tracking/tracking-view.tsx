@@ -5,6 +5,7 @@ import { DataTable } from "../data-table";
 import { AccountChart } from "../strategy-builder/account-chart";
 import { Change } from "../ui/change";
 import { Metric, Panel, StateNotice, TechnicalDetails } from "../ui/panel";
+import { PilotPanel } from "./pilot-panel";
 
 const day = (value: string): string => readableTimestamp(`${value}T00:00:00Z`)?.text.split(",")[0] ?? value;
 
@@ -22,6 +23,7 @@ export function TrackingView({ tracking }: { tracking: Tracking }) {
   const missing = report?.markets.filter((row) => row.missing_days.length > 0) ?? [];
   return (
     <div className="grid gap-4">
+      <PilotPanel pilot={tracking.pilot} />
       <Status tracking={tracking} />
       {report && together ? (
         <>
