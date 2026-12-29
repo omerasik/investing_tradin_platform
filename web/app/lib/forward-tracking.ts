@@ -14,8 +14,27 @@ export type TrackingReport = {
   together: { net_return: string; with_double_costs: string; max_drawdown: string; holding: string; settled_net_return: string | null } | null;
   curve: { day: string; rule: string; holding: string }[];
 };
+export const PILOT_VERSION = "prospective-pilot-v1";
+
+export type PilotStatus = "NOT_CONNECTED" | "NOT_STARTED" | "WARMING_UP" | "RUNNING" | "WAITING_FOR_DATA" | "BLOCKED" | "COMPLETE";
+export type PilotEvent = {
+  day: string; market: string; action: "OPEN" | "CLOSE"; side: "LONG" | "SHORT"; price: string; reason: string;
+  evidence?: { decided_on: string; close: string; compared_on: string; compared_close: string };
+  result?: string; trading_cost?: string; funding?: string;
+};
+export type PilotDay = { day: string; change: string; total: string; drawdown: string; open_positions: number; actions: number };
+export type PilotReport = {
+  made_at: string; problem: string | null; data_through: string | null; settled: string | null;
+  account: { net_return: string; max_drawdown: string; drawdown_limit_crossed: boolean; open_positions: number; places: number } | null;
+  days: PilotDay[]; events: PilotEvent[];
+};
+export type Pilot = {
+  status: PilotStatus; report: PilotReport | null; not_started: { account: string; needs: string }[];
+  declaration: { hash: string; warm_up_first_day: string; first_decision: string; active_first_day: string; active_last_day: string; drawdown_limit: string };
+};
+
 export type Tracking = {
-  connected: boolean; report: TrackingReport | null;
+  connected: boolean; report: TrackingReport | null; pilot: Pilot;
   declaration: { hash: string; declared_on: string; first_day: string; first_decision: string; markets: string[]; costs: Record<string, string>; judgement: { after: string } };
 };
 
@@ -39,11 +58,35 @@ function badReport(report: unknown): string | null {
   return report.curve.length >= 2 && report.curve.every((point) => isObj(point) && isDay(point.day) && isNumber(point.rule) && isNumber(point.holding)) ? null : "TRACKING_CURVE_INVALID";
 }
 
+const STATUSES = ["NOT_CONNECTED", "NOT_STARTED", "WARMING_UP", "RUNNING", "WAITING_FOR_DATA", "BLOCKED", "COMPLETE"];
+
+function badEvent(event: unknown): boolean {
+  if (!isObj(event) || !isDay(event.day) || typeof event.market !== "string" || !["OPEN", "CLOSE"].includes(String(event.action))) return true;
+  if (!["LONG", "SHORT"].includes(String(event.side)) || !isNumber(event.price) || typeof event.reason !== "string") return true;
+  if (event.action === "CLOSE") return ![event.result, event.trading_cost, event.funding].every(isNumber);
+  const { evidence } = event;
+  return !isObj(evidence) || ![evidence.decided_on, evidence.compared_on].every(isDay) || ![evidence.close, evidence.compared_close].every(isNumber);
+}
+
+function badPilot(pilot: unknown): boolean {
+  if (!isObj(pilot) || pilot.version !== PILOT_VERSION || !STATUSES.includes(String(pilot.status)) || !Array.isArray(pilot.not_started)) return true;
+  const { declaration, report } = pilot;
+  if (!isObj(declaration) || declaration.money !== "VIRTUAL" || declaration.authority !== "RESEARCH_ONLY" || !/^[0-9a-f]{64}$/.test(String(declaration.hash))) return true;
+  if (![declaration.warm_up_first_day, declaration.first_decision, declaration.active_first_day, declaration.active_last_day].every(isDay) || !isNumber(declaration.drawdown_limit)) return true;
+  if (report === null) return false;
+  if (!isObj(report) || !(report.problem === null || typeof report.problem === "string") || ![report.data_through, report.settled].every((day) => day === null || isDay(day))) return true;
+  const { account, days, events } = report;
+  if (!Array.isArray(days) || !Array.isArray(events) || events.some(badEvent)) return true;
+  if (days.some((row) => !isObj(row) || !isDay(row.day) || ![row.change, row.total, row.drawdown].every(isNumber) || !count(row.open_positions) || !count(row.actions))) return true;
+  return !(account === null || isObj(account) && [account.net_return, account.max_drawdown].every(isNumber) && typeof account.drawdown_limit_crossed === "boolean" && count(account.open_positions) && count(account.places));
+}
+
 export function validateTracking(body: unknown): Checked<Tracking> {
   if (!isObj(body) || body.version !== TRACKING_VERSION || body.authority !== "RESEARCH_ONLY" || typeof body.connected !== "boolean") return { ok: false, reason: "TRACKING_LABEL_INVALID" };
   const { declaration } = body;
   if (!isObj(declaration) || declaration.money !== "VIRTUAL" || ![declaration.declared_on, declaration.first_day, declaration.first_decision].every(isDay)
     || !/^[0-9a-f]{64}$/.test(String(declaration.hash)) || !isObj(declaration.costs) || !isObj(declaration.judgement) || !isDay(declaration.judgement.after)) return { ok: false, reason: "TRACKING_DECLARATION_INVALID" };
+  if (badPilot(body.pilot)) return { ok: false, reason: "PILOT_INVALID" };
   const problem = body.report === null ? null : badReport(body.report);
   return problem ? { ok: false, reason: problem } : { ok: true, value: body as Tracking };
 }

@@ -129,7 +129,10 @@ active_task:
     accepted the same day on real Binance Vision history: A-5 for the own terminal; A-2 only partly, because the owner's
     archive is not brought in. All 1,400 A-11 protocol v3 rows are kept and verified; the acceptance stays failed.
     A-6.1 (campaign_definition_v1, campaign_runner_v1) was built on 2026-12-29 on invented prices; A-6 is not accepted: no terminal
-    page, no recorded prices, A-11 open. Proposed next, not started: A-6.2.
+    page, no recorded prices, A-11 open.
+    Owner-directed 30-day pilot (prospective_pilot_v1, page Forward tracking): a read-only window over the forward tracking,
+    active 2027-01-30 to 2027-02-28; runs where the owner starts scripts/my_terminal.py. Proposed next, not started: the
+    virtual investment account (needs the owner's amount and rule), otherwise A-6.2.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.

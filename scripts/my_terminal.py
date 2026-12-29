@@ -288,23 +288,18 @@ def migrate() -> None:
 
 
 def follow(note) -> None:
-    """The forward tracking with virtual money. It needs no key, and its trouble must not stop prices and filings."""
+    """The forward tracking with virtual money and its 30-day pilot. It needs no key, and its trouble must not stop prices and filings."""
     from trade_platform.binance_vision_um_history_v1 import BinanceHistoryError
-    from trade_platform.forward_tracking_v1 import (
-        ForwardTrackingError,
-        download_tracking_v1,
-        tracking_report_v1,
-        write_report_v1,
-    )
+    from trade_platform.forward_tracking_v1 import ForwardTrackingError
+    from trade_platform.prospective_pilot_v1 import update_pilot_v1
+    from trade_platform.research_registry_v1 import RegistryError, default_registry_v1
 
     try:
         now = datetime.now(UTC)
-        new = download_tracking_v1(TRACKING, now, pause=lambda: time.sleep(0.1))
-        if new or not any(TRACKING.glob("*.json")):
-            report = tracking_report_v1(TRACKING, now)
-            write_report_v1(TRACKING, report)
+        new, report = update_pilot_v1(TRACKING, default_registry_v1, now, pause=lambda: time.sleep(0.1))
+        if new:
             note(tracking=report["state"], through=report["through"], new_files=new)
-    except (BinanceHistoryError, ForwardTrackingError, OSError) as error:
+    except (BinanceHistoryError, ForwardTrackingError, RegistryError, OSError) as error:
         note(problem=f"forward tracking: {str(error)[:200]}")
 
 
