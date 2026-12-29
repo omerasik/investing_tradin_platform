@@ -353,6 +353,82 @@ Safe to run now and again later. Deletes only the temporary write path; keeps `t
    policies; unrelated entries are only counted. It does not verify the Neon password rotation or inherited policy, so those
    stay your own confirmation.
 
+## 13. The 30-day pilot as a daily job (prepared 2026-12-29; NOT deployed, nothing below has been run in Google Cloud)
+
+`pilot_job.py` (`pilot_hosting_v1`) takes the daily step of the pilot and stores one numbered snapshot in a bucket of its
+own. The terminal mounts that bucket read-only and shows it on Strategy lab > Forward tracking, behind the same login.
+No database change, no migration, no secret, no key; the Neon reader and the portfolio permissions stay as they are.
+
+**Approvals needed (D3), each separate:** (1) run Binance Vision downloads in Google Cloud: the price files are processed
+on the job's temporary disk and not kept (the reading of Dataset Terms 4.6 is in `binance_vision_um_history_v1`; reports
+with derived prices are kept and shown to whoever holds a login, so give the view token to nobody else); (2) create the
+bucket, two service accounts, the job and the schedule below, and accept the possible charges; (3) deploy the image of
+`main` to `trade-terminal` (section 8, environment `cloudrun`) and add the read-only volume.
+
+```bash
+PILOT=$PROJECT_ID-pilot; J=pilot-job@$PROJECT_ID.iam.gserviceaccount.com; S=pilot-scheduler@$PROJECT_ID.iam.gserviceaccount.com
+gcloud services enable cloudscheduler.googleapis.com
+gcloud storage buckets create gs://$PILOT --location=$REGION --uniform-bucket-level-access --public-access-prevention
+gcloud iam service-accounts create pilot-job; gcloud iam service-accounts create pilot-scheduler
+for role in objectCreator objectViewer; do   # create and read; never replace or delete
+  gcloud storage buckets add-iam-policy-binding gs://$PILOT --member=serviceAccount:$J --role=roles/storage.$role; done
+gcloud storage buckets add-iam-policy-binding gs://$PILOT --role=roles/storage.objectViewer \
+  --member=serviceAccount:trade-terminal-run@$PROJECT_ID.iam.gserviceaccount.com
+# 3: the service. First deploy main (section 8), then take its image for the job.
+IMAGE=$(gcloud run services describe trade-terminal --region=$REGION --format='value(spec.template.spec.containers[0].image)')
+gcloud run services update trade-terminal --region=$REGION \
+  --add-volume=name=pilot,type=cloud-storage,bucket=$PILOT,readonly=true --add-volume-mount=volume=pilot,mount-path=/pilot \
+  --update-env-vars=TRADE_PLATFORM_PILOT_SNAPSHOTS=/pilot
+gcloud run jobs deploy pilot-daily --image=$IMAGE --region=$REGION --service-account=$J --cpu=1 --memory=512Mi \
+  --max-retries=1 --task-timeout=1800 --command=python --args=deploy/cloudrun/pilot_job.py --set-env-vars=PILOT_BUCKET=$PILOT
+# Before the first day: no price is read. Expect PILOT_CHECKED terms=unchanged. Then one real run (NOT_STARTED before 2027-01-02).
+gcloud run jobs execute pilot-daily --region=$REGION --args=deploy/cloudrun/pilot_job.py,--check --wait
+gcloud run jobs execute pilot-daily --region=$REGION --wait
+gcloud run jobs add-iam-policy-binding pilot-daily --region=$REGION --member=serviceAccount:$S --role=roles/run.invoker
+gcloud scheduler jobs create http pilot-daily --location=$REGION --schedule="10 7,13,19 * * *" --time-zone=Etc/UTC \
+  --uri=https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/$REGION/jobs/pilot-daily:run --http-method=POST \
+  --oauth-service-account-email=$S
+```
+Three runs a day are retries of one daily step: a repeat adds nothing, and a missed day is fetched by the next run and
+counted as fetched later. Read the logs for `PILOT_RUN` / `PILOT_FAILED`; a failed step ends the execution with code 1.
+A new image reaches the job only with `gcloud run jobs update pilot-daily --image=...`.
+
+| What the page says | Meaning | Do |
+| :--- | :--- | :--- |
+| Daily job is late | no snapshot for 36 hours | `gcloud run jobs executions list --job=pilot-daily`; execute once by hand |
+| `archive_did_not_answer`, `archive_refused` | the publisher is unreachable from the region | wait; the next run repeats |
+| `terms_changed_since_the_approval` | new Dataset Terms | stop; read and approve them before any change |
+| `published_file_changed` / `published_file_is_gone` | the publisher changed a file that was read | stop the schedule; the old figures stay; decide on the facts |
+| Error 503 `snapshot_damaged`, `snapshot_missing`, `snapshot_chain_broken` | a stored snapshot is not what was written | `pilot_job.py --verify`; nothing is written while it fails |
+
+**Stop or roll back** (snapshots stay):
+```bash
+gcloud scheduler jobs pause pilot-daily --location=$REGION            # stop; `resume` continues and recovers the gap
+gcloud scheduler jobs delete pilot-daily --location=$REGION --quiet; gcloud run jobs delete pilot-daily --region=$REGION --quiet
+gcloud run services update trade-terminal --region=$REGION --remove-env-vars=TRADE_PLATFORM_PILOT_SNAPSHOTS \
+  --remove-volume-mount=/pilot --remove-volume=pilot
+gcloud run services update-traffic trade-terminal --region=$REGION --to-revisions=<previous revision>=100   # the old image
+```
+Copy of the evidence: `gcloud storage cp -r gs://$PILOT ./pilot-backup`, then
+`PILOT_DIR=./pilot-backup python deploy/cloudrun/pilot_job.py --verify`.
+
+**End.** February's funding is published in early March: keep the schedule until the page no longer says funding is
+incomplete, then delete the schedule. The trial ends 2027-03-11. The two-year tracking judged in 2029 is longer than this
+setup was sized for.
+
+**Expected monthly cost** (3 runs a day; prices read 2026-12-29 from cloud.google.com/run, scheduler, storage and
+secret-manager pricing pages; an estimate, not a guarantee):
+| Item | Use | Free allowance | Expected |
+| :--- | :--- | :--- | :--- |
+| Run job, 1 vCPU / 0.5 GiB, billed at least 1 minute | 90 runs; 1 to 5 minutes each (assumed: up to 720 small downloads; not measured against the archive) | 240,000 vCPU-s, 450,000 GiB-s per billing account | at most 27,000 vCPU-s: 0 |
+| Scheduler | 1 job | 3 jobs per billing account | 0 (else 0.10 USD) |
+| Storage, europe-west1 | about 90 snapshots of 25 to 50 KB, a few MB | none in this region | under 0.01 USD |
+| Operations | about 200 writes/lists and 400 reads, plus page views | none in this region | under 0.05 USD |
+| Network | inbound downloads; uploads inside the region | inbound is free | 0 |
+| Secrets, database | none added | | 0 |
+The terminal service and the image registry cost what they cost today (table below). Invented-data measurement: 42 days
+restored and checked in 2 seconds with 128 MB of memory, without the network.
+
 ## Cost and limits (verify in Billing -> Reports; figures are the published free tiers as last known)
 | Item | Setting | Expected |
 | :--- | :--- | :--- |
@@ -379,6 +455,7 @@ gcloud run jobs delete phase1b-acquire --region=$REGION --quiet   # if still pre
 gcloud storage buckets update gs://$PROJECT_ID-acquisition --clear-retention-period; gcloud storage rm -r gs://$PROJECT_ID-acquisition
 gcloud artifacts repositories delete trade --location=$REGION
 gcloud storage rm -r gs://$PROJECT_ID-evidence
+gcloud storage cp -r gs://$PROJECT_ID-pilot ./pilot-backup && gcloud storage rm -r gs://$PROJECT_ID-pilot   # section 13, if it ran
 for n in lite-reader-dsn operator-token view-token session-secret; do gcloud secrets delete $n; done
 ```
 The image is portable to any Docker host with the same six environment settings (see

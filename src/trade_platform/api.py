@@ -490,6 +490,7 @@ def build_app(
     research_data_root: Path | None = None,
     share_price_root: Path | None = None,
     forward_tracking_root: Path | None = None,
+    pilot_snapshot_root: Path | None = None,
     auto_search_root: Path | None = None,
     terminal_commands: PostgresTerminalCommandLedgerV1 | None = None,
     personal_portfolio: PostgresPersonalPortfolioStoreV1 | None = None,
@@ -549,6 +550,7 @@ def build_app(
     app.state.research_data_root = research_data_root
     app.state.share_prices = SharePriceShelfV1(share_price_root)
     app.state.forward_tracking_root = forward_tracking_root
+    app.state.pilot_snapshot_root = pilot_snapshot_root
     app.state.auto_search_root = auto_search_root
     app.state.evidence_vault = evidence_vault
     app.state.history_root = history_root

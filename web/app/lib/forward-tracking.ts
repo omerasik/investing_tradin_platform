@@ -27,14 +27,19 @@ export type PilotReport = {
   made_at: string; problem: string | null; data_through: string | null; settled: string | null;
   account: { net_return: string; max_drawdown: string; drawdown_limit_crossed: boolean; open_positions: number; places: number } | null;
   days: PilotDay[]; events: PilotEvent[];
+  markets?: { market: string; missing_days: string[] }[];
 };
 export type Pilot = {
   status: PilotStatus; report: PilotReport | null; not_started: { account: string; needs: string }[];
   declaration: { hash: string; warm_up_first_day: string; first_decision: string; active_first_day: string; active_last_day: string; drawdown_limit: string };
+  observations?: { contemporaneous: string[]; recovered: string[] };
 };
 
+/** How the daily job of a hosted terminal is doing; null or absent on the owner's own terminal. */
+export type HostedRun = { sequence: number; last_run_at: string | null; problem: string | null; stale: boolean };
+
 export type Tracking = {
-  connected: boolean; report: TrackingReport | null; pilot: Pilot;
+  connected: boolean; report: TrackingReport | null; pilot: Pilot; hosted?: HostedRun | null;
   declaration: { hash: string; declared_on: string; first_day: string; first_decision: string; markets: string[]; costs: Record<string, string>; judgement: { after: string } };
 };
 
@@ -73,13 +78,19 @@ function badPilot(pilot: unknown): boolean {
   const { declaration, report } = pilot;
   if (!isObj(declaration) || declaration.money !== "VIRTUAL" || declaration.authority !== "RESEARCH_ONLY" || !/^[0-9a-f]{64}$/.test(String(declaration.hash))) return true;
   if (![declaration.warm_up_first_day, declaration.first_decision, declaration.active_first_day, declaration.active_last_day].every(isDay) || !isNumber(declaration.drawdown_limit)) return true;
+  const { observations } = pilot;
+  if (observations !== undefined && !(isObj(observations) && [observations.contemporaneous, observations.recovered].every((list) => Array.isArray(list) && list.every(isDay)))) return true;
   if (report === null) return false;
   if (!isObj(report) || !(report.problem === null || typeof report.problem === "string") || ![report.data_through, report.settled].every((day) => day === null || isDay(day))) return true;
   const { account, days, events } = report;
   if (!Array.isArray(days) || !Array.isArray(events) || events.some(badEvent)) return true;
+  if (report.markets !== undefined && !(Array.isArray(report.markets) && report.markets.every((row) => isObj(row) && typeof row.market === "string" && Array.isArray(row.missing_days) && row.missing_days.every(isDay)))) return true;
   if (days.some((row) => !isObj(row) || !isDay(row.day) || ![row.change, row.total, row.drawdown].every(isNumber) || !count(row.open_positions) || !count(row.actions))) return true;
   return !(account === null || isObj(account) && [account.net_return, account.max_drawdown].every(isNumber) && typeof account.drawdown_limit_crossed === "boolean" && count(account.open_positions) && count(account.places));
 }
+
+const badHosted = (hosted: unknown): boolean => hosted !== undefined && hosted !== null && !(isObj(hosted) && count(hosted.sequence) && typeof hosted.stale === "boolean"
+  && [hosted.last_run_at, hosted.problem].every((value) => value === null || typeof value === "string"));
 
 export function validateTracking(body: unknown): Checked<Tracking> {
   if (!isObj(body) || body.version !== TRACKING_VERSION || body.authority !== "RESEARCH_ONLY" || typeof body.connected !== "boolean") return { ok: false, reason: "TRACKING_LABEL_INVALID" };
@@ -87,6 +98,7 @@ export function validateTracking(body: unknown): Checked<Tracking> {
   if (!isObj(declaration) || declaration.money !== "VIRTUAL" || ![declaration.declared_on, declaration.first_day, declaration.first_decision].every(isDay)
     || !/^[0-9a-f]{64}$/.test(String(declaration.hash)) || !isObj(declaration.costs) || !isObj(declaration.judgement) || !isDay(declaration.judgement.after)) return { ok: false, reason: "TRACKING_DECLARATION_INVALID" };
   if (badPilot(body.pilot)) return { ok: false, reason: "PILOT_INVALID" };
+  if (badHosted(body.hosted)) return { ok: false, reason: "HOSTED_RUN_INVALID" };
   const problem = body.report === null ? null : badReport(body.report);
   return problem ? { ok: false, reason: problem } : { ok: true, value: body as Tracking };
 }

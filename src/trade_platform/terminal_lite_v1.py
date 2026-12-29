@@ -135,6 +135,8 @@ def create_lite_app() -> FastAPI:
             rate_limiter=InMemoryRateLimiter(max_requests=300),
             operator_dashboard_queries=queries,
             research_data_root=root,
+            # The bucket of the daily pilot job, mounted read-only (pilot_hosting_v1). Without it the pages say "not connected".
+            pilot_snapshot_root=Path(os.environ["TRADE_PLATFORM_PILOT_SNAPSHOTS"]) if os.environ.get("TRADE_PLATFORM_PILOT_SNAPSHOTS") else None,
         )
     except Exception:
         database.close()

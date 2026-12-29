@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -483,6 +484,17 @@ def forward_tracking_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
     @router.get("/forward-tracking")
     def read(request: Request, _: None = Depends(operator)) -> dict[str, Any]:
         root: Path | None = request.app.state.forward_tracking_root
+        hosted: dict[str, Any] | None = None
+        snapshots = getattr(request.app.state, "pilot_snapshot_root", None)
+        if snapshots is not None:  # a hosted terminal: the daily job of pilot_hosting_v1 wrote what is shown
+            from .pilot_hosting_v1 import DirectorySnapshotStoreV1, PilotHostingError, publication_v1
+
+            try:
+                root, hosted = publication_v1(DirectorySnapshotStoreV1(snapshots), Path(tempfile.gettempdir()) / "pilot-view", datetime.now(UTC))
+            except PilotHostingError as error:
+                raise HTTPException(status_code=503, detail=error.code) from error
+            except OSError as error:
+                raise HTTPException(status_code=503, detail="snapshots_unreadable") from error
         try:
             report = None if root is None else read_report_v1(root)
         except ForwardTrackingError as error:
@@ -491,7 +503,7 @@ def forward_tracking_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
 
         return {"version": TRACKING_VERSION_V1, "authority": "RESEARCH_ONLY", "connected": root is not None,
                 "declaration": {**DECLARATION_V1, "hash": declaration_hash_v1()}, "report": report,
-                "pilot": pilot_view_v1(root, datetime.now(UTC))}
+                "pilot": pilot_view_v1(root, datetime.now(UTC)), "hosted": hosted}
 
     return router
 

@@ -21,6 +21,12 @@ Restart and missing data
 :func:`update_pilot_v1` is the one daily step. It may run at any time and as often as wanted: missed days are fetched later,
 the days are recorded in the register of research before they are read, every file is written in one piece, and the same
 stored files give the same report. A step that fails keeps the last figures and says why; nothing is filled in.
+
+Seen in time or fetched later
+-----------------------------
+The first run that finds all files of a day writes down when that was (:data:`OBSERVATIONS_V1`), once and for good. A day
+first seen on the calendar day after it is ``CONTEMPORANEOUS``; a later one is ``RECOVERED``: its figures are the same, but
+nobody saw them at the time. Even a day seen in time was published after its decision would have been traded.
 """
 
 from __future__ import annotations
@@ -39,6 +45,7 @@ from .forward_tracking_v1 import (
     FIRST_DECISION_V1,
     LOOK_BACK_V1,
     PATIENCE_V1,
+    SYMBOLS_V1,
     ForwardTrackingError,
     _by_day,
     _drawdown,
@@ -46,6 +53,7 @@ from .forward_tracking_v1 import (
     _line,
     _rule,
     _shown,
+    _stored,
     declaration_hash_v1,
     download_tracking_v1,
     prices_v1,
@@ -65,6 +73,8 @@ from .strategy_lab_study_v1 import identity_hash_v1
 
 PILOT_VERSION_V1: Final = "prospective-pilot-v1"
 PILOT_REPORT_V1: Final = "prospective-pilot.json"
+OBSERVATIONS_V1: Final = "pilot-observations.json"
+OBSERVATIONS_VERSION_V1: Final = "pilot-observations-v1"
 ACTIVE_DAYS_V1: Final = 30
 ACTIVE_FIRST_V1: Final = FIRST_DECISION_V1 + timedelta(days=1)
 ACTIVE_LAST_V1: Final = FIRST_DECISION_V1 + timedelta(days=ACTIVE_DAYS_V1)
@@ -172,6 +182,36 @@ def _write(root: Path, report: Mapping[str, Any]) -> None:
     write_checked_v1(root / PILOT_REPORT_V1, report)
 
 
+# -- when a day was first seen ------------------------------------------------------------------------------------------
+
+
+def read_observations_v1(root: Path) -> dict[str, str]:
+    """Day to the time it was first seen whole. A changed file is refused."""
+    stored = read_checked_v1(root / OBSERVATIONS_V1, OBSERVATIONS_VERSION_V1, _MAX_REPORT)
+    return {} if stored is None else dict(stored["days"])
+
+
+def _observe(root: Path, now: datetime) -> None:
+    seen, today = read_observations_v1(root), now.astimezone(UTC).date()
+    new = {}
+    day = FIRST_DAY_V1
+    while day < today:
+        if day.isoformat() not in seen and all(_stored(root, symbol, day) for symbol in SYMBOLS_V1):
+            new[day.isoformat()] = now.astimezone(UTC).isoformat(timespec="seconds")
+        day += timedelta(days=1)
+    if new:
+        root.mkdir(parents=True, exist_ok=True)
+        write_checked_v1(root / OBSERVATIONS_V1, {"schema": OBSERVATIONS_VERSION_V1, "days": {**seen, **new}})
+
+
+def observation_kinds_v1(observations: Mapping[str, str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {"contemporaneous": [], "recovered": []}
+    for day, at in sorted(observations.items()):
+        in_time = datetime.fromisoformat(at).date() <= date.fromisoformat(day) + timedelta(days=1)
+        out["contemporaneous" if in_time else "recovered"].append(day)
+    return out
+
+
 # -- the daily step ----------------------------------------------------------------------------------------------------
 
 
@@ -180,17 +220,18 @@ def update_pilot_v1(root: Path, registry: Callable[[datetime], ResearchRegistryV
     """Fetch, record, calculate and store; returns the number of new files and the report of the tracking."""
     try:
         new = download_tracking_v1(root, now, fetch=fetch, pause=pause)
+        _observe(root, now)
         register_tracking_v1(registry(now), root, now, independent=False)  # recorded before the days are read
         tracking = tracking_report_v1(root, now)
         write_report_v1(root, tracking)
         _write(root, pilot_report_v1(root, now))
-    except (BinanceHistoryError, ForwardTrackingError, RegistryError, OSError) as error:
-        _blocked(root, now, type(error).__name__ if isinstance(error, OSError) else str(error)[:200])
+    except (BinanceHistoryError, ForwardTrackingError, RegistryError, AutoSearchError, OSError) as error:
+        mark_blocked_v1(root, now, type(error).__name__ if isinstance(error, OSError) else str(error)[:200])
         raise
     return new, tracking
 
 
-def _blocked(root: Path, now: datetime, problem: str) -> None:
+def mark_blocked_v1(root: Path, now: datetime, problem: str) -> None:
     """Keep the last figures and add why the step failed. A full disk must not hide the failure that is being reported."""
     try:
         try:
@@ -224,17 +265,21 @@ def pilot_status_v1(report: Mapping[str, Any] | None, now: datetime) -> str:
 
 def pilot_view_v1(root: Path | None, now: datetime) -> dict[str, Any]:
     report, status = None, "NOT_CONNECTED"
+    observations = observation_kinds_v1({})
     if root is not None:
         try:
             report = read_pilot_report_v1(root)
             status = pilot_status_v1(report, now)
+            observations = observation_kinds_v1(read_observations_v1(root))
         except AutoSearchError:
             status = "BLOCKED"
     return {"version": PILOT_VERSION_V1, "status": status, "declaration": {**PILOT_DECLARATION_V1, "hash": pilot_hash_v1()},
-            "not_started": [dict(one) for one in NOT_STARTED_V1], "report": report}
+            "not_started": [dict(one) for one in NOT_STARTED_V1], "report": report, "observations": observations}
 
 
 __all__ = [
-    "ACTIVE_DAYS_V1", "ACTIVE_FIRST_V1", "ACTIVE_LAST_V1", "DRAWDOWN_LIMIT_V1", "PILOT_DECLARATION_V1", "PILOT_REPORT_V1", "PILOT_VERSION_V1",
-    "pilot_hash_v1", "pilot_report_v1", "pilot_status_v1", "pilot_view_v1", "read_pilot_report_v1", "update_pilot_v1",
+    "ACTIVE_DAYS_V1", "ACTIVE_FIRST_V1", "ACTIVE_LAST_V1", "DRAWDOWN_LIMIT_V1", "OBSERVATIONS_V1", "OBSERVATIONS_VERSION_V1", "PILOT_DECLARATION_V1",
+    "PILOT_REPORT_V1", "PILOT_VERSION_V1",
+    "mark_blocked_v1", "observation_kinds_v1", "pilot_hash_v1", "pilot_report_v1", "pilot_status_v1", "pilot_view_v1", "read_observations_v1",
+    "read_pilot_report_v1", "update_pilot_v1",
 ]
