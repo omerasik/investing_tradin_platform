@@ -58,6 +58,10 @@ class CampaignDefinitionTests(unittest.TestCase):
         cases.append(("more_settings_than_the_budget", small))
         cases.append(("range_unused:nothing", declaration(strategies=[{**declaration()["strategies"][0], "ranges": {"nothing": ["1"]}}])))
         cases.append(("dataset_declared_twice", declaration(datasets=[declaration()["datasets"][0]] * 2)))
+        entry = declaration()["strategies"][0]
+        cases.append(("strategy_entry_unreadable", declaration(strategies=[{**entry, "sizing": "all"}])))
+        cases.append(("strategy_without_admissible_setting", declaration(strategies=[
+            {**entry, "ranges": {"fast_length": ["30"], "slow_length": ["20"]}}])))
         for code, changed in cases:
             with self.subTest(code), self.assertRaises(CampaignRefused) as raised:
                 plan_v1(changed)

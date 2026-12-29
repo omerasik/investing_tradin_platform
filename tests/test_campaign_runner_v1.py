@@ -128,6 +128,9 @@ class CampaignRunnerTests(unittest.TestCase):
         store = CampaignStoreV1(self.folder / "tight.sqlite")
         status = run_v1(store, store.submit(plan), workers=1)
         self.assertEqual((status["state"], status["reason"]), ("PAUSED", "memory_budget"))
+        # The budget is not part of the identity: the same campaign with more of it goes on to the end.
+        self.assertEqual(store.submit(self.plan), plan.campaign_hash)
+        self.assertEqual(run_v1(store, plan.campaign_hash, workers=1)["state"], "COMPLETED")
 
     def test_a_killed_process_is_taken_over_without_loss_or_repeat(self) -> None:
         many = declaration(sample_per_strategy=None, strategies=[{"library": {"signals": ["trend", "reversion"]}}])

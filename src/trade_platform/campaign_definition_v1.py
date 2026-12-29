@@ -54,7 +54,7 @@ from .rule_strategy_engine_v1 import (
     parse_costs_v1,
 )
 from .rule_strategy_kernel_v1 import KERNEL_VERSION_V1, admissible_indices_v1
-from .rule_strategy_v1 import RuleStrategyRefused, parse_rule_strategy_v1
+from .rule_strategy_v1 import FEATURES_V1, RuleStrategyRefused, parse_rule_strategy_v1
 from .strategy_lab_study_v1 import UNTOUCHED_HOLDOUT_BOUNDARY_V1, identity_hash_v1
 from .synthetic_markets_v1 import synthetic_market_v1
 
@@ -231,6 +231,8 @@ def _values(raw: Any, kind: str) -> list[str]:
 def _changed(item: HypothesisV1, entry: Mapping[str, Any], used: set[str]) -> HypothesisV1:
     """``item`` with the declared ranges, protection and sizing."""
     ranges, protect, sizing = entry.get("ranges") or {}, entry.get("protect") or {}, entry.get("sizing")
+    if not isinstance(ranges, Mapping) or not isinstance(protect, Mapping) or not (sizing is None or isinstance(sizing, Mapping)):
+        raise CampaignRefused("strategy_entry_unreadable")
     if not ranges and not protect and sizing is None:
         return item
     document = json.loads(json.dumps(item.strategy.canonical_document()))
@@ -336,7 +338,11 @@ def plan_v1(declaration: Mapping[str, Any]) -> PlanV1:
     for family, item in declared:
         unique.setdefault(item.strategy.content_hash, (family, item))
     ordered = [unique[key] for key in sorted(unique)]
+    if any(FEATURES_V1[use["kind"]].needs == "funding" for _, item in ordered for use in item.strategy.document["features"].values()):
+        raise CampaignRefused("strategy_needs_funding")  # invented markets carry none
     strategies = tuple(StrategyV1(family, item, int(indices_v1(item, seed, sample).size)) for family, item in ordered)
+    if any(not item.settings for item in strategies):
+        raise CampaignRefused("strategy_without_admissible_setting")
     datasets_raw = declaration["datasets"]
     if not isinstance(datasets_raw, list) or not 0 < len(datasets_raw) <= _MOST_DATASETS:
         raise CampaignRefused("datasets_out_of_range")
@@ -346,8 +352,6 @@ def plan_v1(declaration: Mapping[str, Any]) -> PlanV1:
         raise CampaignRefused("dataset_declared_twice")
     plan = PlanV1(dict(declaration), datasets, strategies, costs, _whole(declaration["minimum_trades"], "minimum_trades_out_of_range", least=1),
                   seed, sample, _whole(declaration["exact_checks"], "exact_checks_out_of_range", most=1_000), len(declared) - len(unique))
-    if not plan.settings:
-        raise CampaignRefused("no_admissible_setting")
     if plan.settings > int(budget["max_settings"] or 0):
         raise CampaignRefused("more_settings_than_the_budget")
     if plan.evaluations > int(budget["max_evaluations"] or 0):

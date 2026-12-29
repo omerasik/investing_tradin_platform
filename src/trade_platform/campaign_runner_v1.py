@@ -243,7 +243,8 @@ class CampaignStoreV1:
             return [str(row["what"]) for row in db.execute("SELECT what FROM event WHERE campaign_hash = ? ORDER BY id", (campaign_hash,))]
 
     def submit(self, plan: PlanV1) -> str:
-        """Queue a campaign. Submitting the same campaign again changes nothing and returns its identity."""
+        """Queue a campaign and return its identity. Submitting it again keeps its state and results; a job that is not running
+        takes the name and budget of the new declaration, so that a run paused by a budget can be given more."""
         key = plan.campaign_hash
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -253,6 +254,12 @@ class CampaignStoreV1:
                 (key, plan.declaration["name"], _compact(plan.declaration), plan.settings, plan.evaluations, _iso(), _iso())).rowcount
             if added:
                 self._event(db, key, "QUEUED")
+            else:
+                job = self._job(db, key)
+                if job["declaration"] != _compact(plan.declaration) and not (job["state"] == "RUNNING" and self._held(job)):
+                    db.execute("UPDATE job SET name = ?, declaration = ?, updated_at = ? WHERE campaign_hash = ?",
+                               (plan.declaration["name"], _compact(plan.declaration), _iso(), key))
+                    self._event(db, key, "DECLARATION_UPDATED")
             db.execute("COMMIT")
         return key
 
