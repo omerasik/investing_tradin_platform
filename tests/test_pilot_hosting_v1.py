@@ -108,7 +108,7 @@ class HostedPilotTests(unittest.TestCase):
         published.write_bytes(pickle.dumps(self.archive.made))
         for where in ("while_downloading", "before_the_commit"):
             done = subprocess.run([sys.executable, "-c", KILLED, str(self.store.directory), morning(date(2027, 2, 3)).isoformat(), where, str(published)],
-                                  cwd=ROOT, env={"PYTHONPATH": f"{ROOT / 'src'}:{ROOT}", "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+                                  check=False, cwd=ROOT, env={"PYTHONPATH": f"{ROOT / 'src'}:{ROOT}", "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
             self.assertEqual(done.returncode, -9, (where, done.stdout, done.stderr))
             self.assertEqual(host.verify_chain_v1(self.store), 1, where)
         self.assertEqual(self.run_job(date(2027, 2, 3))["state"], "COMMITTED")

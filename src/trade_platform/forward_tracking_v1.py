@@ -487,7 +487,11 @@ def forward_tracking_router_v1(*, operator: Callable[..., Any]) -> APIRouter:
         hosted: dict[str, Any] | None = None
         snapshots = getattr(request.app.state, "pilot_snapshot_root", None)
         if snapshots is not None:  # a hosted terminal: the daily job of pilot_hosting_v1 wrote what is shown
-            from .pilot_hosting_v1 import DirectorySnapshotStoreV1, PilotHostingError, publication_v1
+            from .pilot_hosting_v1 import (
+                DirectorySnapshotStoreV1,
+                PilotHostingError,
+                publication_v1,
+            )
 
             try:
                 root, hosted = publication_v1(DirectorySnapshotStoreV1(snapshots), Path(tempfile.gettempdir()) / "pilot-view", datetime.now(UTC))
