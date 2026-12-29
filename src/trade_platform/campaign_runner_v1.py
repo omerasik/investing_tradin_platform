@@ -27,7 +27,7 @@ import os
 import resource
 import socket
 import sqlite3
-import subprocess
+import subprocess  # nosec B404 - starts only this module, see spawn_v1
 import sys
 import threading
 import time
