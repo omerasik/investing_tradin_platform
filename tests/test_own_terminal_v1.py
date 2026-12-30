@@ -185,6 +185,50 @@ class ScriptTests(Folder):
             with self.subTest(dsn), mock.patch.dict("os.environ", {"SOME_DSN": dsn}), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
                 self.script.main(["--database", "SOME_DSN"])
 
+    def test_a_second_start_touches_nothing(self) -> None:
+        with mock.patch.object(self.script, "answers", return_value=True), mock.patch("sys.stderr"), \
+                mock.patch.object(self.script, "own_settings") as asked, mock.patch.object(self.script, "start_database") as started, \
+                mock.patch.object(self.script, "compose") as composed, self.assertRaises(SystemExit):
+            self.script.main([])
+        for untouched in (asked, started, composed):
+            untouched.assert_not_called()
+
+    def test_the_restore_drill_uses_a_scratch_database_and_always_deletes_it(self) -> None:
+        settings = object()
+        with mock.patch.object(self.script, "BACKUPS", self.folder), mock.patch.object(self.script, "say") as said:
+            with mock.patch.object(self.script, "compose") as composed, mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                self.script.restore_drill(settings)  # no copy yet
+            composed.assert_not_called()
+            (self.folder / "20200101T000000Z.dump").write_bytes(b"old")
+            (self.folder / "20200102T000000Z.dump").write_bytes(b"new")
+            done: list[tuple[str, ...]] = []
+
+            def compose(_settings, *args, failure):
+                done.append(args)
+                return "20260101_0001\n" if "SELECT version_num FROM alembic_version" in args else "7\n"
+
+            with mock.patch.object(self.script, "compose", compose):
+                self.assertEqual(self.script.restore_drill(settings), 0)
+            self.assertIn("20200102T000000Z.dump", done[0][1])
+            self.assertIn("Schema 20260101_0001, 7 tables", said.call_args.args[0])
+            for args in done:  # every database command names the scratch database, never the real one
+                if set(args) & {"dropdb", "createdb"}:
+                    self.assertEqual(args[-1], "restore_drill")
+                if set(args) & {"pg_restore", "psql"}:
+                    self.assertEqual(args[args.index("-d") + 1], "restore_drill")
+
+            done.clear()
+
+            def broken(_settings, *args, failure):
+                done.append(args)
+                if "pg_restore" in args:
+                    self.script.stop(failure)
+                return ""
+
+            with mock.patch.object(self.script, "compose", broken), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                self.script.restore_drill(settings)
+            self.assertEqual([args[3] for args in done[-2:]], ["dropdb", "rm"])
+
     def test_the_first_start_asks_and_later_ones_do_not(self) -> None:
         path = self.folder / "settings.json"
         with mock.patch.object(self.script, "SETTINGS", path), mock.patch.object(self.script, "say"), \

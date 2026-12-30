@@ -22,6 +22,8 @@ browser opens. Ctrl+C in the window ends everything.
 - **Prices** come by themselves after each trading day and **filings** once a day, while the terminal runs. The free price plan allows five requests a
   minute, so the first 21 shares take about 22 minutes. `refresh.log` says what was read and what failed.
 - **More shares:** `python scripts/my_terminal.py --add QQQ` follows one more US company or fund.
+- **Check your backup:** `python scripts/my_terminal.py --restore-drill` restores the newest copy of the database beside the real one, checks it and
+  deletes it again. Your database is not changed.
 - **Other answers:** `python scripts/my_terminal.py --sources` asks the three questions again, `--password` lets you choose another password.
 - **Your data** is in `.trade_platform/my-terminal` in your home folder and in the Docker volume `my-trade-terminal_my_terminal_pgdata`. The
   database is copied to `backups` there before every start; the newest 14 copies stay. Copy that folder to another disk now and then.

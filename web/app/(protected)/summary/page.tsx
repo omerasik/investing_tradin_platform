@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { getDailySummary, getWorkspaceContext, unreadText } from "../../lib/data-access";
 import { Missing, When } from "../../components/browse";
+import { Overview } from "../../components/overview/overview";
 import { DataTable } from "../../components/data-table";
 import { ProvenancePanel } from "../../components/provenance-panel";
 import { StatusPill } from "../../components/ui/badge";
@@ -13,7 +14,7 @@ import { readableTimestamp } from "../../lib/format-decimal";
 import type { DailySummary } from "../../operator-contracts";
 import { titled } from "../../lib/page-title";
 
-export const generateMetadata = titled("Daily summary");
+export const generateMetadata = titled("Overview");
 export const dynamic = "force-dynamic";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -101,7 +102,7 @@ function Recorded({ summary }: { summary: DailySummary }) {
   );
 }
 
-/** What needs a person, how old the data is and what one day recorded. Read-only and derived from stored records. */
+/** Where the work stands today, what needs a person, how old the data is and what one day recorded. Read-only and derived from stored records. */
 export default async function SummaryPage({ searchParams }: { searchParams?: Promise<{ day?: string }> }) {
   const asked = (await searchParams)?.day?.trim();
   const ctx = await getWorkspaceContext();
@@ -110,8 +111,9 @@ export default async function SummaryPage({ searchParams }: { searchParams?: Pro
   const summary = result?.state === "AVAILABLE" ? result.value : undefined;
   return (
     <div className="workspace-container">
-      <WorkspaceToolbar title="Daily summary" asOf={summary?.as_of ?? ctx.evidenceTime}
-        subtitle="What needs you, how old the data is, and what the platform recorded. Every line names its record." />
+      <WorkspaceToolbar title="Overview" asOf={summary?.as_of ?? ctx.evidenceTime}
+        subtitle="Where your work stands, what needs you, how old the data is, and what the platform recorded." />
+      {!asked ? <Overview ctx={ctx} /> : null}
       {summary ? <><DayLinks summary={summary} /><Attention summary={summary} /><DataAge summary={summary} /><Recorded summary={summary} /></>
         : <StateNotice tone="warning" title={valid ? "The summary could not be read" : "That is not a day"}>
             {result ? <>{unreadText(result)} It is not known whether something needs you.</> : "Write the day as year, month and day, for example 2026-12-23."}{" "}

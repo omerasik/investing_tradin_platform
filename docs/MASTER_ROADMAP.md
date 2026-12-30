@@ -205,6 +205,11 @@ M7 waits for the read paths of M4 and M5.
 **M1, daily use on the own computer.** It unblocks the investment pages and the account, starts the 30 days of level 1 and needs no new data
 right. M2 may run beside it.
 
+**M1, state on 2026-12-30.** Selected by the owner. In the code and tried in a Linux container with a real Docker database: one-command start,
+restart with backup, `--restore-drill`, a second start refused before it touches the database, and the Overview on `/summary` (EN and TR). The
+automatic search was replaced in that trial, so that no request went to a price provider. **Open:** the first start on the owner's Windows
+computer; M1 is not accepted before it.
+
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with a terminal in front of it that runs on real data only where the owner starts it.**

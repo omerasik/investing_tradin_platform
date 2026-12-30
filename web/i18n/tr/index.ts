@@ -25,5 +25,6 @@ import last from "./22-last.json";
 import results from "./23-results.json";
 import pilot from "./24-pilot.json";
 import campaigns from "./25-campaigns.json";
+import overview from "./26-overview.json";
 
-export const TURKISH: Record<string, string> = { ...shell, ...home, ...screener, ...figures, ...fundamentals, ...portfolio, ...planner, ...auto, ...builder, ...audit, ...data, ...instruments, ...ops, ...studies, ...variants, ...candidates, ...review, ...ideas, ...tests, ...watch, ...journal, ...glossary, ...last, ...results, ...pilot, ...campaigns };
+export const TURKISH: Record<string, string> = { ...shell, ...home, ...screener, ...figures, ...fundamentals, ...portfolio, ...planner, ...auto, ...builder, ...audit, ...data, ...instruments, ...ops, ...studies, ...variants, ...candidates, ...review, ...ideas, ...tests, ...watch, ...journal, ...glossary, ...last, ...results, ...pilot, ...campaigns, ...overview };

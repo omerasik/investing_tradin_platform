@@ -144,8 +144,9 @@ active_task:
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.
   in_flight_elsewhere: none.
   next_milestone: >-
-    PROPOSED, NOT SELECTED: M1 daily use on the own computer (first start on Windows, Overview). Start only on owner
-    selection.
+    M1 daily use on the own computer, SELECTED by the owner on 2026-12-30. Built and tried in a Linux container: Overview
+    on /summary, restore drill, a second start refused before it touches the database. Open: the first start on the owner's
+    Windows computer. No later milestone is selected.
 
 # Roadmap P3 input, the older daily plan. D4 was answered on 2026-12-24; the first campaigns are in MASTER_ROADMAP.md (P3-4).
 research_campaign_task:
