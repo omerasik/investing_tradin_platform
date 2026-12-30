@@ -12,6 +12,199 @@ phase counts as done. Assessed on `main` at `4dfa48b`, 2026-12-22; statuses and 
 This plan authorizes no provider call, spending, deployment, production migration, holdout opening or
 trading. Those stay with the owner ([section 8](#8-owner-decisions)).
 
+## 0. Delivery plan of 2026-12-30
+
+Assessed on `main` at `340982f` (all checks green, PR #480 merged). This section sets order and dates; the rows it names keep their
+acceptance criteria further down. Dates are targets, not promises. **No milestone here is started until the owner selects it.**
+
+### Operational evidence of 2026-12-30
+
+| Fact | Evidence class |
+| :--- | :--- |
+| The pilot's daily job was activated from Google Cloud Shell; two scheduler-triggered executions succeeded; three snapshots exist | OWNER_REPORTED. Not verified here (no Google Cloud access). Verify with `gcloud run jobs executions list --job=pilot-daily`, the job's image digest and `pilot_job.py --verify` |
+| The hosted terminal was not updated; no production database migration | OWNER_REPORTED; consistent with GitHub: the last successful `deploy-cloudrun` run is of 2026-12-15 (`f22f806`) |
+| No 2027 price has been ingested | None exists yet. The first day, 2027-01-01, is published on 2027-01-02 |
+| Image and commit the pilot job runs | Insufficient data to verify. `pilot_job.py` exists only from `340982f` |
+
+The hosted Lite application on `main` pins schema `0068` (`terminal_lite_v1`), so it can start on the unmigrated hosted database and can show
+the pilot after a deploy and a read-only volume (`deploy/cloudrun/README.md` 13), with no migration. It serves nothing that needs a later
+schema and refuses a migrated database until re-pinned. Read from code, not run against the hosted system.
+
+### State by class
+
+| Class | Contents |
+| :--- | :--- |
+| Deployed and operational | Hosted terminal of 2026-12-15 (synthetic fixture, one real BTCUSDT day); pilot job (owner-reported, no 2027 data yet). Nothing is ready for daily use |
+| Real historical data verified | SEC filings (20 companies), share prices (21), BTC/ETH/SOL with funding, campaigns and trials (all rejected), A-5, A-7 replay, A-9, portfolio value and risk |
+| Implemented, not independently verified | A-1 on the owner's real archive, `my_terminal.py` first start (never on the owner's Windows computer), forward tracking and pilot on real 2027 days, opportunity ranking, paper chain |
+| Synthetic only | A-6 campaigns, A-11 calibration, paper trading |
+| Blocked | P0-6 (owner steps), A-8 (D6, A-7), paper and signals (no admitted strategy), assistant (budget), real-time prices (no authorized live source), news (no source with rights) |
+| Not implemented | R-1 to R-5 (only parts: research register, saved tests, fade rule, timed search), virtual investment account, virtual trading accounts, assistant, macro and calendars, broker execution |
+
+| Row | State | Essential for |
+| :--- | :--- | :--- |
+| A-1 | Built and drilled on representative files; the owner's archive not imported | Level 1 |
+| A-6 | 6.1 and 6.2 on invented prices; recorded prices and a luck test missing | Level 2 |
+| A-7 | Mark-price accounting replayed on real data; tiers, gap fills, Binance basis open | Level 2 |
+| A-8 | Not built as a joined programme | Level 2 (FTMO) |
+| A-9 | Done, rule rejected; survivorship and short history remain | Done |
+| A-10 | No declared test | Optional while the page claims no value |
+| A-11 | Acceptance failed (9.5 % false alarms under volatility shifts) | Level 2: before any pass counts |
+| P0-6 | Open | Only for a hosted terminal with current functions |
+| P2 | P2-1, P2-2 (without factors) done; P2-3, P2-5, P2-8 partly; P2-4, P2-7 not; P2-6 only rebalancing | P2-6 level 1; P2-4, P2-7 later |
+| P3 | P3-1 to P3-5, P3-7 done; P3-6, P3-8 partly; P3-9 not | P3-9 optional |
+| P4 | P4-1 built, exploratory; P4-2 to P4-4 not | P4-2 and P4-4 essential; P4-3 optional |
+| R-1 to R-5 | Not built | Level 2 |
+
+Software tests show behaviour. No result shows financial performance: every declared rule tried on real data was rejected.
+
+### Completion levels
+
+| Level | Means | Engineering target | Operational acceptance | Financial evidence |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 Personal investment and research terminal | Own computer, real data, overview, virtual investment account, research pages, backups | 2027-01-22 (medium) | 30 days of use and a restore drill: from 2027-02-21 | None needed; none claimed |
+| 2 Autonomous research and simulated trading | Recorded-data campaigns, R-1 to R-5, virtual trading accounts, FTMO simulation, assistant | 2027-03-12 (low to medium) | A further 30 days unattended | Only from days after a rule was fixed; months to years |
+| 3 Real-money execution | Gate 7 | Not planned | - | Gate 6 first, then separate approval |
+
+### Constraints that set the plan
+
+1. **The frozen tracking names `rule-strategy-engine-v2` in its declaration.** From 2027-01-01 the open parts of A-7 are a new engine version
+   beside v2; v2 and its kernel stay as they are for the tracking and the pilot.
+2. **No unused history is left for a new BTC, ETH or SOL idea.** To 2026-07-31 it was used, 2026-08-20 to 2026-12-31 stays closed, and 2027
+   onward belongs to the tracking as an unseen final test. A new candidate can get evidence only from forward days at its own stricter level,
+   or from markets or periods not yet used.
+3. **Prices arrive a day late.** Decisions are end of day. Real-time support needs a live source and its terms.
+4. **The Google trial ends 2027-03-11**, days after February's funding is published. The hosting choice falls by 2027-03-01.
+5. **Massive's terms must be read again by 2027-03-24** (D8).
+
+### Critical path
+
+Owner starts the own terminal (D2) -> overview -> virtual investment account. Separately: A-6.3 -> R-1 and R-4 -> R-2, R-3, R-5.
+A-11 and A-7 decide what a pass may be called, not whether the workflow runs: until they are accepted every result is exploratory.
+
+### Milestones
+
+Engineering time is agent working days, estimated from the merge pace of PRs #468 to #480; owner waits and observation are apart.
+
+| ID | Window 2027 | Scope and natural PRs | Needs | Engineering, confidence | External wait | Acceptance and validation | Usable afterwards |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| M0 Pilot observation | 01-02 to 01-09 | No code unless a run fails | Evidence above | 0; data from 01-02 medium | 7 days | 7 days of runs without `PILOT_FAILED`, `--verify` passes, days counted as seen in time | Daily virtual record; in the web page only after D3 |
+| **M1 Daily use on the own computer** | 01-04 to 01-08 | (1) first-start check and fixes on Windows; (2) Overview on the existing summary page: pilot, data age, failed jobs, portfolio, running research, decisions waiting; TR and EN | D2 | 1 to 3 days, medium to low (never run on Windows) | Owner runs one command | One-command start, survives a restart, no manual database step, restore drill; unit, `tsc`, E2E | Real filings, prices, portfolio, history tests, one front page |
+| M2 Campaigns on recorded prices (A-6.3) | 01-04 to 01-15 | (1) recorded datasets with marks and funding under the register; (2) luck test and locked check window; (3) terminal page and report; (4) acceptance | A-3 done | 2 to 4 days, medium | Compute hours | Same identity from command and page; used windows refused; holdout refused; exact checks agree; independent review | A real-data campaign started and watched in the terminal, exploratory |
+| M3 Reliability (A-11, A-7) | 01-04 to 01-22 | (1) confirmation whose mean does not come from the selection time, new protocol and seeds; (2) acceptance run; (3) engine v3 gap fills; (4) declared maintenance tiers | Constraint 1 | 3 to 6 days, low to medium that A-11 passes | At least 23 core-hours per acceptance run | A-11 and A-7 rows; a failure stays recorded | Results that say what they may be called |
+| M4 Virtual investment account | 01-11 to 01-22 | (1) account and contribution ledger (one migration); (2) add, reduce, exit, hold proposals with reason and "do nothing"; (3) benchmark with the same cash flows; (4) point-in-time backtest of the rule; (5) page | M1; amount and rule by 01-08 | 3 to 5 days, medium | - | Hand-computed ledger matches; later data change no earlier proposal; no order object | A virtual account that explains its proposals |
+| M5 Autonomous research v1 | 01-18 to 01-29 | R-1 one memory of ideas; R-4 schedule and budget; candidate list, shadow admission, fading shown | M2; M3 for any non-exploratory label | 3 to 5 days, medium | - | Repeat ideas refused by trades; a run stops at budget with a complete report; unattended run equals a hand run | Research runs on the own computer and reports daily |
+| M6 Virtual trading accounts and FTMO (A-8) | 02-01 to 02-12 | Separate research-follow and prop-simulation accounts, trade history, exposure and drawdown, pause and stop; joined phases with uncertainty | D6, daily limit; M3 | 3 to 6 days, medium to low | FTMO costs for crypto not readable: stated as unknown | Each limit blocks on a missing input; windows that share no prices counted | Accounts to watch; not paper trading |
+| M7 Assistant and seven areas | 02-08 to 02-26 | (1) read-only tools over stored evidence; (2) question set and grounding tests; (3) assistant page; (4) navigation regrouped | M4, M5; budget and data consent | 4 to 6 days, medium to low | - | No figure without a source in the test set; no write or order tool | Questions in Turkish or English |
+| M8 Learning and challengers (R-2, R-3, R-5) | 02-15 to 03-12 | One PR each, then calibration | M5 | 4 to 7 days, low to medium | Challengers need new days | Planted edge found with fewer tries at the same false-alarm level; way back tested | The loop proposes its next questions |
+| M9 Pilot review and hosting | 03-08 to 03-10 | Review of operation only; export; hosting choice | February funding published | 0.5 day, high | Publisher | Every day accounted for, seen in time or later; no rule changed from the outcome | Decision on where it runs after 03-11 |
+
+The frozen protocol is unchanged: warm-up to 2027-01-29, active 2027-01-30 to 2027-02-28, operational observation only, one judgement of the
+tracking after 2029-01-27.
+
+Against the provisional targets: early January holds for ingestion (from 01-02), not for seeing it in the hosted page without D3; mid-January
+holds for campaigns, not for an accepted A-11; end of January holds for an exploratory workflow without R-2; February holds for accounts and
+simulation, while paper trading does not (no admitted strategy) and the assistant may slip into March; the pilot review is 03-08, not end of February.
+
+### The autonomous research loop
+
+| Step | Mechanism | State |
+| :--- | :--- | :--- |
+| 1 Acquire and validate data | Archive and filing readers, gap and hash checks | Built for crypto, shares, filings |
+| 2 Changing conditions | Declared volatility, trend and change-point filters as strategy conditions. The unfounded scales of `regime_engine_v2` are not used | M5, M8 |
+| 3, 4 Hypotheses from components | Rule grammar, library, `auto_search_v1` mutation | Built |
+| 5 Search | Exhaustive screen of small grids; seeded sampling for large ones | Built |
+| 6 Screening and exact | Compiled kernel, then the exact engine on the leaders | Built |
+| 7 Account for every try | Ledger and register | Built; one idea memory is R-1 |
+| 8, 9 Costs, robustness, rejection | Doubled costs, walk-forward, neighbours, max-T, PBO, deflated Sharpe | Built; A-11 open; campaign luck test is M2 |
+| 10 Prospective observation | `auto_follow_v1`: monthly, at most five, level 0.05/(k(k+1)) | Built, not yet run on new days |
+| 11, 12 Fading, incumbent and challenger | `strategy_fade_v1`; R-5 | Partly; M8 |
+| 13 Retire and learn | Recorded reasons guide the next mutations (R-2) | M8 |
+
+No Bayesian optimization (the grids are cheap enough to evaluate completely) and no machine learning until it is a challenger to a simple rule
+with every try counted. The process may change its ideas, never its gates, levels, windows or the rules of a running evaluation; a changed
+method is a new version with a new protocol and new seeds.
+
+### Compute
+
+Four cores, invented prices. "Measured" is the run size named; every other cell is arithmetic and assumes the same speed and perfect scaling.
+
+| Evaluations | Screen with statistics, 2,415 bars (26,509/s, measured at 9.92 million) | Campaign runner, about 7,000 bars (8,000/s, measured at 310,662) | Store | Exact engine, 2,415 bars (36/s a process, measured 2026-12-30) | Exact, 9,778 bars (8/s a process) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 million | 40 s | 2 min | 66 MB | 1.9 h | 8.6 h |
+| 10 million | 6 min | 21 min | 0.7 GB | 19 h | 3.6 days |
+| 100 million | 63 min | 3.5 h | 7 GB | 8 days | 36 days |
+| 1 billion | 10.5 h | 34 h | 66 GB | 80 days | 1 year |
+
+The exact engine checks leaders; it does not run a campaign. The exact speeds come from 8 test hypotheses in one process for 20 s each.
+The library has 763,420 settings for one market and a campaign holds 48.9 million evaluations; more tries raise the bar luck sets.
+
+### Accounts
+
+| Account | Fed by | Fills | Label |
+| :--- | :--- | :--- | :--- |
+| Real holdings | The owner's recorded transactions | Already happened | Actual |
+| Virtual investment | Contributions and owner-approved proposals | Next session open, never a price already seen | Simulation |
+| Research follow | A fixed, unadmitted rule | Next bar | Forward observation |
+| Prop simulation | A rule under a firm's dated limits | As research follow | Simulation |
+| Paper | An admitted strategy only | Paper OMS | Paper |
+
+Licensed share prices are read, never copied into an append-only ledger; a purge therefore removes the value history.
+
+Before a strategy is paper traded: an owner-declared admission rule; gates 1 and P3; the open paper findings of section 3 (evidence freshness,
+resume after a gap, kill-switch scopes and command, fees and contract size in order risk); D5 and a cost model (OR-6); a timely price source;
+the durable paper chain wired. A later broker milestone adds: order states from intent to fill, cancel and rejection; idempotency keys against
+duplicates; reconciliation with the broker as the record; recovery that sends nothing until reconciled; kill switch; separate approval.
+
+### Assistant
+
+Read-only tools over stored results, portfolio, register and job state. Every figure carries its source, time and label; without one the answer
+is that data is insufficient. A new hypothesis becomes a draft declaration that the owner starts. Text from documents is data, never an
+instruction. Before a model API is used the owner decides what may be sent, and Massive's terms are checked for sending prices to it.
+
+### Infrastructure and cost
+
+| Workload | Where | Cost |
+| :--- | :--- | :--- |
+| Data updates, portfolio evaluation, research, large campaigns, evidence | Own computer | No cloud cost; runs only while on |
+| Pilot and daily observation | Cloud Run job, Scheduler, bucket | Inside free allowances apart from cents (README 13, an estimate) |
+| Hosted terminal | Cloud Run, Neon Free (0.5 GB), read-only | Cents; unsuitable for campaign stores or large history |
+| Backups | Database copy at each start (14 kept) and the evidence export, copied to a second device or drive | 0; a restore drill each quarter |
+| Assistant | Model API | Assumed 900 questions a month of 20,000 tokens in and 1,500 out, list prices cached 2026-12-10: about 2.5 USD (`claude-haiku-5-5`) to 54 USD (`claude-sonnet-5-6`) |
+
+After 2027-03-11 the trial's resources stop unless billing is upgraded. Choose by 2027-03-01: upgrade with a 5 EUR budget alert (alerts do not
+cap spending), or move the daily job to the own computer and keep the bucket's copy.
+
+### Parallel work
+
+At most two feature PRs and one migration at a time; `api.py`, `operator_dashboard.py`, `styles.css` and the Turkish dictionary in one PR at a time.
+
+| Lane | Milestones | Touches |
+| :--- | :--- | :--- |
+| Research | M2, M5, M8 | campaign, search and register modules (SQLite; no PostgreSQL migration) |
+| Reliability | M3 | A-11 is independent; engine v3 must not change the files the tracking uses |
+| Accounts | M4, M6 | migrations, API, web |
+| Operation | M0, M1, M9 | scripts, deploy notes |
+
+M7 waits for the read paths of M4 and M5.
+
+### Owner decisions, by date
+
+| By 2027 | Decision |
+| :--- | :--- |
+| 01-04 | D2: first start on the own computer. D3 (only to see the pilot in the hosted page): deploy and read-only volume |
+| 01-08 | Virtual account: amount, monthly contribution, universe, rule, benchmark, currency |
+| 01-29 | D6 program and account size; D5 daily limit |
+| 02-01 | Assistant budget and what may be sent to a model |
+| 02-12 | Paper admission rule (minimum forward evidence); no default is set here |
+| 03-01 | Hosting after the trial |
+| When wanted | Import the private archive (A-1); a live price source; markets beyond BTC, ETH and SOL |
+
+### Next milestone
+
+**M1, daily use on the own computer.** It unblocks the investment pages and the account, starts the 30 days of level 1 and needs no new data
+right. M2 may run beside it.
+
 ## 1. Where the product stands
 
 **Stage: a strong research and evidence engine with a terminal in front of it that runs on real data only where the owner starts it.**
@@ -472,7 +665,7 @@ cancels it, and version of the rule. **NO TRADE is a signal and the default.** T
 is a separate stage with its own approval (gate 7).
 
 **Running it.** The own computer first (local), the hosted terminal second. Local: works without a development session through `scripts/my_terminal.py`, backs
-up its database, still needs its first start by the owner. Hosted: `main` cannot start there (it knows schema `0068`, the head is `0080`), portfolios are read-only, and backups, monitoring,
+up its database, still needs its first start by the owner. Hosted: the Lite application stays on schema `0068` while the head is `0080` (section 0), portfolios are read-only, and backups, monitoring,
 job recovery and a view of the cost are open (P0-6, P4-4). Nothing here is deployed or migrated without a separate approval.
 
 **Other projects.** Names, existence and licences read on 2026-12-26 from each repository's licence file; how well they are maintained and whether they fit is
@@ -567,7 +760,7 @@ under D3: `deploy/cloudrun/README.md` 13.
 | 11 | Paper trading of an admitted strategy | A strategy that passed gates 1 and 5 | 5 |
 | 12 | Broker integration | Gate 7, separate approval | 7 |
 
-**Next milestone, proposed:** row 2 once the owner gives its values. None is started without the owner's direction.
+**Next milestone and order:** section 0 (2026-12-30), which replaces the proposal of 2026-12-29 to start with row 2.
 
 At most two feature PRs are open at a time (repository rule); one migration at a time; `api.py`, `operator_dashboard.py` and `styles.css` in
 one PR at a time.
