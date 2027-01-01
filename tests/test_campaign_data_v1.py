@@ -46,7 +46,7 @@ if HAS_ANALYTICS:
 
 TOKEN = "campaign-test-token"  # pragma: allowlist secret
 #: The identity of the declaration of ``tests.test_campaign_runner_v1`` before recorded data existed.
-SYNTHETIC_IDENTITY = "2cbcfb73a667ca9dc6587cce92ade7c09fd415f67b495f0189afaf2e51b74349"
+SYNTHETIC_IDENTITY = "2cbcfb73a667ca9dc6587cce92ade7c09fd415f67b495f0189afaf2e51b74349"  # pragma: allowlist secret
 WINDOW = {"start": "2026-06-01T00:00:00+00:00", "stop": "2026-08-01T00:00:00+00:00"}
 
 
