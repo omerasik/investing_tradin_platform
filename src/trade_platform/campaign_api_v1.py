@@ -1,6 +1,7 @@
 """Routes of the research campaigns (A-6.2): declare, preview, run, watch and read the results of a large campaign.
 
-``RESEARCH_ONLY``; invented markets only. There is no second engine and no second identity: a declaration is the document of
+``RESEARCH_ONLY``; invented markets, or the recorded history of the connected folder (``TRADE_PLATFORM_HISTORY_ROOT``), whose
+protected time ``campaign_data_v1`` refuses before any price is read. There is no second engine and no second identity: a declaration is the document of
 ``campaign_definition_v1`` and is handed on unchanged, so the terminal and ``scripts/research_campaign.py`` give the same
 declaration the same identity and can share one store. A future research assistant or scheduler submits and watches campaigns
 through these same routes.
@@ -18,7 +19,7 @@ import json
 import os
 import threading
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
@@ -100,23 +101,33 @@ def _refusal(status: int, code: str) -> HTTPException:
 class CampaignWorkspaceV1:
     """The store of one folder, the plans already read from it and the processes started from here."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, history_root: Path | None = None, registry_path: Path | None = None) -> None:
         from .campaign_runner_v1 import CampaignStoreV1
 
         root.mkdir(parents=True, exist_ok=True)
         self.root = root
+        self.history_root, self.registry_path = history_root, registry_path
         self.store = CampaignStoreV1(root / STORE_NAME_V1)
         self._plans: dict[str, Any] = {}
         self._started: dict[str, tuple[int, int]] = {}  # identity -> process and the runs it had then
         self.launch_lock = threading.Lock()
         self.exact_lock = threading.Lock()
 
+    def history(self) -> Any:
+        """The connected history and the register of research; ``None`` without a history folder."""
+        if self.history_root is None:
+            return None
+        from .campaign_data_v1 import HistoryV1
+        from .research_registry_v1 import default_registry_v1
+
+        return HistoryV1(self.history_root, self.registry_path or default_registry_v1(datetime.now(UTC)).path)
+
     def plan(self, key: str) -> Any:
         from .campaign_runner_v1 import load_plan_v1
 
         found = self._plans.get(key)
         if found is None:
-            found = load_plan_v1(self.store, key)
+            found = load_plan_v1(self.store, key, self.history())
             while len(self._plans) >= 4:
                 self._plans.pop(next(iter(self._plans)))
             self._plans[key] = found
@@ -130,6 +141,7 @@ class CampaignWorkspaceV1:
 
         found = self.store.status(key)
         found["counts"] = self.store.summary(key)
+        found["register"] = self.store.standings(key)
         found["problem"] = None
         started = self._started.get(key)
         if started is not None and found["state"] not in ("RUNNING", "CANCELLED", "COMPLETED") and self._runs(key) == started[1]:
@@ -157,7 +169,8 @@ class CampaignWorkspaceV1:
         if self.busy(other_than=key):
             raise CampaignError("another_campaign_is_running")
         runs = self._runs(key)
-        self._started[key] = (spawn_v1(self.store, key, self.root / LOG_NAME_V1), runs)
+        history = self.history() if self.store.pinned(key) else None
+        self._started[key] = (spawn_v1(self.store, key, self.root / LOG_NAME_V1, history=history), runs)
         return self.status(key)
 
     def rate(self) -> dict[str, Any] | None:
@@ -182,7 +195,10 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
         try:
             found = workspaces.get(root)
             if found is None:
-                found = workspaces[root] = CampaignWorkspaceV1(Path(root))
+                history_root = getattr(request.app.state, "history_root", None)
+                registry = getattr(request.app.state, "research_registry", None)
+                found = workspaces[root] = CampaignWorkspaceV1(Path(root), None if history_root is None else Path(history_root),
+                                                               None if registry is None else registry.path)
         except ImportError:
             raise _refusal(503, "analytics_missing") from None
         except OSError:
@@ -193,13 +209,14 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
         import sqlite3
 
         try:
+            from .campaign_data_v1 import DataRefused
             from .campaign_definition_v1 import CampaignRefused
             from .campaign_runner_v1 import CampaignError
         except ImportError:
             raise _refusal(503, "analytics_missing") from None
         try:
             return action()
-        except CampaignRefused as refused:
+        except (CampaignRefused, DataRefused) as refused:
             raise _refusal(422, refused.code) from refused
         except CampaignError as error:
             status = {"campaign_unknown": 404, "no_such_setting": 404, "sort_unknown": 422, "group_unknown": 422, "filter_unreadable": 422}
@@ -231,8 +248,14 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
 
     @router.get("/research-campaigns/options")
     def options(request: Request, _: None = Depends(operator)) -> Any:
-        workspace(request)
-        return answered(options_v1)
+        found = workspace(request)
+
+        def read() -> dict[str, Any]:
+            from .campaign_data_v1 import coverage_v1
+
+            return {**options_v1(), "recorded": coverage_v1(found.history_root)}
+
+        return answered(read)
 
     @router.post("/research-campaigns/preview")
     async def preview(request: Request, _: None = Depends(writer)) -> Any:
@@ -242,7 +265,7 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
             from .campaign_definition_v1 import plan_v1
             from .campaign_runner_v1 import CampaignError, tasks_v1
 
-            plan = plan_v1(body)
+            plan = plan_v1(body, found.history())
             counts, rate = plan.counts(), found.rate()
             try:
                 state: str | None = found.status(plan.campaign_hash)["state"]
@@ -251,8 +274,14 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
             estimate = None
             if rate is not None:
                 estimate = {**rate, "seconds": plan.evaluations * (counts["bars"] / counts["datasets"]) / rate["bars_per_second"]}
+            register: list[dict[str, Any]] = []
+            if plan.recorded:
+                from .campaign_data_v1 import standings_v1
+
+                assert plan.history is not None  # nosec B101 - a recorded plan is built with its history
+                register = standings_v1(plan.history, [d.recorded for d in plan.datasets if d.recorded is not None])
             return {"campaign_hash": plan.campaign_hash, "counts": counts, "parts": len(tasks_v1(plan)), "exact_checks": plan.exact_checks,
-                    "state": state, "estimate": estimate}
+                    "state": state, "estimate": estimate, "data": plan.data, "register": register}
 
         return await calculate(count)
 
@@ -264,7 +293,7 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
             from .campaign_definition_v1 import plan_v1
             from .campaign_runner_v1 import CampaignError
 
-            plan = plan_v1(body)
+            plan = plan_v1(body, found.history())
             with found.launch_lock:
                 if found.busy(other_than=plan.campaign_hash):
                     raise CampaignError("another_campaign_is_running")
@@ -282,7 +311,8 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
             if status["state"] == "COMPLETED":
                 stored = found.store.ledger.report(found.plan(key))
                 if stored is not None:
-                    report = {name: stored[name] for name in ("content_hash", "counts", "rejections", "exact_checks", "families", "datasets")}
+                    report = {name: stored.get(name) for name in ("content_hash", "data", "counts", "rejections", "exact_checks", "families",
+                                                                  "datasets", "luck", "costs", "maintenance")}
             return {**status, "declaration": found.store.declaration(key), "events": found.store.events(key)[-50:], "report": report,
                     "verifications": found.store.verifications(key)}
 
@@ -322,9 +352,9 @@ def campaign_router_v1(*, operator: Callable[..., Any], writer: Callable[..., An
                 setting = setting_v1(found.store, plan, market=body["market"], timeframe=body["timeframe"],
                                      strategy_hash=body["strategy_hash"], index=body["index"])
                 exact = exact_v1(plan, setting, detail=True)
-                trades, equity = exact.pop("trades"), exact.pop("equity")
+                trades, equity, breakdown = exact.pop("trades"), exact.pop("equity"), exact.pop("breakdown")
                 found.store.keep_verification(key, exact)
-                return {"setting": setting, "exact": exact, "neighbourhood": neighbourhood_v1(found.store, plan, setting),
+                return {"setting": setting, "exact": exact, "breakdown": breakdown, "data": plan.data, "neighbourhood": neighbourhood_v1(found.store, plan, setting),
                         "costs": plan.costs.payload(), "curve": _curve(equity), "bars": len(equity),
                         "trade_count": len(trades), "trades": trades[:TRADES_SHOWN_V1]}
             finally:

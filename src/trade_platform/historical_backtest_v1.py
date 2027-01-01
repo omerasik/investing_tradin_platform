@@ -234,7 +234,7 @@ def _run_of_months(root: Path, symbol: str, first: date, last: date, *, warm_fro
     return month, end
 
 
-def _files_identity(root: Path, symbol: str, first: date, last: date) -> str:
+def files_identity_v1(root: Path, symbol: str, first: date, last: date) -> str:
     """Identity of the stored files of these months, from their bytes alone: nothing in them is read as a price."""
     digest = sha256()
     try:
@@ -373,7 +373,7 @@ def run_historical_backtest_v1(request: Mapping[str, Any], *, history_root: Path
         "engine": ENGINE_VERSION_V1, "source": HISTORY_VERSION_V1, "calculation": CALCULATION_V1, "strategy_hash": strategy.content_hash,
         "markets": markets, "timeframe": timeframe, "start": first.isoformat(), "end": last.isoformat(), "capital": format(capital.normalize(), "f"),
         "costs": costs.payload(), "maintenance": None if margin is None else margin.payload(), "synthetic": synthetic,
-        "files": {symbol: _files_identity(history_root, symbol, *months[symbol]) for symbol in markets},
+        "files": {symbol: files_identity_v1(history_root, symbol, *months[symbol]) for symbol in markets},
     }
     experiment = identity_hash_v1(declaration)
 
@@ -443,5 +443,5 @@ def run_historical_backtest_v1(request: Mapping[str, Any], *, history_root: Path
 
 __all__ = [
     "BACKTEST_SCHEMA_V1", "CALCULATION_V1", "DIRECTIONS_V1", "HISTORY_ROOT_VARIABLE_V1", "MAX_BARS_V1", "SYNTHETIC_MARKER_V1", "TEMPLATES_V1", "BacktestRefused",
-    "history_status_v1", "presets_v1", "run_historical_backtest_v1", "stored_months_v1", "template_document_v1",
+    "files_identity_v1", "history_status_v1", "presets_v1", "run_historical_backtest_v1", "stored_months_v1", "template_document_v1",
 ]

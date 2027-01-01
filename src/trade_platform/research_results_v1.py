@@ -59,6 +59,10 @@ CAMPAIGN_LIMITS_V1: Final = (
     "These figures are a quick look of the fast engine at many settings. The best of so many is high by chance alone; no setting is validated.",
     "Invented prices only. They say something about the software and nothing about any market.",
 )
+RECORDED_CAMPAIGN_LIMITS_V1: Final = (
+    CAMPAIGN_LIMITS_V1[0],
+    "Recorded prices of a period that research has used before. The result is exploratory and cannot confirm anything.",
+)
 
 #: Limits of every simulation of leveraged perpetual contracts here (A-7). They apply to every result that holds positions.
 FUTURES_LIMITS_V1: Final = (
@@ -378,7 +382,7 @@ def _campaign(report: Mapping[str, Any]) -> dict[str, Any]:
                              trading_cost=row.get("trading_cost"), funding=row.get("carry")))
 
     return {"costs": report.get("costs"), "period": [None, None], "strategies": [one(row) for row in report.get("best_net_return", [])],
-            "limitations": list(CAMPAIGN_LIMITS_V1),
+            "limitations": list(CAMPAIGN_LIMITS_V1) if report.get("synthetic") is True else [*RECORDED_CAMPAIGN_LIMITS_V1, *FUTURES_LIMITS_V1],
             "details": {"counts": report.get("counts"), "rejections": report.get("rejections"), "exact_checks": report.get("exact_checks"),
                         "evidence": report.get("evidence"), "datasets": report.get("datasets")}}
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CONDITION_NAMES, DIRECTION_NAMES, EXIT_NAMES, PARAMETER_NAMES, SIGNAL_NAMES, STATE_NAMES, campaignRequest, declaration, duration, emptyForm,
-  missing, parameters, problemText, type Campaign, type CampaignForm, type CampaignOptions, type Preview,
+  STANDING_NAMES, commonPeriod, missing, parameters, problemText, type Campaign, type CampaignForm, type CampaignOptions, type Preview,
 } from "../../lib/campaigns";
 import { formatCount } from "./numbers";
 import { DataTable } from "../data-table";
@@ -16,6 +16,7 @@ import { Metric, Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 import { TextField } from "../ui/text-field";
 
 const moving = (state: string) => state === "RUNNING" || state === "STARTING";
+const CANDLES: Record<string, string> = { "1h": "1 hour", "4h": "4 hours", "1d": "1 day" };
 
 function Checks({ legend, prefix, options, chosen, onChange }: {
   legend: string; prefix: string; options: { key: string; name: string; hint?: string }[]; chosen: string[]; onChange: (next: string[]) => void;
@@ -92,22 +93,61 @@ export function CampaignWorkspace({ options, campaigns: first }: { options: Camp
   const field = (key: keyof CampaignForm & string, label: string, unit?: string, hint?: string) => (
     <NumberField id={`campaign-${key}`} label={label} unit={unit} hint={hint} value={String(form[key])} problems={[]} onChange={(value) => set({ [key]: value })} />
   );
+  const recorded = form.source === "recorded";
+  const coverage = options.recorded;
+  const period = commonPeriod(coverage, form.symbols);
   const lengths = options.datasets.filter((item) => item.timeframe === form.timeframe);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <StateNotice tone="warning" title="Invented test markets only">
-        These prices are random and hold no edge, so every good result here is luck. A campaign shows that the research machinery works. It says nothing about real markets, and it approves no strategy.
-      </StateNotice>
+      {recorded ? (
+        <StateNotice tone="warning" title="Recorded prices, exploration only">
+          These periods were used by earlier research. A good result here cannot confirm anything, approves no strategy and gives no permission to trade.
+        </StateNotice>
+      ) : (
+        <StateNotice tone="warning" title="Invented test markets only">
+          These prices are random and hold no edge, so every good result here is luck. A campaign shows that the research machinery works. It says nothing about real markets, and it approves no strategy.
+        </StateNotice>
+      )}
       <CampaignList campaigns={campaigns} />
 
-      <Panel title="1. Test data" description="Each market is a separate invented price history.">
+      <Panel title="1. Test data" description="Choose invented test markets or the recorded prices stored on this computer.">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <Checks legend="Markets" prefix="market" options={options.markets.map((item) => ({ key: item.market, name: item.market }))} chosen={form.markets} onChange={(markets) => set({ markets })} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Choice name="timeframe" legend="Candle length" options={[["1h", "1 hour"], ["4h", "4 hours"], ["1d", "1 day"]] as const} value={form.timeframe} onChange={(timeframe) => set({ timeframe })} />
-            <Choice name="bars" legend="Length of the history" options={lengths.map((item) => [String(item.bars), `${formatCount(item.bars)} candles`] as const)} value={String(form.bars)} onChange={(bars) => set({ bars: Number(bars) })} />
-          </div>
+          <Choice name="source" legend="Kind of data" options={[["synthetic", "Invented test markets"], ["recorded", "Recorded prices"]] as const} value={form.source}
+            onChange={(source) => set({ source })} />
+          {!recorded ? (
+            <>
+              <p className="ui m-0 text-sm text-fg-muted">Each market is a separate invented price history.</p>
+              <Checks legend="Markets" prefix="market" options={options.markets.map((item) => ({ key: item.market, name: item.market }))} chosen={form.markets} onChange={(markets) => set({ markets })} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Choice name="timeframe" legend="Candle length" options={[["1h", "1 hour"], ["4h", "4 hours"], ["1d", "1 day"]] as const} value={form.timeframe} onChange={(timeframe) => set({ timeframe })} />
+                <Choice name="bars" legend="Length of the history" options={lengths.map((item) => [String(item.bars), `${formatCount(item.bars)} candles`] as const)} value={String(form.bars)} onChange={(bars) => set({ bars: Number(bars) })} />
+              </div>
+            </>
+          ) : !coverage.markets.length ? (
+            <StateNotice title="No recorded prices yet" role="status">No price history is stored or connected. Download history with your own terminal first, then reload this page.</StateNotice>
+          ) : (
+            <>
+              {coverage.synthetic ? <StateNotice tone="warning" title="Test files">This folder holds invented test files, not market prices.</StateNotice> : null}
+              <DataTable caption="Stored history" testId="campaign-coverage">
+                <thead><tr><th scope="col">Market</th><th scope="col">First month</th><th scope="col">Last month</th><th scope="col" className="text-right">Months</th></tr></thead>
+                <tbody>{coverage.markets.map((item) => (
+                  <tr key={item.symbol}><th scope="row" translate="no">{item.symbol}</th><td className="num">{item.first}</td><td className="num">{item.last}</td><td className="num text-right">{item.months}</td></tr>))}</tbody>
+              </DataTable>
+              <p className="ui m-0 text-xs text-fg-muted">{`Nothing from ${coverage.protected_from.slice(0, 10)} on can be read: that time is kept for later checks.`}</p>
+              <Checks legend="Markets" prefix="symbol" options={coverage.markets.map((item) => ({ key: item.symbol, name: item.symbol }))} chosen={form.symbols} onChange={(symbols) => set({ symbols })} />
+              <Checks legend="Candle length" prefix="candle" options={coverage.timeframes.map((key) => ({ key, name: CANDLES[key] ?? key }))} chosen={form.timeframes} onChange={(timeframes) => set({ timeframes })} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField id="campaign-firstDay" label="First day" type="date" value={form.firstDay} onChange={(firstDay) => set({ firstDay })} />
+                <TextField id="campaign-lastDay" label="Last day" type="date" value={form.lastDay} onChange={(lastDay) => set({ lastDay })} />
+              </div>
+              <div><Button data-testid="campaign-period" disabled={!period} onClick={() => period && set(period)}>Use the longest common period</Button></div>
+              <label className="ui flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1 accent-accent" data-testid="campaign-exploratory" checked={form.exploratory} onChange={(event) => set({ exploratory: event.target.checked })} />
+                <span>I understand that the result is only exploratory.</span>
+              </label>
+            </>
+          )}
         </div>
       </Panel>
 
@@ -128,10 +168,21 @@ export function CampaignWorkspace({ options, campaigns: first }: { options: Camp
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <div className="grid gap-3 sm:grid-cols-3">
             {field("fee", "Fee per side", "%")}{field("spread", "Half spread", "%")}{field("slippage", "Slippage", "%")}
-            {field("carryLong", "Cost of holding a purchase", "% a year")}{field("carryShort", "Cost of holding a short sale", "% a year")}
+            {recorded ? null : <>{field("carryLong", "Cost of holding a purchase", "% a year")}{field("carryShort", "Cost of holding a short sale", "% a year")}</>}
             {field("minimumTrades", "Smallest number of trades", undefined, "A result with fewer trades is rejected.")}
           </div>
-          <div><Button data-testid="campaign-example-costs" onClick={() => set({ fee: "0.05", spread: "0.01", slippage: "0.02", carryLong: "0", carryShort: "0" })}>Fill in example costs</Button></div>
+          {recorded ? (
+            <>
+              <p className="ui m-0 text-sm text-fg-muted">Funding payments are charged as they were recorded. There is no separate holding cost.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {field("draws", "Luck draws", undefined, "How often the luck test reshuffles the past. 99 to 9999.")}
+                {field("level", "Luck level", "%", "A result counts as beyond luck below this chance.")}
+                {field("maintenance", "Maintenance margin", "%", "Empty means that forced closing by the exchange is not modelled.")}
+                <TextField id="campaign-maintenanceSource" label="Where you read the maintenance margin" value={form.maintenanceSource} maxLength={200} onChange={(maintenanceSource) => set({ maintenanceSource })} />
+              </div>
+            </>
+          ) : null}
+          <div><Button data-testid="campaign-example-costs" onClick={() => set({ fee: "0.05", spread: "0.01", slippage: "0.02", carryLong: "0", carryShort: "0", ...(recorded ? { draws: "999", level: "5" } : {}) })}>Fill in example costs</Button></div>
         </div>
       </Panel>
 
@@ -181,6 +232,10 @@ export function CampaignWorkspace({ options, campaigns: first }: { options: Camp
               {open.estimate ? `Expected time about ${duration(open.estimate.seconds)}, from the measured speed of your earlier campaign. Your machine and choices can change it.`
                 : "No campaign has finished here yet, so there is no measured speed and no time estimate."}
             </p>
+            {open.register?.length ? (
+              <ul className="ui m-0 pl-5 text-sm text-fg-muted" data-testid="campaign-register">{open.register.map((item) => (
+                <li key={`${item.market}-${item.start}-${item.stop}`}><span translate="no">{item.market} {item.start.slice(0, 10)} – {item.stop.slice(0, 10)}</span>: {STANDING_NAMES[item.standing] ?? item.standing}. {`Earlier experiments: ${item.experiments}.`}</li>))}</ul>
+            ) : null}
             {open.state ? <p className="ui m-0 text-sm text-fg-muted">This exact campaign is already stored. Starting it continues or opens it, and repeats nothing.</p> : null}
           </div>
         ) : <p className="ui m-0 text-sm text-fg-muted">Count first. Counting evaluates nothing.</p>}
