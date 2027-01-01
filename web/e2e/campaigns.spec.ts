@@ -53,7 +53,7 @@ test("a campaign is set up, counted, run and read, and its results are tested ex
     await page.getByTestId("campaign-resume").click();
   }
   await expect(page.getByTestId("campaign-state")).toContainText("Every evaluation was calculated once", { timeout: LARGE ? 1_500_000 : 120_000 });
-  await expect(page.getByTestId("campaign-classes")).toContainText("Statistically validated");
+  await expect(page.getByTestId("campaign-classes")).toContainText("Statistically accepted");
   await expect(page.getByTestId("results-table").locator("tbody tr").first()).toBeVisible({ timeout: 60_000 });
   await page.getByTestId("results-pick").nth(0).check();
   await page.getByTestId("results-pick").nth(1).check();
@@ -98,4 +98,50 @@ test("a campaign is set up, counted, run and read, and its results are tested ex
   await shot(page, "7-turkish-dark");
   const dark = await new AxeBuilder({ page }).analyze();
   expect(dark.violations.map((item) => item.id)).toEqual([]);
+});
+
+test("a campaign on stored price files is set up, run and read with its costs", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/login");
+  await page.getByLabel("Operator Access Credential").fill(viewToken);
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto("/strategy-lab/campaigns");
+
+  await page.getByRole("radio", { name: "Recorded prices" }).check();
+  await expect(page.getByTestId("campaign-coverage")).toContainText("BTCUSDT");
+  // The test files hold two months, so hourly candles: June warms the rules up and July is judged.
+  await page.getByTestId("candle-4h").uncheck();
+  await page.getByTestId("candle-1h").check();
+  await page.getByTestId("campaign-firstDay").fill("2026-07-01");
+  await page.getByTestId("campaign-lastDay").fill("2026-07-31");
+  await page.getByTestId("campaign-example-costs").click();
+  await page.getByTestId("campaign-minimumTrades").fill("2");
+  await expect(page.getByTestId("campaign-count")).toBeDisabled();
+  await page.getByTestId("campaign-exploratory").check();
+  await page.getByTestId("campaign-count").click();
+  await expect(page.getByTestId("campaign-preview")).toContainText("Parameter configurations");
+  await shot(page, "8-recorded-setup");
+  await page.getByTestId("campaign-start").click();
+
+  await expect(page).toHaveURL(/\/strategy-lab\/campaigns\/[0-9a-f]{64}$/);
+  await expect(page.getByTestId("campaign-state")).toContainText("Every evaluation was calculated once", { timeout: 150_000 });
+  await expect(page.getByTestId("campaign-classes")).toContainText("Beyond luck in the campaign test");
+  await expect(page.getByTestId("results-table")).toContainText("beyond luck", { ignoreCase: true, timeout: 60_000 });
+  await page.getByTestId("results-exact").first().click();
+  await expect(page.getByTestId("check-breakdown")).toContainText("Funding paid", { timeout: 60_000 });
+  await shot(page, "9-recorded-results");
+  const found = await new AxeBuilder({ page }).analyze();
+  expect(found.violations.map((item) => item.id)).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await fits(page);
+  await shot(page, "10-recorded-phone");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.context().addCookies([{ name: "tip-language", value: "tr", url: page.url() }]);
+  await page.reload();
+  await expect(page.locator("main")).toContainText("Uydurma test dosyaları");
+  await fits(page);
+  await shot(page, "11-recorded-turkish-dark");
 });

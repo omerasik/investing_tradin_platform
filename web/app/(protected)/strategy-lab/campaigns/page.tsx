@@ -14,7 +14,7 @@ export default async function CampaignsPage() {
   const found = await getCampaignWorkspace(ctx);
   return (
     <div className="workspace-container" data-testid="campaigns-page">
-      <WorkspaceToolbar title="Research campaigns" subtitle="Test many strategy settings at once, on invented test markets." asOf={ctx.evidenceTime} />
+      <WorkspaceToolbar title="Research campaigns" subtitle="Test many strategy settings at once, on invented test markets or recorded prices." asOf={ctx.evidenceTime} />
       {found.state === "AVAILABLE" ? <CampaignWorkspace options={found.value.options} campaigns={found.value.campaigns} />
         : <StateNotice tone="warning" title="The campaigns could not be read" role="status">{unreadText(found)} Nothing was changed. Reload the page to try again.</StateNotice>}
     </div>

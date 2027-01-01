@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { REJECTION_NAMES, STATE_NAMES, campaignRequest, duration, problemText, type CampaignDetail, type CampaignOptions } from "../../lib/campaigns";
+import { REJECTION_NAMES, STANDING_NAMES, STATE_NAMES, campaignRequest, duration, problemText, type CampaignDetail, type CampaignOptions } from "../../lib/campaigns";
 import { formatShare } from "../../lib/format-decimal";
 import { Button } from "../ui/button";
 import { Metric, Panel, StateNotice, TechnicalDetails } from "../ui/panel";
@@ -51,9 +51,12 @@ export function CampaignView({ initial, measures }: { initial: CampaignDetail; m
 
   const counts = campaign.counts;
   const done = campaign.completed;
+  const recorded = counts.data === "RECORDED";
+  const testFiles = counts.data === "SYNTHETIC_FILES";
+  const luck = campaign.report?.luck;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Panel title={<span translate="no">{campaign.name}</span>} description="Invented test markets. Research only.">
+      <Panel title={<span translate="no">{campaign.name}</span>} description={recorded ? "Recorded prices. Exploration only." : testFiles ? "Invented test files. Research only." : "Invented test markets. Research only."}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           <div data-testid="campaign-state">
             <StateNotice tone={state === "FAILED" ? "blocked" : state === "INTERRUPTED" || state === "PAUSED" ? "warning" : "neutral"} title={STATE_NAMES[state]} role="status">
@@ -92,9 +95,15 @@ export function CampaignView({ initial, measures }: { initial: CampaignDetail; m
           <Metric label="Passed the fast screen" value={formatCount(campaign.passed_screen)} hint="Enough trades, a gain after costs and more than holding" />
           <Metric label="Rejected" value={formatCount(done - campaign.passed_screen)} hint="Failed the screen" />
           <Metric label="Exact backtests" value={formatCount((campaign.report?.exact_checks.checked ?? 0) + campaign.verifications.length)} hint="Repeated with the exact engine" />
-          <Metric label="Statistically validated" value="0" hint="A campaign runs no test against luck" />
+          <Metric label="Beyond luck in the campaign test" value={luck ? formatCount(luck.beyond_luck) : "Not tested"} hint={luck ? "This test is not calibrated: read it as a warning sign only" : "No luck test in this campaign"} />
+          <Metric label="Independently validated" value="0" hint="No later, unseen period was tested" />
+          <Metric label="Statistically accepted" value="0" hint="A campaign cannot accept a strategy" />
           <Metric label="Research-only candidates" value="0" hint="A campaign never makes one" />
         </div>
+        {campaign.register?.length ? (
+          <ul className="ui m-0 mt-3 pl-5 text-sm text-fg-muted" data-testid="campaign-register">{campaign.register.map((item) => (
+            <li key={`${item.market}-${item.start}-${item.stop}`}><span translate="no">{item.market} {item.start.slice(0, 10)} – {item.stop.slice(0, 10)}</span>: {STANDING_NAMES[item.standing] ?? item.standing}. {`Earlier experiments: ${item.experiments}.`}</li>))}</ul>
+        ) : null}
         {campaign.report ? (
           <div className="mt-3 grid gap-1 text-sm text-fg-muted">
             <p className="ui m-0">{`The exact engine agreed with ${campaign.report.exact_checks.agree} of ${campaign.report.exact_checks.checked} results it repeated at the end.`}</p>
