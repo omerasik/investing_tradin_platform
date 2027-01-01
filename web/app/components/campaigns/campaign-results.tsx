@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  REJECTION_NAMES, SIGNAL_NAMES, SORT_NAMES, campaignRequest, problemText, share, type CampaignDetail, type Check, type Group, type Page, type Setting,
+  LUCK_NAMES, REJECTION_NAMES, SIGNAL_NAMES, SORT_NAMES, campaignRequest, problemText, share, type CampaignDetail, type Check, type Group, type Page, type Setting,
 } from "../../lib/campaigns";
 import { formatShare } from "../../lib/format-decimal";
 import { cn } from "../../lib/cn";
@@ -48,6 +48,7 @@ export function CampaignResults({ campaign, onChecked }: { campaign: CampaignDet
   const [groups, setGroups] = useState<{ by: string; groups: Group[] } | null>(null);
   const change = (next: Partial<typeof filter>) => setFilter((now) => ({ ...now, offset: 0, ...next }));
   const finished = campaign.state === "COMPLETED";
+  const tested = Boolean(campaign.report?.luck);
 
   const [again, setAgain] = useState(0);
   // A running campaign is read again when asked, not on every step: each read orders all stored results.
@@ -79,7 +80,7 @@ export function CampaignResults({ campaign, onChecked }: { campaign: CampaignDet
     <Panel title="Results" description="The order only sorts the list. Among many configurations the highest past return is high by luck, not because it is best.">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Select testId="results-sort" label="Order by" value={filter.sort} onChange={(sort) => change({ sort })} options={Object.entries(SORT_NAMES)} />
+          <Select testId="results-sort" label="Order by" value={filter.sort} onChange={(sort) => change({ sort })} options={Object.entries(SORT_NAMES).filter(([key]) => tested || key !== "luck")} />
           <Select testId="results-outcome" label="Fast screen" value={filter.outcome} onChange={(outcome) => change({ outcome })} options={[all, ["PASSED_SCREEN", "Passed"], ["REJECTED", "Rejected"]]} />
           <Select testId="results-family" label="Signal" value={filter.family} onChange={(family) => change({ family })} options={[all, ...(counts.families ?? []).map((item) => [item, SIGNAL_NAMES[item]?.[0] ?? item] as const)]} />
           <Select testId="results-market" label="Market" value={filter.market} onChange={(market) => change({ market })} options={[all, ...(counts.market_names ?? []).map((item) => [item, item] as const)]} />
@@ -95,7 +96,7 @@ export function CampaignResults({ campaign, onChecked }: { campaign: CampaignDet
               {finished ? null : <Button size="xs" onClick={() => setAgain((count) => count + 1)}>Read again</Button>}
             </div>
             <DataTable caption="Evaluated configurations" captionHidden testId="results-table">
-              <thead><tr><th scope="col">Strategy</th><th scope="col">Market</th><th scope="col" className="text-right">Past return</th><th scope="col" className="text-right">Deepest fall</th><th scope="col" className="text-right">Sharpe</th><th scope="col" className="text-right">Trades</th><th scope="col">Fast screen</th><th scope="col">Compare</th><th scope="col">Exact test</th></tr></thead>
+              <thead><tr><th scope="col">Strategy</th><th scope="col">Market</th><th scope="col" className="text-right">Past return</th><th scope="col" className="text-right">Deepest fall</th><th scope="col" className="text-right">Sharpe</th><th scope="col" className="text-right">Trades</th><th scope="col">Fast screen</th>{tested ? <th scope="col">Luck test</th> : null}<th scope="col">Compare</th><th scope="col">Exact test</th></tr></thead>
               <tbody>{page.rows.map((row) => (
                 <tr key={id(row)}>
                   <th scope="row" className="text-left"><span translate="no">{row.strategy}</span><span className="block text-xs font-normal text-fg-subtle" translate="no">{Object.entries(row.parameters).map(([name, value]) => `${name} ${value}`).join(", ")}</span></th>
@@ -105,6 +106,7 @@ export function CampaignResults({ campaign, onChecked }: { campaign: CampaignDet
                   <td className="num text-right">{ratio(row.sharpe)}</td>
                   <td className="num text-right">{formatCount(row.trades)}</td>
                   <td>{row.outcome === "PASSED_SCREEN" ? "Passed" : <>Rejected<span className="block text-xs text-fg-subtle">{REJECTION_NAMES[row.rejections[0]] ?? row.rejections[0]}</span></>}</td>
+                  {tested ? <td>{LUCK_NAMES[row.luck ?? "NOT_TESTED"]}{typeof row.luck_chance === "number" ? <span className="num block text-xs text-fg-subtle">{formatShare(share(row.luck_chance))}</span> : null}</td> : null}
                   <td><input type="checkbox" aria-label={`Compare ${row.strategy} ${row.market}`} data-testid="results-pick" checked={picked.some((item) => id(item) === id(row))}
                     disabled={picked.length >= 4 && !picked.some((item) => id(item) === id(row))}
                     onChange={(event) => setPicked(event.target.checked ? [...picked, row] : picked.filter((item) => id(item) !== id(row)))} /></td>

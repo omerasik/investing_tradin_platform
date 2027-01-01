@@ -449,6 +449,12 @@ DOCUMENTED_V1: Final[tuple[dict[str, Any], ...]] = (
     *({"experiment": "forward-tracking-v1:momentum-28-both", "kind": "forward-tracking-v1", "instrument": coin, "start": "2027-01-01", "stop": "2029-01-28",
        "purpose": "TRACKED", "evaluations": 1, "note": "The rejected momentum rule, unchanged, followed with virtual money and judged once after two years."}
       for coin in ("BTCUSDT", "ETHUSDT", "SOLUSDT")),
+    *({"experiment": "1342e4d893c6e49f6768eb47e09fece6e8a11b4ba3bc31d81ad0a090c92ec066", "kind": "research-campaign-v1", "instrument": coin,  # pragma: allowlist secret
+       "start": start, "stop": stop, "purpose": purpose, "evaluations": evaluations, "note": note}
+      for coin in ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+      for start, stop, purpose, evaluations, note in (
+          ("2021-06-01", "2024-08-22", "SEARCHED", 11_676, "A-6.3 acceptance campaign of 2027-01-01: 5,838 settings on 4h and 1d; exploratory only."),
+          ("2020-09-01", "2021-06-01", "INSPECTED", None, "Read as warm-up of the A-6.3 acceptance campaign, not tested."))),
 )
 
 

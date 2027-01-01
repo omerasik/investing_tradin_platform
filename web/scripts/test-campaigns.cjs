@@ -42,4 +42,24 @@ assert.equal(lib.share(null), null);
 assert.equal(lib.duration(null), "Not measured yet");
 assert.equal(lib.duration(3600), "60 minutes");
 assert.match(lib.problemText("range_unused:x"), /no chosen strategy/);
+
+// Recorded prices: one common period for every market and candle length, no holding cost, percents moved without rounding.
+const coverage = { connected: true, synthetic: false, timeframes: ["1h", "4h", "1d"], protected_from: "2026-08-01T00:00:00+00:00",
+  markets: [{ symbol: "BTCUSDT", first: "2021-01", last: "2026-07", months: 67 }, { symbol: "ETHUSDT", first: "2022-03", last: "2026-09", months: 55 }] };
+const withFiles = { ...options, recorded: coverage };
+assert.deepEqual(["0.5", "5", "0.05", ".4", "50", "100", "", "x"].map(lib.percentFraction), ["0.005", "0.05", "0.0005", "0.004", "0.5", "1", "", "x"]);
+assert.deepEqual(lib.commonPeriod(coverage, ["BTCUSDT", "ETHUSDT"]), { firstDay: "2022-05-01", lastDay: "2026-07-31" });
+assert.equal(lib.commonPeriod(coverage, []), null);
+const real = { ...form, source: "recorded", symbols: ["BTCUSDT", "ETHUSDT"], timeframes: ["4h", "1d"], firstDay: "2022-05-01", lastDay: "2026-07-31",
+  draws: "999", level: "5", exploratory: false, carryLong: "", carryShort: "" };
+assert.deepEqual(lib.missing(real), ["Confirm that the result is only exploratory."]);
+assert.equal(lib.declaration(withFiles, real).research_use, "");
+const declared = lib.declaration(withFiles, { ...real, exploratory: true });
+assert.equal(declared.datasets.length, 4);
+assert.deepEqual(declared.datasets[0], { market: "BTCUSDT", timeframe: "4h", source: { kind: "binance-vision-um" },
+  window: { start: "2022-05-01T00:00:00+00:00", stop: "2026-08-01T00:00:00+00:00" } });
+assert.deepEqual([declared.research_use, declared.luck, declared.maintenance], ["EXPLORATORY", { draws: 999, level: "0.05" }, null]);
+assert.deepEqual([declared.costs.long_carry_percent_per_year, declared.costs.short_carry_percent_per_year], ["0", "0"]);
+// A synthetic declaration carries none of the recorded keys, so its identity is what it was.
+assert.deepEqual(["luck", "research_use", "maintenance"].filter((key) => key in made), []);
 console.log("campaign checks passed.");

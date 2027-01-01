@@ -3,6 +3,17 @@
 ``RESEARCH_ONLY``. Every number here is a quick look of the fast kernel on the declared bars. No setting becomes a candidate,
 however well it did: the campaign holds no luck test, and the best of many settings is high by chance alone.
 
+Recorded prices (A-6.3)
+-----------------------
+A run first rebuilds the identity from the stored files (``campaign_data_v1``: protected time is refused there, before any
+price), then records the search in the register of research, and only then reads prices. The plan as it was submitted is
+kept in ``identity``, so that stored results are read again without opening the files. Funding and mark prices of the venue
+are used by both engines; a screen compares with buying and holding the same perpetual, funding included.
+
+A test against luck (``search_statistics_v1``) resamples the same blocks of time for every setting of every dataset. Its
+value says how often the best of all settings of this campaign would reach a result without any edge. It is not calibrated
+for these searches (A-11), and on time that was searched before it cannot confirm anything.
+
 Store
 -----
 One SQLite file, a ``DiscoveryLedgerV1`` (declaration, opening of the window, one ``chunk`` per part, final report) with three
@@ -34,8 +45,9 @@ import uuid
 from collections.abc import Iterator, Mapping
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from contextlib import closing, contextmanager
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from hashlib import sha256
 from multiprocessing import get_context
 from pathlib import Path
@@ -43,7 +55,8 @@ from typing import Any, Final
 
 import numpy as np
 
-from .alpha_discovery_v1 import DiscoveryLedgerV1, neighbours_v1
+from .alpha_discovery_v1 import DiscoveryLedgerV1, market_mean_v1, neighbours_v1
+from .campaign_data_v1 import DataRefused, HistoryV1, load_v1, recorded_from_v1
 from .campaign_definition_v1 import (
     CHUNK_SETTINGS_V1,
     CampaignRefused,
@@ -53,20 +66,42 @@ from .campaign_definition_v1 import (
     indices_v1,
     plan_v1,
 )
-from .rule_strategy_engine_v1 import BarSeriesV1, measures_v1, run_rule_strategy_v1
+from .funding_series_v1 import FundingSeriesV1
+from .historical_backtest_v1 import HISTORY_ROOT_VARIABLE_V1
+from .research_registry_uses_v1 import register_uses_v1
+from .research_registry_v1 import (
+    REGISTRY_VARIABLE_V1,
+    RegistryError,
+    UseV1,
+    default_registry_v1,
+)
+from .rule_strategy_engine_v1 import (
+    BarSeriesV1,
+    CostAssumptionsV1,
+    RuleRunV1,
+    bar_returns_v1,
+    buy_and_hold_v1,
+    drawdowns_v1,
+    measures_v1,
+    parse_costs_v1,
+    run_rule_strategy_v1,
+)
 from .rule_strategy_kernel_v1 import DEFAULT_BATCH_V1, KernelResultV1, RuleKernelV1
 from .rule_strategy_v1 import variant_hash_v1
+from .search_statistics_v1 import TEST_BLOCKS_V1, MaxTestV1, block_score_v1, timing_sums_v1
 from .system_process_v1 import alive_v1, cpu_seconds_v1, memory_mb_v1, outlive_parent_v1
 
 REPORT_SCHEMA_V1: Final = "research-campaign-report-v1"
 SCHEMA_KIND_V1: Final = "research-campaign-v1"
 STATES_V1: Final = ("QUEUED", "RUNNING", "PAUSED", "CANCELLED", "FAILED", "COMPLETED")
 LEASE_SECONDS_V1: Final = 60.0
+MOST_BARS_V1: Final = 200_000
 EVIDENCE_CLASSES_V1: Final = ("SYNTHETIC", "EXPLORATORY", "FAST_SCREEN", "UNCALIBRATED", "NOT_VALIDATED")
+RECORDED_CLASSES_V1: Final = ("HISTORICAL_REAL", "EXPLORATORY", "FAST_SCREEN", "UNCALIBRATED", "NOT_VALIDATED")
 #: Stored for every setting on every dataset, in this order.
 METRICS_V1: Final = ("net_return", "max_drawdown", "sharpe", "trades", "wins", "gains", "losses", "trading_cost", "carry", "turnover",
                      "bars_in_market")
-SORTS_V1: Final = ("net_return", "max_drawdown", "sharpe", "return_over_drawdown", "trades", "win_rate")
+SORTS_V1: Final = ("net_return", "max_drawdown", "sharpe", "return_over_drawdown", "trades", "win_rate", "luck")
 REASONS_V1: Final = ("too_few_trades", "ruined", "liquidated", "no_gain_after_costs", "below_buy_and_hold")
 ENGINE_DIFFERENCES_V1: Final = (
     "The fast engine calculates in float64, the exact engine in Decimal.",
@@ -75,12 +110,61 @@ ENGINE_DIFFERENCES_V1: Final = (
 )
 _LINE_CELLS: Final = 40_000_000
 _TOLERANCE: Final = 1e-6
+_NEARLY_LOST: Final = Decimal("0.0001")  # of a starting account of one
 
 
 class CampaignError(ValueError):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+def evidence_v1(plan: PlanV1) -> list[str]:
+    return list(RECORDED_CLASSES_V1 if plan.data == "RECORDED" else EVIDENCE_CLASSES_V1)
+
+
+def history_from_environment_v1() -> HistoryV1 | None:
+    """The folder of ``TRADE_PLATFORM_HISTORY_ROOT`` and the register of research; ``None`` without a folder."""
+    root = os.environ.get(HISTORY_ROOT_VARIABLE_V1)
+    if not root:
+        return None
+    return HistoryV1(Path(root), default_registry_v1(datetime.now(UTC)).path)
+
+
+@dataclass(frozen=True, slots=True)
+class _Data:
+    bars: BarSeriesV1
+    start: int
+    stop: int
+    funding: FundingSeriesV1 | None
+    missing_hours: int
+    incomplete_bars: int
+
+
+def _load(plan: PlanV1, dataset: int) -> _Data:
+    """The bars of one dataset of a checked plan."""
+    data = plan.datasets[dataset]
+    if data.recorded is None:
+        return _Data(bars_v1(data.source, data.timeframe), data.start, data.stop, None, 0, 0)
+    assert plan.history is not None  # nosec B101 - a recorded plan is built with its history
+    try:
+        found = load_v1(plan.history, data.recorded, warm_up=plan.warm_up, most_bars=MOST_BARS_V1)
+    except DataRefused as refused:
+        raise CampaignError(refused.code) from refused
+    if plan.luck is not None and found[2] - found[1] < 4 * TEST_BLOCKS_V1:
+        raise CampaignError("window_too_short_for_the_luck_test")
+    return _Data(*found)
+
+
+def _holding(plan: PlanV1, data: _Data) -> float:
+    """What buying and holding did with the same costs: on a perpetual also its funding and margin."""
+    if data.funding is None:
+        return holding_v1(data.bars, data.start, data.stop, plan)
+    run = buy_and_hold_v1(data.bars, plan.costs, capital=Decimal(1), start=data.start, stop=data.stop, funding=data.funding,
+                          margin=plan.maintenance)
+    found = _measures(run, data.stop - data.start)["net_return"]
+    assert isinstance(found, Decimal)  # nosec B101 - always defined
+    return float(found)
 
 
 def _iso() -> str:
@@ -105,28 +189,45 @@ def _alive(pid: int | None, host: str | None) -> bool:
 class _Evaluator:
     """One process's view of a campaign: the bars and feature lines of the datasets it has touched."""
 
-    def __init__(self, declaration: Mapping[str, Any]) -> None:
-        self.plan = plan_v1(declaration)
-        self._kernels: dict[int, RuleKernelV1] = {}
+    def __init__(self, plan: PlanV1) -> None:
+        self.plan = plan
+        self.test = None if plan.luck is None else MaxTestV1(seed=plan.seed, draws=plan.luck[0])
+        self._kernels: dict[int, tuple[RuleKernelV1, _Data, float, float]] = {}
         self._indices: dict[int, np.ndarray] = {}
+
+    def _dataset(self, dataset: int) -> tuple[RuleKernelV1, _Data, float, float]:
+        """Kernel, bars, what holding gave, and the market's average move per bar."""
+        found = self._kernels.get(dataset)
+        if found is None:
+            data = _load(self.plan, dataset)
+            kernel = RuleKernelV1(data.bars)
+            mean = 0.0 if self.test is None else market_mean_v1(kernel, self.plan.costs, data.funding, data.start, data.stop)
+            found = self._kernels[dataset] = (kernel, data, _holding(self.plan, data), mean)
+        return found
 
     def part(self, dataset: int, strategy: int, number: int) -> tuple[bytes, int, int, float]:
         """The stored result of one part, how many settings it holds, how many pass the screen, and the seconds it took."""
         began, plan = time.perf_counter(), self.plan
-        data = plan.datasets[dataset]
-        kernel = self._kernels.get(dataset)
-        if kernel is None:
-            kernel = self._kernels[dataset] = RuleKernelV1(bars_v1(data.source, data.timeframe))
+        kernel, data, holding, mean = self._dataset(dataset)
         points = self._indices.get(strategy)
         if points is None:
             points = self._indices[strategy] = indices_v1(plan.strategies[strategy].item, plan.seed, plan.sample)
         index = points[number * CHUNK_SETTINGS_V1:(number + 1) * CHUNK_SETTINGS_V1]
         batch = max(64, min(DEFAULT_BATCH_V1, _LINE_CELLS // kernel.bars.size))
         result = kernel.evaluate_points(plan.strategies[strategy].item.strategy, index, plan.costs, start=data.start, stop=data.stop,
-                                        blocks=2, batch=batch)
-        metrics, reasons = _rows(result, plan.minimum_trades, holding_v1(kernel.bars, data.start, data.stop, plan))
+                                        blocks=2 if self.test is None else TEST_BLOCKS_V1, batch=batch, funding=data.funding,
+                                        margin=plan.maintenance)
+        metrics, reasons = _rows(result, plan.minimum_trades, holding)
+        arrays = {"index": index, "metrics": metrics, "reasons": reasons}
+        if self.test is not None:
+            # Only the choice of when to be invested is tested: what the market gave to everybody is taken away.
+            fit = (result.trades >= plan.minimum_trades) & ~result.ruined
+            sums = timing_sums_v1(result.block_sums, result.block_exposure, mean)
+            score: np.ndarray = np.full(index.size, -np.inf)
+            score[fit] = block_score_v1(sums[:, fit])
+            arrays |= {"score": score, "maxima": self.test.maxima(sums[:, fit])}
         buffer = io.BytesIO()
-        np.savez_compressed(buffer, index=index, metrics=metrics, reasons=reasons)
+        np.savez_compressed(buffer, **arrays)  # type: ignore[arg-type]
         return buffer.getvalue(), int(index.size), int((reasons == 0).sum()), time.perf_counter() - began
 
 
@@ -154,10 +255,10 @@ def _rows(result: KernelResultV1, minimum_trades: int, holding: float) -> tuple[
 _WORKER: _Evaluator | None = None
 
 
-def _start_worker(declaration: Mapping[str, Any]) -> None:
+def _start_worker(plan: PlanV1) -> None:
     global _WORKER
     outlive_parent_v1()  # a runner that was killed must not leave its workers behind
-    _WORKER = _Evaluator(declaration)
+    _WORKER = _Evaluator(plan)
 
 
 def _work(task: tuple[int, int, int]) -> tuple[tuple[int, int, int], bytes, int, int, float]:
@@ -197,6 +298,9 @@ class CampaignStoreV1:
                 CREATE TABLE IF NOT EXISTS event (
                     id INTEGER PRIMARY KEY, campaign_hash TEXT NOT NULL, at TEXT NOT NULL, what TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS summary (campaign_hash TEXT PRIMARY KEY, counts TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS identity (campaign_hash TEXT PRIMARY KEY, datasets TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS register (campaign_hash TEXT PRIMARY KEY, standings TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS luck (campaign_hash TEXT PRIMARY KEY, maxima BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS verification (
                     campaign_hash TEXT NOT NULL, setting_id TEXT NOT NULL, market TEXT NOT NULL, timeframe TEXT NOT NULL,
                     at TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY (campaign_hash, setting_id, market, timeframe));
@@ -234,12 +338,14 @@ class CampaignStoreV1:
         """Queue a campaign and return its identity. Submitting it again keeps its state and results; a job that is not running
         takes the name and budget of the new declaration, so that a run paused by a budget can be given more."""
         key = plan.campaign_hash
-        summary = _compact({**plan.counts(), "families": sorted({s.family for s in plan.strategies}),
+        recorded = _compact([d.recorded.payload() for d in plan.datasets if d.recorded is not None])
+        summary = _compact({**plan.counts(), "data": plan.data, "luck": plan.luck is not None, "families": sorted({s.family for s in plan.strategies}),
                             "market_names": sorted({d.market for d in plan.datasets}),
                             "timeframe_names": sorted({d.timeframe for d in plan.datasets}), "exact_checks": plan.exact_checks})
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("INSERT OR IGNORE INTO summary (campaign_hash, counts) VALUES (?, ?)", (key, summary))
+            db.execute("INSERT OR IGNORE INTO identity (campaign_hash, datasets) VALUES (?, ?)", (key, recorded))
             added = db.execute(
                 "INSERT OR IGNORE INTO job (campaign_hash, name, declaration, settings, evaluations, state, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, ?, 'QUEUED', ?, ?)",
@@ -261,6 +367,34 @@ class CampaignStoreV1:
             row = db.execute("SELECT counts FROM summary WHERE campaign_hash = ?", (campaign_hash,)).fetchone()
         found: dict[str, Any] = {} if row is None else json.loads(row[0])
         return found
+
+    def pinned(self, campaign_hash: str) -> dict[str, Any]:
+        """The recorded datasets as they were submitted, by ``market|timeframe``; empty for invented markets."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT datasets FROM identity WHERE campaign_hash = ?", (campaign_hash,)).fetchone()
+        found = [] if row is None else [recorded_from_v1(one) for one in json.loads(row[0])]
+        return {f"{one.symbol}|{one.timeframe}": one for one in found}
+
+    def keep_standings(self, campaign_hash: str, standings: list[dict[str, Any]]) -> None:
+        """How the register knew the time when this campaign first recorded its search. Later uses do not change it."""
+        with closing(self._connect()) as db:
+            db.execute("INSERT OR IGNORE INTO register (campaign_hash, standings) VALUES (?, ?)", (campaign_hash, _compact(standings)))
+
+    def standings(self, campaign_hash: str) -> list[dict[str, Any]]:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT standings FROM register WHERE campaign_hash = ?", (campaign_hash,)).fetchone()
+        found: list[dict[str, Any]] = [] if row is None else json.loads(row[0])
+        return found
+
+    def keep_maxima(self, campaign_hash: str, maxima: np.ndarray) -> None:
+        with closing(self._connect()) as db:
+            db.execute("INSERT OR REPLACE INTO luck (campaign_hash, maxima) VALUES (?, ?)", (campaign_hash, maxima.astype("<f8").tobytes()))
+
+    def maxima(self, campaign_hash: str) -> np.ndarray | None:
+        """The largest score of every draw over all settings, ordered; only a complete campaign has it."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT maxima FROM luck WHERE campaign_hash = ?", (campaign_hash,)).fetchone()
+        return None if row is None else np.sort(np.frombuffer(row[0], dtype="<f8"))
 
     def keep_verification(self, campaign_hash: str, result: Mapping[str, Any]) -> None:
         """The comparison of one setting with the exact engine. The exact engine is deterministic, so a repeat replaces it."""
@@ -395,7 +529,7 @@ class CampaignStoreV1:
                               "ORDER BY c.number", (campaign_hash, partition)).fetchall()
         for row in rows:
             with np.load(io.BytesIO(row[0]), allow_pickle=False) as stored:
-                yield {name: stored[name] for name in ("index", "metrics", "reasons")}
+                yield {name: stored[name] for name in ("index", "metrics", "reasons", "score", "maxima") if name in stored.files}
 
 
 # ---------------------------------------------------------------------------
@@ -404,7 +538,7 @@ class CampaignStoreV1:
 
 
 def run_v1(store: CampaignStoreV1, campaign_hash: str, *, workers: int | None = None, stop_after_parts: int | None = None,
-           stop: threading.Event | None = None) -> dict[str, Any]:
+           stop: threading.Event | None = None, history: HistoryV1 | None = None) -> dict[str, Any]:
     """Run or continue a queued campaign in this process until it ends, pauses or fails. Returns its status.
 
     ``workers`` is bounded by the declared budget and by the processors of this machine. ``stop_after_parts`` and ``stop``
@@ -417,12 +551,21 @@ def run_v1(store: CampaignStoreV1, campaign_hash: str, *, workers: int | None = 
         return store.status(campaign_hash)
     owner = store.claim(campaign_hash, workers)
     try:
-        plan = plan_v1(declaration)
+        if store.pinned(campaign_hash) and history is None:
+            history = history_from_environment_v1()
+        # A stored campaign keeps the months it was declared with: importing older ones later must not make it another one.
+        # ``load_v1`` refuses a file that changed or time reserved since, before it reads a price.
+        plan = plan_v1(declaration, history, pinned=store.pinned(campaign_hash) or None)
         if plan.campaign_hash != campaign_hash:
-            raise CampaignError("declaration_is_not_the_stored_identity")  # the engine or the library changed since
-        first = min(bars_v1(d.source, d.timeframe).open_at[d.start] for d in plan.datasets)
-        last = max(bars_v1(d.source, d.timeframe).close_at[d.stop - 1] for d in plan.datasets)
+            raise CampaignError("declaration_is_not_the_stored_identity")  # the engine, the library or a file changed since
+        if plan.recorded:
+            first = min(d.recorded.start_at for d in plan.datasets if d.recorded is not None)
+            last = max(d.recorded.stop_at for d in plan.datasets if d.recorded is not None)
+        else:
+            first = min(bars_v1(d.source, d.timeframe).open_at[d.start] for d in plan.datasets)
+            last = max(bars_v1(d.source, d.timeframe).close_at[d.stop - 1] for d in plan.datasets)
         now = datetime.now(UTC)
+        _register(store, plan, now)  # before any price of a recorded dataset is read
         store.ledger.declare(plan, now)
         store.ledger.open_window(plan, "SEARCH", first, last, now)
         done = store.done_parts(campaign_hash)
@@ -443,6 +586,31 @@ def run_v1(store: CampaignStoreV1, campaign_hash: str, *, workers: int | None = 
         store.release(campaign_hash, owner, "FAILED", f"{type(error).__name__}:{getattr(error, 'code', '')}".rstrip(":"))
         raise
     return store.status(campaign_hash)
+
+
+def _register(store: CampaignStoreV1, plan: PlanV1, now: datetime) -> None:
+    """Record the search of recorded time in the register of research. Recording it again changes nothing."""
+    if plan.data != "RECORDED":
+        return  # the register holds real markets only
+    assert plan.history is not None  # nosec B101 - a recorded plan is built with its history
+    registry = plan.history.registry()
+    sets = [d.recorded for d in plan.datasets if d.recorded is not None]
+    kind, key = SCHEMA_KIND_V1, plan.campaign_hash
+    try:
+        standings = []
+        for symbol, start, end in sorted({(d.symbol, d.start_at, d.stop_at) for d in sets}):
+            use = UseV1(key, kind, symbol, start, end, "SEARCHED", note="A research campaign over many settings.")
+            mine = sum(d.symbol == symbol for d in sets)
+            [standing] = register_uses_v1(registry, [use], now=now, evaluations=plan.settings * mine)
+            standings.append({"market": symbol, "start": start.isoformat(), "stop": end.isoformat(), "standing": standing.standing,
+                              "experiments": standing.experiments})
+        around = {(d.symbol, begin, until) for d in sets for begin, until in ((d.read_from, d.start_at), (d.stop_at, d.read_to))
+                  if begin < until}
+        register_uses_v1(registry, [UseV1(key, kind, symbol, begin, until, "INSPECTED", note="Read with the files of a campaign, not tested.")
+                                    for symbol, begin, until in sorted(around)], now=now)
+    except RegistryError as error:
+        raise CampaignError(error.code) from error
+    store.keep_standings(key, standings)
 
 
 @contextmanager
@@ -475,8 +643,8 @@ def _execute(store: CampaignStoreV1, plan: PlanV1, owner: str, tasks: list[tuple
     key, waiting, finished, reason = plan.campaign_hash, list(reversed(tasks)), 0, None
     last, cpu = time.monotonic(), cpu_seconds_v1()
     pool = None if workers <= 1 else ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start_worker,
-                                                         initargs=(plan.declaration,))
-    local = _Evaluator(plan.declaration) if pool is None else None
+                                                         initargs=(plan,))
+    local = _Evaluator(plan) if pool is None else None
     running: set[Future[tuple[tuple[int, int, int], bytes, int, int, float]]] = set()
 
     def stored(task: tuple[int, int, int], payload: bytes, settings: int, passed: int, seconds: float) -> tuple[str, int, bytes, int, int, float]:
@@ -533,11 +701,13 @@ def _stop_reason(store: CampaignStoreV1, key: str, asked: str | None, budget: Ma
     return None
 
 
-def spawn_v1(store: CampaignStoreV1, campaign_hash: str, log: Path) -> int:
+def spawn_v1(store: CampaignStoreV1, campaign_hash: str, log: Path, *, history: HistoryV1 | None = None) -> int:
     """Start ``run`` in a process of its own that outlives this one; returns its process id."""
     store.job(campaign_hash)
     source = str(Path(__file__).resolve().parents[1])  # the started process finds the package the way this one did
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (source, os.environ.get("PYTHONPATH")) if p)}
+    if history is not None:
+        env |= {HISTORY_ROOT_VARIABLE_V1: str(history.root.resolve()), REGISTRY_VARIABLE_V1: str(history.registry_path.resolve())}
     with log.open("ab") as out:
         return subprocess.Popen(  # nosec B603 - our own module, arguments are a path and a checked identity
             [sys.executable, "-m", "trade_platform.campaign_runner_v1", str(store.path.resolve()), campaign_hash],
@@ -570,17 +740,23 @@ def _sort_values(metrics: np.ndarray, sort: str) -> np.ndarray:
     return np.where(np.isfinite(values), values, -np.inf)
 
 
-def _setting(plan: PlanV1, dataset: int, strategy: int, index: int, metrics: np.ndarray, reasons: int) -> dict[str, Any]:
+def _setting(plan: PlanV1, dataset: int, strategy: int, index: int, metrics: np.ndarray, reasons: int, score: float = -np.inf,
+             maxima: np.ndarray | None = None) -> dict[str, Any]:
     item, data = plan.strategies[strategy], plan.datasets[dataset]
     point = item.item.strategy.point_at(index)
     found: dict[str, Any] = {name: (None if not np.isfinite(value) else float(value)) for name, value in zip(METRICS_V1, metrics, strict=True)}
     for name in ("trades", "wins", "bars_in_market"):
         found[name] = int(found[name])
+    chance = None
+    if plan.luck is not None and maxima is not None and np.isfinite(score):
+        chance = float((1 + maxima.size - np.searchsorted(maxima, score, side="left")) / (1 + maxima.size))
+    # "BEYOND_LUCK" is a screen on searched time with an uncalibrated test, never an acceptance.
+    luck = "NOT_TESTED" if chance is None or plan.luck is None else "BEYOND_LUCK" if chance <= float(plan.luck[1]) else "NOT_BEYOND_LUCK"
     return {
         "setting_id": variant_hash_v1(item.item.strategy.content_hash, point), "strategy_hash": item.item.strategy.content_hash,
         "strategy": item.item.key, "family": item.family, "market": data.market, "timeframe": data.timeframe, "index": index,
         "parameters": point, **found,
-        "outcome": "PASSED_SCREEN" if reasons == 0 else "REJECTED",
+        "outcome": "PASSED_SCREEN" if reasons == 0 else "REJECTED", "luck": luck, "luck_chance": chance,
         "rejections": [name for bit, name in enumerate(REASONS_V1) if reasons & (1 << bit)],
     }
 
@@ -602,7 +778,11 @@ def ranked_v1(store: CampaignStoreV1, plan: PlanV1, *, sort: str, family: str | 
     if outcome not in (None, "PASSED_SCREEN", "REJECTED") or offset < 0 or (limit is not None and limit < 1):
         raise CampaignError("filter_unreadable")
     keep = None if limit is None else offset + limit
+    if sort == "luck" and plan.luck is None:
+        raise CampaignError("sort_unknown")
+    maxima = store.maxima(plan.campaign_hash)
     values: np.ndarray = np.zeros(0)
+    scores: np.ndarray = np.zeros(0)
     places: np.ndarray = np.zeros((0, 4), dtype=np.int64)  # dataset, strategy, parameter index, reasons
     figures = np.zeros((0, len(METRICS_V1)))
     matched = 0
@@ -613,18 +793,20 @@ def ranked_v1(store: CampaignStoreV1, plan: PlanV1, *, sort: str, family: str | 
         matched += rows.size
         if not rows.size:
             continue
-        values = np.concatenate([values, _sort_values(part["metrics"][rows], sort)])
+        score = part["score"][rows] if "score" in part else np.full(rows.size, -np.inf)
+        values = np.concatenate([values, score if sort == "luck" else _sort_values(part["metrics"][rows], sort)])
+        scores = np.concatenate([scores, score])
         places = np.concatenate([places, np.column_stack([np.full(rows.size, d), np.full(rows.size, s), part["index"][rows], part["reasons"][rows]])])
         figures = np.concatenate([figures, part["metrics"][rows]])
         if keep is not None and values.size > 4 * keep + CHUNK_SETTINGS_V1:
             best = np.sort(np.lexsort((np.arange(values.size), -values))[:keep])  # sorted: ties keep the scan order
-            values, places, figures = values[best], places[best], figures[best]
+            values, places, figures, scores = values[best], places[best], figures[best], scores[best]
     out = []
     for at in np.lexsort((np.arange(values.size), -values))[offset:keep]:
         d, s, index, reasons = (int(v) for v in places[at])
-        out.append(_setting(plan, d, s, index, figures[at], reasons))
+        out.append(_setting(plan, d, s, index, figures[at], reasons, float(scores[at]), maxima))
     return {"campaign_hash": plan.campaign_hash, "sort": sort, "matched": matched, "offset": offset, "rows": out,
-            "evidence": list(EVIDENCE_CLASSES_V1)}
+            "evidence": evidence_v1(plan)}
 
 
 def setting_v1(store: CampaignStoreV1, plan: PlanV1, *, market: str, timeframe: str, strategy_hash: str, index: int) -> dict[str, Any]:
@@ -635,7 +817,9 @@ def setting_v1(store: CampaignStoreV1, plan: PlanV1, *, market: str, timeframe: 
         for part in store.parts(plan.campaign_hash, _partition(plan, d, s)):
             found = np.flatnonzero(part["index"] == index)
             if found.size:
-                return _setting(plan, d, s, index, part["metrics"][found[0]], int(part["reasons"][found[0]]))
+                score = float(part["score"][found[0]]) if "score" in part else -np.inf
+                return _setting(plan, d, s, index, part["metrics"][found[0]], int(part["reasons"][found[0]]), score,
+                                store.maxima(plan.campaign_hash))
     raise CampaignError("no_such_setting")
 
 
@@ -672,29 +856,98 @@ def neighbourhood_v1(store: CampaignStoreV1, plan: PlanV1, setting: Mapping[str,
             "median_net_return": float(np.median(nets)) if nets else None}
 
 
-def exact_v1(plan: PlanV1, setting: Mapping[str, Any], *, detail: bool = False) -> dict[str, Any]:
+def _doubled(costs: CostAssumptionsV1) -> CostAssumptionsV1:
+    return parse_costs_v1({name: str(Decimal(value) * 2) for name, value in costs.payload().items()})
+
+
+def exact_v1(plan: PlanV1, setting: Mapping[str, Any], *, detail: bool = False, loaded_of: dict[int, _Data] | None = None) -> dict[str, Any]:
     """The same setting in the exact engine, and how far the stored fast figures are from it."""
-    data = next(x for x in plan.datasets if (x.market, x.timeframe) == (setting["market"], setting["timeframe"]))
+    d = next(i for i, x in enumerate(plan.datasets) if (x.market, x.timeframe) == (setting["market"], setting["timeframe"]))
     item = next(x for x in plan.strategies if x.item.strategy.content_hash == setting["strategy_hash"]).item
-    bars = bars_v1(data.source, data.timeframe)
-    run = run_rule_strategy_v1(bars, item.strategy.resolve(item.strategy.point_at(int(setting["index"]))), plan.costs,
-                               capital=Decimal(1), start=data.start, stop=data.stop)
-    exact = measures_v1(run)
+    loaded = _kept(plan, d, loaded_of)
+    resolved = item.strategy.resolve(item.strategy.point_at(int(setting["index"])))
+
+    def calculate(costs: CostAssumptionsV1) -> Any:
+        return run_rule_strategy_v1(loaded.bars, resolved, costs, capital=Decimal(1), start=loaded.start, stop=loaded.stop,
+                                    funding=loaded.funding, margin=plan.maintenance)
+
+    run = calculate(plan.costs)
+    window = loaded.stop - loaded.start
+    exact = _measures(run, window)
     wins = sum(1 for trade in run.trades if trade.net > 0)
-    gaps = {name: abs(float(exact[name] or 0) - float(setting[name] or 0)) for name in ("net_return", "max_drawdown", "sharpe")}
+    # In parts of one while a figure is below one, and in parts of the figure above it: float64 carries about 16 digits,
+    # so a fixed distance would call two equal calculations of a very large figure different.
+    gaps = {name: abs(float(exact[name] or 0) - float(setting[name] or 0)) / max(1.0, abs(float(exact[name] or 0)))
+            for name in ("net_return", "max_drawdown", "sharpe")}
+    # The exact engine keeps money to eight places. An account of one that is almost gone has too few of them left for a
+    # ratio of bar returns, so the Sharpe ratio is then shown but not compared.
+    nearly_lost = min(run.equity) < _NEARLY_LOST
+    if nearly_lost:
+        del gaps["sharpe"]
     decisions = {"trades": len(run.trades) == setting["trades"], "wins": wins == setting["wins"],
                  "bars_in_market": sum(1 for held in run.held if held) == setting["bars_in_market"]}
     found = {
-        "setting_id": setting["setting_id"], "market": data.market, "timeframe": data.timeframe,
+        "setting_id": setting["setting_id"], "market": setting["market"], "timeframe": setting["timeframe"],
         "fast": {name: setting[name] for name in ("net_return", "max_drawdown", "sharpe", "trades")},
         "exact": {name: (None if exact[name] is None else float(exact[name] or 0)) for name in ("net_return", "max_drawdown", "sharpe", "trades")},
         "largest_gap": max(gaps.values()), "same_decisions": all(decisions.values()), "decisions": decisions,
-        "ambiguous_bars": run.ambiguous_bars,
+        "ambiguous_bars": run.ambiguous_bars, "nearly_lost": nearly_lost,
         "agrees": all(decisions.values()) and max(gaps.values()) <= _TOLERANCE,
     }
+    if plan.recorded:
+        found |= {"liquidated": run.liquidated, "lowest_margin_ratio": None if run.lowest_margin_ratio is None else float(run.lowest_margin_ratio),
+                  "ambiguous_liquidations": run.ambiguous_liquidations}
     if detail:
+        doubled = _measures(calculate(_doubled(plan.costs)), window)["net_return"]
+        found["breakdown"] = {
+            "trading_cost": float(sum((trade.trading_cost for trade in run.trades), Decimal(0))),
+            "funding": float(sum((trade.carry for trade in run.trades), Decimal(0))),
+            "net_return_at_double_costs": None if doubled is None else float(doubled),
+            "holding_net_return": _holding(plan, loaded),
+        }
         found["trades"] = [{name: str(getattr(trade, name)) for name in trade.__dataclass_fields__} for trade in run.trades]
         found["equity"] = [[at.isoformat(), str(value)] for at, value in zip(run.times, run.equity, strict=True)]
+    return found
+
+
+def _measures(run: RuleRunV1, bars: int) -> dict[str, Any]:
+    """The measures of the exact engine, also for an account that was lost before the window ended.
+
+    ``measures_v1`` divides by the worth of the bar before, which is zero from the bar after such a loss. Those bars are
+    given a return of zero, up to the end of the window of ``bars`` candles, as in the fast engine; the lost bar stays -1.
+    """
+    if len(run.equity) == bars and all(value > 0 for value in run.equity):
+        return measures_v1(run)
+    lost = next(i for i, value in enumerate(run.equity) if value <= 0)  # a run shorter than the window ends in one
+    returns = bar_returns_v1(replace(run, equity=run.equity[:lost + 1])) + [Decimal(0)] * (bars - lost - 1)
+    count = len(returns)
+    with localcontext(prec=28, rounding=ROUND_HALF_EVEN):
+        average = sum(returns, Decimal(0)) / count
+        deviation = (sum(((value - average) ** 2 for value in returns), Decimal(0)) / count).sqrt()
+        return {"net_return": run.equity[-1] / run.capital - 1, "max_drawdown": max(drawdowns_v1(run)),
+                "sharpe": average / deviation * run.bars_per_year.sqrt() if deviation > 0 else None, "trades": len(run.trades)}
+
+
+def _kept(plan: PlanV1, dataset: int, loaded_of: dict[int, _Data] | None) -> _Data:
+    """A dataset read once for one report or request, not once for every row."""
+    if loaded_of is None:
+        return _load(plan, dataset)
+    found = loaded_of.get(dataset)
+    if found is None:
+        found = loaded_of[dataset] = _load(plan, dataset)
+    return found
+
+
+def _dataset_record(plan: PlanV1, dataset: int, loaded_of: dict[int, _Data]) -> dict[str, Any]:
+    """What was read: the identity of the dataset, the candles judged and, for recorded ones, their provenance."""
+    data, loaded = plan.datasets[dataset], _kept(plan, dataset, loaded_of)
+    found: dict[str, Any] = {"market": data.market, "timeframe": data.timeframe, "bars_hash": data.bars_hash,
+                             "window_bars": loaded.stop - loaded.start, "buy_and_hold": _holding(plan, loaded)}
+    if data.recorded is not None:
+        found |= {"source": data.source["kind"], "from": loaded.bars.open_at[loaded.start].isoformat(),
+                  "to": loaded.bars.close_at[loaded.stop - 1].isoformat(), "read_from_month": data.recorded.first_month.isoformat()[:7],
+                  "read_to_month": data.recorded.last_month.isoformat()[:7], "missing_hours": loaded.missing_hours,
+                  "incomplete_candles": loaded.incomplete_bars}
     return found
 
 
@@ -706,7 +959,12 @@ def report_v1(store: CampaignStoreV1, plan: PlanV1) -> dict[str, Any]:
     group: tuple[int, int] | None = None
     prints: list[np.ndarray] = []
     columns = [METRICS_V1.index(name) for name in ("trades", "wins", "net_return", "max_drawdown", "bars_in_market")]
+    maxima: np.ndarray | None = None
+    reached: list[np.ndarray] = []
     for d, s, part in _scan(store, plan):
+        if "maxima" in part:
+            maxima = part["maxima"] if maxima is None else np.maximum(maxima, part["maxima"])
+            reached.append(part["score"][np.isfinite(part["score"])])
         completed += part["index"].size
         passed += int((part["reasons"] == 0).sum())
         for bit, name in enumerate(REASONS_V1):
@@ -720,6 +978,15 @@ def report_v1(store: CampaignStoreV1, plan: PlanV1) -> dict[str, Any]:
         distinct += len(np.unique(np.concatenate(prints), axis=0))
     if completed != plan.evaluations:
         raise CampaignError("campaign_is_not_complete")
+    luck = None
+    if plan.luck is not None:
+        assert maxima is not None  # nosec B101 - every part of such a campaign has them
+        store.keep_maxima(key, maxima)
+        ordered, scores = np.sort(maxima), np.concatenate(reached)
+        chances = (1 + ordered.size - np.searchsorted(ordered, scores, side="left")) / (1 + ordered.size)
+        luck = {"draws": plan.luck[0], "level": float(plan.luck[1]), "tested": int(scores.size),
+                "beyond_luck": int((chances <= float(plan.luck[1])).sum()),
+                "smallest_chance": float(chances.min()) if chances.size else None, "calibrated": False}
     best = ranked_v1(store, plan, sort="net_return", limit=20)["rows"]
     steady = ranked_v1(store, plan, sort="return_over_drawdown", outcome="PASSED_SCREEN", limit=20)["rows"]
     # Settings for the exact engine: the best, and a fixed spread over all datasets and strategies.
@@ -729,15 +996,18 @@ def report_v1(store: CampaignStoreV1, plan: PlanV1) -> dict[str, Any]:
         d, s = i % len(plan.datasets), (i * len(plan.strategies)) // max(total, 1) % len(plan.strategies)
         part = next(iter(store.parts(key, _partition(plan, d, s))))
         row = int.from_bytes(sha256(f"{plan.seed}|{i}".encode()).digest()[:8], "big") % part["index"].size
-        found = _setting(plan, d, s, int(part["index"][row]), part["metrics"][row], int(part["reasons"][row]))
+        found = _setting(plan, d, s, int(part["index"][row]), part["metrics"][row], int(part["reasons"][row]),
+                         float(part["score"][row]) if "score" in part else -np.inf, store.maxima(key))
         checked[(found["setting_id"], found["market"], found["timeframe"])] = found
-    exact = [exact_v1(plan, row) for row in checked.values()]
+    loaded_of: dict[int, _Data] = {}
+    exact = [exact_v1(plan, row, loaded_of=loaded_of) for row in checked.values()]
     body = {
-        "schema": REPORT_SCHEMA_V1, "campaign_hash": key, "name": plan.declaration["name"], "data": "SYNTHETIC", "synthetic": True,
-        "authority": "RESEARCH_ONLY", "evidence": list(EVIDENCE_CLASSES_V1), "counts": {**plan.counts(), "evaluations_completed": completed,
-        "distinct_outcomes": distinct, "passed_screen": passed, "rejected": completed - passed}, "rejections": rejected,
-        "datasets": [{"market": d.market, "timeframe": d.timeframe, "bars_hash": d.bars_hash, "window_bars": d.stop - d.start,
-                      "buy_and_hold": holding_v1(bars_v1(d.source, d.timeframe), d.start, d.stop, plan)} for d in plan.datasets],
+        "schema": REPORT_SCHEMA_V1, "campaign_hash": key, "name": plan.declaration["name"], "data": plan.data,
+        "synthetic": plan.data != "RECORDED", "authority": "RESEARCH_ONLY", "promotable": False, "evidence": evidence_v1(plan),
+        "counts": {**plan.counts(), "evaluations_completed": completed, "distinct_outcomes": distinct, "passed_screen": passed,
+                   "rejected": completed - passed, "statistically_accepted": 0},
+        "rejections": rejected, "luck": luck,
+        "datasets": [_dataset_record(plan, i, loaded_of) for i in range(len(plan.datasets))],
         "costs": plan.costs.payload(), "best_net_return": best, "best_return_over_drawdown": steady,
         "families": compare_v1(store, plan, by="family"),
         "exact_checks": {"checked": len(exact), "agree": sum(one["agrees"] for one in exact),
@@ -745,11 +1015,17 @@ def report_v1(store: CampaignStoreV1, plan: PlanV1) -> dict[str, Any]:
                          "tolerance": _TOLERANCE, "differences": list(ENGINE_DIFFERENCES_V1),
                          "disagreements": [one for one in exact if not one["agrees"]]},
     }
+    if plan.recorded:
+        body["maintenance"] = None if plan.maintenance is None else plan.maintenance.payload()
     return {**body, "content_hash": sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}
 
 
-def load_plan_v1(store: CampaignStoreV1, campaign_hash: str) -> PlanV1:
-    plan = plan_v1(store.declaration(campaign_hash))
+def load_plan_v1(store: CampaignStoreV1, campaign_hash: str, history: HistoryV1 | None = None) -> PlanV1:
+    """The plan of a stored campaign. No file of a recorded dataset is opened: reading its results needs none."""
+    pinned = store.pinned(campaign_hash)
+    if pinned and history is None:
+        history = history_from_environment_v1()
+    plan = plan_v1(store.declaration(campaign_hash), history, pinned=pinned or None)
     if plan.campaign_hash != campaign_hash:
         raise CampaignError("declaration_is_not_the_stored_identity")
     return plan
@@ -760,7 +1036,7 @@ def export_v1(store: CampaignStoreV1, plan: PlanV1, target: Path, *, sort: str =
     ranked = ranked_v1(store, plan, sort=sort, limit=None)
     with target.open("x", encoding="utf-8") as out:
         out.write(_compact({"schema": "research-campaign-settings-v1", "campaign_hash": plan.campaign_hash, "sort": sort,
-                            "evidence": list(EVIDENCE_CLASSES_V1), "rows": ranked["matched"]}) + "\n")
+                            "evidence": evidence_v1(plan), "rows": ranked["matched"]}) + "\n")
         for row in ranked["rows"]:
             out.write(_compact(row) + "\n")
     return int(ranked["matched"])
@@ -771,10 +1047,12 @@ def export_lines_v1(store: CampaignStoreV1, plan: PlanV1) -> Iterator[str]:
     millions of settings need no more memory than a few thousand."""
     rows = store.status(plan.campaign_hash)["completed"]
     yield _compact({"schema": "research-campaign-settings-v1", "campaign_hash": plan.campaign_hash, "sort": None,
-                    "evidence": list(EVIDENCE_CLASSES_V1), "rows": rows}) + "\n"
+                    "evidence": evidence_v1(plan), "rows": rows}) + "\n"
+    maxima = store.maxima(plan.campaign_hash)
     for d, s, part in _scan(store, plan):
-        yield "".join(_compact(_setting(plan, d, s, int(index), metrics, int(reasons))) + "\n"
-                      for index, metrics, reasons in zip(part["index"], part["metrics"], part["reasons"], strict=True))
+        scores = part["score"] if "score" in part else np.full(part["index"].size, -np.inf)
+        yield "".join(_compact(_setting(plan, d, s, int(index), metrics, int(reasons), float(score), maxima)) + "\n"
+                      for index, metrics, reasons, score in zip(part["index"], part["metrics"], part["reasons"], scores, strict=True))
 
 
 def main(argv: list[str]) -> int:
