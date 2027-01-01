@@ -305,7 +305,7 @@ async function Attention({ ctx }: { ctx: WorkspaceContext }) {
   const unread = [summary.state !== "AVAILABLE" ? "alerts" : null, command.state !== "AVAILABLE" ? "platform status" : null].filter(Boolean);
   return (
     <Panel title="Needs attention" aria-label="Needs attention" bodyClassName="p-0"
-      actions={<Link href="/summary" className="ui text-sm text-accent-fg hover:underline">Daily summary</Link>}>
+      actions={<Link href="/summary" className="ui text-sm text-accent-fg hover:underline">Overview</Link>}>
       {items.length ? (
         <ul className="ui m-0 list-none divide-y divide-line-subtle p-0">
           {shown.map((item) => (

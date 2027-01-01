@@ -134,15 +134,21 @@ active_task:
     A-6.3 (campaign_data_v1, owner-directed 2027-01-01) adds recorded Binance history to the same campaigns: exploratory only;
     0 of 22,356 tested settings beyond luck in its bounded run. The owner's own run is pending; M1 Windows acceptance is pending.
     No next milestone is started without the owner's direction.
-    Hosted daily job of that pilot (pilot_hosting_v1, deploy/cloudrun/pilot_job.py, README 13) is prepared 2026-12-29 on
-    invented files; not deployed, awaiting the D3 approvals.
+    Hosted daily job of that pilot (pilot_hosting_v1, deploy/cloudrun/pilot_job.py, README 13): activated, OWNER_REPORTED
+    2026-12-30 (two scheduler runs succeeded, three snapshots), not independently verified. Hosted terminal not updated, no
+    production migration, no 2027 price yet (first day is published 2027-01-02).
     Owner-directed 30-day pilot (prospective_pilot_v1, page Forward tracking): a read-only window over the forward tracking,
-    active 2027-01-30 to 2027-02-28; runs where the owner starts scripts/my_terminal.py. Proposed next, not started: the
-    virtual investment account (needs the owner's amount and rule).
+    active 2027-01-30 to 2027-02-28; runs in scripts/my_terminal.py and as the hosted job above.
+    Delivery plan of 2026-12-30: MASTER_ROADMAP.md section 0. From 2027-01-01 rule-strategy-engine-v2 is named by the frozen
+    tracking: A-7 changes go into a new engine version beside it.
     Everything else waits for D2 (prices where the terminal runs), D3 (hosted release), D5 and D6.
   scope: >-
     The rows named above, and fixes for the open findings in section 3 of MASTER_ROADMAP.md.
   in_flight_elsewhere: none.
+  next_milestone: >-
+    M1 daily use on the own computer, SELECTED by the owner on 2026-12-30. Built and tried in a Linux container: Overview
+    on /summary, restore drill, a second start refused before it touches the database. Open: the first start on the owner's
+    Windows computer. No later milestone is selected.
 
 # Roadmap P3 input, the older daily plan. D4 was answered on 2026-12-24; the first campaigns are in MASTER_ROADMAP.md (P3-4).
 research_campaign_task:

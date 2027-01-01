@@ -9,7 +9,7 @@ import { Metric, Panel, StateNotice, TechnicalDetails } from "../ui/panel";
 
 const day = (value: string): string => readableTimestamp(`${value}T00:00:00Z`)?.text.split(",")[0] ?? value;
 
-const STATUS: Record<PilotStatus, { title: string; text: string; tone: "neutral" | "warning" | "blocked" }> = {
+export const PILOT_STATUS: Record<PilotStatus, { title: string; text: string; tone: "neutral" | "warning" | "blocked" }> = {
   NOT_CONNECTED: { title: "Not running here", text: "This server has no tracking folder. Start your own terminal to run the pilot.", tone: "warning" },
   NOT_STARTED: { title: "Not started yet", text: "No new prices have arrived. Nothing has been decided.", tone: "neutral" },
   WARMING_UP: { title: "Warming up", text: "Prices are being collected. The rule needs 28 days before its first decision.", tone: "neutral" },
@@ -56,7 +56,7 @@ export function PilotPanel({ pilot, hosted }: { pilot: Pilot; hosted?: HostedRun
   const account = report?.account ?? null;
   const { observations } = pilot;
   const gaps = (report?.markets ?? []).filter((row) => row.missing_days.length > 0);
-  const state = STATUS[status];
+  const state = PILOT_STATUS[status];
   const days = [...(report?.days ?? [])].reverse();
   const events = [...(report?.events ?? [])].reverse();
   return (

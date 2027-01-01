@@ -236,6 +236,39 @@ def back_up(settings) -> None:
     say(f"Backup saved: {BACKUPS / name}")
 
 
+def restore_drill(settings) -> int:
+    """Restore the newest copy into a scratch database beside the real one, check it, and delete it. The real database is not touched."""
+    copies = sorted(BACKUPS.glob("20*Z.dump"))
+    if not copies:
+        stop("There is no backup yet. The second start of the terminal makes the first one.")
+    newest, scratch = copies[-1], "restore_drill"
+    inside = f"/tmp/drill-{newest.name}"  # nosec B108 - a path inside the database container
+
+    def database(*args: str, failure: str) -> str:
+        return compose(settings, "exec", "-T", "postgres", *args, failure=failure)
+
+    try:
+        compose(settings, "cp", str(newest), f"postgres:{inside}", failure="The backup could not be copied back.")
+        database("dropdb", "-U", "my_terminal", "--if-exists", scratch, failure="The scratch database could not be cleared.")
+        database("createdb", "-U", "my_terminal", scratch, failure="The scratch database could not be made.")
+        database("pg_restore", "-U", "my_terminal", "-d", scratch, "--exit-on-error", inside, failure=f"RESTORE FAILED: {newest}")
+        ask = ("psql", "-U", "my_terminal", "-d", scratch, "-v", "ON_ERROR_STOP=1", "-At", "-c")
+        version = database(*ask, "SELECT version_num FROM alembic_version", failure="The restored copy has no schema version.").strip()
+        tables = database(*ask, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'",
+                          failure="The restored copy could not be read.").strip()
+        if not version:
+            stop(f"The restored copy has no schema version: {newest}")
+    finally:
+        # A tidy-up that fails must not hide why the drill failed; the next drill clears what is left.
+        for command in (("dropdb", "-U", "my_terminal", "--if-exists", scratch), ("rm", "-f", inside)):
+            try:
+                database(*command, failure="The drill could not be tidied up.")
+            except SystemExit:
+                pass
+    say(f"Restore drill passed: {newest}\n  Schema {version}, {tables} tables. Your database was not changed.")
+    return 0
+
+
 def back_up_research() -> None:
     """The searches and the tracking keep their own files, which the copy of the database does not hold."""
     import sqlite3
@@ -417,10 +450,21 @@ def end(process: subprocess.Popen[bytes]) -> None:
             process.kill()
 
 
-def serve(settings, node: str, *, open_browser: bool) -> int:
+def busy_port() -> int | None:
     for port in (API_PORT, WEB_PORT):
         if answers(f"http://127.0.0.1:{port}/health/live") or answers(f"http://127.0.0.1:{port}/login"):
-            stop(f"Something already answers on port {port}. Is the terminal already open? http://127.0.0.1:{WEB_PORT}")
+            return port
+    return None
+
+
+def refuse_a_second_start() -> None:
+    """Before anything else: a second start must neither change the database of the open terminal nor stop it on its way out."""
+    port = busy_port()
+    if port is not None:
+        stop(f"Something already answers on port {port}. Is the terminal already open? http://127.0.0.1:{WEB_PORT}")
+
+
+def serve(settings, node: str, *, open_browser: bool) -> int:
     inherited = {name: value for name, value in os.environ.items() if not name.startswith(("TRADE_PLATFORM_", "POSTGRES_", "MASSIVE_", "SEC_"))}
     origin, api = f"http://127.0.0.1:{WEB_PORT}", f"http://127.0.0.1:{API_PORT}"
     logs = {name: (HOME / f"{name}.log").open("ab") for name in ("api", "site", "refresh", "search")}
@@ -486,6 +530,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sources", action="store_true", help="answer the questions about the data sources again")
     parser.add_argument("--password", action="store_true", help="choose another password")
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    parser.add_argument("--restore-drill", action="store_true", help="check that the newest backup can be restored; your database is not changed")
     parser.add_argument("--refresh", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--database", metavar="VARIABLE", help="use the PostgreSQL of this computer that this environment variable names, without Docker "
                         "and without backups")
@@ -499,6 +544,18 @@ def main(argv: list[str] | None = None) -> int:
             stop("The database must be on this computer.")
     if args.refresh:
         return refresh()
+    if args.restore_drill:
+        if args.database:
+            stop("The restore drill needs the database of this program, without --database.")
+        running = busy_port() is not None
+        settings = own_settings(False)
+        start_database(settings)
+        try:
+            return restore_drill(settings)
+        finally:
+            if not running:
+                compose(settings, "stop", failure="The database did not stop.")
+    refuse_a_second_start()
     settings = own_settings(args.sources, args.password)
     if not args.database:
         say("Starting the database...")
